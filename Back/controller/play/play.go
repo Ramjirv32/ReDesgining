@@ -1,0 +1,44 @@
+package play
+
+import (
+	"net/url"
+	playservice "ticpin-backend/services/play"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+func GetAllPlays(c *fiber.Ctx) error {
+	category := c.Query("category")
+	limit := c.QueryInt("limit", 20)
+	after := c.Query("after")
+
+	plays, nextCursor, err := playservice.GetAll(category, "approved", limit, after)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{
+		"data":        plays,
+		"next_cursor": nextCursor,
+	})
+}
+
+func GetPlayByID(c *fiber.Ctx) error {
+	id := c.Params("id")
+
+	for {
+		decoded, err := url.PathUnescape(id)
+		if err != nil || decoded == id {
+			break
+		}
+		id = decoded
+	}
+	bypass := c.Query("bypassCache") == "true"
+	p, err := playservice.GetByID(id, bypass)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
+	}
+	if p.Status != "approved" {
+		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
+	}
+	return c.JSON(p)
+}

@@ -1,0 +1,439 @@
+{
+  "admin.go": {
+    "AdminConfig": {
+      "PlatformFee": { "type": "float64", "json": "platformFee", "bson": "platformFee" },
+      "GSTPercent": { "type": "float64", "json": "gstPercent", "bson": "gstPercent" },
+      "TicpassValue": { "type": "float64", "json": "ticpassValue", "bson": "ticpassValue" }
+    }
+  },
+  "booking.go": {
+    "Booking": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" },
+      "UserID": { "type": "primitive.ObjectID", "json": "userId", "bson": "userId" },
+      "EventID": { "type": "primitive.ObjectID", "json": "eventId", "bson": "eventId" },
+      "UserName": { "type": "string", "json": "userName", "bson": "userName" },
+      "UserPhone": { "type": "string", "json": "userPhone", "bson": "userPhone" },
+      "UserEmail": { "type": "string", "json": "userEmail", "bson": "userEmail" },
+      "EventName": { "type": "string", "json": "eventName", "bson": "eventName" },
+      "EventDate": { "type": "string", "json": "eventDate", "bson": "eventDate" },
+      "TimeSlot": { "type": "string", "json": "timeSlot", "bson": "timeSlot" },
+      "Quantity": { "type": "int", "json": "quantity", "bson": "quantity" },
+      "TicketCategory": { "type": "string", "json": "ticketCategory", "bson": "ticketCategory" },
+      "BaseAmount": { "type": "float64", "json": "baseAmount", "bson": "baseAmount" },
+      "DiscountAmount": { "type": "float64", "json": "discountAmount", "bson": "discountAmount" },
+      "OrderAmount": { "type": "float64", "json": "orderAmount", "bson": "orderAmount" },
+      "BookingFee": { "type": "float64", "json": "bookingFee", "bson": "bookingFee" },
+      "GrandTotal": { "type": "float64", "json": "grandTotal", "bson": "grandTotal" },
+      "CouponCode": { "type": "string", "json": "couponCode", "bson": "couponCode" },
+      "OfferID": { "type": "primitive.ObjectID", "json": "offerId,omitempty", "bson": "offerId,omitempty" },
+      "OrderID": { "type": "string", "json": "orderId,omitempty", "bson": "orderId,omitempty" },
+      "PaymentID": { "type": "string", "json": "paymentId,omitempty", "bson": "paymentId,omitempty" },
+      "PaymentGateway": { "type": "string", "json": "paymentGateway,omitempty", "bson": "paymentGateway,omitempty" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "TicpassApplied": { "type": "bool", "json": "ticpassApplied,omitempty", "bson": "ticpassApplied,omitempty" },
+      "BookedAt": { "type": "time.Time", "json": "bookedAt", "bson": "bookedAt" }
+    },
+    "PlayBooking": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" },
+      "UserID": { "type": "primitive.ObjectID", "json": "userId", "bson": "userId" },
+      "PlayID": { "type": "primitive.ObjectID", "json": "playId", "bson": "playId" },
+      "UserName": { "type": "string", "json": "userName", "bson": "userName" },
+      "UserPhone": { "type": "string", "json": "userPhone", "bson": "userPhone" },
+      "UserEmail": { "type": "string", "json": "userEmail", "bson": "userEmail" },
+      "VenueName": { "type": "string", "json": "venueName", "bson": "venueName" },
+      "CourtName": { "type": "string", "json": "courtName", "bson": "courtName" },
+      "PlayDate": { "type": "string", "json": "playDate", "bson": "playDate" },
+      "TimeSlot": { "type": "string", "json": "timeSlot", "bson": "timeSlot" },
+      "BaseAmount": { "type": "float64", "json": "baseAmount", "bson": "baseAmount" },
+      "DiscountAmount": { "type": "float64", "json": "discountAmount", "bson": "discountAmount" },
+      "OrderAmount": { "type": "float64", "json": "orderAmount", "bson": "orderAmount" },
+      "BookingFee": { "type": "float64", "json": "bookingFee", "bson": "bookingFee" },
+      "GrandTotal": { "type": "float64", "json": "grandTotal", "bson": "grandTotal" },
+      "CouponCode": { "type": "string", "json": "couponCode", "bson": "couponCode" },
+      "OfferID": { "type": "primitive.ObjectID", "json": "offerId,omitempty", "bson": "offerId,omitempty" },
+      "OrderID": { "type": "string", "json": "orderId,omitempty", "bson": "orderId,omitempty" },
+      "PaymentID": { "type": "string", "json": "paymentId,omitempty", "bson": "paymentId,omitempty" },
+      "PaymentGateway": { "type": "string", "json": "paymentGateway,omitempty", "bson": "paymentGateway,omitempty" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "TicpassApplied": { "type": "bool", "json": "ticpassApplied,omitempty", "bson": "ticpassApplied,omitempty" },
+      "LockKey": { "type": "string", "json": "lockKey,omitempty", "bson": "lockKey,omitempty" },
+      "BookedAt": { "type": "time.Time", "json": "bookedAt", "bson": "bookedAt" }
+    },
+    "DiningBooking": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" },
+      "UserID": { "type": "primitive.ObjectID", "json": "userId", "bson": "userId" },
+      "DiningID": { "type": "primitive.ObjectID", "json": "diningId", "bson": "diningId" },
+      "UserName": { "type": "string", "json": "userName", "bson": "userName" },
+      "UserPhone": { "type": "string", "json": "userPhone", "bson": "userPhone" },
+      "UserEmail": { "type": "string", "json": "userEmail", "bson": "userEmail" },
+      "VenueName": { "type": "string", "json": "venueName", "bson": "venueName" },
+      "DiningDate": { "type": "string", "json": "diningDate", "bson": "diningDate" },
+      "TimeSlot": { "type": "string", "json": "timeSlot", "bson": "timeSlot" },
+      "Guests": { "type": "int", "json": "guests", "bson": "guests" },
+      "BaseAmount": { "type": "float64", "json": "baseAmount", "bson": "baseAmount" },
+      "DiscountAmount": { "type": "float64", "json": "discountAmount", "bson": "discountAmount" },
+      "OrderAmount": { "type": "float64", "json": "orderAmount", "bson": "orderAmount" },
+      "BookingFee": { "type": "float64", "json": "bookingFee", "bson": "bookingFee" },
+      "GrandTotal": { "type": "float64", "json": "grandTotal", "bson": "grandTotal" },
+      "CouponCode": { "type": "string", "json": "couponCode", "bson": "couponCode" },
+      "OfferID": { "type": "primitive.ObjectID", "json": "offerId,omitempty", "bson": "offerId,omitempty" },
+      "OrderID": { "type": "string", "json": "orderId,omitempty", "bson": "orderId,omitempty" },
+      "PaymentID": { "type": "string", "json": "paymentId,omitempty", "bson": "paymentId,omitempty" },
+      "PaymentGateway": { "type": "string", "json": "paymentGateway,omitempty", "bson": "paymentGateway,omitempty" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "TicpassApplied": { "type": "bool", "json": "ticpassApplied,omitempty", "bson": "ticpassApplied,omitempty" },
+      "BookedAt": { "type": "time.Time", "json": "bookedAt", "bson": "bookedAt" }
+    }
+  },
+  "chat.go": {
+    "ChatMessage": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "RoomID": { "type": "string", "json": "roomId", "bson": "roomId" },
+      "SenderID": { "type": "string", "json": "senderId", "bson": "senderId" },
+      "SenderRole": { "type": "string", "json": "senderRole", "bson": "senderRole" },
+      "Message": { "type": "string", "json": "message", "bson": "message" },
+      "Timestamp": { "type": "time.Time", "json": "timestamp", "bson": "timestamp" },
+      "IsRead": { "type": "bool", "json": "isRead", "bson": "isRead" }
+    },
+    "ChatRoom": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "RoomID": { "type": "string", "json": "roomId", "bson": "roomId" },
+      "Participants": { "type": "[]string", "json": "participants", "bson": "participants" },
+      "LastMessage": { "type": "string", "json": "lastMessage", "bson": "lastMessage" },
+      "LastTimestamp": { "type": "time.Time", "json": "lastTimestamp", "bson": "lastTimestamp" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" }
+    }
+  },
+  "coupon.go": {
+    "Coupon": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "Code": { "type": "string", "json": "code", "bson": "code" },
+      "UserEmail": { "type": "string", "json": "userEmail", "bson": "userEmail" },
+      "UsedAt": { "type": "time.Time", "json": "usedAt", "bson": "usedAt" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" },
+      "OfferID": { "type": "primitive.ObjectID", "json": "offerId", "bson": "offerId" }
+    }
+  },
+  "dining.go": {
+    "Dining": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Name": { "type": "string", "json": "name", "bson": "name", "validate": "required" },
+      "Description": { "type": "string", "json": "description", "bson": "description" },
+      "Address": { "type": "string", "json": "address", "bson": "address", "validate": "required" },
+      "City": { "type": "string", "json": "city", "bson": "city", "validate": "required" },
+      "Cuisine": { "type": "[]string", "json": "cuisine", "bson": "cuisine" },
+      "PriceStartsFrom": { "type": "float64", "json": "priceStartsFrom", "bson": "priceStartsFrom" },
+      "PortraitImageUrl": { "type": "string", "json": "portraitImageUrl", "bson": "portraitImageUrl" },
+      "LandscapeImageUrl": { "type": "string", "json": "landscapeImageUrl", "bson": "landscapeImageUrl" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  },
+  "donation.go": {
+    "Donation": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "BookingID": { "type": "string", "json": "bookingId", "bson": "bookingId" },
+      "Amount": { "type": "float64", "json": "amount", "bson": "amount" },
+      "NGO": { "type": "string", "json": "ngo", "bson": "ngo" },
+      "Timestamp": { "type": "time.Time", "json": "timestamp", "bson": "timestamp" }
+    }
+  },
+  "event.go": {
+    "Event": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Title": { "type": "string", "json": "title", "bson": "title", "validate": "required" },
+      "Description": { "type": "string", "json": "description", "bson": "description" },
+      "Category": { "type": "string", "json": "category", "bson": "category", "validate": "required" },
+      "VenueName": { "type": "string", "json": "venueName", "bson": "venueName", "validate": "required" },
+      "VenueAddress": { "type": "string", "json": "venueAddress", "bson": "venueAddress", "validate": "required" },
+      "City": { "type": "string", "json": "city", "bson": "city", "validate": "required" },
+      "StartDate": { "type": "time.Time", "json": "startDate", "bson": "startDate" },
+      "EndDate": { "type": "time.Time", "json": "endDate", "bson": "endDate" },
+      "PriceStartsFrom": { "type": "float64", "json": "priceStartsFrom", "bson": "priceStartsFrom" },
+      "PortraitImageUrl": { "type": "string", "json": "portraitImageUrl", "bson": "portraitImageUrl" },
+      "LandscapeImageUrl": { "type": "string", "json": "landscapeImageUrl", "bson": "landscapeImageUrl" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  },
+  "lock.go": {
+    "BookingLock": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "LockKey": { "type": "string", "json": "lockKey", "bson": "lockKey" },
+      "ExpiresAt": { "type": "time.Time", "json": "expiresAt", "bson": "expiresAt" }
+    }
+  },
+  "notification.go": {
+    "Notification": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "UserID": { "type": "string", "json": "userId", "bson": "userId" },
+      "Title": { "type": "string", "json": "title", "bson": "title" },
+      "Message": { "type": "string", "json": "message", "bson": "message" },
+      "Type": { "type": "string", "json": "type", "bson": "type" },
+      "Read": { "type": "bool", "json": "read", "bson": "read" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" }
+    }
+  },
+  "offer.go": {
+    "Offer": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Code": { "type": "string", "json": "code", "bson": "code", "validate": "required" },
+      "DiscountType": { "type": "string", "json": "discountType", "bson": "discountType", "validate": "required,oneof=percent flat" },
+      "DiscountValue": { "type": "float64", "json": "discountValue", "bson": "discountValue" },
+      "MaxDiscount": { "type": "float64", "json": "maxDiscount", "bson": "maxDiscount" },
+      "MinOrder": { "type": "float64", "json": "minOrder", "bson": "minOrder" },
+      "StartDate": { "type": "time.Time", "json": "startDate", "bson": "startDate" },
+      "EndDate": { "type": "time.Time", "json": "endDate", "bson": "endDate" },
+      "Active": { "type": "bool", "json": "active", "bson": "active" }
+    }
+  },
+  "organizer.go": {
+    "Organizer": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "Email": { "type": "string", "json": "email", "bson": "email" },
+      "Password": { "type": "string", "json": "-", "bson": "password" },
+      "Role": { "type": "string", "json": "role", "bson": "role" },
+      "OrganizerCategory": { "type": "[]string", "json": "organizerCategory", "bson": "organizerCategory" },
+      "CategoryStatus": { "type": "map[string]string", "json": "categoryStatus", "bson": "categoryStatus,omitempty" },
+      "OTP": { "type": "string", "json": "-", "bson": "otp" },
+      "OTPExpiry": { "type": "time.Time", "json": "-", "bson": "otpExpiry" },
+      "BackupOTP": { "type": "string", "json": "-", "bson": "backupOTP" },
+      "BackupOTPExpiry": { "type": "time.Time", "json": "-", "bson": "backupOTPExpiry" },
+      "IsVerified": { "type": "bool", "json": "isVerified", "bson": "isVerified" },
+      "PANCardPublicID": { "type": "string", "json": "panCardPublicId", "bson": "panCardPublicId" },
+      "PANCardUploadedAt": { "type": "*time.Time", "json": "panCardUploadedAt", "bson": "panCardUploadedAt" },
+      "PANCardStatus": { "type": "string", "json": "panCardStatus", "bson": "panCardStatus" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "PANCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
+      "Name": { "type": "string", "json": "name", "bson": "-" },
+      "ProfilePhoto": { "type": "string", "json": "profilePhoto", "bson": "-" }
+    },
+    "OrganizerSetup": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Category": { "type": "string", "json": "category", "bson": "category" },
+      "OrgType": { "type": "string", "json": "orgType", "bson": "orgType" },
+      "Phone": { "type": "string", "json": "phone", "bson": "phone" },
+      "BankAccountNo": { "type": "string", "json": "bankAccountNo", "bson": "bankAccountNo" },
+      "BankIfsc": { "type": "string", "json": "bankIfsc", "bson": "bankIfsc" },
+      "BankName": { "type": "string", "json": "bankName", "bson": "bankName" },
+      "AccountHolder": { "type": "string", "json": "accountHolder", "bson": "accountHolder" },
+      "GSTNumber": { "type": "string", "json": "gstNumber", "bson": "gstNumber" },
+      "PAN": { "type": "string", "json": "pan", "bson": "pan" },
+      "PANName": { "type": "string", "json": "panName", "bson": "panName" },
+      "PANDOB": { "type": "string", "json": "panDOB", "bson": "panDOB" },
+      "PANCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
+      "BackupEmail": { "type": "string", "json": "backupEmail", "bson": "backupEmail" },
+      "BackupPhone": { "type": "string", "json": "backupPhone", "bson": "backupPhone" },
+      "PANVerified": { "type": "bool", "json": "panVerified", "bson": "panVerified" },
+      "VerifiedName": { "type": "string", "json": "verifiedName", "bson": "verifiedName" },
+      "GSTList": { "type": "[]string", "json": "gstList", "bson": "gstList" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    },
+    "OrganizerProfile": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Name": { "type": "string", "json": "name", "bson": "name" },
+      "Email": { "type": "string", "json": "email", "bson": "email" },
+      "Phone": { "type": "string", "json": "phone", "bson": "phone" },
+      "OrganizerCategory": { "type": "[]string", "json": "organizerCategory", "bson": "organizerCategory" },
+      "Address": { "type": "string", "json": "address", "bson": "address" },
+      "Street": { "type": "string", "json": "street", "bson": "street" },
+      "City": { "type": "string", "json": "city", "bson": "city" },
+      "District": { "type": "string", "json": "district", "bson": "district" },
+      "State": { "type": "string", "json": "state", "bson": "state" },
+      "Country": { "type": "string", "json": "country", "bson": "country" },
+      "GPS": { "type": "GPS", "json": "gps", "bson": "gps" },
+      "ProfilePhoto": { "type": "string", "json": "profilePhoto", "bson": "profilePhoto" },
+      "DOB": { "type": "string", "json": "dob", "bson": "dob" },
+      "Gender": { "type": "string", "json": "gender", "bson": "gender" },
+      "NotificationPreferences": { "type": "NotificationPreferences", "json": "notificationPreferences", "bson": "notificationPreferences" },
+      "PreferredLanguage": { "type": "string", "json": "preferredLanguage", "bson": "preferredLanguage" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  },
+  "pass.go": {
+    "Pass": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "UserID": { "type": "primitive.ObjectID", "json": "userId", "bson": "userId" },
+      "PassType": { "type": "string", "json": "passType", "bson": "passType" },
+      "Price": { "type": "float64", "json": "price", "bson": "price" },
+      "StartDate": { "type": "time.Time", "json": "startDate", "bson": "startDate" },
+      "EndDate": { "type": "time.Time", "json": "endDate", "bson": "endDate" },
+      "Active": { "type": "bool", "json": "active", "bson": "active" }
+    }
+  },
+  "play.go": {
+    "Court": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "Name": { "type": "string", "json": "name", "bson": "name" },
+      "Type": { "type": "string", "json": "type", "bson": "type" },
+      "Price": { "type": "float64", "json": "price", "bson": "price" },
+      "ImageURL": { "type": "string", "json": "imageUrl", "bson": "imageUrl" }
+    },
+    "Play": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "Name": { "type": "string", "json": "name", "bson": "name", "validate": "required" },
+      "Description": { "type": "string", "json": "description", "bson": "description", "validate": "required" },
+      "Category": { "type": "string", "json": "category", "bson": "category", "validate": "required" },
+      "SubCategory": { "type": "string", "json": "subCategory", "bson": "subCategory" },
+      "Date": { "type": "time.Time", "json": "date", "bson": "date", "validate": "required" },
+      "Time": { "type": "string", "json": "time", "bson": "time", "validate": "required" },
+      "OpeningTime": { "type": "string", "json": "openingTime", "bson": "openingTime" },
+      "ClosingTime": { "type": "string", "json": "closingTime", "bson": "closingTime" },
+      "Duration": { "type": "string", "json": "duration", "bson": "duration" },
+      "Courts": { "type": "[]Court", "json": "courts", "bson": "courts", "validate": "required,min=1" },
+      "City": { "type": "string", "json": "city", "bson": "city", "validate": "required" },
+      "VenueName": { "type": "string", "json": "venueName", "bson": "venueName", "validate": "required" },
+      "VenueAddress": { "type": "string", "json": "venueAddress", "bson": "venueAddress", "validate": "required" },
+      "GoogleMapLink": { "type": "string", "json": "googleMapLink", "bson": "googleMapLink" },
+      "InstagramLink": { "type": "string", "json": "instagramLink", "bson": "instagramLink" },
+      "PortraitImageURL": { "type": "string", "json": "portraitImageUrl", "bson": "portraitImageUrl" },
+      "LandscapeImageURL": { "type": "string", "json": "landscapeImageUrl", "bson": "landscapeImageUrl" },
+      "SecondaryBannerURL": { "type": "string", "json": "secondaryBannerUrl", "bson": "secondaryBannerUrl" },
+      "CardVideoURL": { "type": "string", "json": "cardVideoUrl", "bson": "cardVideoUrl" },
+      "GalleryURLs": { "type": "[]string", "json": "galleryUrls", "bson": "galleryUrls" },
+      "EventInstructions": { "type": "string", "json": "eventInstructions", "bson": "eventInstructions" },
+      "YoutubeVideoURL": { "type": "string", "json": "youtubeVideoUrl", "bson": "youtubeVideoUrl" },
+      "ProhibitedItems": { "type": "[]string", "json": "prohibitedItems", "bson": "prohibitedItems" },
+      "ArtistName": { "type": "string", "json": "artistName", "bson": "artistName" },
+      "ArtistImageURL": { "type": "string", "json": "artistImageUrl", "bson": "artistImageUrl" },
+      "TicketsNeededFor": { "type": "string", "json": "ticketsNeededFor", "bson": "ticketsNeededFor" },
+      "PriceStartsFrom": { "type": "float64", "json": "priceStartsFrom", "bson": "priceStartsFrom" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  },
+  "profile.go": {
+    "GPS": {
+      "Lat": { "type": "float64", "json": "lat", "bson": "lat" },
+      "Lng": { "type": "float64", "json": "lng", "bson": "lng" }
+    },
+    "NotificationPreferences": {
+      "Email": { "type": "bool", "json": "email", "bson": "email" },
+      "Push": { "type": "bool", "json": "push", "bson": "push" },
+      "SMS": { "type": "bool", "json": "sms", "bson": "sms" }
+    },
+    "Profile": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "UserID": { "type": "primitive.ObjectID", "json": "userId", "bson": "userId" },
+      "Phone": { "type": "string", "json": "phone", "bson": "phone" },
+      "Name": { "type": "string", "json": "name", "bson": "name" },
+      "Email": { "type": "string", "json": "email", "bson": "email" },
+      "Address": { "type": "string", "json": "address", "bson": "address" },
+      "Street": { "type": "string", "json": "street", "bson": "street" },
+      "City": { "type": "string", "json": "city", "bson": "city" },
+      "District": { "type": "string", "json": "district", "bson": "district" },
+      "State": { "type": "string", "json": "state", "bson": "state" },
+      "Country": { "type": "string", "json": "country", "bson": "country" },
+      "Pincode": { "type": "string", "json": "pincode", "bson": "pincode" },
+      "GPS": { "type": "GPS", "json": "gps", "bson": "gps" },
+      "ProfilePhoto": { "type": "string", "json": "profilePhoto", "bson": "profilePhoto" },
+      "DOB": { "type": "string", "json": "dob", "bson": "dob" },
+      "Gender": { "type": "string", "json": "gender", "bson": "gender" },
+      "NotificationPreferences": { "type": "NotificationPreferences", "json": "notificationPreferences", "bson": "notificationPreferences" },
+      "PreferredLanguage": { "type": "string", "json": "preferredLanguage", "bson": "preferredLanguage" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  },
+  "user.go": {
+    "User": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "Name": { "type": "string", "json": "name", "bson": "name" },
+      "Phone": { "type": "string", "json": "phone", "bson": "phone" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" }
+    }
+  },
+  "verification.go": {
+    "RoleStatus": {
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "ProfileCompleted": { "type": "bool", "json": "profileCompleted", "bson": "profileCompleted" }
+    },
+    "RoleVerifications": {
+      "Event": { "type": "RoleStatus", "json": "event", "bson": "event" },
+      "Play": { "type": "RoleStatus", "json": "play", "bson": "play" },
+      "Dining": { "type": "RoleStatus", "json": "dining", "bson": "dining" }
+    },
+    "OrganizerVerification": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "PanVerified": { "type": "bool", "json": "panVerified", "bson": "panVerified" },
+      "Roles": { "type": "RoleVerifications", "json": "roles", "bson": "roles" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    },
+    "GSTAccount": {
+      "BrandName": { "type": "string", "json": "brandName", "bson": "brandName" },
+      "Address": { "type": "string", "json": "address", "bson": "address" },
+      "GSTIN": { "type": "string", "json": "gstin", "bson": "gstin" },
+      "TaxpayerType": { "type": "string", "json": "taxpayerType", "bson": "taxpayerType" },
+      "GSTStatus": { "type": "string", "json": "gstStatus", "bson": "gstStatus" }
+    },
+    "BankDetails": {
+      "AccountName": { "type": "string", "json": "accountName", "bson": "accountName" },
+      "AccountNumber": { "type": "string", "json": "accountNumber", "bson": "accountNumber" },
+      "IFSC": { "type": "string", "json": "ifsc", "bson": "ifsc" },
+      "FinancePOCName": { "type": "string", "json": "financePocName", "bson": "financePocName" },
+      "FinancePOCPhone": { "type": "string", "json": "financePocPhone", "bson": "financePocPhone" },
+      "City": { "type": "string", "json": "city", "bson": "city" }
+    },
+    "PlayVerification": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "OrgType": { "type": "string", "json": "orgType", "bson": "orgType" },
+      "PanNumber": { "type": "string", "json": "panNumber", "bson": "panNumber" },
+      "PanName": { "type": "string", "json": "panName", "bson": "panName" },
+      "PanCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
+      "GSTAccounts": { "type": "[]GSTAccount", "json": "gstAccounts", "bson": "gstAccounts" },
+      "Bank": { "type": "BankDetails", "json": "bankDetails", "bson": "bankDetails" },
+      "BackupEmail": { "type": "string", "json": "backupEmail", "bson": "backupEmail" },
+      "AgreementSigned": { "type": "bool", "json": "agreementSigned", "bson": "agreement_signed" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    },
+    "EventVerification": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "OrgType": { "type": "string", "json": "orgType", "bson": "orgType" },
+      "PanNumber": { "type": "string", "json": "panNumber", "bson": "panNumber" },
+      "PanName": { "type": "string", "json": "panName", "bson": "panName" },
+      "PanCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
+      "GSTAccounts": { "type": "[]GSTAccount", "json": "gstAccounts", "bson": "gstAccounts" },
+      "Bank": { "type": "BankDetails", "json": "bankDetails", "bson": "bankDetails" },
+      "BackupEmail": { "type": "string", "json": "backupEmail", "bson": "backupEmail" },
+      "AgreementSigned": { "type": "bool", "json": "agreementSigned", "bson": "agreement_signed" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    },
+    "DiningVerification": {
+      "ID": { "type": "primitive.ObjectID", "json": "id", "bson": "_id,omitempty" },
+      "OrganizerID": { "type": "primitive.ObjectID", "json": "organizerId", "bson": "organizerId" },
+      "OrgType": { "type": "string", "json": "orgType", "bson": "orgType" },
+      "PanNumber": { "type": "string", "json": "panNumber", "bson": "panNumber" },
+      "PanName": { "type": "string", "json": "panName", "bson": "panName" },
+      "PanCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
+      "GSTAccounts": { "type": "[]GSTAccount", "json": "gstAccounts", "bson": "gstAccounts" },
+      "Bank": { "type": "BankDetails", "json": "bankDetails", "bson": "bankDetails" },
+      "BackupEmail": { "type": "string", "json": "backupEmail", "bson": "backupEmail" },
+      "AgreementSigned": { "type": "bool", "json": "agreementSigned", "bson": "agreement_signed" },
+      "Status": { "type": "string", "json": "status", "bson": "status" },
+      "CreatedAt": { "type": "time.Time", "json": "createdAt", "bson": "createdAt" },
+      "UpdatedAt": { "type": "time.Time", "json": "updatedAt", "bson": "updatedAt" }
+    }
+  }
+}
