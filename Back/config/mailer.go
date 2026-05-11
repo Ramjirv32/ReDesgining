@@ -62,11 +62,11 @@ func sendOTP(from, pass, to, subject, body string) error {
 	m.SetHeader("Subject", subject)
 	m.SetBody("text/html", body)
 
-	// Use port 587 with STARTTLS (like Node.js nodemailer)
-	d := gomail.NewDialer("smtp.gmail.com", 587, from, cleanPass)
+	// Use port 465 with implicit SSL (more reliable on many hosting providers)
+	d := gomail.NewDialer("smtp.gmail.com", 465, from, cleanPass)
 
-	// Disable SSL (use STARTTLS like Node.js secure: false)
-	d.SSL = false
+	// Enable SSL
+	d.SSL = true
 
 	// Set timeouts like Node.js
 	d.LocalName = "ticpin.in"
