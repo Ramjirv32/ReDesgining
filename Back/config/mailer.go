@@ -2,16 +2,19 @@ package config
 
 import (
 	"bytes"
+	"embed"
 	"fmt"
 	"html/template"
 	"math/rand"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	gomail "gopkg.in/gomail.v2"
 )
+
+//go:embed templates
+var templateFS embed.FS
 
 type BookingEmailData struct {
 	Day               string
@@ -114,26 +117,9 @@ func sendOTP(from, pass, to, subject, body string) error {
 }
 
 func renderOTPTemplate(category, otp string) (string, error) {
-	// Try multiple potential paths for the template
-	paths := []string{
-		filepath.Join("templates", "otp.html"),
-		filepath.Join("Back", "templates", "otp.html"),
-	}
-
-	var tmplPath string
-	for _, p := range paths {
-		if _, err := os.Stat(p); err == nil {
-			tmplPath = p
-			break
-		}
-	}
-
-	if tmplPath == "" {
-		return "", fmt.Errorf("otp template not found in any of the searched paths")
-	}
-
-	tmpl, err := template.ParseFiles(tmplPath)
+	tmpl, err := template.ParseFS(templateFS, "templates/otp.html")
 	if err != nil {
+		fmt.Printf("❌ Failed to parse embedded OTP template: %v\n", err)
 		return "", err
 	}
 
@@ -154,25 +140,9 @@ func renderOTPTemplate(category, otp string) (string, error) {
 }
 
 func renderBookingTemplate(templateName string, data BookingEmailData) (string, error) {
-	paths := []string{
-		filepath.Join("templates", templateName),
-		filepath.Join("Back", "templates", templateName),
-	}
-
-	var tmplPath string
-	for _, p := range paths {
-		if _, err := os.Stat(p); err == nil {
-			tmplPath = p
-			break
-		}
-	}
-
-	if tmplPath == "" {
-		return "", fmt.Errorf("booking template %s not found", templateName)
-	}
-
-	tmpl, err := template.ParseFiles(tmplPath)
+	tmpl, err := template.ParseFS(templateFS, "templates/"+templateName)
 	if err != nil {
+		fmt.Printf("❌ Failed to parse embedded booking template %s: %v\n", templateName, err)
 		return "", err
 	}
 
@@ -185,25 +155,9 @@ func renderBookingTemplate(templateName string, data BookingEmailData) (string, 
 }
 
 func renderCancellationTemplate(data CancellationEmailData) (string, error) {
-	paths := []string{
-		filepath.Join("templates", "cancellation.html"),
-		filepath.Join("Back", "templates", "cancellation.html"),
-	}
-
-	var tmplPath string
-	for _, p := range paths {
-		if _, err := os.Stat(p); err == nil {
-			tmplPath = p
-			break
-		}
-	}
-
-	if tmplPath == "" {
-		return "", fmt.Errorf("cancellation template not found")
-	}
-
-	tmpl, err := template.ParseFiles(tmplPath)
+	tmpl, err := template.ParseFS(templateFS, "templates/cancellation.html")
 	if err != nil {
+		fmt.Printf("❌ Failed to parse embedded cancellation template: %v\n", err)
 		return "", err
 	}
 
@@ -448,26 +402,9 @@ func SendPassConfirmationEmail(toEmail string, data BookingEmailData) error {
 	pass := os.Getenv("ADMIN_APP_PASSWORD")
 	subject := "Welcome to Ticpin Pass!"
 
-	paths := []string{
-		filepath.Join("templates", "pass_confirmation.html"),
-		filepath.Join("Back", "templates", "pass_confirmation.html"),
-	}
-
-	var tmplPath string
-	for _, p := range paths {
-		if _, err := os.Stat(p); err == nil {
-			tmplPath = p
-			break
-		}
-	}
-
-	if tmplPath == "" {
-		return fmt.Errorf("pass confirmation template not found")
-	}
-
-	tmpl, err := template.ParseFiles(tmplPath)
+	tmpl, err := template.ParseFS(templateFS, "templates/pass_confirmation.html")
 	if err != nil {
-		return fmt.Errorf("failed to parse pass template: %v", err)
+		return fmt.Errorf("failed to parse embedded pass template: %v", err)
 	}
 
 	var body bytes.Buffer
