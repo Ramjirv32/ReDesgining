@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"strings"
-	"ticpin-backend/models"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -27,47 +26,7 @@ func ConnectDB() error {
 
 	DB = db
 
-	fmt.Println("Database connection established. Running migrations...")
-	
-	// Automatically migrate all model schemas
-	err = DB.AutoMigrate(
-		&models.Admin{},
-		&models.User{},
-		&models.Profile{},
-		&models.Organizer{},
-		&models.OrganizerSetup{},
-		&models.OrganizerProfile{},
-		&models.OrganizerVerification{},
-		&models.PlayVerification{},
-		&models.EventVerification{},
-		&models.DiningVerification{},
-		&models.Event{},
-		&models.Play{},
-		&models.Dining{},
-		&models.Booking{},
-		&models.PlayBooking{},
-		&models.DiningBooking{},
-		&models.SlotLock{},
-		&models.TicpinPass{},
-		&models.Coupon{},
-		&models.EventOffer{},
-		&models.Notification{},
-		&models.Donation{},
-		&models.ChatMessage{},
-		&models.ChatSession{},
-		&models.ChatQuestion{},
-		&models.AuditLog{},
-		&models.OTPRecord{},
-		&models.EmailChangeVerification{},
-		&models.OrganizerMobileChangeLog{},
-		&models.OrganizerEmailChangeLog{},
-		&models.MobileChangeVerification{},
-	)
-	if err != nil {
-		return fmt.Errorf("failed to run GORM auto migrations: %w", err)
-	}
-
-	fmt.Println("✓ PostgreSQL database migrations completed successfully")
+	fmt.Println("✓ PostgreSQL database connection established")
 	return nil
 }
 
