@@ -12,15 +12,6 @@ import (
 )
 
 func SendOTP(emailOrPhone, category string) error {
-	// Check cooldown
-	var oldRecord models.OTPRecord
-	err := config.DB.Where("email = ?", emailOrPhone).First(&oldRecord).Error
-	if err == nil {
-		if !oldRecord.SentAt.IsZero() && time.Since(oldRecord.SentAt) < 3*time.Minute {
-			remaining := 3*time.Minute - time.Since(oldRecord.SentAt)
-			return fmt.Errorf("cooldown:%d", int(remaining.Seconds()))
-		}
-	}
 
 	otp := config.GenerateOTP()
 	expiresAt := time.Now().Add(5 * time.Minute)
@@ -50,11 +41,12 @@ func SendOTP(emailOrPhone, category string) error {
 			return err
 		}
 	} else {
-		fmt.Printf("[MOCK SMS] Sending OTP %s to phone %s for category %s\n", otp, emailOrPhone, category)
-		if err := config.SendWhatsAppOTP(otp); err != nil {
-			fmt.Printf("Error sending WhatsApp OTP: %v\n", err)
-			return err
-		}
+        // For phone numbers, we currently use a mock SMS and send via email OTP as fallback
+        fmt.Printf("[MOCK SMS] Sending OTP %s to phone %s for category %s\n", otp, emailOrPhone, category)
+        if err := config.SendUnifiedOTP(emailOrPhone, otp, category); err != nil {
+            fmt.Printf("Error sending unified OTP for phone: %v\n", err)
+            return err
+        }
 	}
 
 	return nil

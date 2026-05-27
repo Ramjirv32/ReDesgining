@@ -28,17 +28,6 @@ func SendOTP(identifier, category string) error {
 		if org.Role == "admin" {
 			category = "admin"
 		}
-		lastSentAt := org.OTPSentAt
-		if org.OTPContextSentAt != nil {
-			if catSentAt, ok := org.OTPContextSentAt[category]; ok {
-				lastSentAt = catSentAt
-			}
-		}
-
-		if !lastSentAt.IsZero() && time.Since(lastSentAt) < 3*time.Minute {
-			remaining := 3*time.Minute - time.Since(lastSentAt)
-			return fmt.Errorf("cooldown:%d", int(remaining.Seconds()))
-		}
 	}
 
 	otp := config.GenerateOTP()
