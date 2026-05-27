@@ -3,7 +3,6 @@ package app
 import (
 	stdlog "log"
 	"os"
-	"strings"
 	"time"
 
 	cacheUtil "ticpin-backend/cache"
@@ -98,34 +97,18 @@ func InitApp() *fiber.App {
 	// SECURITY: Audit middleware for sensitive operations
 	app.Use(middleware.SecurityAuditMiddleware)
 
-	// CORS enforcement — origins driven entirely by CORS_ORIGINS env var.
-	// Update CORS_ORIGINS on Vercel to add/remove allowed origins without code changes.
+	// CORS — single source of truth via CORS_ORIGINS env var.
+	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
 	corsOrigins := os.Getenv("CORS_ORIGINS")
 	if corsOrigins == "" {
-		// Fallback defaults — covers local dev and known production URLs
-		corsOrigins = "http://localhost:3000,http://localhost:3001,https://ticpin.in"
+		corsOrigins = "https://ticpin.in,http://localhost:3000,http://localhost:3001"
 	}
-
-	// Build allowed-origins set from env var
-	allowedOriginsSet := map[string]bool{}
-	for _, o := range strings.Split(corsOrigins, ",") {
-		trimmed := strings.TrimSpace(o)
-		if trimmed != "" {
-			allowedOriginsSet[trimmed] = true
-		}
-	}
-
-	app.Use(func(c *fiber.Ctx) error {
-		origin := c.Get("Origin")
-		if origin == "" {
-			return c.Next() // non-browser request (curl, server-to-server) — allow
-		}
-		if allowedOriginsSet[origin] {
-			return c.Next()
-		}
-		log.Warn().Str("origin", origin).Msg("CORS: Origin not allowed")
-		return c.Status(403).JSON(fiber.Map{"error": "origin not allowed"})
-	})
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     corsOrigins,
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
+		AllowCredentials: true,
+	}))
 
 	app.Use(fiberRecover.New())
 	app.Use(compress.New(compress.Config{Level: compress.LevelDefault}))
@@ -137,17 +120,6 @@ func InitApp() *fiber.App {
 	}
 
 	app.Use(middleware.RateLimitByPath)
-
-	fiberCorsOrigins := os.Getenv("CORS_ORIGINS")
-	if fiberCorsOrigins == "" {
-		fiberCorsOrigins = "http://localhost:3000,http://localhost:3001,https://ticpin.in"
-	}
-	app.Use(cors.New(cors.Config{
-		AllowOrigins:     fiberCorsOrigins,
-		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
-		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
-		AllowCredentials: true,
-	}))
 
 	// Routes
 	app.Get("/health", func(c *fiber.Ctx) error {
