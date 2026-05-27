@@ -3,6 +3,7 @@ package app
 import (
 	stdlog "log"
 	"os"
+	"strings"
 	"time"
 
 	cacheUtil "ticpin-backend/cache"
@@ -97,45 +98,33 @@ func InitApp() *fiber.App {
 	// SECURITY: Audit middleware for sensitive operations
 	app.Use(middleware.SecurityAuditMiddleware)
 
-	// Security Middleware - CORS enforcement (applies to ALL environments)
+	// CORS enforcement — origins driven entirely by CORS_ORIGINS env var.
+	// Update CORS_ORIGINS on Vercel to add/remove allowed origins without code changes.
+	corsOrigins := os.Getenv("CORS_ORIGINS")
+	if corsOrigins == "" {
+		// Fallback defaults — covers local dev and known production URLs
+		corsOrigins = "http://localhost:3000,http://localhost:3001,https://ticpin.in"
+	}
+
+	// Build allowed-origins set from env var
+	allowedOriginsSet := map[string]bool{}
+	for _, o := range strings.Split(corsOrigins, ",") {
+		trimmed := strings.TrimSpace(o)
+		if trimmed != "" {
+			allowedOriginsSet[trimmed] = true
+		}
+	}
+
 	app.Use(func(c *fiber.Ctx) error {
 		origin := c.Get("Origin")
-		
-		// Allow localhost in development
-		if c.IP() == "127.0.0.1" || c.IP() == "::1" {
+		if origin == "" {
+			return c.Next() // non-browser request (curl, server-to-server) — allow
+		}
+		if allowedOriginsSet[origin] {
 			return c.Next()
 		}
-		
-		allowedOrigins := []string{
-			"https://re-desgining.vercel.app",
-			"https://ticpin.in",
-			"http://localhost:3000",
-		}
-		
-		// In development, also allow HTTP localhost variants
-		if os.Getenv("ENV") != "production" {
-			allowedOrigins = append(allowedOrigins, 
-				"http://localhost:3001",
-				"http://127.0.0.1:3000",
-				"http://127.0.0.1:3001",
-			)
-		}
-		
-		// Check if origin is in whitelist
-		if origin != "" {
-			allowed := false
-			for _, allowedOrigin := range allowedOrigins {
-				if origin == allowedOrigin {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				log.Warn().Str("origin", origin).Msg("CORS: Origin not allowed")
-				return c.Status(403).JSON(fiber.Map{"error": "origin not allowed"})
-			}
-		}
-		return c.Next()
+		log.Warn().Str("origin", origin).Msg("CORS: Origin not allowed")
+		return c.Status(403).JSON(fiber.Map{"error": "origin not allowed"})
 	})
 
 	app.Use(fiberRecover.New())
@@ -149,12 +138,12 @@ func InitApp() *fiber.App {
 
 	app.Use(middleware.RateLimitByPath)
 
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "https://re-desgining.vercel.app,https://ticpin.in,http://localhost:3000"
+	fiberCorsOrigins := os.Getenv("CORS_ORIGINS")
+	if fiberCorsOrigins == "" {
+		fiberCorsOrigins = "http://localhost:3000,http://localhost:3001,https://ticpin.in"
 	}
 	app.Use(cors.New(cors.Config{
-		AllowOrigins:     corsOrigins,
+		AllowOrigins:     fiberCorsOrigins,
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
 		AllowCredentials: true,
