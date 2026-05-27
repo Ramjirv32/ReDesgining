@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
@@ -502,6 +503,21 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
+	// ✅ CACHE INVALIDATION: Booking was created, invalidate user's booking list cache
+	if req.UserID != "" {
+		cache.GlobalCache.Delete("user:bookings:" + req.UserID)
+		fmt.Printf("[Cache] Invalidated booking list for user %s\n", req.UserID)
+	}
+
+	// ✅ CACHE INVALIDATION: Slot availability changed, clear play slot cache
+	cache.GlobalCache.Delete("play:slots:" + req.PlayID + ":" + req.Date)
+	fmt.Printf("[Cache] Invalidated slot availability for play %s on %s\n", req.PlayID, req.Date)
+
+	// ✅ CACHE INVALIDATION: Entire play listing and detail cache invalidated after booking
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("play")
+	fmt.Printf("[Cache] Invalidated all play caches after booking creation\n")
+
 	// Only decrement Ticpass benefit AFTER successful booking creation (for new bookings, not pending confirmations)
 	if ticpassToDecrement && passID != "" && (booking.Status == "booked" || booking.Status == "confirmed") {
 		_, err = passsvc.UseTurfBooking(passID)
@@ -543,6 +559,9 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 }
 
 func GetPlaySlotAvailability(c *fiber.Ctx) error {
+	// Enforce no-cache for slot availability (must always show current DB state)
+	c.Set("Cache-Control", "no-store, max-age=0")
+
 	// Check if database is connected
 	if config.MongoClient == nil || config.PlayBookingsCol == nil || config.PlaysCol == nil {
 		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
@@ -568,7 +587,9 @@ func GetPlaySlotAvailability(c *fiber.Ctx) error {
 		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
 	}
 
-	slots, err := bookingsvc.GetPlayBookedSlots(play.ID.Hex(), date)
+	lockKey := c.Query("lock_key")
+
+	slots, err := bookingsvc.GetPlayBookedSlots(play.ID.Hex(), date, lockKey)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}

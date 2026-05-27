@@ -1,0 +1,179 @@
+package organizers
+
+import (
+	"fmt"
+	"strconv"
+
+	"ticpin-backend/cache"
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	admin "ticpin-backend/services/admin"
+	organizersvc "ticpin-backend/services/organizer"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+func ListOrganizers(c *fiber.Ctx) error {
+	page, _ := strconv.Atoi(c.Query("page", "1"))
+	limit, _ := strconv.Atoi(c.Query("limit", "10"))
+	search := c.Query("search", "")
+
+	query := config.DB.Model(&models.Organizer{})
+	if search != "" {
+		query = query.Where("email ILIKE ?", "%"+search+"%")
+	}
+
+	status := c.Query("status", "")
+	if status != "" {
+		query = query.Where(
+			"category_status ->> 'events' = ? OR category_status ->> 'dining' = ? OR category_status ->> 'play' = ?",
+			status, status, status,
+		)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	var list []models.Organizer
+	err := query.Order("id DESC").Offset((page - 1) * limit).Limit(limit).Find(&list).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(fiber.Map{
+		"organizers": list,
+		"total":      total,
+		"page":       page,
+		"limit":      limit,
+		"totalPages": (total + int64(limit) - 1) / int64(limit),
+	})
+}
+
+func GetOrganizerByID(c *fiber.Ctx) error {
+	organizerID := c.Params("id")
+	if organizerID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Organizer ID is required"})
+	}
+
+	var organizer models.Organizer
+	err := config.DB.Where("id = ?", organizerID).First(&organizer).Error
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "Organizer not found"})
+	}
+
+	// Infer PAN card status if missing
+	if organizer.PANCardStatus == "" && (organizer.PANCardPublicID != "" || organizer.PANCardURL != "") {
+		organizer.PANCardStatus = "uploaded"
+	}
+
+	return c.JSON(organizer)
+}
+
+func GetOrganizerDetail(c *fiber.Ctx) error {
+	id := c.Params("id")
+
+	var org models.Organizer
+	err := config.DB.Where("id = ?", id).First(&org).Error
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "not found"})
+	}
+
+	// Fetch profile
+	var profile models.OrganizerProfile
+	config.DB.Where("organizer_id = ?", id).First(&profile)
+
+	// Infer PAN card status if missing
+	if org.PANCardStatus == "" && (org.PANCardPublicID != "" || org.PANCardURL != "") {
+		org.PANCardStatus = "uploaded"
+	}
+
+	var setups []models.OrganizerSetup
+	config.DB.Where("organizer_id = ?", id).Find(&setups)
+
+	return c.JSON(fiber.Map{
+		"organizer": org,
+		"profile":   profile,
+		"setups":    setups,
+	})
+}
+
+func UpdateCategoryStatus(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var body struct {
+		Category string `json:"category"`
+		Status   string `json:"status"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
+	}
+
+	if err := organizersvc.UpdateCategoryStatus(id, body.Category, body.Status); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after status update\n")
+
+	return c.JSON(fiber.Map{"message": "status updated for " + body.Category})
+}
+
+func DeleteOrganizer(c *fiber.Ctx) error {
+	id := c.Params("id")
+
+	// SECURITY: Use cascade delete to prevent orphaned records
+	cascadeErr := admin.CascadeDeleteOrganizer(id)
+	if cascadeErr != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to delete organizer", "details": cascadeErr.Error()})
+	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after delete\n")
+
+	return c.JSON(fiber.Map{"message": "organizer and all related data deleted securely"})
+}
+
+func UpdateOrganizer(c *fiber.Ctx) error {
+	id := c.Params("id")
+
+	var payload struct {
+		Organizer models.Organizer        `json:"organizer"`
+		Profile   models.OrganizerProfile `json:"profile"`
+		Setups    []models.OrganizerSetup `json:"setups"`
+	}
+
+	if err := c.BodyParser(&payload); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
+	}
+
+	config.DB.Model(&models.Organizer{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"email": payload.Organizer.Email,
+		"name":  payload.Organizer.Name,
+	})
+
+	var existingProfile models.OrganizerProfile
+	err := config.DB.Where("organizer_id = ?", id).First(&existingProfile).Error
+	if err == nil {
+		payload.Profile.ID = existingProfile.ID
+		payload.Profile.OrganizerID = id
+		config.DB.Save(&payload.Profile)
+	} else {
+		payload.Profile.OrganizerID = id
+		config.DB.Create(&payload.Profile)
+	}
+
+	for _, s := range payload.Setups {
+		if s.ID != "" {
+			config.DB.Model(&models.OrganizerSetup{}).Where("id = ?", s.ID).Updates(&s)
+		}
+	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after update\n")
+
+	return c.JSON(fiber.Map{"message": "organizer updated successfully"})
+}

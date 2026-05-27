@@ -4,6 +4,7 @@ import (
 	"context"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/cache"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -37,6 +38,8 @@ func CreateProfile(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheMgr := cache.NewCacheManager()
+	cacheMgr.InvalidateEntityType("organizer")
 	return c.JSON(profile)
 }
 
@@ -44,6 +47,11 @@ func GetProfile(c *fiber.Ctx) error {
 	organizerID, ok := c.Locals("organizerId").(string)
 	if !ok || organizerID == "" {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	cm := cache.NewCacheManager()
+	if cached, ok := cm.GetEntity("organizer", organizerID); ok {
+		return c.JSON(cached)
 	}
 
 	objID, err := primitive.ObjectIDFromHex(organizerID)
@@ -67,10 +75,12 @@ func GetProfile(c *fiber.Ctx) error {
 				CreatedAt:   time.Now(),
 				UpdatedAt:   time.Now(),
 			}
+			cm.SetEntity("organizer", organizerID, defaultProfile, cache.TTLMedium)
 			return c.JSON(defaultProfile)
 		}
 		return c.Status(404).JSON(fiber.Map{"error": "profile not found"})
 	}
+	cm.SetEntity("organizer", organizerID, profile, cache.TTLMedium)
 	return c.JSON(profile)
 }
 
@@ -112,5 +122,7 @@ func UpdateProfile(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheMgr := cache.NewCacheManager()
+	cacheMgr.InvalidateEntityType("organizer")
 	return c.JSON(fiber.Map{"message": "profile updated"})
 }

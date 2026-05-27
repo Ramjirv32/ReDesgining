@@ -3,6 +3,7 @@ package bookingctrl
 import (
 	"context"
 	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
@@ -303,6 +304,21 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 		_, _ = config.SlotLocksCol.DeleteOne(ctx, bson.M{"booking_id": booking.ID})
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+
+	// ✅ CACHE INVALIDATION: Booking was created, invalidate user's booking list cache
+	if req.UserID != "" {
+		cache.GlobalCache.Delete("user:bookings:" + req.UserID)
+		fmt.Printf("[Cache] Invalidated booking list for user %s\n", req.UserID)
+	}
+
+	// ✅ CACHE INVALIDATION: Time slot availability changed, clear dining slot cache
+	cache.GlobalCache.Delete("dining:slots:" + req.DiningID + ":" + req.Date + ":" + req.TimeSlot)
+	fmt.Printf("[Cache] Invalidated slot for dining %s on %s at %s\n", req.DiningID, req.Date, req.TimeSlot)
+
+	// Invalidate entire dining listing and detail cache
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("dining")
+	fmt.Printf("[Cache] Invalidated all dining caches after booking creation\n")
 
 	bookingIDStr := booking.ID.Hex()
 

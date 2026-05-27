@@ -229,7 +229,6 @@
       "GSTNumber": { "type": "string", "json": "gstNumber", "bson": "gstNumber" },
       "PAN": { "type": "string", "json": "pan", "bson": "pan" },
       "PANName": { "type": "string", "json": "panName", "bson": "panName" },
-      "PANDOB": { "type": "string", "json": "panDOB", "bson": "panDOB" },
       "PANCardURL": { "type": "string", "json": "panCardUrl", "bson": "panCardUrl" },
       "BackupEmail": { "type": "string", "json": "backupEmail", "bson": "backupEmail" },
       "BackupPhone": { "type": "string", "json": "backupPhone", "bson": "backupPhone" },

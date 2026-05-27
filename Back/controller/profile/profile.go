@@ -2,6 +2,8 @@ package profile
 
 import (
 	"context"
+	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	profilesvc "ticpin-backend/services/profile"
@@ -40,6 +42,11 @@ func UpdateProfile(c *fiber.Ctx) error {
 	if err := profilesvc.Update(c.Params("userId"), &p); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("user")
+	fmt.Printf("[Cache] Invalidated user profile cache\n")
+
 	return c.JSON(fiber.Map{"message": "profile updated"})
 }
 

@@ -36,7 +36,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	h.Write([]byte(dataStr))
 	expectedSignature := base64.StdEncoding.EncodeToString(h.Sum(nil))
 
-	if signature != "" && signature != expectedSignature {
+	if signature == "" || signature != expectedSignature {
 		fmt.Printf("DEBUG: Cashfree Webhook Signature Mismatch - Got: %s, Expected: %s\n", signature, expectedSignature)
 		return c.Status(400).JSON(fiber.Map{"error": "invalid signature"})
 	}

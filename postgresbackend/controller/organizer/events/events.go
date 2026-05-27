@@ -1,0 +1,182 @@
+package events
+
+import (
+	"fmt"
+	"strings"
+	"ticpin-backend/config"
+	orgauth "ticpin-backend/controller/organizer/auth"
+	"ticpin-backend/models"
+	organizersvc "ticpin-backend/services/organizer"
+	verifysvc "ticpin-backend/services/verification"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+func EventsLogin(c *fiber.Ctx) error {
+	return orgauth.Login(c)
+}
+
+func EventsSignin(c *fiber.Ctx) error {
+	return orgauth.Login(c)
+}
+
+func VerifyOTP(c *fiber.Ctx) error {
+	var req struct {
+		Email string `json:"email"`
+		OTP   string `json:"otp"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	org, err := organizersvc.VerifyOTP(req.Email, req.OTP, "events")
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	isAdmin := organizersvc.IsAdmin(*org)
+	role := "organizer"
+	if isAdmin {
+		role = "admin"
+	}
+
+	identifier := org.Email
+	if identifier == "" {
+		identifier = org.Phone
+	}
+
+	if err := config.SetAuthCookies(c, org.ID, identifier, role, "events", isAdmin, org.CategoryStatus); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "session error"})
+	}
+
+	return c.JSON(fiber.Map{
+		"id":             org.ID,
+		"email":          identifier,
+		"categoryStatus": org.CategoryStatus,
+		"isAdmin":        isAdmin,
+	})
+}
+
+func EventsSetup(c *fiber.Ctx) error {
+	authOrgID, ok := c.Locals("organizerId").(string)
+	if !ok || authOrgID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var payload struct {
+		OrgType       string   `json:"orgType"`
+		Phone         string   `json:"phone"`
+		BankAccountNo string   `json:"bankAccountNo"`
+		BankIfsc      string   `json:"bankIfsc"`
+		BankName      string   `json:"bankName"`
+		AccountHolder string   `json:"accountHolder"`
+		GSTNumber     string   `json:"gstNumber"`
+		GSTList       []string `json:"gstList"`
+		PAN           string   `json:"pan"`
+		PANName       string   `json:"panName"`
+		PANCardURL    string   `json:"panCardUrl"`
+		BackupEmail   string   `json:"backupEmail"`
+		BackupPhone   string   `json:"backupPhone"`
+	}
+	if err := c.BodyParser(&payload); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	setup := &models.OrganizerSetup{
+		OrganizerID:   authOrgID,
+		Category:      "events",
+		OrgType:       payload.OrgType,
+		Phone:         payload.Phone,
+		BankAccountNo: payload.BankAccountNo,
+		BankIfsc:      payload.BankIfsc,
+		BankName:      payload.BankName,
+		AccountHolder: payload.AccountHolder,
+		GSTNumber:     payload.GSTNumber,
+		PAN:           payload.PAN,
+		PANName:       payload.PANName,
+		PANCardURL:    payload.PANCardURL,
+		BackupEmail:   payload.BackupEmail,
+		BackupPhone:   payload.BackupPhone,
+		GSTList:       payload.GSTList,
+	}
+	if err := organizersvc.CheckPANDuplicate(payload.PAN, authOrgID); err != nil {
+		if err.Error() == "pan_already_used" {
+			return c.Status(400).JSON(fiber.Map{"error": "pan_already_used"})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	if err := organizersvc.SaveSetup(setup); err != nil {
+		if err.Error() == "pan_mismatch" || strings.Contains(err.Error(), "invalid") || err.Error() == "pan_already_used" {
+			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"message": "setup saved", "status": "pending"})
+}
+
+func ResendOTP(c *fiber.Ctx) error {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := c.BodyParser(&req); err != nil || req.Email == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "email required"})
+	}
+	if err := organizersvc.SendOTP(req.Email, "events"); err != nil {
+		if strings.HasPrefix(err.Error(), "cooldown:") {
+			seconds := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": fmt.Sprintf("Please wait %s seconds before resending OTP", seconds)})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": "failed to send otp"})
+	}
+	return c.JSON(fiber.Map{"message": "otp sent"})
+}
+
+func SubmitVerification(c *fiber.Ctx) error {
+	authOrgID, ok := c.Locals("organizerId").(string)
+	if !ok || authOrgID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var v models.EventVerification
+	if err := c.BodyParser(&v); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	v.OrganizerID = authOrgID
+	if err := verifysvc.SubmitEventVerification(&v); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.Status(201).JSON(fiber.Map{"message": "verification submitted"})
+}
+
+func GoogleAuth(c *fiber.Ctx) error {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if req.Email == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "email required"})
+	}
+
+	org, err := organizersvc.GoogleAuth(req.Email)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	isAdmin := organizersvc.IsAdmin(*org)
+	role := "organizer"
+	if isAdmin {
+		role = "admin"
+	}
+	if err := config.SetAuthCookies(c, org.ID, org.Email, role, "events", isAdmin, org.CategoryStatus); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "session error"})
+	}
+
+	return c.JSON(fiber.Map{
+		"id":             org.ID,
+		"email":          org.Email,
+		"categoryStatus": org.CategoryStatus,
+		"isAdmin":        isAdmin,
+	})
+}

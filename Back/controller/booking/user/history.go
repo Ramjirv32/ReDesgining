@@ -99,24 +99,48 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		var plays []models.PlayBooking
 		if cursor.All(ctx, &plays) == nil {
 			for _, b := range plays {
+				playImage := ""
+				venueAddress := ""
+				googleMapLink := ""
+				if config.PlaysCol != nil {
+					var play models.Play
+					if err := config.PlaysCol.FindOne(ctx, bson.M{"_id": b.PlayID}).Decode(&play); err == nil {
+						if play.LandscapeImageURL != "" {
+							playImage = play.LandscapeImageURL
+						} else {
+							playImage = play.PortraitImageURL
+						}
+						venueAddress = play.VenueAddress
+						googleMapLink = play.GoogleMapLink
+					}
+				}
+				courtName := ""
+				if len(b.Tickets) > 0 {
+					courtName = b.Tickets[0].Category
+				}
 				allBookings = append(allBookings, fiber.Map{
-					"id":           b.BookingID,
-					"booking_id":   b.BookingID,
-					"category":     "play",
-					"venue_name":   b.VenueName,
-					"date":         b.Date,
-					"slot":         b.Slot,
-					"order_amount": b.OrderAmount,
-					"grand_total":  b.GrandTotal,
-					"status":       b.Status,
-					"booked_at":    b.BookedAt,
-					"user_name":    b.UserName,
-					"user_phone":   b.UserPhone,
-					"address":      b.Address,
-					"city":         b.City,
-					"state":        b.State,
-					"pincode":      b.Pincode,
-					"nationality":  b.Nationality,
+					"id":              b.BookingID,
+					"booking_id":      b.BookingID,
+					"category":        "play",
+					"venue_name":      b.VenueName,
+					"date":            b.Date,
+					"slot":            b.Slot,
+					"order_amount":    b.OrderAmount,
+					"grand_total":     b.GrandTotal,
+					"status":          b.Status,
+					"booked_at":       b.BookedAt,
+					"user_name":       b.UserName,
+					"user_phone":      b.UserPhone,
+					"address":         b.Address,
+					"city":            b.City,
+					"state":           b.State,
+					"pincode":         b.Pincode,
+					"nationality":     b.Nationality,
+					"play_image":      playImage,
+					"court_name":      courtName,
+					"venue_address":   venueAddress,
+					"tickets":         b.Tickets,
+					"google_map_link": googleMapLink,
 				})
 			}
 		}
@@ -210,17 +234,41 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 				if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
 					continue
 				}
+				playImage := ""
+				venueAddress := ""
+				googleMapLink := ""
+				if config.PlaysCol != nil {
+					var play models.Play
+					if err := config.PlaysCol.FindOne(ctx, bson.M{"_id": b.PlayID}).Decode(&play); err == nil {
+						if play.LandscapeImageURL != "" {
+							playImage = play.LandscapeImageURL
+						} else {
+							playImage = play.PortraitImageURL
+						}
+						venueAddress = play.VenueAddress
+						googleMapLink = play.GoogleMapLink
+					}
+				}
+				courtName := ""
+				if len(b.Tickets) > 0 {
+					courtName = b.Tickets[0].Category
+				}
 				allBookings = append(allBookings, fiber.Map{
-					"id":           b.BookingID,
-					"booking_id":   b.BookingID,
-					"category":     "play",
-					"venue_name":   b.VenueName,
-					"date":         b.Date,
-					"slot":         b.Slot,
-					"order_amount": b.OrderAmount,
-					"grand_total":  b.GrandTotal,
-					"status":       b.Status,
-					"booked_at":    b.BookedAt,
+					"id":              b.BookingID,
+					"booking_id":      b.BookingID,
+					"category":        "play",
+					"venue_name":      b.VenueName,
+					"date":            b.Date,
+					"slot":            b.Slot,
+					"order_amount":    b.OrderAmount,
+					"grand_total":     b.GrandTotal,
+					"status":          b.Status,
+					"booked_at":       b.BookedAt,
+					"play_image":      playImage,
+					"court_name":      courtName,
+					"venue_address":   venueAddress,
+					"tickets":         b.Tickets,
+					"google_map_link": googleMapLink,
 				})
 			}
 		}

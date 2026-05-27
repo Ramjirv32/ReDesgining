@@ -44,7 +44,7 @@ func UpdateCategoryStatus(organizerID, category, status string) error {
 	}
 
 	rolesKey := "roles." + category
-	_, err = setupCollection.UpdateOne(setupCtx, bson.M{"organizer_id": objID}, bson.M{
+	_, err = setupCollection.UpdateOne(setupCtx, bson.M{"organizerId": objID}, bson.M{
 		"$set": bson.M{
 			rolesKey: bson.M{
 				"status":            roleStatus,

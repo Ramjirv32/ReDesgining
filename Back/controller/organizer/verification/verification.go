@@ -2,6 +2,7 @@ package verification
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"ticpin-backend/config"
@@ -166,7 +167,6 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 	var req struct {
 		PAN  string `json:"pan"`
 		Name string `json:"name"`
-		DOB  string `json:"dob"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
@@ -193,7 +193,7 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 		}
 	}
 
-	result, err := verification.VerifyPAN(req.PAN, req.Name, req.DOB, organizerID)
+	result, err := verification.VerifyPAN(req.PAN, req.Name, organizerID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error(), "details": result})
 	}
@@ -209,7 +209,6 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 		"$set": bson.M{
 			"pan":          req.PAN,
 			"panName":      req.Name,
-			"panDOB":       req.DOB,
 			"panVerified":  true,
 			"verifiedName": result.Name,
 			"updatedAt":    time.Now(),
@@ -231,10 +230,39 @@ func FetchGSTHandler(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "pan is required"})
 	}
 
+	// Check if already fetched GSTINs for same PAN in the local DB
+	if existing, err := organizersvc.GetExistingSetup(organizerID); err == nil && existing != nil {
+		if strings.ToUpper(existing.PAN) == strings.ToUpper(pan) && existing.GSTFetched {
+			cachedResult := &verification.GSTListResponse{
+				Status:         "SUCCESS",
+				Message:        "GSTs retrieved from cache",
+				PAN:            existing.PAN,
+				GSTINList:      existing.FetchedGSTs,
+			}
+			return c.JSON(fiber.Map{"status": "SUCCESS", "data": cachedResult})
+		}
+	}
+
 	result, err := verification.FetchGST(pan, organizerID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+
+	// Persist the fetched GSTs in the database immediately
+	objID, _ := primitive.ObjectIDFromHex(organizerID)
+	collection := config.GetDB().Collection("organizer_setups")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	filter := bson.M{"organizerId": objID}
+	update := bson.M{
+		"$set": bson.M{
+			"gstFetched":  true,
+			"fetchedGsts": result.GSTINList,
+			"updatedAt":   time.Now(),
+		},
+	}
+	_, _ = collection.UpdateOne(ctx, filter, update)
 
 	return c.JSON(fiber.Map{"status": "SUCCESS", "data": result})
 }

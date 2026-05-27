@@ -4,6 +4,8 @@ Back/.env
 Back/.env.local
 Back/vendor/
 Secure key API.txt
+API.txt
+*.zip
 
 # Frontend
 ticpin/node_modules/

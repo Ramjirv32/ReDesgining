@@ -86,7 +86,9 @@ func ConnectDB() error {
 	DonationsCol = db.Collection("donations")
 
 	fmt.Println("Database collections initialized")
-	CreateIndexes()
+	if err := CreateIndexes(); err != nil {
+		return fmt.Errorf("index creation failed: %v", err)
+	}
 	return nil
 }
 
@@ -94,27 +96,40 @@ func GetDB() *mongo.Database {
 	return MongoClient.Database("tt")
 }
 
-func CreateIndexes() {
+func CreateIndexes() error {
 	fmt.Println("Creating indexes...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	UsersCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Users indexes
+	_, err := UsersCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "phone", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "createdAt", Value: -1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create users indexes: %v", err)
+	}
 
-	ProfilesCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Profiles indexes
+	_, err = ProfilesCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "phone", Value: 1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create profiles indexes: %v", err)
+	}
 
-	OrgsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Organizations indexes
+	_, err = OrgsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "email", Value: 1}},
 		Options: options.Index().SetUnique(true),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create organizers indexes: %v", err)
+	}
 
+	// Events, Plays, Dinings indexes
 	for _, col := range []*mongo.Collection{EventsCol, PlaysCol, DiningsCol} {
 		_, err := col.Indexes().CreateMany(ctx, []mongo.IndexModel{
 			{Keys: bson.D{{Key: "organizer_id", Value: 1}}},
@@ -124,26 +139,31 @@ func CreateIndexes() {
 			{Keys: bson.D{{Key: "createdAt", Value: -1}}},
 		})
 		if err != nil {
-			fmt.Printf("Error creating indexes for %s: %v\n", col.Name(), err)
-		} else {
-			fmt.Printf("Indexes created for %s\n", col.Name())
+			return fmt.Errorf("failed to create indexes for %s: %v", col.Name(), err)
 		}
+		fmt.Printf("✓ Indexes created for %s\n", col.Name())
 	}
 
-	_, err := PlaysCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Extra Plays indexes
+	_, err = PlaysCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "opening_time", Value: 1}}},
 		{Keys: bson.D{{Key: "closing_time", Value: 1}}},
 	})
 	if err != nil {
-		fmt.Printf("Error creating extra indexes for plays: %v\n", err)
+		return fmt.Errorf("failed to create extra indexes for plays: %v", err)
 	}
 
-	PassesCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Passes indexes
+	_, err = PassesCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "user_id", Value: 1}}},
 		{Keys: bson.D{{Key: "status", Value: 1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create passes indexes: %v", err)
+	}
 
-	PlayBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Play Bookings indexes
+	_, err = PlayBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{
 			{Key: "play_id", Value: 1},
 			{Key: "user_email", Value: 1},
@@ -153,9 +173,12 @@ func CreateIndexes() {
 		{Keys: bson.D{{Key: "user_email", Value: 1}}},
 		{Keys: bson.D{{Key: "booked_at", Value: -1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create play_bookings indexes: %v", err)
+	}
 
-	// Unified slot lock unique index
-	SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Slot Locks indexes
+	_, err = SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{
 			{Key: "type", Value: 1},
 			{Key: "reference_id", Value: 1},
@@ -165,41 +188,57 @@ func CreateIndexes() {
 		},
 		Options: options.Index().SetUnique(true),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create slot_locks unique index: %v", err)
+	}
 
-	// Add lock_key index for efficient lookups
-	SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Slot Locks lock_key index
+	_, err = SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{
 			{Key: "lock_key", Value: 1},
 			{Key: "type", Value: 1},
 		},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create slot_locks lock_key index: %v", err)
+	}
 
-	// Add reference_id index for efficient lookups
-	SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Slot Locks reference_id index
+	_, err = SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{
 			{Key: "reference_id", Value: 1},
 			{Key: "type", Value: 1},
 		},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create slot_locks reference_id index: %v", err)
+	}
 
-	SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Slot Locks TTL index
+	_, err = SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "expires_at", Value: 1}},
 		Options: options.Index().SetExpireAfterSeconds(0),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create slot_locks TTL index: %v", err)
+	}
 
-	SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Slot Locks booking_id index
+	_, err = SlotLocksCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "booking_id", Value: 1}},
-		// Removed SetUnique(true) - multiple locks can share same booking_id for multi-slot/multi-court bookings
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create slot_locks booking_id index: %v", err)
+	}
 
-	EventBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Event Bookings indexes
+	_, err = EventBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{
 			{Key: "event_id", Value: 1},
 			{Key: "user_email", Value: 1},
 		}},
 		{Keys: bson.D{{Key: "user_email", Value: 1}}},
 		{Keys: bson.D{{Key: "booked_at", Value: -1}}},
-		// Add capacity checking indexes
 		{Keys: bson.D{
 			{Key: "event_id", Value: 1},
 			{Key: "status", Value: 1},
@@ -210,8 +249,12 @@ func CreateIndexes() {
 			{Key: "tickets.category", Value: 1},
 		}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create event_bookings indexes: %v", err)
+	}
 
-	DiningBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Dining Bookings indexes
+	_, err = DiningBookingsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{
 			{Key: "dining_id", Value: 1},
 			{Key: "user_email", Value: 1},
@@ -220,45 +263,82 @@ func CreateIndexes() {
 		}},
 		{Keys: bson.D{{Key: "user_email", Value: 1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create dining_bookings indexes: %v", err)
+	}
 
-	NotificationsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Notifications indexes
+	_, err = NotificationsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "recipient_ids", Value: 1}}},
 		{Keys: bson.D{{Key: "target_type", Value: 1}}},
 		{Keys: bson.D{{Key: "createdAt", Value: -1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create notifications indexes: %v", err)
+	}
 
-	PassesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Passes QR token index
+	_, err = PassesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "qr_token", Value: 1}},
 		Options: options.Index().SetUnique(true).SetSparse(true),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create passes qr_token index: %v", err)
+	}
 
-	CouponsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Coupons indexes
+	_, err = CouponsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "code", Value: 1}},
 		Options: options.Index().SetUnique(true),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create coupons indexes: %v", err)
+	}
 
-	OffersCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Offers indexes
+	_, err = OffersCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "entity_ids", Value: 1}, {Key: "applies_to", Value: 1}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create offers indexes: %v", err)
+	}
 
-	ChatSessionsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Chat Sessions indexes
+	_, err = ChatSessionsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "session_id", Value: 1}},
 		Options: options.Index().SetUnique(true),
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create chat_sessions session_id index: %v", err)
+	}
 
-	ChatSessionsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	_, err = ChatSessionsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "updated_at", Value: -1}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create chat_sessions user_id index: %v", err)
+	}
 
-	ChatMessagesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+	// Chat Messages indexes
+	_, err = ChatMessagesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "session_id", Value: 1}, {Key: "created_at", Value: 1}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create chat_messages indexes: %v", err)
+	}
 
-	DonationsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+	// Donations indexes
+	_, err = DonationsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "userId", Value: 1}}},
 		{Keys: bson.D{{Key: "bookingId", Value: 1}}},
 		{Keys: bson.D{{Key: "createdAt", Value: -1}}},
 	})
+	if err != nil {
+		return fmt.Errorf("failed to create donations indexes: %v", err)
+	}
+
+	fmt.Println("✓ All database indexes created successfully")
+	return nil
 }
 
 func IsDuplicateKeyError(err error) bool {

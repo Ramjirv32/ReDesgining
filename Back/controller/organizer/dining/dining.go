@@ -1,6 +1,7 @@
 package dining
 
 import (
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	organizersvc "ticpin-backend/services/organizer"
@@ -114,7 +115,6 @@ func DiningSetup(c *fiber.Ctx) error {
 		GSTList       []string `json:"gstList"`
 		PAN           string   `json:"pan"`
 		PANName       string   `json:"panName"`
-		PANDOB        string   `json:"panDOB"`
 		PANCardURL    string   `json:"panCardUrl"`
 		BackupEmail   string   `json:"backupEmail"`
 		BackupPhone   string   `json:"backupPhone"`
@@ -135,7 +135,6 @@ func DiningSetup(c *fiber.Ctx) error {
 		GSTNumber:     payload.GSTNumber,
 		PAN:           payload.PAN,
 		PANName:       payload.PANName,
-		PANDOB:        payload.PANDOB,
 		PANCardURL:    payload.PANCardURL,
 		BackupEmail:   payload.BackupEmail,
 		BackupPhone:   payload.BackupPhone,
@@ -148,8 +147,8 @@ func DiningSetup(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	if err := organizersvc.SaveSetup(setup); err != nil {
-		if err.Error() == "pan_mismatch" {
-			return c.Status(400).JSON(fiber.Map{"error": "pan_mismatch"})
+		if err.Error() == "pan_mismatch" || strings.Contains(err.Error(), "invalid") || err.Error() == "pan_already_used" {
+			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 		}
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}

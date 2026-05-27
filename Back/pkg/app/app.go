@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	cacheUtil "ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/middleware"
 	adminroutes "ticpin-backend/routes/admin"
@@ -47,6 +48,8 @@ func InitApp() *fiber.App {
 	// Initialize dependencies
 	if err := config.ConnectDB(); err != nil {
 		stdlog.Println("MongoDB connection error:", err)
+	} else {
+		cacheUtil.WatchDatabaseChanges(config.MongoClient, "tt")
 	}
 
 	if err := config.InitCloudinary(); err != nil {
@@ -80,17 +83,34 @@ func InitApp() *fiber.App {
 		return err
 	})
 
-	// Security Middleware
+	// SECURITY: Audit middleware for sensitive operations
+	app.Use(middleware.SecurityAuditMiddleware)
+
+	// Security Middleware - CORS enforcement (applies to ALL environments)
 	app.Use(func(c *fiber.Ctx) error {
 		origin := c.Get("Origin")
-		if c.IP() == "127.0.0.1" || c.IP() == "::1" || os.Getenv("VERCEL") == "1" {
+		
+		// Allow localhost in development
+		if c.IP() == "127.0.0.1" || c.IP() == "::1" {
 			return c.Next()
 		}
+		
 		allowedOrigins := []string{
 			"https://re-desgining.vercel.app",
 			"https://ticpin.in",
 			"http://localhost:3000",
 		}
+		
+		// In development, also allow HTTP localhost variants
+		if os.Getenv("ENV") != "production" {
+			allowedOrigins = append(allowedOrigins, 
+				"http://localhost:3001",
+				"http://127.0.0.1:3000",
+				"http://127.0.0.1:3001",
+			)
+		}
+		
+		// Check if origin is in whitelist
 		if origin != "" {
 			allowed := false
 			for _, allowedOrigin := range allowedOrigins {
@@ -100,6 +120,7 @@ func InitApp() *fiber.App {
 				}
 			}
 			if !allowed {
+				log.Warn().Str("origin", origin).Msg("CORS: Origin not allowed")
 				return c.Status(403).JSON(fiber.Map{"error": "origin not allowed"})
 			}
 		}

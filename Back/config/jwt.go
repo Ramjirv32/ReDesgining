@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"log"
 	"os"
 	"time"
 
@@ -17,6 +19,9 @@ var (
 )
 
 func InitJWT(secret string, isProd bool) {
+	if len(secret) < 32 {
+		log.Fatal("FATAL: JWT_SECRET must be at least 32 characters long for security")
+	}
 	jwtSecretCached = []byte(secret)
 	isProdCached = isProd
 	initializedConfig = true
@@ -25,12 +30,40 @@ func InitJWT(secret string, isProd bool) {
 func JWTSecret() []byte {
 	if !initializedConfig {
 		s := os.Getenv("JWT_SECRET")
-		if s == "" {
-			s = "ticpin-secret-change-in-production"
+		
+		// In production, MUST be set
+		if s == "" && os.Getenv("ENV") == "production" {
+			log.Fatal("FATAL: JWT_SECRET environment variable must be set in production. " +
+				"Generate a secure 32+ character random string with: openssl rand -base64 32")
 		}
+		
+		// In development, generate random secret
+		if s == "" {
+			log.Println("WARNING: JWT_SECRET not set in development. Using generated secret.")
+			s = "dev-secret-" + time.Now().Format("20060102150405") // Unique per startup
+		}
+		
+		// Validate minimum length
+		if len(s) < 32 {
+			log.Fatal("FATAL: JWT_SECRET must be at least 32 characters long for security")
+		}
+		
 		jwtSecretCached = []byte(s)
+		initializedConfig = true
 	}
 	return jwtSecretCached
+}
+
+// ValidateJWTConfiguration checks JWT configuration on startup
+func ValidateJWTConfiguration() error {
+	secret := JWTSecret()
+	if len(secret) < 32 {
+		return errors.New("JWT secret must be at least 32 characters")
+	}
+	if os.Getenv("ENV") == "production" && os.Getenv("JWT_SECRET") == "" {
+		return errors.New("JWT_SECRET environment variable must be set in production")
+	}
+	return nil
 }
 
 func IsProduction() bool {

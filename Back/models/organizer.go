@@ -39,13 +39,14 @@ type OrganizerSetup struct {
 	GSTNumber     string             `bson:"gstNumber" json:"gstNumber"`
 	PAN           string             `bson:"pan" json:"pan"`
 	PANName       string             `bson:"panName" json:"panName"`
-	PANDOB        string             `bson:"panDOB" json:"panDOB"`
 	PANCardURL    string             `bson:"panCardUrl" json:"panCardUrl"`
 	BackupEmail   string             `bson:"backupEmail" json:"backupEmail"`
 	BackupPhone   string             `bson:"backupPhone" json:"backupPhone"`
 	PANVerified   bool               `bson:"panVerified" json:"panVerified"`
 	VerifiedName  string             `bson:"verifiedName" json:"verifiedName"`
 	GSTList       []string           `bson:"gstList" json:"gstList"`
+	GSTFetched    bool               `bson:"gstFetched" json:"gstFetched"`
+	FetchedGSTs   []GSTAccount       `bson:"fetchedGsts" json:"fetchedGsts"`
 	CreatedAt     time.Time          `bson:"createdAt" json:"createdAt"`
 	UpdatedAt     time.Time          `bson:"updatedAt" json:"updatedAt"`
 }

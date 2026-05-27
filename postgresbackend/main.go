@@ -1,0 +1,81 @@
+package main
+
+import (
+	stdlog "log"
+	"os"
+	"os/signal"
+	"syscall"
+	"ticpin-backend/cache"
+	"ticpin-backend/config"
+	"ticpin-backend/pkg/app"
+	passsvc "ticpin-backend/services/pass"
+	"ticpin-backend/worker"
+	"time"
+
+	"github.com/joho/godotenv"
+	"github.com/rs/zerolog/log"
+)
+
+func main() {
+	// Load environment variables from .env file
+	_ = godotenv.Load()
+	config.InitConfig()
+	cache.InitRedis()
+	// Validate JWT configuration on startup
+	if err := config.ValidateJWTConfiguration(); err != nil {
+		stdlog.Fatalf("JWT Configuration Error: %v", err)
+	}
+
+	fiberApp := app.InitApp()
+
+	// Start background pass expiration runner
+	go func() {
+		// Wait a brief moment for database initialization to stabilize
+		time.Sleep(5 * time.Second)
+		log.Info().Msg("[Pass-Expiry] Running initial pass expiry cleanup...")
+		if err := passsvc.ExpireOld(); err != nil {
+			log.Error().Err(err).Msg("[Pass-Expiry] Initial pass expiry cleanup failed")
+		}
+
+		ticker := time.NewTicker(1 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			log.Info().Msg("[Pass-Expiry] Running periodic pass expiry cleanup...")
+			if err := passsvc.ExpireOld(); err != nil {
+				log.Error().Err(err).Msg("[Pass-Expiry] Periodic pass expiry cleanup failed")
+			}
+		}
+	}()
+
+
+	port := config.Cfg.Port
+
+	go func() {
+		if err := fiberApp.Listen(":" + port); err != nil {
+			log.Printf("Listen: %v", err)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
+
+	log.Info().Msg("Shutting down server...")
+	if os.Getenv("VERCEL") != "1" {
+		worker.Shutdown()
+	}
+
+	if err := fiberApp.ShutdownWithTimeout(10 * time.Second); err != nil {
+		stdlog.Printf("Shutdown: %v", err)
+	}
+
+	// Gracefully disconnect PostgreSQL
+	if config.DB != nil {
+		sqlDB, err := config.DB.DB()
+		if err == nil {
+			sqlDB.Close()
+			stdlog.Println("PostgreSQL connection closed")
+		}
+	}
+	log.Info().Msg("Server exited")
+}

@@ -2,10 +2,13 @@ package adminusers
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	admin "ticpin-backend/services/admin"
 
 	"github.com/gofiber/fiber/v2"
 	"go.mongodb.org/mongo-driver/bson"
@@ -51,6 +54,11 @@ func UpdateUser(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("user")
+	fmt.Printf("[Cache] Invalidated user cache after update\n")
+
 	return c.JSON(fiber.Map{"message": "user updated"})
 }
 
@@ -59,12 +67,14 @@ func DeleteUser(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid user id"})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if _, err := config.GetDB().Collection("users").DeleteOne(ctx, bson.M{"_id": id}); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+
+	// SECURITY: Use soft delete to preserve booking history and audit trail
+	deleteErr := admin.CascadeDeleteUser(id)
+	if deleteErr != nil {
+		return c.Status(500).JSON(fiber.Map{"error": deleteErr.Error()})
 	}
-	return c.JSON(fiber.Map{"message": "user deleted"})
+
+	return c.JSON(fiber.Map{"message": "user deleted securely - booking history preserved"})
 }
 
 func GetUserBookings(c *fiber.Ctx) error {

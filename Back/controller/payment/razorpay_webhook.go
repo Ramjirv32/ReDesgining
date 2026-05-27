@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
+	paymentsvc "ticpin-backend/services/payment"
 	passservice "ticpin-backend/services/pass"
 	profileservice "ticpin-backend/services/profile"
 	"time"
@@ -21,6 +22,29 @@ import (
 )
 
 func RazorpayWebhook(c *fiber.Ctx) error {
+	// SECURITY: Verify webhook IP is from Razorpay (if configured)
+	if verifyIP := os.Getenv("RAZORPAY_WEBHOOK_IP_WHITELIST"); verifyIP == "true" {
+		clientIP := c.IP()
+		// Razorpay IP ranges (add to environment as needed)
+		allowedIPs := []string{
+			"35.154.76.140",
+			"35.154.76.172", 
+			"54.163.192.237",
+			// Add more as documented by Razorpay
+		}
+		allowed := false
+		for _, ip := range allowedIPs {
+			if clientIP == ip {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			fmt.Printf("WARNING: Webhook from unauthorized IP: %s\n", clientIP)
+			return c.Status(403).JSON(fiber.Map{"error": "unauthorized ip"})
+		}
+	}
+
 	signature := c.Get("X-Razorpay-Signature")
 	secret := os.Getenv("RAZORPAY_WEBHOOK_SECRET")
 
@@ -41,15 +65,26 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 	}
 
 	var event struct {
-		Event   string                 `json:"event"`
-		Payload map[string]interface{} `json:"payload"`
+		ID        string                 `json:"id"`
+		CreatedAt int64                  `json:"created_at"`
+		Event     string                 `json:"event"`
+		Payload   map[string]interface{} `json:"payload"`
 	}
 
 	if err := c.BodyParser(&event); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "cannot parse body"})
 	}
 
-	fmt.Printf("DEBUG: Received Razorpay Webhook Event: %s\n", event.Event)
+	// SECURITY: Prevent duplicate webhook processing (idempotency)
+	if paymentsvc.IsWebhookProcessed(event.ID) {
+		fmt.Printf("DEBUG: Duplicate webhook detected and ignored: %s\n", event.ID)
+		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "duplicate webhook"})
+	}
+	
+	// Mark this webhook as processed
+	paymentsvc.MarkWebhookProcessed(event.ID)
+
+	fmt.Printf("DEBUG: Received Razorpay Webhook Event: %s (ID: %s)\n", event.Event, event.ID)
 
 	// Handle different Razorpay events
 	switch event.Event {

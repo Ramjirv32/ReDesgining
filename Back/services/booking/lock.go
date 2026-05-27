@@ -179,3 +179,19 @@ func GetUserActiveLocks(ctx context.Context, lockKey string, lockType string) ([
 
 	return locks, nil
 }
+
+func UnlockAllSlots(ctx context.Context, lockKey string, lockType string) error {
+	if config.SlotLocksCol == nil {
+		return errors.New("database not connected")
+	}
+
+	col := config.SlotLocksCol
+	filter := bson.M{
+		"lock_key":   lockKey,
+		"type":       lockType,
+		"booking_id": bson.M{"$exists": false},
+	}
+
+	_, err := col.DeleteMany(ctx, filter)
+	return err
+}

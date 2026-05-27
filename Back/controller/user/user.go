@@ -4,6 +4,8 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	userservice "ticpin-backend/services/user"
+	"ticpin-backend/cache"
+
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -41,9 +43,16 @@ func LoginUser(c *fiber.Ctx) error {
 }
 
 func GetUser(c *fiber.Ctx) error {
-	u, err := userservice.GetByID(c.Params("id"))
+	userID := c.Params("id")
+	cm := cache.NewCacheManager()
+	if cached, ok := cm.GetEntity("user", userID); ok {
+		return c.JSON(cached)
+	}
+
+	u, err := userservice.GetByID(userID)
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
 	}
+	cm.SetEntity("user", userID, u, cache.TTLMedium)
 	return c.JSON(u)
 }

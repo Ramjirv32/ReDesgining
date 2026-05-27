@@ -3,6 +3,8 @@ package bookingctrl
 import (
 	"context"
 	"fmt"
+
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
@@ -130,6 +132,15 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			}
 		}
 	}
+
+	// Invalidate event cache after successful booking
+	defer func() {
+		if recover() == nil {
+			cm := cache.NewCacheManager()
+			cm.InvalidateEntityType("event")
+			fmt.Printf("[Cache] Invalidated all event caches after booking creation\n")
+		}
+	}()
 
 	if req.UserEmail == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "user_email is required"})

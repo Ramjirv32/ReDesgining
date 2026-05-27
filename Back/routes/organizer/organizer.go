@@ -41,6 +41,7 @@ func OrganizerRoutes(app *fiber.App) {
 
 	app.Post("/api/organizer/upload-pan", middleware.RequireAuth, orgmedia.UploadPANCard)
 	app.Post("/api/organizer/upload-media", middleware.RequireAuth, orgmedia.UploadMedia)
+	app.Post("/api/organizer/upload-profile-photo", middleware.RequireAuth, orgmedia.UploadProfilePhoto)
 
 	app.Post("/api/organizer/send-backup-otp", middleware.RequireAuth, orgver.SendBackupOTPHandler)
 	app.Post("/api/organizer/verify-backup-otp", middleware.RequireAuth, orgver.VerifyBackupOTPHandler)

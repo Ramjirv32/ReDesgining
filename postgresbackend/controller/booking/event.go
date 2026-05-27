@@ -1,0 +1,384 @@
+package bookingctrl
+
+import (
+	"errors"
+	"fmt"
+	"ticpin-backend/cache"
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
+	couponsvc "ticpin-backend/services/coupon"
+	offersvc "ticpin-backend/services/offer"
+	passsvc "ticpin-backend/services/pass"
+	"ticpin-backend/services/payment"
+	"ticpin-backend/worker"
+	"time"
+
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+func CreateEventBooking(c *fiber.Ctx) error {
+	// Check if database is connected
+	if config.DB == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
+	}
+
+	var req struct {
+		UserEmail      string                 `json:"user_email"`
+		UserName       string                 `json:"user_name"`
+		UserPhone      string                 `json:"user_phone"`
+		Address        string                 `json:"address"`
+		City           string                 `json:"city"`
+		State          string                 `json:"state"`
+		Pincode        string                 `json:"pincode"`
+		Nationality    string                 `json:"nationality"`
+		EventID        string                 `json:"event_id"`
+		EventName      string                 `json:"event_name"`
+		Tickets        []models.BookingTicket `json:"tickets"`
+		OrderAmount    float64                `json:"order_amount"`
+		BookingFee     float64                `json:"booking_fee"`
+		CouponCode     string                 `json:"coupon_code"`
+		OfferID        string                 `json:"offer_id"`
+		UserID         string                 `json:"user_id"`
+		PaymentID      string                 `json:"payment_id"`
+		OrderID        string                 `json:"order_id"`
+		Status         string                 `json:"status"`
+		PaymentGateway string                 `json:"payment_gateway"`
+		UseTicpass     bool                   `json:"use_ticpass"`
+	}
+
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request: " + err.Error()})
+	}
+
+	fmt.Printf("DEBUG: CreateEventBooking - EventID: %s, OrderAmount: %.2f, PaymentGateway: %s\n",
+		req.EventID, req.OrderAmount, req.PaymentGateway)
+
+	// Check for existing booking (by payment_id or order_id)
+	var existing models.Booking
+	if req.OrderID != "" || req.PaymentID != "" {
+		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
+		if err == nil {
+			// 1. If it exists and status is already booked, just return it (Idempotency)
+			if existing.Status == "booked" || existing.Status == "confirmed" {
+				return c.Status(200).JSON(fiber.Map{
+					"message":         "booking already confirmed",
+					"booking_id":      existing.BookingID,
+					"id":              existing.ID,
+					"grand_total":     existing.GrandTotal,
+					"discount_amount": existing.DiscountAmount,
+					"status":          existing.Status,
+				})
+			}
+
+			// 2. If it exists as "pending" and we are now confirming it (status "booked" or empty)
+			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
+				// Verify payment before updating status
+				if existing.GrandTotal > 0 && req.PaymentGateway == "razorpay" {
+					if req.PaymentID == "" {
+						return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+					}
+					ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+					if err != nil || !ok {
+						return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+					}
+					okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
+					if err != nil || !okAmount {
+						return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+					}
+				}
+
+				now := time.Now()
+				config.DB.Model(&existing).Updates(map[string]interface{}{
+					"status":     "booked",
+					"payment_id": req.PaymentID,
+					"booked_at":  &now,
+				})
+				return c.Status(200).JSON(fiber.Map{
+					"message":         "booking confirmed",
+					"booking_id":      existing.BookingID,
+					"id":              existing.ID,
+					"grand_total":     existing.GrandTotal,
+					"discount_amount": existing.DiscountAmount,
+					"status":          "booked",
+				})
+			}
+
+			// 3. If it is already pending and we're staging it again (e.g. retry)
+			if existing.Status == "pending" && req.Status == "pending" {
+				return c.Status(200).JSON(fiber.Map{
+					"message":         "booking pending",
+					"booking_id":      existing.BookingID,
+					"id":              existing.ID,
+					"grand_total":     existing.GrandTotal,
+					"discount_amount": existing.DiscountAmount,
+					"status":          existing.Status,
+				})
+			}
+
+			// 4. If booking exists but user cancelled/failed payment, update status
+			if existing.Status == "pending" && (req.Status == "cancelled" || req.Status == "failed") {
+				config.DB.Model(&existing).Update("status", req.Status)
+				return c.Status(200).JSON(fiber.Map{
+					"message": "event booking cancelled",
+					"status":  req.Status,
+				})
+			}
+		}
+	}
+
+	// Invalidate event cache after successful booking
+	defer func() {
+		if recover() == nil {
+			cm := cache.NewCacheManager()
+			cm.InvalidateEntityType("event")
+			fmt.Printf("[Cache] Invalidated all event caches after booking creation\n")
+		}
+	}()
+
+	if req.UserEmail == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "user_email is required"})
+	}
+	if req.UserName == "" || len(req.UserName) < 3 {
+		return c.Status(400).JSON(fiber.Map{"error": "name must be at least 3 characters"})
+	}
+	if req.EventID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "event_id is required"})
+	}
+	if len(req.Tickets) == 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "at least one ticket is required"})
+	}
+
+	var booking models.Booking
+	var discountAmount float64
+	var grandTotal float64
+	var ticpassApplied bool
+
+	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+		// Acquire exclusive advisory lock for the event
+		lockKeyStr := fmt.Sprintf("event_booking:%s", req.EventID)
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
+			return err
+		}
+
+		// Check event capacity to prevent overselling inside transaction
+		var event models.Event
+		if err := tx.Where("id = ?", req.EventID).First(&event).Error; err != nil {
+			return errors.New("event not found")
+		}
+
+		// Calculate current total tickets booked for this event inside transaction
+		var bookings []models.Booking
+		err := tx.Where("event_id = ? AND status IN ?", req.EventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+		if err != nil {
+			return errors.New("failed to check availability")
+		}
+
+		categoryBookings := make(map[string]int)
+		for _, b := range bookings {
+			for _, t := range b.Tickets {
+				categoryBookings[t.Category] += t.Quantity
+			}
+		}
+
+		// Check capacity for each ticket category being booked
+		for _, requestedTicket := range req.Tickets {
+			var categoryCapacity int
+			var currentBooked int
+
+			// Find capacity for this ticket category
+			for _, tc := range event.TicketCategories {
+				if tc.Name == requestedTicket.Category {
+					categoryCapacity = tc.Capacity
+					break
+				}
+			}
+
+			currentBooked = categoryBookings[requestedTicket.Category]
+
+			if currentBooked+requestedTicket.Quantity > categoryCapacity {
+				return fmt.Errorf("Only %d tickets available for %s category",
+					categoryCapacity-currentBooked, requestedTicket.Category)
+			}
+		}
+
+		// 2. Verify subtotal (OrderAmount) against database prices
+		var expectedSubtotal float64
+		for _, reqTicket := range req.Tickets {
+			found := false
+			for _, tc := range event.TicketCategories {
+				if tc.Name == reqTicket.Category {
+					expectedSubtotal += tc.Price * float64(reqTicket.Quantity)
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
+			}
+		}
+
+		// Compare with tolerance for floating point
+		if req.OrderAmount < expectedSubtotal-1 || req.OrderAmount > expectedSubtotal+1 {
+			return errors.New("invalid order amount")
+		}
+
+		// 3. Verify booking fee (10% standard)
+		expectedFee := float64(int(expectedSubtotal * 0.1))
+		if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
+			req.BookingFee = expectedFee
+		}
+
+		var couponIDToIncrement string
+		var couponMaxUses int
+		var appliedCouponCode string
+		if req.CouponCode != "" {
+			result, err := couponsvc.ValidateTx(tx, req.CouponCode, "event", req.OrderAmount, req.UserID, req.UserEmail)
+			if err == nil {
+				discountAmount = result.DiscountAmount
+				appliedCouponCode = result.Coupon.Code
+				couponIDToIncrement = result.Coupon.ID
+				couponMaxUses = result.Coupon.MaxUses
+			}
+		}
+
+		var offerObjID string
+		if req.OfferID != "" {
+			offerResult, err := offersvc.ValidateOfferTx(tx, req.OfferID, req.EventID, req.OrderAmount)
+			if err == nil {
+				offerObjID = offerResult.Offer.ID
+				discountAmount += offerResult.DiscountAmount
+			}
+		}
+
+		// Check if user wants to use Ticpass benefits
+		if req.UseTicpass && req.UserID != "" {
+			pass, err := passsvc.GetActiveByUserIDTx(tx, req.UserID)
+			if err == nil && pass != nil && pass.Benefits.EventsDiscountActive {
+				ticpassDiscount := req.OrderAmount * 0.10
+				discountAmount += ticpassDiscount
+				ticpassApplied = true
+			}
+		}
+
+		// Cap total discount to order subtotal
+		if discountAmount > req.OrderAmount {
+			discountAmount = req.OrderAmount
+		}
+
+		grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount
+		if grandTotal < 0 {
+			grandTotal = 0
+		}
+
+		bookingStatus := req.Status
+		if bookingStatus == "" {
+			bookingStatus = "pending"
+		}
+
+		// SERVER-SIDE PAYMENT VERIFICATION
+		if (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0 && req.PaymentGateway == "razorpay" {
+			if req.PaymentID == "" {
+				return errors.New("payment_id is required for booked status")
+			}
+			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if err != nil || !ok {
+				return fmt.Errorf("payment verification failed: %v", err)
+			}
+			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+			if err != nil || !okAmount {
+				return fmt.Errorf("payment amount verification failed: %v", err)
+			}
+		}
+
+		booking = models.Booking{
+			UserEmail:      req.UserEmail,
+			UserName:       req.UserName,
+			UserPhone:      req.UserPhone,
+			UserID:         req.UserID,
+			Address:        req.Address,
+			City:           req.City,
+			State:          req.State,
+			Pincode:        req.Pincode,
+			Nationality:    req.Nationality,
+			EventID:        req.EventID,
+			EventName:      req.EventName,
+			Tickets:        req.Tickets,
+			OrderAmount:    req.OrderAmount,
+			BookingFee:     req.BookingFee,
+			DiscountAmount: discountAmount,
+			CouponCode:     appliedCouponCode,
+			OfferID:        offerObjID,
+			OrderID:        req.OrderID,
+			GrandTotal:     grandTotal,
+			PaymentID:      req.PaymentID,
+			PaymentGateway: req.PaymentGateway,
+			Status:         bookingStatus,
+			BookedAt:       time.Now(),
+			TicpassApplied: ticpassApplied,
+		}
+
+		if err := bookingsvc.CreateTx(tx, &booking); err != nil {
+			return err
+		}
+
+		if couponIDToIncrement != "" {
+			if err := couponsvc.IncrementUsageTx(tx, couponIDToIncrement, couponMaxUses, req.UserID, req.UserEmail, booking.ID, grandTotal); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+
+	if txErr != nil {
+		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
+	}
+
+	bookingID := booking.ID
+
+	worker.Submit(func() {
+		var ev models.Event
+		if err := config.DB.Where("id = ?", req.EventID).First(&ev).Error; err == nil {
+			if ev.SalesNotifications != nil {
+				for _, sc := range ev.SalesNotifications {
+					if sc.Email != "" {
+						_ = config.SendSaleNotification(sc.Email, booking.EventName, req.UserEmail, grandTotal, bookingID)
+					}
+				}
+			}
+		}
+	})
+
+	// Send confirmation email
+	if booking.Status == "booked" || booking.Status == "confirmed" {
+		go func(id string) {
+			_ = bookingsvc.SendConfirmationEmail(id, "events")
+		}(booking.OrderID)
+	}
+
+	message := "booking confirmed"
+	if booking.Status == "pending" {
+		message = "booking staged - awaiting payment"
+	}
+
+	return c.Status(201).JSON(fiber.Map{
+		"message":         message,
+		"booking_id":      booking.BookingID,
+		"id":              booking.ID,
+		"grand_total":     grandTotal,
+		"discount_amount": discountAmount,
+		"status":          booking.Status,
+		"ticpass_applied": ticpassApplied,
+	})
+}
+
+func GetEventAvailability(c *fiber.Ctx) error {
+	eventID := c.Params("id")
+	availability, err := bookingsvc.GetAvailability(eventID)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"booked": availability})
+}

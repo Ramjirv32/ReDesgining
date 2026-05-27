@@ -1,11 +1,15 @@
 package middleware
 
 import (
+	"context"
 	stdlog "log"
 	"ticpin-backend/config"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 func jwtSecret() []byte {
@@ -27,6 +31,23 @@ func RequireAuth(c *fiber.Ctx) error {
 	})
 	if err != nil || !token.Valid {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid or expired token"})
+	}
+
+	// Verify organizer still exists in the database
+	objID, err := primitive.ObjectIDFromHex(claims.OrganizerID)
+	if err != nil {
+		config.ClearAuthCookies(c)
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid organizer ID"})
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	var orgExists bson.M
+	err = config.OrgsCol.FindOne(ctx, bson.M{"_id": objID}).Decode(&orgExists)
+	if err != nil {
+		config.ClearAuthCookies(c)
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: organizer not found in database"})
 	}
 
 	c.Locals("organizerId", claims.OrganizerID)
@@ -85,6 +106,23 @@ func RequireUserAuth(c *fiber.Ctx) error {
 
 	if err != nil || !token.Valid {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid or expired user token"})
+	}
+
+	// Verify user still exists in the database
+	objID, err := primitive.ObjectIDFromHex(claims.UserID)
+	if err != nil {
+		config.ClearUserAuthCookies(c)
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid user ID"})
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	var userExists bson.M
+	err = config.UsersCol.FindOne(ctx, bson.M{"_id": objID}).Decode(&userExists)
+	if err != nil {
+		config.ClearUserAuthCookies(c)
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: user not found in database"})
 	}
 
 	c.Locals("userId", claims.UserID)

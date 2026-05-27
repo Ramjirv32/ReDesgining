@@ -30,6 +30,7 @@ func BookingRoutes(app *fiber.App) {
 	// Unified Slot Locking APIs
 	app.Post("/api/booking/lock", bookingctrl.CreateSlotLock)
 	app.Post("/api/booking/unlock", bookingctrl.UnlockSlot)
+	app.Post("/api/booking/unlock-all", bookingctrl.UnlockAllSlots)
 	app.Get("/api/booking/lock/status", bookingctrl.GetUserActiveLocks)
 
 	app.Post("/api/coupons/validate", middleware.RequireUserAuth, admincoupon.ValidateCoupon)

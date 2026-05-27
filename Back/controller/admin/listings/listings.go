@@ -2,6 +2,7 @@ package listings
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"ticpin-backend/cache"
@@ -26,16 +27,17 @@ func deleteDoc(collection string, id string) error {
 	defer cancel()
 	_, err = col.DeleteOne(ctx, bson.M{"_id": objID})
 	if err == nil {
-
-		keyType := collection
+		cm := cache.NewCacheManager()
 		if collection == "plays" {
-			keyType = "play"
+			cm.InvalidateEntityType("play")
+			fmt.Printf("[Cache] Invalidated all play caches after delete\n")
 		} else if collection == "events" {
-			keyType = "event"
+			cm.InvalidateEntityType("event")
+			fmt.Printf("[Cache] Invalidated all event caches after delete\n")
 		} else if collection == "dinings" {
-			keyType = "dining"
+			cm.InvalidateEntityType("dining")
+			fmt.Printf("[Cache] Invalidated all dining caches after delete\n")
 		}
-		cache.GlobalCache.Delete(keyType + ":" + id)
 	}
 	return err
 }
@@ -76,7 +78,9 @@ func UpdateEventStatus(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("event:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+	fmt.Printf("[Cache] Invalidated all event caches after status update\n")
 	return c.JSON(fiber.Map{"message": "event status updated", "status": body.Status})
 }
 
@@ -108,7 +112,9 @@ func UpdateEvent(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("event:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+	fmt.Printf("[Cache] Invalidated all event caches after update\n")
 	return c.JSON(fiber.Map{"message": "event updated"})
 }
 
@@ -148,7 +154,9 @@ func UpdateDiningStatus(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("dining:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("dining")
+	fmt.Printf("[Cache] Invalidated all dining caches after status update\n")
 	return c.JSON(fiber.Map{"message": "dining status updated", "status": body.Status})
 }
 
@@ -180,7 +188,9 @@ func UpdateDining(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("dining:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("dining")
+	fmt.Printf("[Cache] Invalidated all dining caches after update\n")
 	return c.JSON(fiber.Map{"message": "dining updated"})
 }
 
@@ -239,7 +249,9 @@ func UpdatePlayStatus(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("play:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("play")
+	fmt.Printf("[Cache] Invalidated all play caches after status update\n")
 	return c.JSON(fiber.Map{"message": "play status updated", "status": body.Status})
 }
 
@@ -276,7 +288,9 @@ func UpdatePlay(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cache.GlobalCache.Delete("play:" + id)
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("play")
+	fmt.Printf("[Cache] Invalidated all play caches after update\n")
 	return c.JSON(fiber.Map{"message": "play updated"})
 }
 

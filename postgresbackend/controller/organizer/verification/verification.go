@@ -1,0 +1,247 @@
+package verification
+
+import (
+	"errors"
+	"strings"
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	organizersvc "ticpin-backend/services/organizer"
+	"ticpin-backend/services/verification"
+	"time"
+
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+func GetVerificationStatus(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var org models.Organizer
+	_ = config.DB.Where("id = ?", id).First(&org)
+	return c.JSON(fiber.Map{"status": org.IsVerified})
+}
+
+func GetCategoryStatus(c *fiber.Ctx) error {
+	id := c.Params("id")
+	cat := c.Params("category")
+	var org models.Organizer
+	_ = config.DB.Where("id = ?", id).First(&org)
+	status := "none"
+	if org.CategoryStatus != nil {
+		if s, ok := org.CategoryStatus[cat]; ok {
+			status = s
+		}
+	}
+	return c.JSON(fiber.Map{"category": cat, "status": status})
+}
+
+func GetExistingSetupHandler(c *fiber.Ctx) error {
+	organizerID := c.Params("id")
+	category := c.Query("category")
+	if organizerID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "organizerId required"})
+	}
+
+	var setup models.OrganizerSetup
+	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	if err != nil && category != "" {
+		err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+	}
+
+	if err != nil {
+		return c.JSON(nil)
+	}
+
+	return c.JSON(setup)
+}
+
+func GetMyExistingSetup(c *fiber.Ctx) error {
+	organizerID, ok := c.Locals("organizerId").(string)
+	if !ok || organizerID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+	category := c.Query("category")
+
+	var setup models.OrganizerSetup
+	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	if err != nil && category != "" {
+		err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+	}
+
+	if err != nil {
+		return c.JSON(nil)
+	}
+	return c.JSON(setup)
+}
+
+func GetMyStatus(c *fiber.Ctx) error {
+	organizerID, ok := c.Locals("organizerId").(string)
+	if !ok || organizerID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var org models.Organizer
+	_ = config.DB.Where("id = ?", organizerID).First(&org)
+	catStatus := org.CategoryStatus
+	if catStatus == nil {
+		catStatus = map[string]string{}
+	}
+	return c.JSON(fiber.Map{"categoryStatus": catStatus})
+}
+
+func SendBackupOTPHandler(c *fiber.Ctx) error {
+	organizerID, ok := c.Locals("organizerId").(string)
+	if !ok || organizerID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var req struct {
+		Identifier string `json:"identifier"`
+		Email      string `json:"email"`
+		Category   string `json:"category"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	identifier := req.Identifier
+	if identifier == "" {
+		identifier = req.Email
+	}
+
+	if identifier == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "backup identifier is required"})
+	}
+
+	if err := organizersvc.SendBackupOTP(organizerID, identifier, req.Category); err != nil {
+		if strings.Contains(err.Error(), "_already_in_use") {
+			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": "failed to send otp"})
+	}
+	return c.JSON(fiber.Map{"message": "otp sent to " + identifier})
+}
+
+func VerifyBackupOTPHandler(c *fiber.Ctx) error {
+	organizerID, ok := c.Locals("organizerId").(string)
+	if !ok || organizerID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var req struct {
+		OTP string `json:"otp"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if req.OTP == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "otp is required"})
+	}
+
+	err := organizersvc.VerifyBackupOTP(organizerID, req.OTP)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"message": "backup otp verified"})
+}
+
+func VerifyPANHandler(c *fiber.Ctx) error {
+	organizerID, _ := c.Locals("organizerId").(string)
+	var req struct {
+		PAN  string `json:"pan"`
+		Name string `json:"name"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if err := organizersvc.CheckPANDuplicate(req.PAN, organizerID); err != nil {
+		if err.Error() == "pan_already_used" {
+			return c.Status(400).JSON(fiber.Map{"error": "pan_already_used"})
+		}
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if existing, err := organizersvc.GetExistingSetup(organizerID); err == nil && existing != nil {
+		if existing.PAN == req.PAN && existing.PANVerified {
+			return c.JSON(fiber.Map{
+				"status":  "SUCCESS",
+				"message": "PAN already verified",
+				"data": fiber.Map{
+					"status":          "VALID",
+					"registered_name": existing.VerifiedName,
+				},
+			})
+		}
+	}
+
+	result, err := verification.VerifyPAN(req.PAN, req.Name, organizerID)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error(), "details": result})
+	}
+
+	var original models.OrganizerSetup
+	err = config.DB.Where("organizer_id = ?", organizerID).First(&original).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			original = models.OrganizerSetup{
+				ID:           organizerID, // or a new uuid
+				OrganizerID:  organizerID,
+				PAN:          req.PAN,
+				PANName:      req.Name,
+				PANVerified:  true,
+				VerifiedName: result.Name,
+				CreatedAt:    time.Now(),
+				UpdatedAt:    time.Now(),
+			}
+			config.DB.Create(&original)
+		} else {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+	} else {
+		original.PAN = req.PAN
+		original.PANName = req.Name
+		original.PANVerified = true
+		original.VerifiedName = result.Name
+		original.UpdatedAt = time.Now()
+		config.DB.Save(&original)
+	}
+
+	return c.JSON(fiber.Map{"status": "SUCCESS", "message": "PAN verified successfully", "data": result})
+}
+
+func FetchGSTHandler(c *fiber.Ctx) error {
+	organizerID, _ := c.Locals("organizerId").(string)
+	pan := c.Query("pan")
+	if pan == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "pan is required"})
+	}
+
+	if existing, err := organizersvc.GetExistingSetup(organizerID); err == nil && existing != nil {
+		if strings.ToUpper(existing.PAN) == strings.ToUpper(pan) && existing.GSTFetched {
+			cachedResult := &verification.GSTListResponse{
+				Status:    "SUCCESS",
+				Message:   "GSTs retrieved from cache",
+				PAN:       existing.PAN,
+				GSTINList: existing.FetchedGSTs,
+			}
+			return c.JSON(fiber.Map{"status": "SUCCESS", "data": cachedResult})
+		}
+	}
+
+	result, err := verification.FetchGST(pan, organizerID)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	var original models.OrganizerSetup
+	err = config.DB.Where("organizer_id = ?", organizerID).First(&original).Error
+	if err == nil {
+		original.GSTFetched = true
+		original.FetchedGSTs = result.GSTINList
+		original.UpdatedAt = time.Now()
+		config.DB.Save(&original)
+	}
+
+	return c.JSON(fiber.Map{"status": "SUCCESS", "data": result})
+}

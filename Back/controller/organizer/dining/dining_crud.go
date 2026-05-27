@@ -1,6 +1,8 @@
 package dining
 
 import (
+	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/models"
 	diningservice "ticpin-backend/services/dining"
 
@@ -90,6 +92,9 @@ func UpdateOrganizerDining(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("dining")
+	fmt.Printf("[Cache] Invalidated all dining caches after update\n")
 	return c.JSON(fiber.Map{"message": "dining updated successfully"})
 }
 
@@ -112,5 +117,8 @@ func DeleteOrganizerDining(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("dining")
+	fmt.Printf("[Cache] Invalidated all dining caches after delete\n")
 	return c.JSON(fiber.Map{"message": "dining deleted successfully"})
 }

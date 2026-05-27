@@ -3,7 +3,13 @@ package verification
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha1"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,9 +18,14 @@ import (
 	"ticpin-backend/models"
 	"time"
 
+	_ "embed"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
+
+//go:embed accountId_99798_public_key.pem
+var cashfreePublicKeyPEM []byte
 
 type PANVerificationResponse struct {
 	Status         string `json:"status"`
@@ -39,10 +50,85 @@ type LegacyGSTListResponse struct {
 	GSTINList      []GSTListItem `json:"gstin_list"`
 }
 
-func getCashfreeHeaders(req *http.Request) {
-	req.Header.Add("x-client-id", os.Getenv("CASHFREE_CLIENT_ID"))
-	req.Header.Add("x-client-secret", os.Getenv("CASHFREE_CLIENT_SECRET"))
-	req.Header.Add("Content-Type", "application/json")
+func getCashfreeHeaders(req *http.Request) error {
+	clientID := os.Getenv("CASHFREE_VERIFICATION_CLIENT_ID")
+	if clientID == "" {
+		clientID = os.Getenv("CASHFREE_CLIENT_ID")
+	}
+	if clientID == "" {
+		return fmt.Errorf("missing CASHFREE_VERIFICATION_CLIENT_ID")
+	}
+
+	clientSecret := os.Getenv("CASHFREE_VERIFICATION_CLIENT_SECRET")
+	if clientSecret == "" {
+		clientSecret = os.Getenv("CASHFREE_CLIENT_SECRET")
+	}
+
+	req.Header.Set("x-client-id", clientID)
+	req.Header.Set("Content-Type", "application/json")
+	if clientSecret != "" {
+		req.Header.Set("x-client-secret", clientSecret)
+	}
+
+	// Determine the public key PEM content
+	var pemContent []byte
+	keyPath := os.Getenv("CASHFREE_VERIFICATION_PUBLIC_KEY_PATH")
+	if keyPath != "" {
+		var err error
+		pemContent, err = os.ReadFile(keyPath)
+		if err != nil {
+			return fmt.Errorf("failed to read public key path %s: %w", keyPath, err)
+		}
+	} else {
+		// Fallback to embedded PEM content if no path is configured
+		pemContent = cashfreePublicKeyPEM
+	}
+
+	use2FA := os.Getenv("CASHFREE_VERIFICATION_USE_2FA") == "true"
+	if use2FA && len(pemContent) > 0 {
+		timestamp := time.Now().Unix()
+		data := fmt.Sprintf("%s.%d", clientID, timestamp)
+
+		block, _ := pem.Decode(pemContent)
+		if block == nil {
+			return fmt.Errorf("failed to decode public key PEM block")
+		}
+
+		pubKey, err := x509.ParsePKIXPublicKey(block.Bytes)
+		if err != nil {
+			pubKey, err = x509.ParsePKCS1PublicKey(block.Bytes)
+			if err != nil {
+				return fmt.Errorf("failed to parse public key: %w", err)
+			}
+		}
+
+		rsaPub, ok := pubKey.(*rsa.PublicKey)
+		if !ok {
+			return fmt.Errorf("public key is not RSA")
+		}
+
+		encryptedBytes, err := rsa.EncryptOAEP(
+			sha1.New(),
+			rand.Reader,
+			rsaPub,
+			[]byte(data),
+			nil,
+		)
+		if err != nil {
+			return fmt.Errorf("encryption failed: %w", err)
+		}
+
+		signature := base64.StdEncoding.EncodeToString(encryptedBytes)
+		req.Header.Set("x-cf-signature", signature)
+		req.Header.Set("x-cf-timestamp", fmt.Sprintf("%d", timestamp))
+	} else {
+		// If public key 2FA is not enabled or not available, we must have client secret
+		if clientSecret == "" {
+			return fmt.Errorf("neither public key nor client secret is available for authentication")
+		}
+	}
+
+	return nil
 }
 
 func VerifyPANLegacy(pan, name string) (*PANVerificationResponse, error) {
@@ -54,12 +140,17 @@ func VerifyPANLegacy(pan, name string) (*PANVerificationResponse, error) {
 	payload := map[string]string{
 		"pan":             pan,
 		"name":            name,
-		"verification_id": fmt.Sprintf("pan_%s", pan),
+		"verification_id": fmt.Sprintf("pan_%s_%d", pan, time.Now().UnixMilli()),
 	}
 	jsonPayload, _ := json.Marshal(payload)
 
-	req, _ := http.NewRequest("POST", url, bytes.NewBuffer(jsonPayload))
-	getCashfreeHeaders(req)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return nil, err
+	}
+	if err := getCashfreeHeaders(req); err != nil {
+		return nil, err
+	}
 
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -88,12 +179,17 @@ func GetGSTByPAN(pan string) (*LegacyGSTListResponse, error) {
 
 	payload := map[string]string{
 		"pan":             pan,
-		"verification_id": fmt.Sprintf("gst_list_%s", pan),
+		"verification_id": fmt.Sprintf("gst_list_%s_%d", pan, time.Now().UnixMilli()),
 	}
 	jsonPayload, _ := json.Marshal(payload)
 
-	req, _ := http.NewRequest("POST", url, bytes.NewBuffer(jsonPayload))
-	getCashfreeHeaders(req)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return nil, err
+	}
+	if err := getCashfreeHeaders(req); err != nil {
+		return nil, err
+	}
 
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

@@ -305,8 +305,9 @@ func Update(id string, organizerID string, update *models.Play) error {
 		bson.M{"$set": updateDoc},
 	)
 	if err == nil {
-
-		cache.GlobalCache.Delete("play:" + id)
+		cacheManager := cache.NewCacheManager()
+		cacheManager.DeleteEntity("play", id)
+		cacheManager.DeleteList("play")
 	}
 	return err
 }
@@ -331,6 +332,8 @@ func Delete(id string, organizerID string) error {
 		return errors.New("play not found or not owned by this organizer")
 	}
 
-	cache.GlobalCache.Delete("play:" + id)
+	cacheManager := cache.NewCacheManager()
+	cacheManager.DeleteEntity("play", id)
+	cacheManager.DeleteList("play")
 	return nil
 }

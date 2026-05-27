@@ -1,6 +1,8 @@
 package play
 
 import (
+	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/models"
 	playservice "ticpin-backend/services/play"
 
@@ -109,6 +111,9 @@ func UpdateOrganizerPlay(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("play")
+	fmt.Printf("[Cache] Invalidated all play caches after update\n")
 	return c.JSON(fiber.Map{"message": "play updated successfully"})
 }
 
@@ -131,5 +136,8 @@ func DeleteOrganizerPlay(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("play")
+	fmt.Printf("[Cache] Invalidated all play caches after delete\n")
 	return c.JSON(fiber.Map{"message": "play deleted successfully"})
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"ticpin-backend/cache"
@@ -14,6 +15,20 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
+
+// sanitizeRegex escapes special regex characters to prevent injection attacks
+func sanitizeRegex(input string) (string, error) {
+	if input == "" {
+		return "", nil
+	}
+	// Escape all special regex characters
+	sanitized := regexp.QuoteMeta(input)
+	// Validate length to prevent DoS
+	if len(sanitized) > 200 {
+		return "", errors.New("search string too long (max 200 characters)")
+	}
+	return sanitized, nil
+}
 
 func calculateMinPrice(categories []models.TicketCategory) float64 {
 	if len(categories) == 0 {
@@ -85,8 +100,14 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		fmt.Printf("DEBUG: GetAll - Applied category filter: %s\n", category)
 	}
 	if artist != "" {
-		filter["artists.name"] = bson.M{"$regex": artist, "$options": "i"}
-		fmt.Printf("DEBUG: GetAll - Applied artist filter: %s\n", artist)
+		// Sanitize regex input to prevent injection attacks
+		sanitized, err := sanitizeRegex(artist)
+		if err != nil {
+			fmt.Printf("DEBUG: GetAll - Artist filter validation error: %v\n", err)
+			return nil, "", fmt.Errorf("invalid search string: %w", err)
+		}
+		filter["artists.name"] = bson.M{"$regex": sanitized, "$options": "i"}
+		fmt.Printf("DEBUG: GetAll - Applied artist filter (sanitized): %s\n", sanitized)
 	}
 
 	var testEvent models.Event

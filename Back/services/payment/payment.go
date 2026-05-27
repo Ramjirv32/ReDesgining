@@ -60,7 +60,6 @@ func GetPaymentGatewayWeighted() GatewayType {
 		}
 	}
 
-	rand.Seed(time.Now().UnixNano())
 	r := rand.Float64()
 	fmt.Printf("DEBUG: [PAYMENT_GATEWAY] Raw Weight Env: '%s', Parsed Weight: %.2f, Random: %.4f\n", weightStr, weight, r)
 
@@ -187,8 +186,7 @@ func CreateOrderCashfree(req OrderRequest) (*OrderResponse, error) {
 }
 
 func CreateOrderRazorpay(req OrderRequest) (*OrderResponse, error) {
-	keyID := os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
-	keySecret := os.Getenv("RAZORPAY_KEY_SECRET")
+	keyID, keySecret := getRazorpayCredentials()
 
 	amountPaise := int64(req.OrderAmount * 100)
 	payload := map[string]interface{}{
@@ -278,8 +276,7 @@ func CreateRefundRazorpay(paymentID string, amount float64, notes map[string]str
 		return "", err
 	}
 
-	keyID := os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
-	keySecret := os.Getenv("RAZORPAY_KEY_SECRET")
+	keyID, keySecret := getRazorpayCredentials()
 
 	req.SetBasicAuth(keyID, keySecret)
 	req.Header.Set("Content-Type", "application/json")
@@ -326,7 +323,8 @@ func CreateRazorpayContact(name, email, phone, referenceID string) (string, erro
 		return "", err
 	}
 
-	req.SetBasicAuth(os.Getenv("RAZORPAY_KEY"), os.Getenv("RAZORPAY_SECRET"))
+	keyID, keySecret := getRazorpayCredentials()
+	req.SetBasicAuth(keyID, keySecret)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := httpClient.Do(req)
@@ -367,7 +365,8 @@ func CreateRazorpayFundAccount(contactID, name, ifsc, accountNumber string) (str
 		return "", err
 	}
 
-	req.SetBasicAuth(os.Getenv("RAZORPAY_KEY"), os.Getenv("RAZORPAY_SECRET"))
+	keyID, keySecret := getRazorpayCredentials()
+	req.SetBasicAuth(keyID, keySecret)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := httpClient.Do(req)
@@ -417,7 +416,8 @@ func TriggerRazorpayPayout(fundAccountID string, amount float64, referenceID, na
 		return "", err
 	}
 
-	req.SetBasicAuth(os.Getenv("RAZORPAY_KEY"), os.Getenv("RAZORPAY_SECRET"))
+	keyID, keySecret := getRazorpayCredentials()
+	req.SetBasicAuth(keyID, keySecret)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := httpClient.Do(req)
@@ -450,7 +450,7 @@ func CreateRefund(paymentID string, amount float64, notes map[string]string) (st
 }
 // VerifyRazorpaySignature verifies the authenticity of Razorpay payment
 func VerifyRazorpaySignature(orderID, paymentID, signature string) bool {
-	secret := os.Getenv("RAZORPAY_KEY_SECRET")
+	_, secret := getRazorpayCredentials()
 	if secret == "" {
 		fmt.Println("DEBUG: RAZORPAY_KEY_SECRET is empty!")
 		return false
@@ -462,4 +462,21 @@ func VerifyRazorpaySignature(orderID, paymentID, signature string) bool {
 	expectedSignature := hex.EncodeToString(h.Sum(nil))
 
 	return expectedSignature == signature
+}
+
+// getRazorpayCredentials returns standardized credentials with env fallbacks
+func getRazorpayCredentials() (string, string) {
+	keyID := os.Getenv("RAZORPAY_KEY_ID")
+	if keyID == "" {
+		keyID = os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
+	}
+	if keyID == "" {
+		keyID = os.Getenv("RAZORPAY_KEY")
+	}
+
+	keySecret := os.Getenv("RAZORPAY_KEY_SECRET")
+	if keySecret == "" {
+		keySecret = os.Getenv("RAZORPAY_SECRET")
+	}
+	return keyID, keySecret
 }

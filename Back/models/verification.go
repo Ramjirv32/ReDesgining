@@ -32,6 +32,8 @@ type GSTAccount struct {
 	GSTIN        string `bson:"gstin" json:"gstin"`
 	TaxpayerType string `bson:"taxpayer_type" json:"taxpayer_type"`
 	GSTStatus    string `bson:"gst_status" json:"gst_status"`
+	State        string `bson:"state" json:"state"`
+	Status       string `bson:"status" json:"status"`
 }
 
 type BankDetails struct {

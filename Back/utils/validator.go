@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
@@ -17,6 +18,32 @@ func init() {
 	validate.RegisterValidation("pan", validatePAN)
 	validate.RegisterValidation("gst", validateGST)
 	validate.RegisterValidation("ifsc", validateIFSC)
+	validate.RegisterValidation("futuredate", validateFutureDate)
+	validate.RegisterValidation("positiveamount", validatePositiveAmount)
+}
+
+// validateFutureDate ensures the date is not in the past
+func validateFutureDate(fl validator.FieldLevel) bool {
+	dateStr := fl.Field().String()
+	if dateStr == "" {
+		return false
+	}
+	
+	bookingDate, err := time.Parse("2006-01-02", dateStr)
+	if err != nil {
+		return false
+	}
+	
+	// Date must be today or in the future
+	today := time.Now().Truncate(24 * time.Hour)
+	return bookingDate.After(today) || bookingDate.Equal(today)
+}
+
+// validatePositiveAmount ensures amount is positive and reasonable
+func validatePositiveAmount(fl validator.FieldLevel) bool {
+	amount := fl.Field().Float()
+	// Amount should be positive and less than 1 crore (to prevent overflow)
+	return amount > 0 && amount < 10000000
 }
 
 func ValidateStruct(s interface{}) []string {
@@ -111,7 +138,6 @@ type OrganizerSetupRequest struct {
 	GSTNumber     string `json:"gstNumber" validate:"omitempty,gst"`
 	PAN           string `json:"pan" validate:"required,pan"`
 	PANName       string `json:"panName" validate:"required,min=2,max=50"`
-	PANDOB        string `json:"panDOB" validate:"required"`
 	PANCardURL    string `json:"panCardUrl" validate:"required,url"`
 	BackupEmail   string `json:"backupEmail" validate:"omitempty,email"`
 	BackupPhone   string `json:"backupPhone" validate:"omitempty,phone"`

@@ -11,6 +11,9 @@ import (
 
 // CreateSlotLock generates a temporary lock for a given slot.
 func CreateSlotLock(c *fiber.Ctx) error {
+	// Enforce no-cache for slot operations (must always reflect latest DB state)
+	c.Set("Cache-Control", "no-store, max-age=0")
+
 	var req models.LockRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": err.Error()})
@@ -43,6 +46,9 @@ func CreateSlotLock(c *fiber.Ctx) error {
 
 // UnlockSlot explicitly removes a lock
 func UnlockSlot(c *fiber.Ctx) error {
+	// Enforce no-cache for slot operations (must always reflect latest DB state)
+	c.Set("Cache-Control", "no-store, max-age=0")
+
 	var req models.UnlockRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
@@ -55,8 +61,31 @@ func UnlockSlot(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"success": true})
 }
 
+// UnlockAllSlots removes all locks for a given LockKey and type
+func UnlockAllSlots(c *fiber.Ctx) error {
+	// Enforce no-cache for slot operations (must always reflect latest DB state)
+	c.Set("Cache-Control", "no-store, max-age=0")
+
+	var req struct {
+		LockKey string `json:"lock_key"`
+		Type    string `json:"type"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
+	}
+
+	if err := bookingService.UnlockAllSlots(c.Context(), req.LockKey, req.Type); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to remove all slot locks"})
+	}
+
+	return c.JSON(fiber.Map{"success": true})
+}
+
 // GetUserActiveLocks retrieves locks assigned to the current LockKey
 func GetUserActiveLocks(c *fiber.Ctx) error {
+	// Enforce no-cache for slot operations (must always reflect latest DB state)
+	c.Set("Cache-Control", "no-store, max-age=0")
+
 	lockKey := c.Query("lock_key")
 	lockType := c.Query("type")
 

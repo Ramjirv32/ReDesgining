@@ -3,6 +3,8 @@ package organizer
 import (
 	"context"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"ticpin-backend/config"
@@ -48,6 +50,32 @@ func CheckPANDuplicate(pan, organizerID string) error {
 }
 
 func SaveSetup(setup *models.OrganizerSetup) error {
+	// Trim spaces and normalize
+	setup.BankAccountNo = strings.TrimSpace(setup.BankAccountNo)
+	setup.BankIfsc = strings.ToUpper(strings.TrimSpace(setup.BankIfsc))
+	setup.BankName = strings.TrimSpace(setup.BankName)
+	setup.AccountHolder = strings.TrimSpace(setup.AccountHolder)
+
+	// Validate Account Holder Name
+	if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,100}$`, setup.AccountHolder); !matched {
+		return errors.New("invalid account holder name: must be 3-100 characters (letters, spaces, dots, &, -, or ())")
+	}
+
+	// Validate Bank Account Number
+	if matched, _ := regexp.MatchString(`^[0-9]{9,18}$`, setup.BankAccountNo); !matched {
+		return errors.New("invalid bank account number: must be 9-18 digits (numbers only)")
+	}
+
+	// Validate IFSC Code
+	if matched, _ := regexp.MatchString(`^[A-Z]{4}0[A-Z0-9]{6}$`, setup.BankIfsc); !matched {
+		return errors.New("invalid IFSC code format (e.g. HDFC0001234)")
+	}
+
+	// Validate Bank Name
+	if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,80}$`, setup.BankName); !matched {
+		return errors.New("invalid bank name: must be 3-80 characters (letters, spaces, dots, &, -, or ())")
+	}
+
 	collection := config.GetDB().Collection("organizer_setups")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -79,7 +107,6 @@ func SaveSetup(setup *models.OrganizerSetup) error {
 		"gstNumber":     setup.GSTNumber,
 		"pan":           setup.PAN,
 		"panName":       setup.PANName,
-		"panDOB":        setup.PANDOB,
 		"panCardUrl":    setup.PANCardURL,
 		"backupEmail":   setup.BackupEmail,
 		"backupPhone":   setup.BackupPhone,

@@ -122,35 +122,106 @@ func UploadMedia(c *fiber.Ctx) error {
 	url := resp.SecureURL
 	fmt.Printf("Upload successful, URL: %s\n", url)
 
+	// Note: This endpoint is used for general media uploads (play images, banners, gallery, etc.)
+	// It does NOT save media as profile photo. Use uploadProfilePhoto endpoint for profile photos.
+	// Log the upload for tracking purposes
 	if organizerID != "" {
 		objID, err := primitive.ObjectIDFromHex(organizerID)
 		if err == nil {
-			// Save to organizer_profiles collection as profilePhoto
-			opts := options.Update().SetUpsert(true)
-			_, _ = config.GetDB().Collection("organizer_profiles").UpdateOne(
-				context.Background(),
-				bson.M{"organizerId": objID},
-				bson.M{"$set": bson.M{"profilePhoto": url, "updatedAt": time.Now()}},
-				opts,
-			)
-
-			// Also save to organizers collection for backwards compatibility
-			_, _ = config.GetDB().Collection("organizers").UpdateOne(
-				context.Background(),
-				bson.M{"_id": objID},
-				bson.M{"$set": bson.M{"profilePhoto": url}},
-			)
-
-			// Log the upload for tracking
-			_, _ = config.GetDB().Collection("play").InsertOne(context.Background(), bson.M{
+			_, _ = config.GetDB().Collection("media_logs").InsertOne(context.Background(), bson.M{
 				"organizer_id": objID,
 				"url":          url,
-				"type":         "media_upload",
+				"type":         "general_media_upload",
 				"filename":     fileHeader.Filename,
 				"mime_type":    fileHeader.Header.Get("Content-Type"),
 				"createdAt":    time.Now(),
 			})
 		}
+	}
+
+	return c.JSON(fiber.Map{"url": url})
+}
+
+// UploadProfilePhoto handles uploading and saving an organizer's profile photo
+func UploadProfilePhoto(c *fiber.Ctx) error {
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "file required"})
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to open file"})
+	}
+	defer file.Close()
+
+	organizerID := c.FormValue("organizerId")
+	if organizerID == "" {
+		if val, ok := c.Locals("organizerId").(string); ok {
+			organizerID = val
+		}
+	}
+
+	if organizerID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "organizerId not found"})
+	}
+
+	var resp *uploader.UploadResult
+	var uploadErr error
+	for i := 0; i < 3; i++ {
+		if i > 0 {
+			file.Seek(0, 0)
+			time.Sleep(2 * time.Second)
+		}
+
+		attemptCtx, attemptCancel := context.WithTimeout(context.Background(), 120*time.Second)
+		resp, uploadErr = config.GetCloudinary().Upload.Upload(attemptCtx, file, uploader.UploadParams{
+			Folder:       "ticpin/organizer-profiles",
+			ResourceType: "auto",
+		})
+		attemptCancel()
+
+		if uploadErr == nil {
+			break
+		}
+		fmt.Printf("Upload attempt %d failed: %v\n", i+1, uploadErr)
+	}
+
+	if uploadErr != nil {
+		fmt.Printf("Upload failed after all retries: %v\n", uploadErr)
+		return c.Status(500).JSON(fiber.Map{"error": "upload failed after retries: " + uploadErr.Error()})
+	}
+
+	url := resp.SecureURL
+	fmt.Printf("Profile photo upload successful, URL: %s\n", url)
+
+	objID, err := primitive.ObjectIDFromHex(organizerID)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid organizerId"})
+	}
+
+	// Save to organizer_profiles collection
+	opts := options.Update().SetUpsert(true)
+	_, err = config.GetDB().Collection("organizer_profiles").UpdateOne(
+		context.Background(),
+		bson.M{"organizerId": objID},
+		bson.M{"$set": bson.M{"profilePhoto": url, "updatedAt": time.Now()}},
+		opts,
+	)
+	if err != nil {
+		fmt.Printf("Failed to update organizer_profiles: %v\n", err)
+		return c.Status(500).JSON(fiber.Map{"error": "failed to save profile photo"})
+	}
+
+	// Also save to organizers collection for backwards compatibility
+	_, err = config.GetDB().Collection("organizers").UpdateOne(
+		context.Background(),
+		bson.M{"_id": objID},
+		bson.M{"$set": bson.M{"profilePhoto": url, "updatedAt": time.Now()}},
+	)
+	if err != nil {
+		fmt.Printf("Failed to update organizers collection: %v\n", err)
+		// Continue anyway as organizer_profiles is the primary
 	}
 
 	return c.JSON(fiber.Map{"url": url})

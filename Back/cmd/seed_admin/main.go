@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"time"
 
@@ -36,15 +37,38 @@ func main() {
 		return
 	}
 
-	_, err = admin.Create("23cs139@kpriet.ac.in", "12345678", "Admin", "7845613278")
+	// Read credentials from environment variables for security
+	adminEmail := os.Getenv("ADMIN_EMAIL")
+	adminPassword := os.Getenv("ADMIN_PASSWORD")
+	adminName := os.Getenv("ADMIN_NAME")
+	adminPhone := os.Getenv("ADMIN_PHONE")
+
+	// Fallback to defaults only in development
+	if adminEmail == "" {
+		if os.Getenv("ENV") == "production" {
+			log.Fatal("FATAL: ADMIN_EMAIL environment variable must be set in production")
+		}
+		adminEmail = "23cs139@kpriet.ac.in"
+		adminPassword = "ChangeMe123456789" // Force change in dev
+		adminName = "Admin"
+		adminPhone = "7845613278"
+		fmt.Println("⚠️  WARNING: Using default admin credentials (development mode only)")
+	}
+
+	// Validate password strength
+	if len(adminPassword) < 8 {
+		log.Fatal("FATAL: Admin password must be at least 8 characters long")
+	}
+
+	_, err = admin.Create(adminEmail, adminPassword, adminName, adminPhone)
 	if err != nil {
 		fmt.Printf("Error creating admin: %v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Println("Admin created successfully!")
-	fmt.Println("Email: 23cs139@kpriet.ac.in")
-	fmt.Println("Password: 12345678")
-	fmt.Println("Phone: 7845613278")
-	fmt.Println("OTP: any 6 digits")
+	fmt.Println("✅ Admin created successfully!")
+	fmt.Println("📧 Email:", adminEmail)
+	fmt.Printf("🔐 Password: %s (should be changed immediately)\n", "***REDACTED***")
+	fmt.Println("📱 Phone:", adminPhone)
+	fmt.Println("\n⚠️  IMPORTANT: Store credentials securely. Change password after first login.")
 }

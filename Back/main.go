@@ -1,19 +1,29 @@
 package main
 
 import (
+	"context"
+	stdlog "log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-	stdlog "log"
-	
-	"ticpin-backend/pkg/app"
+	 "ticpin-backend/cache" 
 	"ticpin-backend/config"
+	"ticpin-backend/pkg/app"
 	"ticpin-backend/worker"
+	"github.com/joho/godotenv"
 	"github.com/rs/zerolog/log"
 )
 
 func main() {
+	// Load environment variables from .env file
+	_ = godotenv.Load()
+      cache.InitRedis()  
+	// Validate JWT configuration on startup
+	if err := config.ValidateJWTConfiguration(); err != nil {
+		stdlog.Fatalf("JWT Configuration Error: %v", err)
+	}
+
 	fiberApp := app.InitApp()
 
 	port := os.Getenv("PORT")
@@ -40,8 +50,13 @@ func main() {
 		stdlog.Printf("Shutdown: %v", err)
 	}
 
+	// Gracefully disconnect MongoDB with timeout context
 	if config.MongoClient != nil {
-		if err := config.MongoClient.Disconnect(nil); err != nil {
+		// Create context with timeout for graceful shutdown
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		
+		if err := config.MongoClient.Disconnect(ctx); err != nil {
 			stdlog.Printf("MongoDB Disconnect: %v", err)
 		}
 	}

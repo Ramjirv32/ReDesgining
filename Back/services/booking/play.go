@@ -270,11 +270,10 @@ func buildOccupiedGrid(
 	// This ensures users can't book a slot that's already locked
 	lockCol := config.SlotLocksCol
 	lockFilter := bson.M{
-		"play_id": playID,
-		"date":    date,
-		// Only check locks WITHOUT booking_id (purely pre-payment locks)
-		// Locks with booking_id are already in PlayBookings, so skip them
+		"play_id":    playID,
+		"date":       date,
 		"booking_id": bson.M{"$exists": false},
+		"expires_at": bson.M{"$gt": time.Now()},
 	}
 	// ✅ CRITICAL FIX 2: Exclude same user's own locks
 	// Only block OTHER users' locks, not the current user's own lock_key
@@ -388,8 +387,8 @@ func IsAvailable(
 	return true, nil
 }
 
-// ✅ Old signature for backward compatibility (calls with empty string)
-func GetPlayBookedSlots(playIDHex string, date string) ([]string, error) {
+// ✅ Old signature updated to accept lockKey
+func GetPlayBookedSlots(playIDHex string, date string, excludeLockKey string) ([]string, error) {
 	playID, err := primitive.ObjectIDFromHex(playIDHex)
 	if err != nil {
 		return nil, errors.New("invalid play_id")
@@ -405,7 +404,7 @@ func GetPlayBookedSlots(playIDHex string, date string) ([]string, error) {
 	open, close := venueHoursForDate(&play, date)
 	venueSlots := generateSlots(open, close)
 
-	grid, err := buildOccupiedGrid(ctx, playID, date, open, close, venueSlots, "")
+	grid, err := buildOccupiedGrid(ctx, playID, date, open, close, venueSlots, excludeLockKey)
 	if err != nil {
 		return nil, err
 	}
@@ -608,6 +607,8 @@ func CreatePlay(b *models.PlayBooking) error {
 		// This prevents orphaned bookings if locks expired
 		res, err := config.SlotLocksCol.UpdateMany(ctx, bson.M{
 			"lock_key": b.LockKey,
+			"play_id":  b.PlayID,
+			"type":     "play",
 		}, bson.M{
 			"$set": bson.M{
 				"booking_id": b.ID,
@@ -631,6 +632,8 @@ func CreatePlay(b *models.PlayBooking) error {
 			// Remove booking_id from locks on failure
 			_, _ = config.SlotLocksCol.UpdateMany(cleanCtx, bson.M{
 				"lock_key": b.LockKey,
+				"play_id":  b.PlayID,
+				"type":     "play",
 			}, bson.M{
 				"$unset": bson.M{
 					"booking_id": "",

@@ -3,11 +3,18 @@ package event
 import (
 	"net/url"
 	eventservice "ticpin-backend/services/event"
+	"ticpin-backend/cache"
+
 
 	"github.com/gofiber/fiber/v2"
 )
 
 func GetAllEvents(c *fiber.Ctx) error {
+	cm := cache.NewCacheManager()
+	if cached, ok := cm.GetList("event", nil); ok {
+		return c.JSON(cached)
+	}
+
 	category := c.Query("category")
 	artist := c.Query("artist")
 	limit, _ := c.ParamsInt("limit", 20)
@@ -21,10 +28,8 @@ func GetAllEvents(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	return c.Status(fiber.StatusOK).JSON(fiber.Map{
-		"data":        events,
-		"next_cursor": nextCursor,
-	})
+	cm.SetList("event", nil, fiber.Map{"data": events, "next_cursor": nextCursor}, cache.TTLShort)
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{"data": events, "next_cursor": nextCursor})
 }
 
 func GetEventByID(c *fiber.Ctx) error {
@@ -34,12 +39,15 @@ func GetEventByID(c *fiber.Ctx) error {
 	if err != nil {
 		decodedId = id
 	}
-
+	cm := cache.NewCacheManager()
+	if cached, ok := cm.GetEntity("event", decodedId); ok {
+		return c.JSON(cached)
+	}
 	event, err := eventservice.GetByID(decodedId, false)
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 	}
-
+	cm.SetEntity("event", decodedId, event, cache.TTLMedium)
 	return c.Status(fiber.StatusOK).JSON(event)
 }
 

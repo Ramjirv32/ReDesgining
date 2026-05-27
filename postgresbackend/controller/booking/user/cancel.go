@@ -1,0 +1,434 @@
+package bookinguser
+
+import (
+	"errors"
+	"fmt"
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
+	passsvc "ticpin-backend/services/pass"
+	paymentsvc "ticpin-backend/services/payment"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+func CancelBooking(c *fiber.Ctx) error {
+	// Check if database is connected
+	if config.DB == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
+	}
+
+	id := c.Params("id")
+	category := c.Query("category")
+
+	fmt.Printf("DEBUG: CancelBooking called - ID: %s, Category: %s\n", id, category)
+
+	var requestBody struct {
+		Reason         string  `json:"reason"`
+		CancelReason   string  `json:"cancel_reason"`
+		DonationAmount float64 `json:"donationAmount"`
+	}
+	if err := c.BodyParser(&requestBody); err != nil {
+		fmt.Printf("DEBUG: Failed to parse request body: %v\n", err)
+	}
+
+	cancellationReason := requestBody.Reason
+	if cancellationReason == "" {
+		cancellationReason = requestBody.CancelReason
+	}
+
+	if id == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking id is required"})
+	}
+
+	validCategories := map[string]bool{"events": true, "event": true, "play": true, "dining": true}
+	if category != "" && !validCategories[category] {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid category: must be 'events', 'play', or 'dining'"})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	authPhone, _ := c.Locals("phone").(string)
+
+	if authUserID == "" && authPhone == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
+	}
+
+	var bookingFound interface{}
+	var bookingUserID, bookingPhone, bookingStatus, bookingIDStr, bookingID string
+
+	// Find the booking
+	if category != "" {
+		switch category {
+		case "events", "event":
+			var b models.Booking
+			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+				bookingFound = &b
+				category = "events"
+				bookingUserID = b.UserID
+				bookingPhone = b.UserPhone
+				bookingStatus = b.Status
+				bookingID = b.ID
+				bookingIDStr = b.BookingID
+			}
+		case "play":
+			var b models.PlayBooking
+			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+				bookingFound = &b
+				category = "play"
+				bookingUserID = b.UserID
+				bookingPhone = b.UserPhone
+				bookingStatus = b.Status
+				bookingID = b.ID
+				bookingIDStr = b.BookingID
+			}
+		case "dining":
+			var b models.DiningBooking
+			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+				bookingFound = &b
+				category = "dining"
+				bookingUserID = b.UserID
+				bookingPhone = b.UserPhone
+				bookingStatus = b.Status
+				bookingID = b.ID
+				bookingIDStr = b.BookingID
+			}
+		}
+	} else {
+		var bE models.Booking
+		if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bE).Error; err == nil {
+			bookingFound = &bE
+			category = "events"
+			bookingUserID = bE.UserID
+			bookingPhone = bE.UserPhone
+			bookingStatus = bE.Status
+			bookingID = bE.ID
+			bookingIDStr = bE.BookingID
+		} else {
+			var bP models.PlayBooking
+			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bP).Error; err == nil {
+				bookingFound = &bP
+				category = "play"
+				bookingUserID = bP.UserID
+				bookingPhone = bP.UserPhone
+				bookingStatus = bP.Status
+				bookingID = bP.ID
+				bookingIDStr = bP.BookingID
+			} else {
+				var bD models.DiningBooking
+				if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bD).Error; err == nil {
+					bookingFound = &bD
+					category = "dining"
+					bookingUserID = bD.UserID
+					bookingPhone = bD.UserPhone
+					bookingStatus = bD.Status
+					bookingID = bD.ID
+					bookingIDStr = bD.BookingID
+				}
+			}
+		}
+	}
+
+	if bookingFound == nil {
+		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+	}
+
+	hasAccess := (authUserID != "" && authUserID == bookingUserID) ||
+		(authPhone != "" && authPhone == bookingPhone) ||
+		(c.Locals("isAdmin") == true)
+
+	if !hasAccess {
+		return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
+	}
+
+	if bookingStatus == "cancelled" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking already cancelled"})
+	}
+
+	var bookingDateStr string
+	switch b := bookingFound.(type) {
+	case *models.Booking:
+		var event models.Event
+		if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+			bookingDateStr = event.Date.Format("02 January, 2006")
+		}
+	case *models.PlayBooking:
+		bookingDateStr = b.Date
+	case *models.DiningBooking:
+		bookingDateStr = b.Date
+	}
+
+	if bookingDateStr == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking date is missing"})
+	}
+
+	layouts := []string{"02 January, 2006", "2006-01-02", "January 02, 2006"}
+	var bTime time.Time
+	var dateParseErr error
+	for _, layout := range layouts {
+		bTime, dateParseErr = time.Parse(layout, bookingDateStr)
+		if dateParseErr == nil {
+			break
+		}
+	}
+
+	if dateParseErr != nil {
+		fmt.Printf("DEBUG: Failed to parse booking date '%s': %v\n", bookingDateStr, dateParseErr)
+		return c.Status(400).JSON(fiber.Map{"error": "invalid booking date format"})
+	}
+
+	todayUTC := time.Now().UTC().Truncate(24 * time.Hour)
+	bTimeUTC := bTime.UTC().Truncate(24 * time.Hour)
+	if bTimeUTC.Before(todayUTC) {
+		return c.Status(400).JSON(fiber.Map{"error": "cannot cancel an expired booking"})
+	}
+
+	paymentID := ""
+	grandTotal := 0.0
+	switch b := bookingFound.(type) {
+	case *models.Booking:
+		paymentID = b.PaymentID
+		grandTotal = b.GrandTotal
+	case *models.PlayBooking:
+		paymentID = b.PaymentID
+		grandTotal = b.GrandTotal
+	case *models.DiningBooking:
+		paymentID = b.PaymentID
+		grandTotal = b.GrandTotal
+	}
+
+	now := time.Now()
+	timeLeft := bTime.Sub(now)
+	refundAmount := grandTotal
+	penaltyAmount := 0.0
+
+	donationAmount := requestBody.DonationAmount
+	if donationAmount < 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot be negative"})
+	}
+	if donationAmount > 0 {
+		if grandTotal < 2 {
+			return c.Status(400).JSON(fiber.Map{"error": "donation is not allowed for booking amount below ₹2"})
+		}
+		if donationAmount > grandTotal {
+			return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot exceed booking amount"})
+		}
+		refundAmount = grandTotal - donationAmount
+	}
+
+	fmt.Printf("DEBUG: Refund Calculation - Total: %.2f, Refund: %.2f, Penalty: %.2f, TimeLeft: %v\n",
+		grandTotal, refundAmount, penaltyAmount, timeLeft)
+
+	refundID := ""
+
+	if grandTotal == 0 {
+		fmt.Printf("INFO: Free booking %s cancelled, skipping Razorpay refund.\n", bookingIDStr)
+		refundAmount = 0
+	} else {
+		if paymentID == "" {
+			fmt.Printf("ERROR: PaymentID missing for booking %s\n", bookingIDStr)
+			refundAmount = 0
+		}
+	}
+
+	if paymentID != "" && grandTotal > 0 && refundAmount > 0 {
+		if refundAmount < 1.0 {
+			fmt.Printf("INFO: Refund skipped for booking %s because amount %.2f is less than Razorpay minimum of ₹1.00\n", bookingIDStr, refundAmount)
+		} else {
+			refundNotes := map[string]string{
+				"booking_id":   bookingIDStr,
+				"booking_type": category,
+				"reason":       "booking_cancelled",
+				"penalty":      fmt.Sprintf("%.2f", penaltyAmount),
+				"cancelled_at": time.Now().Format(time.RFC3339),
+			}
+
+			rid, err := paymentsvc.CreateRefund(paymentID, refundAmount, refundNotes)
+			if err != nil {
+				fmt.Printf("ERROR: Refund failed for booking %s: %v\n", bookingIDStr, err)
+				return c.Status(500).JSON(fiber.Map{
+					"error": "refund failed: " + err.Error(),
+				})
+			}
+
+			refundID = rid
+			fmt.Printf("SUCCESS: Refund created: %s\n", refundID)
+		}
+	}
+
+	updateTime := time.Now()
+	updateFields := map[string]interface{}{
+		"status":          "cancelled",
+		"cancelled_at":    updateTime,
+		"refund_id":       refundID,
+		"refund_amount":   refundAmount,
+		"donation_amount": donationAmount,
+		"penalty_amount":  penaltyAmount,
+		"refund_date":     &updateTime,
+	}
+	if cancellationReason != "" {
+		updateFields["cancel_reason"] = cancellationReason
+	}
+
+	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+		var res *gorm.DB
+		switch category {
+		case "events":
+			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+		case "play":
+			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+		case "dining":
+			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+		}
+
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errors.New("booking already cancelled or unavailable")
+		}
+
+		if category == "play" {
+			if b, ok := bookingFound.(*models.PlayBooking); ok && b.TicpassApplied {
+				pass, err := passsvc.GetActiveByUserIDTx(tx, b.UserID)
+				if err != nil {
+					return err
+				}
+				_, err = passsvc.RefundTurfBookingTx(tx, pass.ID)
+				if err != nil {
+					return err
+				}
+			}
+		} else if category == "dining" {
+			if b, ok := bookingFound.(*models.DiningBooking); ok && b.TicpassApplied {
+				pass, err := passsvc.GetActiveByUserIDTx(tx, b.UserID)
+				if err != nil {
+					return err
+				}
+				_, err = passsvc.RefundDiningVoucherTx(tx, pass.ID)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		return nil
+	})
+
+	if txErr != nil {
+		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
+	}
+
+	if category == "play" || category == "dining" {
+		go func() {
+			if err := bookingsvc.DeletePlayLocks(bookingID); err != nil {
+				fmt.Printf("ERROR: Failed to delete play locks for booking %s: %v\n", bookingIDStr, err)
+			} else {
+				fmt.Printf("DEBUG: Slot locks deleted for booking %s\n", bookingIDStr)
+			}
+		}()
+	}
+
+
+	go func() {
+		var userEmail, venueName, dateStr, totalStr string
+		switch b := bookingFound.(type) {
+		case *models.Booking:
+			userEmail = b.UserEmail
+			venueName = b.EventName
+			var event models.Event
+			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+				dateStr = fmt.Sprintf("%s (%s)", event.Date.Format("2006-01-02"), event.Time)
+			} else {
+				dateStr = b.BookedAt.Format("2006-01-02")
+			}
+			totalStr = fmt.Sprintf("%.2f", b.GrandTotal)
+		case *models.PlayBooking:
+			userEmail = b.UserEmail
+			venueName = b.VenueName
+			dateStr = fmt.Sprintf("%s (%s)", b.Date, b.Slot)
+			totalStr = fmt.Sprintf("%.2f", b.GrandTotal)
+		case *models.DiningBooking:
+			userEmail = b.UserEmail
+			venueName = b.VenueName
+			dateStr = fmt.Sprintf("%s (%s)", b.Date, b.TimeSlot)
+			totalStr = fmt.Sprintf("%.2f", b.GrandTotal)
+		}
+		if userEmail != "" {
+			err := config.SendCancellationEmail(userEmail, bookingIDStr, category, venueName, dateStr, totalStr)
+			if err != nil {
+				fmt.Printf("ERROR: Failed to send cancellation email to %s: %v\n", userEmail, err)
+			} else {
+				fmt.Printf("DEBUG: Cancellation email sent to %s for booking %s\n", userEmail, bookingIDStr)
+			}
+		}
+	}()
+
+	if donationAmount > 0 {
+		go func() {
+			var userID, userName, userEmail, userPhone string
+			var orgID, eventID, eventName string
+			switch b := bookingFound.(type) {
+			case *models.Booking:
+				userID = b.UserID
+				userName = b.UserName
+				userEmail = b.UserEmail
+				userPhone = b.UserPhone
+				orgID = b.OrganizerID
+				eventID = b.EventID
+				eventName = b.EventName
+			case *models.PlayBooking:
+				userID = b.UserID
+				userName = b.UserName
+				userEmail = b.UserEmail
+				userPhone = b.UserPhone
+				orgID = b.OrganizerID
+				eventID = b.PlayID
+				eventName = b.VenueName
+			case *models.DiningBooking:
+				userID = b.UserID
+				userName = b.UserName
+				userEmail = b.UserEmail
+				userPhone = b.UserPhone
+				orgID = b.OrganizerID
+				eventID = b.DiningID
+				eventName = b.VenueName
+			}
+
+			donation := models.Donation{
+				ID:             uuid.New().String(),
+				UserID:         userID,
+				UserName:       userName,
+				UserEmail:      userEmail,
+				UserPhone:      userPhone,
+				BookingID:      bookingIDStr,
+				BookingType:    category,
+				Type:           category,
+				OrgID:          orgID,
+				EventID:        eventID,
+				EventName:      eventName,
+				OriginalAmount: grandTotal,
+				DonationAmount: donationAmount,
+				RefundAmount:   refundAmount,
+				CancelReason:   cancellationReason,
+				CreatedAt:      time.Now(),
+			}
+
+			err := config.DB.Create(&donation).Error
+			if err != nil {
+				fmt.Printf("ERROR: Failed to store donation for booking %s: %v\n", bookingIDStr, err)
+			} else {
+				fmt.Printf("SUCCESS: Donation of ₹%.2f recorded for booking %s by user %s\n", donationAmount, bookingIDStr, userEmail)
+			}
+		}()
+	}
+
+	return c.JSON(fiber.Map{
+		"message":      "booking cancelled successfully",
+		"booking_id":   bookingIDStr,
+		"status":       "cancelled",
+		"cancelled_at": time.Now(),
+	})
+}

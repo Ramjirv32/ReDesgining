@@ -190,9 +190,17 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 		var play models.Play
 		config.PlaysCol.FindOne(ctx, bson.M{"_id": b.PlayID}).Decode(&play)
 
+		playImage := ""
+		if play.LandscapeImageURL != "" {
+			playImage = play.LandscapeImageURL
+		} else {
+			playImage = play.PortraitImageURL
+		}
+
 		response["id"] = b.BookingID
 		response["event_name"] = play.Name
 		response["event_image_url"] = play.PortraitImageURL
+		response["play_image"] = playImage
 		response["venue_name"] = b.VenueName
 		// Return actual venue address (fallback to play.VenueAddress, then booking VenueName)
 		if play.VenueAddress != "" {

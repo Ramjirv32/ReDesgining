@@ -1,9 +1,13 @@
 package organizers
 
 import (
+	"fmt"
 	"strconv"
+
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	admin "ticpin-backend/services/admin"
 	organizersvc "ticpin-backend/services/organizer"
 
 	"github.com/gofiber/fiber/v2"
@@ -135,6 +139,10 @@ func UpdateCategoryStatus(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after status update\n")
+
 	return c.JSON(fiber.Map{"message": "status updated for " + body.Category})
 }
 
@@ -144,14 +152,17 @@ func DeleteOrganizer(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid id"})
 	}
 
-	_, err = config.GetDB().Collection("organizers").DeleteOne(c.Context(), bson.M{"_id": id})
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "failed to delete organizer"})
+	// SECURITY: Use cascade delete to prevent orphaned records
+	cascadeErr := admin.CascadeDeleteOrganizer(id)
+	if cascadeErr != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to delete organizer", "details": cascadeErr.Error()})
 	}
-	_, _ = config.GetDB().Collection("organizer_setups").DeleteMany(c.Context(), bson.M{"organizerId": id})
-	_, _ = config.GetDB().Collection("profiles").DeleteOne(c.Context(), bson.M{"organizerId": id})
 
-	return c.JSON(fiber.Map{"message": "organizer and related data deleted"})
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after delete\n")
+
+	return c.JSON(fiber.Map{"message": "organizer and all related data deleted securely"})
 }
 
 func UpdateOrganizer(c *fiber.Ctx) error {
@@ -183,6 +194,10 @@ func UpdateOrganizer(c *fiber.Ctx) error {
 			config.GetDB().Collection("organizer_setups").UpdateOne(c.Context(), bson.M{"_id": s.ID}, bson.M{"$set": s})
 		}
 	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+	fmt.Printf("[Cache] Invalidated all organizer caches after update\n")
 
 	return c.JSON(fiber.Map{"message": "organizer updated successfully"})
 }

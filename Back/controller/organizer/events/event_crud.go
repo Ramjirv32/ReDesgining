@@ -1,6 +1,8 @@
 package events
 
 import (
+	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/models"
 	eventservice "ticpin-backend/services/event"
 
@@ -90,6 +92,9 @@ func UpdateOrganizerEvent(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+	fmt.Printf("[Cache] Invalidated all event caches after update\n")
 	return c.JSON(fiber.Map{"message": "event updated successfully"})
 }
 
@@ -112,5 +117,8 @@ func DeleteOrganizerEvent(c *fiber.Ctx) error {
 		})
 	}
 
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+	fmt.Printf("[Cache] Invalidated all event caches after delete\n")
 	return c.JSON(fiber.Map{"message": "event deleted successfully"})
 }
