@@ -45,9 +45,19 @@ func InitApp() *fiber.App {
 		godotenv.Load()
 	}
 
-	// Initialize dependencies
+	// CRITICAL: InitConfig must run before any config.Cfg access.
+	// On Vercel, main() is never called so we must call it here.
+	if config.Cfg == nil {
+		config.InitConfig()
+	}
+
+	// Initialize Redis cache (gracefully falls back to in-memory if unavailable)
+	cacheUtil.InitRedis()
+
+	// Initialize database — log the error but do NOT call log.Fatalln on Vercel
+	// (Fatalln calls os.Exit which terminates the serverless function immediately)
 	if err := config.ConnectDB(); err != nil {
-		stdlog.Fatalln("PostgreSQL connection error:", err)
+		stdlog.Printf("[WARN] PostgreSQL connection error: %v", err)
 	} else {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")

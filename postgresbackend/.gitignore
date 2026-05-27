@@ -12,8 +12,16 @@ Backend/vendor/
 # Go test binary
 Backend/*.test
 
-# Go output
+# Go output / compiled binaries
 Backend/*.out
+ticpin-backend
+*.out
+
+# Local data volumes (never push to Git)
+db_data/
+
+# Uploaded files (user content, handled at runtime)
+uploads/
 
 # Go workspace file
 go.work
