@@ -116,10 +116,7 @@ func InitApp() *fiber.App {
 	// Background tasks only if NOT on Vercel
 	if os.Getenv("VERCEL") != "1" {
 		worker.Init(5, 100)
-		middleware.StartRateLimitCleanup()
 	}
-
-	app.Use(middleware.RateLimitByPath)
 
 	// Routes
 	app.Get("/health", func(c *fiber.Ctx) error {
