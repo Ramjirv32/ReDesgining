@@ -66,7 +66,7 @@ func SendOTP(identifier, category string) error {
 
 	if !isEmail {
 		fmt.Printf("MOCK SMS: Sending OTP %s to %s for category %s\n", otp, identifier, category)
-		if err := config.SendWhatsAppOTP(otp); err != nil {
+		if err := config.SendWhatsAppOTP(identifier, otp); err != nil {
 			fmt.Printf("Error sending WhatsApp OTP: %v\n", err)
 			return err
 		}
@@ -186,8 +186,8 @@ func SendBackupOTP(organizerID, identifier, category string) error {
 		}
 	}
 
-	fmt.Printf("[MOCK SMS] Backup OTP %s sent to %s\n", otp, identifier)
-	if err := config.SendWhatsAppOTP(otp); err != nil {
+	fmt.Printf("[WhatsApp OTP] Backup OTP %s sent to %s\n", otp, identifier)
+	if err := config.SendWhatsAppOTP(identifier, otp); err != nil {
 		fmt.Printf("Error sending WhatsApp Backup OTP: %v\n", err)
 		return err
 	}

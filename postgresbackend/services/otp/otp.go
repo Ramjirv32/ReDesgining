@@ -41,12 +41,11 @@ func SendOTP(emailOrPhone, category string) error {
 			return err
 		}
 	} else {
-        // For phone numbers, we currently use a mock SMS and send via email OTP as fallback
-        fmt.Printf("[MOCK SMS] Sending OTP %s to phone %s for category %s\n", otp, emailOrPhone, category)
-        if err := config.SendUnifiedOTP(emailOrPhone, otp, category); err != nil {
-            fmt.Printf("Error sending unified OTP for phone: %v\n", err)
-            return err
-        }
+		fmt.Printf("[WhatsApp OTP] Sending OTP %s to phone %s for category %s\n", otp, emailOrPhone, category)
+		if err := config.SendWhatsAppOTP(emailOrPhone, otp); err != nil {
+			fmt.Printf("Error sending WhatsApp OTP for phone: %v\n", err)
+			return err
+		}
 	}
 
 	return nil
