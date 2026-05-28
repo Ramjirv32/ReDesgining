@@ -21,6 +21,7 @@ func main() {
 	// Load environment variables from .env file
 	_ = godotenv.Load()
 	config.InitConfig()
+	config.InitFirebase()
 	cache.InitRedis()
 	// Validate JWT configuration on startup
 	if err := config.ValidateJWTConfiguration(); err != nil {

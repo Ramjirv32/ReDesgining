@@ -47,44 +47,42 @@ func SendOTP(c *fiber.Ctx) error {
 
 func VerifyOTP(c *fiber.Ctx) error {
 	var req struct {
-		Email string `json:"email"`
-		Phone string `json:"phone"`
-		OTP   string `json:"otp"`
+		Token string `json:"token"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	identifier := req.Email
-	if identifier == "" {
-		identifier = req.Phone
+	if req.Token == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "firebase token is required"})
 	}
 
-	if identifier == "" || req.OTP == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "email/phone and otp are required"})
-	}
-
-	if err := otp.VerifyOTP(identifier, req.OTP); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	identifier, err := otp.VerifyOTP(req.Token)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	// For user phone logins, automatically create/log in the user session
-	if !strings.Contains(identifier, "@") {
-		u, err := userservice.Login(identifier)
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-		}
-		if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to set session"})
-		}
-		return c.JSON(fiber.Map{
-			"message": "phone verified and logged in successfully",
-			"user":    u,
-			"id":      u.ID,
-			"phone":   u.Phone,
-			"name":    u.Name,
-		})
+	// Clean identifier if it has +91
+	phone := identifier
+	if strings.HasPrefix(phone, "+91") {
+		phone = phone[3:]
 	}
 
-	return c.JSON(fiber.Map{"message": "email verified successfully"})
+	u, err := userservice.Login(phone)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to set session"})
+	}
+
+	return c.JSON(fiber.Map{
+		"message": "logged in successfully",
+		"user":    u,
+		"id":      u.ID,
+		"phone":   u.Phone,
+		"name":    u.Name,
+	})
 }
