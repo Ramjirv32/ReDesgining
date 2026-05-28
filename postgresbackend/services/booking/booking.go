@@ -121,5 +121,20 @@ func GetAvailability(eventID string) (map[string]int, error) {
 			result[tk.Category] += tk.Quantity
 		}
 	}
+
+	// Fetch active unexpired locks
+	var activeReservations []models.EventReservation
+	err = config.DB.Preload("Tickets").Where(
+		"event_id = ? AND expires_at > ? AND (booking_id IS NULL OR booking_id = '')",
+		eventID, time.Now(),
+	).Find(&activeReservations).Error
+	if err == nil {
+		for _, res := range activeReservations {
+			for _, tk := range res.Tickets {
+				result[tk.Category] += tk.Quantity
+			}
+		}
+	}
+
 	return result, nil
 }

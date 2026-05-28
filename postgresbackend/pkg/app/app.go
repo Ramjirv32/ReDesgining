@@ -8,6 +8,7 @@ import (
 	cacheUtil "ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/middleware"
+	"ticpin-backend/models"
 	adminroutes "ticpin-backend/routes/admin"
 	bookingroutes "ticpin-backend/routes/booking"
 	"ticpin-backend/routes/cache"
@@ -61,6 +62,13 @@ func InitApp() *fiber.App {
 	} else {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
+
+		// Run GORM AutoMigrate for reservation models
+		if err := config.DB.AutoMigrate(&models.EventReservation{}, &models.ReservationTicket{}); err != nil {
+			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
+		} else {
+			stdlog.Println("✓ Reservation schema migrated successfully")
+		}
 	}
 
 	if err := config.InitCloudinary(); err != nil {

@@ -151,7 +151,11 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 
 		response["id"] = b.BookingID
 		response["event_name"] = event.Name
-		response["event_image_url"] = event.PortraitImageURL
+		if event.LandscapeImageURL != "" {
+			response["event_image_url"] = event.LandscapeImageURL
+		} else {
+			response["event_image_url"] = event.PortraitImageURL
+		}
 		response["venue_name"] = event.VenueName
 		response["venue_address"] = event.VenueAddress
 		response["date"] = formattedDate

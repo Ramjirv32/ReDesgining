@@ -180,6 +180,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 
 	// Check if user wants to use Ticpass dining benefits
 	var ticpassApplied bool
+	var ticpassDecremented bool
 	if req.UseTicpass && req.UserID != "" {
 		pass, err := passsvc.GetActiveByUserID(req.UserID)
 		if err == nil && pass != nil {
@@ -198,6 +199,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 					fmt.Printf("ERROR: Failed to decrement Ticpass dining benefit: %v\n", err)
 				} else {
 					fmt.Printf("DEBUG: Used 1 Ticpass dining voucher (₹%.2f) for user %s.\n", voucherVal, req.UserID)
+					ticpassDecremented = true
 				}
 			}
 		}
@@ -260,9 +262,21 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	err = config.DB.Create(&lockDoc).Error
 	if err != nil {
 		if config.IsDuplicateKeyError(err) {
+			if ticpassDecremented {
+				pass, errGet := passsvc.GetActiveByUserID(req.UserID)
+				if errGet == nil && pass != nil {
+					_, _ = passsvc.RestoreDiningVoucher(pass.ID)
+				}
+			}
 			return c.Status(400).JSON(fiber.Map{
 				"error": "This time slot was just booked by someone else. Please select a different time.",
 			})
+		}
+		if ticpassDecremented {
+			pass, errGet := passsvc.GetActiveByUserID(req.UserID)
+			if errGet == nil && pass != nil {
+				_, _ = passsvc.RestoreDiningVoucher(pass.ID)
+			}
 		}
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to reserve time slot"})
 	}
@@ -270,6 +284,18 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	if err := bookingsvc.CreateDining(booking); err != nil {
 		// Clean up the lock if booking fails
 		config.DB.Where("booking_id = ?", booking.ID).Delete(&models.SlotLock{})
+		if ticpassDecremented {
+			fmt.Printf("INFO: Dining booking failed, attempting to restore dining voucher for user %s\n", req.UserID)
+			pass, errGet := passsvc.GetActiveByUserID(req.UserID)
+			if errGet == nil && pass != nil {
+				_, restoreErr := passsvc.RestoreDiningVoucher(pass.ID)
+				if restoreErr != nil {
+					fmt.Printf("ERROR: Failed to restore dining voucher: %v\n", restoreErr)
+				} else {
+					fmt.Printf("DEBUG: Successfully restored dining voucher for user %s\n", req.UserID)
+				}
+			}
+		}
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 

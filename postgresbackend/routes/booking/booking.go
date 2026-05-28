@@ -23,6 +23,11 @@ func BookingRoutes(app *fiber.App) {
 	app.Get("/api/events/:id/availability", bookingctrl.GetEventAvailability)
 	app.Get("/api/play/:id/booked-slots", bookingctrl.GetPlaySlotAvailability)
 
+	// Event Ticket Reservation routes
+	app.Get("/api/bookings/events/active-reservation", middleware.RequireUserAuth, bookingctrl.GetActiveReservation)
+	app.Post("/api/bookings/events/reserve", middleware.RequireUserAuth, bookingctrl.CreateReservation)
+	app.Post("/api/bookings/events/unlock-reservation", middleware.RequireUserAuth, bookingctrl.UnlockReservation)
+
 	app.Get("/api/events/:id/offers", adminoffer.GetEventOffers)
 	app.Get("/api/dining/:id/offers", adminoffer.GetDiningOffers)
 	app.Get("/api/play/:id/offers", adminoffer.GetPlayOffers)

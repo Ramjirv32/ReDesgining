@@ -26,23 +26,43 @@ func GetBookingHistory(c *fiber.Ctx) error {
 	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
 	if err == nil {
 		for _, b := range events {
+			eventImageUrl := ""
+			venueAddress := ""
+			googleMapLink := ""
+			var event models.Event
+			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+				if event.LandscapeImageURL != "" {
+					eventImageUrl = event.LandscapeImageURL
+				} else {
+					eventImageUrl = event.PortraitImageURL
+				}
+				venueAddress = event.VenueAddress
+				googleMapLink = event.GoogleMapLink
+			}
+
 			allBookings = append(allBookings, fiber.Map{
-				"id":           b.BookingID,
-				"booking_id":   b.BookingID,
-				"category":     "events",
-				"event_name":   b.EventName,
-				"order_amount": b.OrderAmount,
-				"grand_total":  b.GrandTotal,
-				"status":       b.Status,
-				"date":         b.BookedAt.Format("2006-01-02"),
-				"booked_at":    b.BookedAt,
-				"user_name":    b.UserName,
-				"user_phone":   b.UserPhone,
-				"address":      b.Address,
-				"city":         b.City,
-				"state":        b.State,
-				"pincode":      b.Pincode,
-				"nationality":  b.Nationality,
+				"id":              b.BookingID,
+				"booking_id":      b.BookingID,
+				"category":        "events",
+				"event_name":      b.EventName,
+				"order_amount":    b.OrderAmount,
+				"grand_total":     b.GrandTotal,
+				"status":          b.Status,
+				"date":            b.BookedAt.Format("2006-01-02"),
+				"booked_at":       b.BookedAt,
+				"user_name":       b.UserName,
+				"user_phone":      b.UserPhone,
+				"user_email":      b.UserEmail,
+				"address":         b.Address,
+				"city":            b.City,
+				"state":           b.State,
+				"pincode":         b.Pincode,
+				"nationality":     b.Nationality,
+				"event_image_url": eventImageUrl,
+				"image_url":       eventImageUrl,
+				"play_image":      eventImageUrl, // fallback
+				"venue_address":   venueAddress,
+				"google_map_link": googleMapLink,
 			})
 		}
 	}
@@ -51,24 +71,44 @@ func GetBookingHistory(c *fiber.Ctx) error {
 	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&dinings).Error
 	if err == nil {
 		for _, b := range dinings {
+			diningImageUrl := ""
+			venueAddress := ""
+			googleMapLink := ""
+			var dining models.Dining
+			if err := config.DB.Where("id = ?", b.DiningID).First(&dining).Error; err == nil {
+				if dining.LandscapeImageURL != "" {
+					diningImageUrl = dining.LandscapeImageURL
+				} else {
+					diningImageUrl = dining.PortraitImageURL
+				}
+				venueAddress = dining.VenueAddress
+				googleMapLink = dining.GoogleMapLink
+			}
+
 			allBookings = append(allBookings, fiber.Map{
-				"id":           b.BookingID,
-				"booking_id":   b.BookingID,
-				"category":     "dining",
-				"venue_name":   b.VenueName,
-				"date":         b.Date,
-				"time_slot":    b.TimeSlot,
-				"order_amount": b.OrderAmount,
-				"grand_total":  b.GrandTotal,
-				"status":       b.Status,
-				"booked_at":    b.BookedAt,
-				"user_name":    b.UserName,
-				"user_phone":   b.UserPhone,
-				"address":      b.Address,
-				"city":         b.City,
-				"state":        b.State,
-				"pincode":      b.Pincode,
-				"nationality":  b.Nationality,
+				"id":              b.BookingID,
+				"booking_id":      b.BookingID,
+				"category":        "dining",
+				"venue_name":      b.VenueName,
+				"date":            b.Date,
+				"time_slot":       b.TimeSlot,
+				"order_amount":    b.OrderAmount,
+				"grand_total":     b.GrandTotal,
+				"status":          b.Status,
+				"booked_at":       b.BookedAt,
+				"user_name":       b.UserName,
+				"user_phone":      b.UserPhone,
+				"user_email":      b.UserEmail,
+				"address":         b.Address,
+				"city":            b.City,
+				"state":           b.State,
+				"pincode":         b.Pincode,
+				"nationality":     b.Nationality,
+				"venue_image_url": diningImageUrl,
+				"image_url":       diningImageUrl,
+				"play_image":      diningImageUrl, // fallback
+				"venue_address":   venueAddress,
+				"google_map_link": googleMapLink,
 			})
 		}
 	}
@@ -108,6 +148,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 				"booked_at":       b.BookedAt,
 				"user_name":       b.UserName,
 				"user_phone":      b.UserPhone,
+				"user_email":      b.UserEmail,
 				"address":         b.Address,
 				"city":            b.City,
 				"state":           b.State,
@@ -151,16 +192,35 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 				continue
 			}
 
+			eventImageUrl := ""
+			venueAddress := ""
+			googleMapLink := ""
+			var event models.Event
+			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+				if event.LandscapeImageURL != "" {
+					eventImageUrl = event.LandscapeImageURL
+				} else {
+					eventImageUrl = event.PortraitImageURL
+				}
+				venueAddress = event.VenueAddress
+				googleMapLink = event.GoogleMapLink
+			}
+
 			allBookings = append(allBookings, fiber.Map{
-				"id":           b.BookingID,
-				"booking_id":   b.BookingID,
-				"category":     "events",
-				"event_name":   b.EventName,
-				"order_amount": b.OrderAmount,
-				"grand_total":  b.GrandTotal,
-				"status":       b.Status,
-				"date":         b.BookedAt.Format("2006-01-02"),
-				"booked_at":    b.BookedAt,
+				"id":              b.BookingID,
+				"booking_id":      b.BookingID,
+				"category":        "events",
+				"event_name":      b.EventName,
+				"order_amount":    b.OrderAmount,
+				"grand_total":     b.GrandTotal,
+				"status":          b.Status,
+				"date":            b.BookedAt.Format("2006-01-02"),
+				"booked_at":       b.BookedAt,
+				"event_image_url": eventImageUrl,
+				"image_url":       eventImageUrl,
+				"play_image":      eventImageUrl, // fallback
+				"venue_address":   venueAddress,
+				"google_map_link": googleMapLink,
 			})
 		}
 	}
@@ -173,17 +233,35 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
 				continue
 			}
+			diningImageUrl := ""
+			venueAddress := ""
+			googleMapLink := ""
+			var dining models.Dining
+			if err := config.DB.Where("id = ?", b.DiningID).First(&dining).Error; err == nil {
+				if dining.LandscapeImageURL != "" {
+					diningImageUrl = dining.LandscapeImageURL
+				} else {
+					diningImageUrl = dining.PortraitImageURL
+				}
+				venueAddress = dining.VenueAddress
+				googleMapLink = dining.GoogleMapLink
+			}
 			allBookings = append(allBookings, fiber.Map{
-				"id":           b.BookingID,
-				"booking_id":   b.BookingID,
-				"category":     "dining",
-				"venue_name":   b.VenueName,
-				"date":         b.Date,
-				"time_slot":    b.TimeSlot,
-				"order_amount": b.OrderAmount,
-				"grand_total":  b.GrandTotal,
-				"status":       b.Status,
-				"booked_at":    b.BookedAt,
+				"id":              b.BookingID,
+				"booking_id":      b.BookingID,
+				"category":        "dining",
+				"venue_name":      b.VenueName,
+				"date":            b.Date,
+				"time_slot":       b.TimeSlot,
+				"order_amount":    b.OrderAmount,
+				"grand_total":     b.GrandTotal,
+				"status":          b.Status,
+				"booked_at":       b.BookedAt,
+				"venue_image_url": diningImageUrl,
+				"image_url":       diningImageUrl,
+				"play_image":      diningImageUrl, // fallback
+				"venue_address":   venueAddress,
+				"google_map_link": googleMapLink,
 			})
 		}
 	}

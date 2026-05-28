@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
+	"ticpin-backend/models"
 	"ticpin-backend/pkg/app"
 	passsvc "ticpin-backend/services/pass"
 	"ticpin-backend/worker"
@@ -43,6 +44,27 @@ func main() {
 			log.Info().Msg("[Pass-Expiry] Running periodic pass expiry cleanup...")
 			if err := passsvc.ExpireOld(); err != nil {
 				log.Error().Err(err).Msg("[Pass-Expiry] Periodic pass expiry cleanup failed")
+			}
+		}
+	}()
+
+	// Start background event reservation expiry runner
+	go func() {
+		time.Sleep(7 * time.Second)
+		log.Info().Msg("[Reservation-Expiry] Running initial reservation cleanup...")
+		if config.DB != nil {
+			if err := config.DB.Where("expires_at < ? AND (booking_id IS NULL OR booking_id = '')", time.Now()).Delete(&models.EventReservation{}).Error; err != nil {
+				log.Error().Err(err).Msg("[Reservation-Expiry] Initial reservation cleanup failed")
+			}
+		}
+
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if config.DB != nil {
+				if err := config.DB.Where("expires_at < ? AND (booking_id IS NULL OR booking_id = '')", time.Now()).Delete(&models.EventReservation{}).Error; err != nil {
+					log.Error().Err(err).Msg("[Reservation-Expiry] Periodic reservation cleanup failed")
+				}
 			}
 		}
 	}()

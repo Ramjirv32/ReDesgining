@@ -34,6 +34,57 @@ func SendConfirmationEmail(orderID string, category string) error {
 			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Play Slot Booking", dateStr, b.Slot)
 		}()
 
+		// Trigger Email Confirmation
+		playImage := ""
+		var play models.Play
+		err = config.DB.Where("id = ?", b.PlayID).First(&play).Error
+		if err == nil {
+			if play.LandscapeImageURL != "" {
+				playImage = play.LandscapeImageURL
+			} else {
+				playImage = play.PortraitImageURL
+			}
+		}
+
+		ticketCount := 0
+		for _, ticket := range b.Tickets {
+			ticketCount += ticket.Quantity
+		}
+
+		dayStr := b.BookedAt.Format("Monday")
+		dateStr := b.BookedAt.Format("02")
+		monthStr := b.BookedAt.Format("January")
+		timeStr := b.Slot
+
+		playName := play.Name
+		if playName == "" {
+			playName = b.VenueName
+		}
+		venueAddress := play.VenueAddress
+		if venueAddress == "" {
+			venueAddress = b.VenueName
+		}
+
+		playData := config.BookingEmailData{
+			Day:          dayStr,
+			Date:         dateStr,
+			Month:        monthStr,
+			Time:         timeStr,
+			PlayName:     playName,
+			VenueAddress: venueAddress,
+			Location:     b.City,
+			BookingID:    b.BookingID,
+			TicketCount:  ticketCount,
+			Duration:     b.Duration,
+			UserPhone:    b.UserPhone,
+			Offer:        b.CouponCode,
+			PlayImageURL: playImage,
+		}
+
+		go func() {
+			_ = config.SendBookingConfirmation(b.UserEmail, "play", playData)
+		}()
+
 		return nil
 
 	case "dining":
@@ -105,6 +156,46 @@ func SendConfirmationEmail(orderID string, category string) error {
 				venueName = b.City
 			}
 			_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, timeStr)
+		}()
+
+		// Trigger Email Confirmation
+		ticketCount := 0
+		for _, ticket := range b.Tickets {
+			ticketCount += ticket.Quantity
+		}
+
+		dayStr := b.BookedAt.Format("Monday")
+		dateStr := b.BookedAt.Format("02")
+		monthStr := b.BookedAt.Format("January")
+		timeStr := event.Time
+		if timeStr == "" {
+			timeStr = "TBA"
+		}
+
+		eventImage := event.LandscapeImageURL
+		if eventImage == "" {
+			eventImage = event.PortraitImageURL
+		}
+
+		eventData := config.BookingEmailData{
+			Day:             dayStr,
+			Date:            dateStr,
+			Month:           monthStr,
+			Time:            timeStr,
+			EventName:       event.Name,
+			Venue:           event.VenueName,
+			VenueAddress:    event.VenueAddress,
+			Location:        b.City,
+			BookingID:       b.BookingID,
+			TicketCount:     ticketCount,
+			GateOpeningTime: event.Time,
+			UserPhone:       b.UserPhone,
+			Offer:           b.CouponCode,
+			EventImageURL:   eventImage,
+		}
+
+		go func() {
+			_ = config.SendBookingConfirmation(b.UserEmail, "events", eventData)
 		}()
 
 		return nil

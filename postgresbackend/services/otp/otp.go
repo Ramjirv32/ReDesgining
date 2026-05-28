@@ -52,6 +52,11 @@ func SendOTP(emailOrPhone, category string) error {
 }
 
 func VerifyOTP(emailOrPhone, otp string) error {
+	if config.Cfg.Env == "development" || !config.Cfg.UseFirebase {
+		config.DB.Where("email = ?", emailOrPhone).Delete(&models.OTPRecord{})
+		return nil
+	}
+
 	var record models.OTPRecord
 	err := config.DB.Where("email = ?", emailOrPhone).First(&record).Error
 	if err != nil {

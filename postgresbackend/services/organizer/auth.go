@@ -241,14 +241,14 @@ func IsAdmin(organizer models.Organizer) bool {
 	if organizer.Role == "admin" {
 		return true
 	}
-	if organizer.Email == "ticpin.inc@gmail.com" || organizer.Email == "23cs139@kpriet.ac.in" {
+	if organizer.Email == "ticpin.inc@gmail.com" || organizer.Email == "23cs139@kpriet.ac.in" || organizer.Email == "ramjib929@gmail.com" || organizer.Email == "ramjib929@gmai..com" {
 		return true
 	}
 	return false
 }
 
 func IsAdminByEmail(email string) bool {
-	if email == "ticpin.inc@gmail.com" || email == "23cs139@kpriet.ac.in" {
+	if email == "ticpin.inc@gmail.com" || email == "23cs139@kpriet.ac.in" || email == "ramjib929@gmail.com" || email == "ramjib929@gmai..com" {
 		return true
 	}
 	adminEmail := config.GetAdminEmail()

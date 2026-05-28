@@ -410,11 +410,21 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		booking.Status = "booked"
 	}
 
+	// Only decrement Ticpass turf benefit if the booking is immediately confirmed/booked
+	ticpassDecremented := false
+	if ticpassToDecrement && passID != "" && (booking.Status == "booked" || booking.Status == "confirmed") {
+		_, err = passsvc.UseTurfBooking(passID)
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "failed to apply Ticpass benefit: " + err.Error()})
+		}
+		ticpassDecremented = true
+	}
+
 	booking.ID = uuid.New().String()
 	booking.BookingID = utils.HashObjectID(booking.ID)
 
 	if err := bookingsvc.CreatePlay(booking); err != nil {
-		if ticpassToDecrement && passID != "" {
+		if ticpassDecremented && passID != "" {
 			fmt.Printf("INFO: Booking failed, attempting to restore Ticpass benefit for user %s\n", req.UserID)
 			_, restoreErr := passsvc.RestoreTurfBooking(passID)
 			if restoreErr != nil {
@@ -444,15 +454,6 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	cm := cache.NewCacheManager()
 	cm.InvalidateEntityType("play")
 	fmt.Printf("[Cache] Invalidated all play caches after booking creation\n")
-
-	if ticpassToDecrement && passID != "" && (booking.Status == "booked" || booking.Status == "confirmed") {
-		_, err = passsvc.UseTurfBooking(passID)
-		if err != nil {
-			fmt.Printf("ERROR: Failed to decrement Ticpass turf benefit after successful booking: %v\n", err)
-		} else {
-			fmt.Printf("DEBUG: Successfully used 1 Ticpass turf benefit for user %s. Booking ID: %s\n", req.UserID, booking.BookingID)
-		}
-	}
 
 	bookingID := booking.ID
 

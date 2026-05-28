@@ -28,11 +28,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		UserEmail      string                 `json:"user_email"`
 		UserName       string                 `json:"user_name"`
 		UserPhone      string                 `json:"user_phone"`
-		Address        string                 `json:"address"`
-		City           string                 `json:"city"`
-		State          string                 `json:"state"`
-		Pincode        string                 `json:"pincode"`
 		Nationality    string                 `json:"nationality"`
+		State          string                 `json:"state"`
 		EventID        string                 `json:"event_id"`
 		EventName      string                 `json:"event_name"`
 		Tickets        []models.BookingTicket `json:"tickets"`
@@ -46,6 +43,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		Status         string                 `json:"status"`
 		PaymentGateway string                 `json:"payment_gateway"`
 		UseTicpass     bool                   `json:"use_ticpass"`
+		ReservationID  string                 `json:"reservation_id"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
@@ -95,6 +93,11 @@ func CreateEventBooking(c *fiber.Ctx) error {
 					"payment_id": req.PaymentID,
 					"booked_at":  &now,
 				})
+
+				// Send confirmation email in background
+				go func(id string) {
+					_ = bookingsvc.SendConfirmationEmail(id, "events")
+				}(existing.OrderID)
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "booking confirmed",
 					"booking_id":      existing.BookingID,
@@ -297,11 +300,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			UserName:       req.UserName,
 			UserPhone:      req.UserPhone,
 			UserID:         req.UserID,
-			Address:        req.Address,
-			City:           req.City,
-			State:          req.State,
-			Pincode:        req.Pincode,
 			Nationality:    req.Nationality,
+			State:          req.State,
 			EventID:        req.EventID,
 			EventName:      req.EventName,
 			Tickets:        req.Tickets,
@@ -321,6 +321,12 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 		if err := bookingsvc.CreateTx(tx, &booking); err != nil {
 			return err
+		}
+
+		if req.ReservationID != "" {
+			if err := tx.Model(&models.EventReservation{}).Where("id = ?", req.ReservationID).Update("booking_id", booking.ID).Error; err != nil {
+				return err
+			}
 		}
 
 		if couponIDToIncrement != "" {
