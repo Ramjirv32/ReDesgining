@@ -6,10 +6,10 @@
       "use": "@vercel/go"
     }
   ],
-  "routes": [
+  "rewrites": [
     {
-      "src": "/(.*)",
-      "dest": "api/index.go"
+      "source": "/:path*",
+      "destination": "/api/index.go"
     }
   ]
 }
