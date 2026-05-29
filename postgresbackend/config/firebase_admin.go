@@ -28,7 +28,7 @@ func InitFirebase() {
 		return
 	}
 
-	ctx := context.Background()++9+++1
+	ctx := context.Background()
 
 	var app *firebase.App
 	var err error
