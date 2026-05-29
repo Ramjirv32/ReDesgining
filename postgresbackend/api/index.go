@@ -19,5 +19,6 @@ func init() {
 
 // Handler is the exported entry point Vercel calls for every HTTP request.
 func Handler(w http.ResponseWriter, r *http.Request) {
+	r.RequestURI = r.URL.String()
 	adaptor.FiberApp(fiberApp)(w, r)
 }
