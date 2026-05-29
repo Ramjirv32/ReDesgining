@@ -47,10 +47,13 @@ func VerifyPaymentWithRazorpay(paymentID string) (bool, error) {
 	}
 
 	apiKey := os.Getenv("RAZORPAY_KEY_ID")
+	if apiKey == "" {
+		apiKey = os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
+	}
 	apiSecret := os.Getenv("RAZORPAY_KEY_SECRET")
 
 	if apiKey == "" || apiSecret == "" {
-		return false, errors.New("razorpay credentials not configured")
+		return false, errors.New("razorpay credentials not configured: check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET environment variables")
 	}
 
 	// Create request to Razorpay API
@@ -119,10 +122,13 @@ func VerifyPaymentAmount(paymentID string, expectedAmountInPaise int64) (bool, e
 	}
 
 	apiKey := os.Getenv("RAZORPAY_KEY_ID")
+	if apiKey == "" {
+		apiKey = os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
+	}
 	apiSecret := os.Getenv("RAZORPAY_KEY_SECRET")
 
 	if apiKey == "" || apiSecret == "" {
-		return false, errors.New("razorpay credentials not configured")
+		return false, errors.New("razorpay credentials not configured: check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET environment variables")
 	}
 
 	url := fmt.Sprintf("https://api.razorpay.com/v1/payments/%s", paymentID)
