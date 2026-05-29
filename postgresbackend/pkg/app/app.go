@@ -52,6 +52,9 @@ func InitApp() *fiber.App {
 		config.InitConfig()
 	}
 
+	// Initialize Firebase Admin SDK
+	config.InitFirebase()
+
 	// Initialize Redis cache (gracefully falls back to in-memory if unavailable)
 	cacheUtil.InitRedis()
 

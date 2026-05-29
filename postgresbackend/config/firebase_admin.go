@@ -17,6 +17,10 @@ const HardcodedServiceAccountJSON = `{"type": "service_account", "project_id": "
 
 // InitFirebase initialises the Firebase Admin SDK.
 func InitFirebase() {
+	if FirebaseAuth != nil {
+		return
+	}
+
 	// Force enable Firebase Auth in production/Vercel unless explicitly disabled
 	useFirebase := Cfg.UseFirebase
 	if os.Getenv("VERCEL") == "1" {
