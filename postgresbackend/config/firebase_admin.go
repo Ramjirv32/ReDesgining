@@ -28,15 +28,33 @@ func InitFirebase() {
 	var app *firebase.App
 	var err error
 
-	serviceAccountJSON := os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+	serviceAccountJSON := Cfg.FirebaseServiceAccount
 	projectID := os.Getenv("FIREBASE_PROJECT_ID")
 
 	if serviceAccountJSON != "" {
 		opt := option.WithCredentialsJSON([]byte(serviceAccountJSON))
 		app, err = firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, opt)
 	} else {
-		// No service account — token verification still works via Google public keys
-		app, err = firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID})
+		// Check for specific service account file names
+		saFiles := []string{
+			"ticpin-website-firebase-adminsdk-fbsvc-f745024109.json",
+			"firebase-service-account.json",
+		}
+
+		var opt option.ClientOption
+		for _, f := range saFiles {
+			if _, errFile := os.Stat(f); errFile == nil {
+				opt = option.WithCredentialsFile(f)
+				break
+			}
+		}
+
+		if opt != nil {
+			app, err = firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, opt)
+		} else {
+			// No service account file found — Attempt default init
+			app, err = firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID})
+		}
 	}
 
 	if err != nil {
