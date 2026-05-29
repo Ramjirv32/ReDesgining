@@ -37,7 +37,7 @@ func InitFirebase() {
 	var app *firebase.App
 	var err error
 
-	serviceAccountJSON := Cfg.FirebaseServiceAccount
+	serviceAccountJSON := os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
 	projectID := os.Getenv("FIREBASE_PROJECT_ID")
 	if projectID == "" {
 		projectID = "ticpin-website"
@@ -45,8 +45,11 @@ func InitFirebase() {
 
 	// 1. Try environment variable
 	if serviceAccountJSON != "" {
+		// fmt.Println("[Firebase] Successfully loaded credentials from environment variable")
 		opt := option.WithCredentialsJSON([]byte(serviceAccountJSON))
+		fmt.Println("[Firebase] Successfully loaded credentials from environment variable")
 		app, err = firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, opt)
+
 	} else {
 		// 2. Try specific service account file names
 		saFiles := []string{
