@@ -174,7 +174,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 							// Trigger confirmation email in background
 							go func(id string) {
 								_ = bookingsvc.SendConfirmationEmail(id, "play")
-							}(existing.OrderID)
+							}(existing.ID)
 
 							return c.Status(200).JSON(fiber.Map{
 								"message":         "play booking confirmed with Ticpass",
@@ -198,7 +198,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 				// Trigger confirmation email in background
 				go func(id string) {
 					_ = bookingsvc.SendConfirmationEmail(id, "play")
-				}(existing.OrderID)
+				}(existing.ID)
 
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "play booking confirmed",
@@ -464,7 +464,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
 			_ = bookingsvc.SendConfirmationEmail(id, "play")
-		}(booking.OrderID)
+		}(booking.ID)
 	}
 
 	message := "play booking confirmed"

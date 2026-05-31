@@ -234,6 +234,7 @@ func Update(id string, organizerID string, update *models.Dining) error {
 	}
 
 	original.UpdatedAt = time.Now()
+	original.Status = "pending"
 
 	err := config.DB.Save(&original).Error
 	if err == nil {

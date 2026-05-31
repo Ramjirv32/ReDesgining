@@ -18,15 +18,25 @@ func GetActiveReservation(c *fiber.Ctx) error {
 
 	eventID := c.Query("event_id")
 	userID := c.Query("user_id")
+	reservationID := c.Query("reservation_id")
+	authUserID, _ := c.Locals("userId").(string)
 
 	if eventID == "" || userID == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "event_id and user_id are required"})
 	}
+	if authUserID == "" || userID != authUserID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: reservation does not belong to this user"})
+	}
 
 	var res models.EventReservation
-	err := config.DB.Preload("Tickets").Where(
-		"event_id = ? AND user_id = ? AND expires_at > ? AND (booking_id IS NULL OR booking_id = '')",
-		eventID, userID, time.Now(),
+	dbQuery := config.DB.Preload("Tickets").Where("event_id = ? AND user_id = ?", eventID, authUserID)
+	if reservationID != "" {
+		dbQuery = dbQuery.Where("id = ?", reservationID)
+	}
+
+	err := dbQuery.Where(
+		"((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+		time.Now(), time.Now(),
 	).First(&res).Error
 
 	if err != nil {
@@ -36,13 +46,19 @@ func GetActiveReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database error", "details": err.Error()})
 	}
 
+	timerTarget := res.ExpiresAt
+	if res.Status == "PENDING_PAYMENT" && res.PaymentExpiresAt != nil {
+		timerTarget = *res.PaymentExpiresAt
+	}
+
 	return c.JSON(fiber.Map{
 		"active":         true,
 		"reservation_id": res.ID,
 		"event_id":       res.EventID,
 		"user_id":        res.UserID,
-		"expires_at":     res.ExpiresAt,
+		"expires_at":     timerTarget,
 		"tickets":        res.Tickets,
+		"status":         res.Status,
 	})
 }
 
@@ -51,13 +67,22 @@ func CreateReservation(c *fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store, max-age=0")
 
 	var req struct {
-		EventID string                     `json:"event_id"`
-		UserID  string                     `json:"user_id"`
-		Tickets []models.ReservationTicket `json:"tickets"`
+		EventID               string                     `json:"event_id"`
+		UserID                string                     `json:"user_id"`
+		PreviousReservationID string                     `json:"previous_reservation_id,omitempty"`
+		Tickets               []models.ReservationTicket `json:"tickets"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": err.Error()})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	if req.UserID == "" {
+		req.UserID = authUserID
+	}
+	if authUserID == "" || req.UserID != authUserID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create reservation for another user"})
 	}
 
 	if req.EventID == "" || req.UserID == "" || len(req.Tickets) == 0 {
@@ -78,8 +103,49 @@ func CreateReservation(c *fiber.Ctx) error {
 			return errors.New("event not found")
 		}
 
-		// 3. Clear any existing uncompleted reservations for this user and event
-		tx.Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')", req.EventID, req.UserID).Delete(&models.EventReservation{})
+		// Validate if event is canceled
+		if event.IsCanceled {
+			return errors.New("booking is disabled because this event has been canceled by the organizer")
+		}
+
+		// Validate if ticket sales are paused
+		if event.IsSalesPaused {
+			return errors.New("booking is temporarily paused for this event")
+		}
+
+		// Validate if event has ended
+		if event.EventEndDate != nil && time.Now().After(*event.EventEndDate) {
+			return errors.New("booking is disabled because this event has already ended")
+		}
+
+		// Validate Ticket Open Date
+		if event.TicketOpenDate != nil && time.Now().Before(*event.TicketOpenDate) {
+			return fmt.Errorf("ticket booking opens on %s", event.TicketOpenDate.In(time.Local).Format("02 Jan 2006 at 03:04 PM"))
+		}
+
+		// Validate Ticket Close Date
+		if event.TicketCloseDate != nil && time.Now().After(*event.TicketCloseDate) {
+			return errors.New("ticket bookings have closed for this event")
+		}
+
+		// 3. Clear previous reservation if provided (for atomic quantity updates within the same tab session)
+		var originalExpiresAt time.Time
+		hasPrevious := false
+
+		// Check if there is ANY active reservation for this user (to keep the same timer running across events)
+		var activeUserRes models.EventReservation
+		if err := tx.Where("user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')", req.UserID, time.Now(), time.Now()).Order("created_at desc").First(&activeUserRes).Error; err == nil {
+			originalExpiresAt = activeUserRes.ExpiresAt
+			hasPrevious = true
+
+			// Delete the previous reservation so that its locked slots are released
+			tx.Where("id = ?", activeUserRes.ID).Delete(&models.EventReservation{})
+		}
+
+		// Also clear the requested previous reservation ID if it was different
+		if req.PreviousReservationID != "" && (activeUserRes.ID == "" || req.PreviousReservationID != activeUserRes.ID) {
+			tx.Where("id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID).Delete(&models.EventReservation{})
+		}
 
 		// 4. Calculate total booked + active locked tickets per category
 		// Confirm Booked:
@@ -88,11 +154,11 @@ func CreateReservation(c *fiber.Ctx) error {
 			return err
 		}
 
-		// Active Locks of OTHER users (excludes this user because we deleted their active reservation above):
+		// Active Locks of OTHER users (or this user in different tabs)
 		var activeReservations []models.EventReservation
 		if err := tx.Preload("Tickets").Where(
-			"event_id = ? AND expires_at > ? AND (booking_id IS NULL OR booking_id = '')",
-			req.EventID, time.Now(),
+			"event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+			req.EventID, time.Now(), time.Now(),
 		).Find(&activeReservations).Error; err != nil {
 			return err
 		}
@@ -112,6 +178,10 @@ func CreateReservation(c *fiber.Ctx) error {
 
 		// 5. Verify availability for each ticket category being requested
 		for _, reqTicket := range req.Tickets {
+			if reqTicket.Quantity <= 0 {
+				return fmt.Errorf("invalid ticket quantity for %s", reqTicket.Category)
+			}
+
 			var categoryCapacity int
 			foundCategory := false
 
@@ -127,6 +197,11 @@ func CreateReservation(c *fiber.Ctx) error {
 				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
 			}
 
+			// Capacity <= 0 is treated as unlimited, matching the frontend availability logic.
+			if categoryCapacity <= 0 {
+				continue
+			}
+
 			currentReserved := bookedQty[reqTicket.Category]
 			if currentReserved+reqTicket.Quantity > categoryCapacity {
 				available := categoryCapacity - currentReserved
@@ -138,12 +213,18 @@ func CreateReservation(c *fiber.Ctx) error {
 		}
 
 		// 6. Create the Reservation
+		expiresTime := time.Now().Add(10 * time.Minute)
+		if hasPrevious {
+			expiresTime = originalExpiresAt
+		}
+
 		reservation = models.EventReservation{
 			ID:        uuid.New().String(),
 			EventID:   req.EventID,
 			UserID:    req.UserID,
 			CreatedAt: time.Now(),
-			ExpiresAt: time.Now().Add(10 * time.Minute),
+			ExpiresAt: expiresTime,
+			Status:    "PENDING",
 		}
 
 		if err := tx.Create(&reservation).Error; err != nil {
@@ -192,9 +273,111 @@ func UnlockReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "reservation_id is required"})
 	}
 
-	if err := config.DB.Where("id = ? AND (booking_id IS NULL OR booking_id = '')", req.ReservationID).Delete(&models.EventReservation{}).Error; err != nil {
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	if err := config.DB.Where("id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')", req.ReservationID, authUserID).Delete(&models.EventReservation{}).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to delete reservation"})
 	}
 
 	return c.JSON(fiber.Map{"success": true})
+}
+
+// Lock reservation to active PENDING_PAYMENT phase with a 5-minute checkout grace period
+func StartPaymentProcess(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store, max-age=0")
+
+	var req struct {
+		ReservationID string `json:"reservation_id"`
+	}
+
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
+	}
+
+	if req.ReservationID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "reservation_id is required"})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var res models.EventReservation
+	if err := config.DB.Where("id = ? AND user_id = ?", req.ReservationID, authUserID).First(&res).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reservation not found"})
+	}
+
+	// 1. Verify standard reservation hasn't expired yet
+	if res.Status == "EXPIRED" || (res.Status == "PENDING" && res.ExpiresAt.Before(time.Now())) {
+		config.DB.Model(&res).Update("status", "EXPIRED")
+		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your reservation has expired. Please select tickets again."})
+	}
+
+	// 2. Transition to PENDING_PAYMENT with 5-minute grace period
+	paymentExpiresAt := time.Now().Add(5 * time.Minute)
+	now := time.Now()
+
+	err := config.DB.Model(&res).Updates(map[string]interface{}{
+		"status":             "PENDING_PAYMENT",
+		"payment_started_at": &now,
+		"payment_expires_at": &paymentExpiresAt,
+	}).Error
+
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to lock payment state"})
+	}
+
+	return c.JSON(fiber.Map{
+		"success":            true,
+		"status":             "PENDING_PAYMENT",
+		"payment_expires_at": paymentExpiresAt,
+	})
+}
+
+// Handle failed checkout / revert state back to standard PENDING
+func FailPaymentProcess(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store, max-age=0")
+
+	var req struct {
+		ReservationID string `json:"reservation_id"`
+	}
+
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
+	}
+
+	if req.ReservationID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "reservation_id is required"})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var res models.EventReservation
+	if err := config.DB.Where("id = ? AND user_id = ?", req.ReservationID, authUserID).First(&res).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reservation not found"})
+	}
+
+	if res.ExpiresAt.After(time.Now()) {
+		// Revert back to standard PENDING so user can resume standard checkout
+		err := config.DB.Model(&res).Updates(map[string]interface{}{
+			"status":             "PENDING",
+			"payment_started_at": nil,
+			"payment_expires_at": nil,
+		}).Error
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to revert status"})
+		}
+		return c.JSON(fiber.Map{"success": true, "status": "PENDING"})
+	} else {
+		// Standard reservation expired, mark as EXPIRED
+		config.DB.Model(&res).Update("status", "EXPIRED")
+		return c.JSON(fiber.Map{"success": true, "status": "EXPIRED"})
+	}
 }

@@ -50,15 +50,18 @@ func LoginOrCreate(email, password string) (*models.Organizer, bool, error) {
 
 func GetByIdentifier(identifier string) (*models.Organizer, error) {
 	var query string
+	var args []interface{}
 	isEmail := strings.Contains(identifier, "@")
 	if isEmail {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{identifier, identifier}
 	} else {
-		query = "phone = ?"
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{identifier, identifier}
 	}
 
 	var org models.Organizer
-	err := config.DB.Where(query, identifier).First(&org).Error
+	err := config.DB.Where(query, args...).First(&org).Error
 	if err != nil {
 		return nil, errors.New("organizer not found")
 	}
@@ -69,11 +72,16 @@ func CreateByIdentifier(identifier string) (*models.Organizer, error) {
 	isEmail := strings.Contains(identifier, "@")
 
 	var existing models.Organizer
-	query := "phone = ?"
+	var query string
+	var args []interface{}
 	if isEmail {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{identifier, identifier}
+	} else {
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{identifier, identifier}
 	}
-	if err := config.DB.Where(query, identifier).First(&existing).Error; err == nil {
+	if err := config.DB.Where(query, args...).First(&existing).Error; err == nil {
 		return nil, errors.New("organizer already exists")
 	}
 
@@ -100,13 +108,18 @@ func CreateByIdentifier(identifier string) (*models.Organizer, error) {
 
 func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 	isEmail := strings.Contains(identifier, "@")
-	query := "phone = ?"
+	var query string
+	var args []interface{}
 	if isEmail {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{identifier, identifier}
+	} else {
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{identifier, identifier}
 	}
 
 	var org models.Organizer
-	if err := config.DB.Where(query, identifier).First(&org).Error; err == nil {
+	if err := config.DB.Where(query, args...).First(&org).Error; err == nil {
 		return &org, nil
 	}
 
@@ -126,7 +139,7 @@ func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 
 	if err := config.DB.Create(&newOrg).Error; err != nil {
 		if config.IsDuplicateKeyError(err) {
-			if errRefetch := config.DB.Where(query, identifier).First(&org).Error; errRefetch == nil {
+			if errRefetch := config.DB.Where(query, args...).First(&org).Error; errRefetch == nil {
 				return &org, nil
 			}
 		}

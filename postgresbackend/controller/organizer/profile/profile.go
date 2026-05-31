@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"encoding/json"
 	"errors"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
@@ -88,6 +89,11 @@ func UpdateProfile(c *fiber.Ctx) error {
 	delete(body, "id")
 	delete(body, "_id")
 	delete(body, "organizerId")
+	delete(body, "organizer_id")
+	delete(body, "createdAt")
+	delete(body, "updatedAt")
+	delete(body, "created_at")
+	delete(body, "updated_at")
 	body["updated_at"] = time.Now()
 
 	// Map camelCase JSON keys to snake_case DB columns
@@ -101,6 +107,18 @@ func UpdateProfile(c *fiber.Ctx) error {
 		if val, exists := body[jsonKey]; exists {
 			body[dbCol] = val
 			delete(body, jsonKey)
+		}
+	}
+
+	// Serialize any map or slice values in body to JSON string because GORM Updates(map)
+	// does not automatically serialize nested maps/slices when using map[string]interface{} updates.
+	for k, v := range body {
+		switch val := v.(type) {
+		case map[string]interface{}, []interface{}:
+			bytes, err := json.Marshal(val)
+			if err == nil {
+				body[k] = string(bytes)
+			}
 		}
 	}
 

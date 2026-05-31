@@ -36,12 +36,17 @@ func Login(c *fiber.Ctx) error {
 	// Check if organizer already exists
 	var org models.Organizer
 	isEmail := strings.Contains(req.Email, "@")
-	query := "phone = ?"
+	var query string
+	var args []interface{}
 	if isEmail {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{req.Email, req.Email}
+	} else {
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{req.Email, req.Email}
 	}
 
-	err := config.DB.Where(query, req.Email).First(&org).Error
+	err := config.DB.Where(query, args...).First(&org).Error
 	if err == nil {
 		// Organizer exists. Enforce dynamic verification credential matching if both exist
 		if isEmail {

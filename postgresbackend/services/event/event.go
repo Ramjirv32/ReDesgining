@@ -2,6 +2,7 @@ package event
 
 import (
 	"errors"
+	"fmt"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -23,6 +24,109 @@ func calculateMinPrice(categories []models.TicketCategory) float64 {
 	return min
 }
 
+func getLocalAvailability(eventID string) (map[string]int, error) {
+	var bookings []models.Booking
+	err := config.DB.Where("event_id = ? AND status IN ?", eventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+	if err != nil {
+		return nil, err
+	}
+
+	result := map[string]int{}
+	for _, bk := range bookings {
+		for _, tk := range bk.Tickets {
+			result[tk.Category] += tk.Quantity
+		}
+	}
+
+	var activeReservations []models.EventReservation
+	err = config.DB.Preload("Tickets").Where(
+		"event_id = ? AND expires_at > ? AND (booking_id IS NULL OR booking_id = '')",
+		eventID, time.Now(),
+	).Find(&activeReservations).Error
+	if err == nil {
+		for _, res := range activeReservations {
+			for _, tk := range res.Tickets {
+				result[tk.Category] += tk.Quantity
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func UpdateDynamicPriceStartsFrom(e *models.Event) {
+	if len(e.TicketCategories) == 0 {
+		return
+	}
+	bookedMap, err := getLocalAvailability(e.ID)
+	if err != nil {
+		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
+		return
+	}
+
+	hasAvailable := false
+	var minPrice float64
+	for _, cat := range e.TicketCategories {
+		booked := bookedMap[cat.Name]
+		if cat.Capacity <= 0 || booked < cat.Capacity {
+			if !hasAvailable || cat.Price < minPrice {
+				minPrice = cat.Price
+				hasAvailable = true
+			}
+		}
+	}
+
+	if hasAvailable {
+		e.PriceStartsFrom = minPrice
+	} else {
+		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
+	}
+}
+
+func ValidateEventDates(ticketOpen, ticketClose *time.Time, eventStart *time.Time, eventEnd *time.Time) error {
+	if ticketOpen != nil && ticketClose != nil {
+		if !ticketOpen.Before(*ticketClose) {
+			return errors.New("Ticket Open Date must be before Ticket Close Date")
+		}
+	}
+	if ticketClose != nil && eventEnd != nil {
+		if ticketClose.After(*eventEnd) {
+			return errors.New("Ticket Close Date cannot be after Event End Date")
+		}
+	}
+	if eventStart != nil && eventEnd != nil {
+		if !eventStart.Before(*eventEnd) {
+			return errors.New("Event Start Date must be before Event End Date")
+		}
+	}
+	return nil
+}
+
+func NotifyEventScheduleChange(eventID string, eventName string, newStart time.Time, newEnd *time.Time) {
+	var bookings []models.Booking
+	err := config.DB.Select("DISTINCT user_email, user_name").Where("event_id = ? AND status IN ?", eventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+	if err != nil {
+		return
+	}
+
+	for _, b := range bookings {
+		if b.UserEmail == "" {
+			continue
+		}
+		go func(email, name string) {
+			title := "Event Schedule Update: " + eventName
+			endStr := "N/A"
+			if newEnd != nil {
+				endStr = newEnd.In(time.Local).Format("02 Jan 2006 at 03:04 PM")
+			}
+			description := fmt.Sprintf("Dear %s,\n\nThe event '%s' has updated its schedule.\n\nNew Event Start: %s\nNew Event End: %s\n\nThank you for choosing Ticpin!",
+				name, eventName, newStart.In(time.Local).Format("02 Jan 2006 at 03:04 PM"), endStr)
+
+			_ = config.SendNotificationEmail(email, title, description, "")
+		}(b.UserEmail, b.UserName)
+	}
+}
+
 func Create(e *models.Event) error {
 	var org models.Organizer
 	if err := config.DB.Select("is_verified", "category_status").Where("id = ?", e.OrganizerID).First(&org).Error; err != nil {
@@ -33,6 +137,11 @@ func Create(e *models.Event) error {
 	}
 	if org.CategoryStatus["events"] != "approved" {
 		return errors.New("organizer is not approved for the events category")
+	}
+
+	// Date Validations
+	if err := ValidateEventDates(e.TicketOpenDate, e.TicketCloseDate, &e.Date, e.EventEndDate); err != nil {
+		return err
 	}
 
 	if len(e.TicketCategories) > 0 {
@@ -59,6 +168,9 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	cacheParams := []interface{}{category, artist, limit, after}
 	if cached, found := cacheManager.GetList("event", cacheParams); found {
 		if cachedList, ok := cached.([]models.Event); ok {
+			for i := range cachedList {
+				UpdateDynamicPriceStartsFrom(&cachedList[i])
+			}
 			nextCursor := ""
 			if len(cachedList) > 0 && len(cachedList) >= limit {
 				nextCursor = cachedList[len(cachedList)-1].ID
@@ -67,7 +179,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		}
 	}
 
-	query := config.DB.Where("status = ?", "approved")
+	query := config.DB.Where("status = ? AND (event_end_date IS NULL OR event_end_date > ?)", "approved", time.Now())
 	if category != "" && category != "all" {
 		query = query.Where("category = ?", category)
 	}
@@ -85,6 +197,10 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	err := query.Order("id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
+	}
+
+	for i := range events {
+		UpdateDynamicPriceStartsFrom(&events[i])
 	}
 
 	nextCursor := ""
@@ -131,6 +247,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	if !bypassCache {
 		if val, ok := cache.GlobalCache.Get(cacheKey); ok {
 			if e, ok := val.(*models.Event); ok {
+				UpdateDynamicPriceStartsFrom(e)
 				return e, nil
 			}
 		}
@@ -147,6 +264,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 
 	cache.GlobalCache.Set(cacheKey, &e, 5*time.Minute)
 
+	UpdateDynamicPriceStartsFrom(&e)
 	return &e, nil
 }
 
@@ -165,6 +283,7 @@ func GetByName(name string) (*models.Event, error) {
 	if err := config.DB.Where("name = ?", name).First(&e).Error; err != nil {
 		return nil, err
 	}
+	UpdateDynamicPriceStartsFrom(&e)
 	return &e, nil
 }
 
@@ -173,6 +292,9 @@ func GetByOrganizer(organizerID string) ([]models.Event, error) {
 	if err := config.DB.Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
 		return nil, err
 	}
+	for i := range events {
+		UpdateDynamicPriceStartsFrom(&events[i])
+	}
 	return events, nil
 }
 
@@ -180,6 +302,69 @@ func Update(id string, organizerID string, update *models.Event) error {
 	var original models.Event
 	if err := config.DB.Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("event not found or not owned by this organizer")
+	}
+
+	// Date updates and validations
+	// Lock validation: Start Date has already passed
+	if original.Date.Before(time.Now()) {
+		if !update.Date.IsZero() && !update.Date.Equal(original.Date) {
+			// They are trying to change it. We only allow rescheduling to a FUTURE date.
+			if update.Date.Before(time.Now()) {
+				return errors.New("Event Start Date has already passed and can only be updated to a future date (Reschedule)")
+			}
+		}
+	}
+
+	// Lock validation: End Date has already passed
+	if original.EventEndDate != nil && original.EventEndDate.Before(time.Now()) {
+		if update.EventEndDate != nil && !update.EventEndDate.Equal(*original.EventEndDate) {
+			// They are trying to change it. We only allow extension to a FUTURE date.
+			if update.EventEndDate.Before(time.Now()) {
+				return errors.New("Event End Date has already passed and can only be updated to a future date (Extend)")
+			}
+		}
+	}
+
+	// Check prospective dates validity
+	var startToCheck time.Time
+	if !update.Date.IsZero() {
+		startToCheck = update.Date
+	} else {
+		startToCheck = original.Date
+	}
+
+	var openToCheck *time.Time
+	if update.TicketOpenDate != nil {
+		openToCheck = update.TicketOpenDate
+	} else {
+		openToCheck = original.TicketOpenDate
+	}
+
+	var closeToCheck *time.Time
+	if update.TicketCloseDate != nil {
+		closeToCheck = update.TicketCloseDate
+	} else {
+		closeToCheck = original.TicketCloseDate
+	}
+
+	var endToCheck *time.Time
+	if update.EventEndDate != nil {
+		endToCheck = update.EventEndDate
+	} else {
+		endToCheck = original.EventEndDate
+	}
+
+	if err := ValidateEventDates(openToCheck, closeToCheck, &startToCheck, endToCheck); err != nil {
+		return err
+	}
+
+	// Check if dates have shifted to trigger notifications
+	dateChanged := false
+	if !update.Date.IsZero() && !update.Date.Equal(original.Date) {
+		dateChanged = true
+	}
+	if update.EventEndDate != nil && (original.EventEndDate == nil || !update.EventEndDate.Equal(*original.EventEndDate)) {
+		dateChanged = true
 	}
 
 	if update.Name != "" {
@@ -197,6 +382,22 @@ func Update(id string, organizerID string, update *models.Event) error {
 	if !update.Date.IsZero() {
 		original.Date = update.Date
 	}
+	if update.TicketOpenDate != nil {
+		original.TicketOpenDate = update.TicketOpenDate
+	}
+	if update.TicketCloseDate != nil {
+		original.TicketCloseDate = update.TicketCloseDate
+	}
+	if update.EventEndDate != nil {
+		original.EventEndDate = update.EventEndDate
+	}
+	if update.Timezone != "" {
+		original.Timezone = update.Timezone
+	}
+	original.TotalTicketsAvailable = update.TotalTicketsAvailable
+	original.IsSalesPaused = update.IsSalesPaused
+	original.IsCanceled = update.IsCanceled
+
 	if update.Time != "" {
 		original.Time = update.Time
 	}
@@ -306,6 +507,11 @@ func Update(id string, organizerID string, update *models.Event) error {
 		cacheManager := cache.NewCacheManager()
 		cacheManager.DeleteEntity("event", id)
 		cacheManager.DeleteList("event")
+
+		// Trigger Attendee Notification asynchronously if schedule changed
+		if dateChanged {
+			go NotifyEventScheduleChange(original.ID, original.Name, original.Date, original.EventEndDate)
+		}
 	}
 	return err
 }

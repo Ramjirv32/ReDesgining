@@ -54,7 +54,11 @@ func main() {
 		time.Sleep(7 * time.Second)
 		log.Info().Msg("[Reservation-Expiry] Running initial reservation cleanup...")
 		if config.DB != nil {
-			if err := config.DB.Where("expires_at < ? AND (booking_id IS NULL OR booking_id = '')", time.Now()).Delete(&models.EventReservation{}).Error; err != nil {
+			err := config.DB.Where(
+				"((status = 'PENDING' AND expires_at < ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at < ?) OR status = 'EXPIRED') AND (booking_id IS NULL OR booking_id = '')",
+				time.Now(), time.Now(),
+			).Delete(&models.EventReservation{}).Error
+			if err != nil {
 				log.Error().Err(err).Msg("[Reservation-Expiry] Initial reservation cleanup failed")
 			}
 		}
@@ -63,7 +67,11 @@ func main() {
 		defer ticker.Stop()
 		for range ticker.C {
 			if config.DB != nil {
-				if err := config.DB.Where("expires_at < ? AND (booking_id IS NULL OR booking_id = '')", time.Now()).Delete(&models.EventReservation{}).Error; err != nil {
+				err := config.DB.Where(
+					"((status = 'PENDING' AND expires_at < ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at < ?) OR status = 'EXPIRED') AND (booking_id IS NULL OR booking_id = '')",
+					time.Now(), time.Now(),
+				).Delete(&models.EventReservation{}).Error
+				if err != nil {
 					log.Error().Err(err).Msg("[Reservation-Expiry] Periodic reservation cleanup failed")
 				}
 			}

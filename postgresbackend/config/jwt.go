@@ -149,6 +149,16 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		Path:     "/",
 		MaxAge:   7 * 24 * 60 * 60,
 	})
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "active_role",
+		Value:    "organizer",
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: "Lax",
+		Path:     "/",
+		MaxAge:   7 * 24 * 60 * 60,
+	})
 	return nil
 }
 
@@ -208,6 +218,16 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 	c.Cookie(&fiber.Cookie{
 		Name:     "ticpin_user_session",
 		Value:    encoded,
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: "Lax",
+		Path:     "/",
+		MaxAge:   30 * 24 * 60 * 60,
+	})
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "active_role",
+		Value:    "user",
 		HTTPOnly: false,
 		Secure:   IsProduction(),
 		SameSite: "Lax",

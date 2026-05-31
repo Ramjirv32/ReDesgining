@@ -44,10 +44,19 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		PaymentGateway string                 `json:"payment_gateway"`
 		UseTicpass     bool                   `json:"use_ticpass"`
 		ReservationID  string                 `json:"reservation_id"`
+		DonationAmount float64                `json:"donation_amount"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request: " + err.Error()})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	if req.UserID == "" {
+		req.UserID = authUserID
+	}
+	if authUserID == "" || req.UserID != authUserID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
 	}
 
 	fmt.Printf("DEBUG: CreateEventBooking - EventID: %s, OrderAmount: %.2f, PaymentGateway: %s\n",
@@ -97,7 +106,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 				// Send confirmation email in background
 				go func(id string) {
 					_ = bookingsvc.SendConfirmationEmail(id, "events")
-				}(existing.OrderID)
+				}(existing.ID)
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "booking confirmed",
 					"booking_id":      existing.BookingID,
@@ -171,6 +180,45 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			return errors.New("event not found")
 		}
 
+		if req.ReservationID == "" {
+			return errors.New("active reservation is required")
+		}
+
+		var reservation models.EventReservation
+		if err := tx.Preload("Tickets").Where(
+			"id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+			req.ReservationID,
+			req.EventID,
+			req.UserID,
+			time.Now(),
+			time.Now(),
+		).First(&reservation).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("reservation expired or not found")
+			}
+			return err
+		}
+
+		reservedTickets := make(map[string]int)
+		for _, ticket := range reservation.Tickets {
+			reservedTickets[ticket.Category] += ticket.Quantity
+		}
+		requestedTickets := make(map[string]int)
+		for _, ticket := range req.Tickets {
+			if ticket.Quantity <= 0 {
+				return fmt.Errorf("invalid ticket quantity for %s", ticket.Category)
+			}
+			requestedTickets[ticket.Category] += ticket.Quantity
+		}
+		if len(reservedTickets) != len(requestedTickets) {
+			return errors.New("booking tickets do not match active reservation")
+		}
+		for category, reservedQty := range reservedTickets {
+			if requestedTickets[category] != reservedQty {
+				return errors.New("booking tickets do not match active reservation")
+			}
+		}
+
 		// Calculate current total tickets booked for this event inside transaction
 		var bookings []models.Booking
 		err := tx.Where("event_id = ? AND status IN ?", req.EventID, []string{"booked", "confirmed"}).Find(&bookings).Error
@@ -199,6 +247,10 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			}
 
 			currentBooked = categoryBookings[requestedTicket.Category]
+
+			if categoryCapacity <= 0 {
+				continue
+			}
 
 			if currentBooked+requestedTicket.Quantity > categoryCapacity {
 				return fmt.Errorf("Only %d tickets available for %s category",
@@ -270,7 +322,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			discountAmount = req.OrderAmount
 		}
 
-		grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount
+		grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount + req.DonationAmount
 		if grandTotal < 0 {
 			grandTotal = 0
 		}
@@ -317,16 +369,15 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			Status:         bookingStatus,
 			BookedAt:       time.Now(),
 			TicpassApplied: ticpassApplied,
+			DonationAmount: req.DonationAmount,
 		}
 
 		if err := bookingsvc.CreateTx(tx, &booking); err != nil {
 			return err
 		}
 
-		if req.ReservationID != "" {
-			if err := tx.Model(&models.EventReservation{}).Where("id = ?", req.ReservationID).Update("booking_id", booking.ID).Error; err != nil {
-				return err
-			}
+		if err := tx.Model(&models.EventReservation{}).Where("id = ? AND event_id = ? AND user_id = ?", req.ReservationID, req.EventID, req.UserID).Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"}).Error; err != nil {
+			return err
 		}
 
 		if couponIDToIncrement != "" {
@@ -361,7 +412,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
 			_ = bookingsvc.SendConfirmationEmail(id, "events")
-		}(booking.OrderID)
+		}(booking.ID)
 	}
 
 	message := "booking confirmed"

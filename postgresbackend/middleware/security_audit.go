@@ -6,8 +6,8 @@ import (
 	"ticpin-backend/models"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
 
@@ -18,17 +18,17 @@ func SecurityAuditMiddleware(c *fiber.Ctx) error {
 
 	// List of paths to audit
 	criticalPaths := map[string]bool{
-		"/api/organizer/send-otp":           true,
-		"/api/organizer/verify-otp":         true,
-		"/api/organizer/login":              true,
-		"/api/admin/login":                  true,
-		"/api/play/book":                    true,
-		"/api/events/book":                  true,
-		"/api/dining/book":                  true,
-		"/api/organizer/profile":            true,
+		"/api/organizer/send-otp":             true,
+		"/api/organizer/verify-otp":           true,
+		"/api/organizer/login":                true,
+		"/api/admin/login":                    true,
+		"/api/play/book":                      true,
+		"/api/events/book":                    true,
+		"/api/dining/book":                    true,
+		"/api/organizer/profile":              true,
 		"/api/organizer/upload-profile-photo": true,
-		"/api/payment/razorpay-webhook":     true,
-		"/api/admin":                        true,
+		"/api/payment/razorpay-webhook":       true,
+		"/api/admin":                          true,
 	}
 
 	// Check if this path should be audited
@@ -46,7 +46,7 @@ func SecurityAuditMiddleware(c *fiber.Ctx) error {
 	// Log audit event if applicable
 	if shouldAudit {
 		status := c.Response().StatusCode()
-		
+
 		// Extract user info from context if available
 		userID, _ := c.Locals("organizerId").(string)
 		if userID == "" {
@@ -79,6 +79,7 @@ func SecurityAuditMiddleware(c *fiber.Ctx) error {
 
 		// Save to database asynchronously
 		go func() {
+
 			if config.DB != nil {
 				insertErr := config.DB.Create(&audit).Error
 				if insertErr != nil {

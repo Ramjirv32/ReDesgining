@@ -14,7 +14,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 	switch category {
 	case "play":
 		var b models.PlayBooking
-		err := config.DB.Where("order_id = ? OR payment_id = ?", orderID, orderID).First(&b).Error
+		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 	case "dining":
 		var b models.DiningBooking
-		err := config.DB.Where("order_id = ? OR payment_id = ?", orderID, orderID).First(&b).Error
+		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}
@@ -125,7 +125,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 	case "events":
 		var b models.Booking
-		err := config.DB.Where("order_id = ? OR payment_id = ?", orderID, orderID).First(&b).Error
+		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}

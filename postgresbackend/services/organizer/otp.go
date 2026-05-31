@@ -11,16 +11,19 @@ import (
 
 func SendOTP(identifier, category string) error {
 	var query string
+	var args []interface{}
 	isEmail := strings.Contains(identifier, "@")
 	if isEmail {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{identifier, identifier}
 	} else {
-		query = "phone = ?"
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{identifier, identifier}
 	}
 
 	var org models.Organizer
 	hasOrg := true
-	if err := config.DB.Where(query, identifier).First(&org).Error; err != nil {
+	if err := config.DB.Where(query, args...).First(&org).Error; err != nil {
 		hasOrg = false
 	}
 
@@ -87,18 +90,21 @@ func SendOTP(identifier, category string) error {
 
 func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 	var query string
+	var args []interface{}
 	if strings.Contains(identifier, "@") {
-		query = "email = ?"
+		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
+		args = []interface{}{identifier, identifier}
 	} else {
-		query = "phone = ?"
+		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
+		args = []interface{}{identifier, identifier}
 	}
 
 	var org models.Organizer
-	if err := config.DB.Where(query, identifier).First(&org).Error; err != nil {
+	if err := config.DB.Where(query, args...).First(&org).Error; err != nil {
 		return nil, errors.New("organizer not found")
 	}
 
-	if !config.Cfg.UseFirebase || (config.Cfg.Env == "development" && otp == "123456") {
+	if !config.Cfg.UseFirebase {
 		org.IsVerified = true
 		if category != "" {
 			if org.OTPContext != nil {
@@ -220,7 +226,7 @@ func VerifyBackupOTP(organizerID, otp string) error {
 		return errors.New("organizer not found")
 	}
 
-	if !config.Cfg.UseFirebase || (config.Cfg.Env == "development" && otp == "123456") {
+	if !config.Cfg.UseFirebase {
 		org.BackupOTP = ""
 		org.BackupOTPExpiry = time.Time{}
 		org.UpdatedAt = time.Now()

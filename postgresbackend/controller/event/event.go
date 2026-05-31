@@ -2,7 +2,10 @@ package event
 
 import (
 	"net/url"
+	"time"
 	"ticpin-backend/cache"
+	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
 	eventservice "ticpin-backend/services/event"
 
 	"github.com/gofiber/fiber/v2"
@@ -34,48 +37,64 @@ func GetAllEvents(c *fiber.Ctx) error {
 func GetEventByID(c *fiber.Ctx) error {
 	id := c.Params("id")
 
-	decodedId, err := url.QueryUnescape(id)
-	if err != nil {
-		decodedId = id
+	for {
+		decoded, err := url.PathUnescape(id)
+		if err != nil || decoded == id {
+			break
+		}
+		id = decoded
 	}
 	cm := cache.NewCacheManager()
-	if cached, ok := cm.GetEntity("event", decodedId); ok {
+	if cached, ok := cm.GetEntity("event", id); ok {
+		if eventObj, ok := cached.(*models.Event); ok {
+			if eventObj.EventEndDate != nil && eventObj.EventEndDate.Before(time.Now()) {
+				return c.Status(404).JSON(fiber.Map{"error": "Event has ended"})
+			}
+		}
 		return c.JSON(cached)
 	}
-	event, err := eventservice.GetByID(decodedId, false)
+	event, err := eventservice.GetByID(id, false)
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 	}
-	cm.SetEntity("event", decodedId, event, cache.TTLMedium)
+	if event.EventEndDate != nil && event.EventEndDate.Before(time.Now()) {
+		return c.Status(404).JSON(fiber.Map{"error": "Event has ended"})
+	}
+	cm.SetEntity("event", id, event, cache.TTLMedium)
 	return c.Status(fiber.StatusOK).JSON(event)
 }
 
 func GetEventAvailability(c *fiber.Ctx) error {
 	eventId := c.Params("id")
 
-	decodedId, err := url.QueryUnescape(eventId)
+	for {
+		decoded, err := url.PathUnescape(eventId)
+		if err != nil || decoded == eventId {
+			break
+		}
+		eventId = decoded
+	}
+
+	availability, err := bookingsvc.GetAvailability(eventId)
 	if err != nil {
-		decodedId = eventId
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	availability := map[string]interface{}{
-		"booked":  map[string]int{},
-		"total":   map[string]int{},
-		"eventId": decodedId,
-	}
-
-	return c.Status(fiber.StatusOK).JSON(availability)
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{"booked": availability})
 }
 
 func GetEventOffers(c *fiber.Ctx) error {
 	eventId := c.Params("id")
 
-	decodedId, err := url.QueryUnescape(eventId)
-	if err != nil {
-		decodedId = eventId
+	for {
+		decoded, err := url.PathUnescape(eventId)
+		if err != nil || decoded == eventId {
+			break
+		}
+		eventId = decoded
 	}
 
-	offers, _ := eventservice.GetEventOffers(decodedId)
+	offers, _ := eventservice.GetEventOffers(eventId)
 
 	return c.Status(fiber.StatusOK).JSON(offers)
 }

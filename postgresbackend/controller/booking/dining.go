@@ -322,7 +322,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
 			_ = bookingsvc.SendConfirmationEmail(id, "dining")
-		}(booking.OrderID)
+		}(booking.ID)
 	}
 
 	message := "dining booking confirmed"

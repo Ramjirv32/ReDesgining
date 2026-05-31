@@ -238,6 +238,7 @@ func Update(id string, organizerID string, update *models.Play) error {
 	}
 
 	original.UpdatedAt = time.Now()
+	original.Status = "pending"
 
 	err := config.DB.Save(&original).Error
 	if err == nil {

@@ -91,6 +91,13 @@ type Event struct {
 	PointsOfContact    []ContactPerson  `gorm:"serializer:json;type:jsonb" json:"points_of_contact"`
 	SalesNotifications []SalesContact   `gorm:"serializer:json;type:jsonb" json:"sales_notifications"`
 	Status             string           `gorm:"type:varchar(50)" json:"status"`
+	TicketOpenDate     *time.Time       `gorm:"type:timestamp" json:"ticket_open_date"`
+	TicketCloseDate    *time.Time       `gorm:"type:timestamp" json:"ticket_close_date"`
+	EventEndDate       *time.Time       `gorm:"type:timestamp" json:"event_end_date"`
+	Timezone           string           `gorm:"type:varchar(50);default:'Asia/Kolkata'" json:"timezone"`
+	TotalTicketsAvailable int           `gorm:"type:integer;default:0" json:"total_tickets_available"`
+	IsSalesPaused      bool             `gorm:"type:boolean;default:false" json:"is_sales_paused"`
+	IsCanceled         bool             `gorm:"type:boolean;default:false" json:"is_canceled"`
 	CreatedAt          time.Time        `json:"createdAt"`
 	UpdatedAt          time.Time        `json:"updatedAt"`
 }

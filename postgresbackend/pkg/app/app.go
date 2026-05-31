@@ -23,6 +23,7 @@ import (
 	paymentroutes "ticpin-backend/routes/payment"
 	playroutes "ticpin-backend/routes/play"
 	"ticpin-backend/routes/profile"
+	"ticpin-backend/routes/auth"
 	"ticpin-backend/routes/user"
 	"ticpin-backend/services/chat"
 	"ticpin-backend/worker"
@@ -67,10 +68,10 @@ func InitApp() *fiber.App {
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
 		// Run GORM AutoMigrate for reservation models
-		if err := config.DB.AutoMigrate(&models.EventReservation{}, &models.ReservationTicket{}); err != nil {
+		if err := config.DB.AutoMigrate(&models.Event{}, &models.EventReservation{}, &models.ReservationTicket{}); err != nil {
 			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
 		} else {
-			stdlog.Println("✓ Reservation schema migrated successfully")
+			stdlog.Println("✓ Event & Reservation schema migrated successfully")
 		}
 	}
 
@@ -142,6 +143,7 @@ func InitApp() *fiber.App {
 	organizerEvents.EventsRoutes(app)
 	organizerdining.DiningRoutes(app)
 
+	auth.AuthRoutes(app)
 	user.UserRoutes(app)
 	profile.ProfileRoutes(app)
 	eventroutes.EventRoutes(app)
