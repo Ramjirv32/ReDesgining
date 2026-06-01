@@ -40,6 +40,19 @@ type Booking struct {
 	BookedAt       time.Time       `json:"booked_at"`
 	TicpassApplied bool            `json:"ticpass_applied,omitempty"`
 
+	// Account & Tax fields
+	TicketPrice    float64         `json:"ticket_price"`
+	PlatformFee    float64         `json:"platform_fee"`
+	CGST           float64         `json:"cgst"`
+	SGST           float64         `json:"sgst"`
+	IGST           float64         `json:"igst"`
+	TotalGST       float64         `json:"total_gst"`
+	TotalPayable   float64         `json:"total_payable"`
+	OrganizerState string          `gorm:"type:varchar(100)" json:"organizer_state"`
+	TransactionID  string          `gorm:"type:varchar(100)" json:"transaction_id,omitempty"`
+	PaymentStatus             string          `gorm:"type:varchar(50)" json:"payment_status,omitempty"`
+	ReceiptVerificationStatus string          `gorm:"type:varchar(50);default:'pending'" json:"receipt_verification_status"`
+
 	// Cancellation details
 	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
 	RefundID       string     `gorm:"type:varchar(100)" json:"refund_id,omitempty"`
@@ -94,6 +107,15 @@ type PlayBooking struct {
 	TicpassApplied bool            `json:"ticpass_applied,omitempty"`
 	LockKey        string          `gorm:"type:varchar(100)" json:"lock_key,omitempty"`
 
+	// Account & Tax fields
+	CGST                      float64 `json:"cgst"`
+	SGST                      float64 `json:"sgst"`
+	IGST                      float64 `json:"igst"`
+	TotalGST                  float64 `json:"total_gst"`
+	TotalPayable              float64 `json:"total_payable"`
+	OrganizerState            string  `gorm:"type:varchar(100)" json:"organizer_state"`
+	ReceiptVerificationStatus string  `gorm:"type:varchar(50);default:'pending'" json:"receipt_verification_status"`
+
 	// Cancellation details
 	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
 	RefundID       string     `gorm:"type:varchar(100)" json:"refund_id,omitempty"`
@@ -145,6 +167,15 @@ type DiningBooking struct {
 	Status         string    `gorm:"type:varchar(50)" json:"status"`
 	BookedAt       time.Time `json:"booked_at"`
 	TicpassApplied bool      `json:"ticpass_applied,omitempty"`
+
+	// Account & Tax fields
+	CGST                      float64 `json:"cgst"`
+	SGST                      float64 `json:"sgst"`
+	IGST                      float64 `json:"igst"`
+	TotalGST                  float64 `json:"total_gst"`
+	TotalPayable              float64 `json:"total_payable"`
+	OrganizerState            string  `gorm:"type:varchar(100)" json:"organizer_state"`
+	ReceiptVerificationStatus string  `gorm:"type:varchar(50);default:'pending'" json:"receipt_verification_status"`
 
 	// Cancellation details
 	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`

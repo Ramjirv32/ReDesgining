@@ -113,9 +113,17 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	}
 
 	for _, t := range tables {
+		fieldsToUpdate := make(map[string]interface{})
+		for k, v := range updateFields {
+			fieldsToUpdate[k] = v
+		}
+		if t.category == "events" {
+			fieldsToUpdate["transaction_id"] = paymentID
+			fieldsToUpdate["payment_status"] = newStatus
+		}
 		result := config.DB.Model(t.model).
 			Where("payment_id = ? OR order_id = ?", orderID, orderID).
-			Updates(updateFields)
+			Updates(fieldsToUpdate)
 		if result.Error == nil && result.RowsAffected > 0 {
 			fmt.Printf("DEBUG: Cashfree Webhook processed successfully for table: %s\n", t.category)
 			if newStatus == "booked" {

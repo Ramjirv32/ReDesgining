@@ -13,6 +13,7 @@ import (
 	adminusers "ticpin-backend/controller/admin/users"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	orgmedia "ticpin-backend/controller/organizer/media"
+	receiptverification "ticpin-backend/controller/admin/receiptverification"
 	"ticpin-backend/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -91,4 +92,11 @@ func AdminRoutes(app *fiber.App) {
 	admin.Get("/payouts/breakdown", adminpayouts.GetPayoutBreakdown)
 	admin.Get("/payouts/organizers", adminpayouts.GetOrganizersList)
 	admin.Get("/payouts/items", adminpayouts.GetOrganizerItems)
+
+	// Receipt & Invoice Verification
+	admin.Get("/receipt-verification/items", receiptverification.GetItems)
+	admin.Get("/receipt-verification/bookings", receiptverification.GetBookings)
+	admin.Get("/receipt-verification/receipt/:category/:bookingId", receiptverification.ViewReceipt)
+	admin.Get("/receipt-verification/invoice/:category/:bookingId", receiptverification.ViewInvoice)
+	admin.Post("/receipt-verification/approve", receiptverification.Approve)
 }

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"html/template"
+	"io"
 	"math/rand"
 	"os"
 	"strings"
@@ -12,6 +13,11 @@ import (
 
 	gomail "gopkg.in/gomail.v2"
 )
+
+type EmailAttachment struct {
+	Name    string
+	Content []byte
+}
 
 //go:embed templates
 var templateFS embed.FS
@@ -51,16 +57,24 @@ type CancellationEmailData struct {
 	RefundAmount  string
 }
 
-func sendOTP(from, pass, to, subject, body string) error {
+func sendEmailWithAttachments(from, pass, to, subject, body string, attachments []EmailAttachment) error {
 	cleanPass := strings.ReplaceAll(pass, " ", "")
 
-	fmt.Printf("[SMTP DEBUG] Gmail: %s -> %s\n", from, to)
+	fmt.Printf("[SMTP DEBUG] Gmail (Attachments: %d): %s -> %s\n", len(attachments), from, to)
 
 	m := gomail.NewMessage()
 	m.SetHeader("From", from)
 	m.SetHeader("To", to)
 	m.SetHeader("Subject", subject)
 	m.SetBody("text/html", body)
+
+	for _, att := range attachments {
+		attCopy := att
+		m.Attach(attCopy.Name, gomail.SetCopyFunc(func(w io.Writer) error {
+			_, err := w.Write(attCopy.Content)
+			return err
+		}))
+	}
 
 	// Use port 465 with implicit SSL (more reliable on many hosting providers)
 	d := gomail.NewDialer("smtp.gmail.com", 465, from, cleanPass)
@@ -116,6 +130,10 @@ func sendOTP(from, pass, to, subject, body string) error {
 	return fmt.Errorf("failed after %d attempts: %w", maxRetries, lastErr)
 }
 
+func sendOTP(from, pass, to, subject, body string) error {
+	return sendEmailWithAttachments(from, pass, to, subject, body, nil)
+}
+
 func renderOTPTemplate(category, otp string) (string, error) {
 	tmpl, err := template.ParseFS(templateFS, "templates/otp.html")
 	if err != nil {
@@ -168,7 +186,7 @@ func renderCancellationTemplate(data CancellationEmailData) (string, error) {
 	return body.String(), nil
 }
 
-func SendBookingConfirmation(toEmail string, category string, data BookingEmailData) error {
+func SendBookingConfirmation(toEmail string, category string, data BookingEmailData, attachments ...EmailAttachment) error {
 	var from, pass, subject, templateName string
 
 	switch category {
@@ -207,7 +225,7 @@ func SendBookingConfirmation(toEmail string, category string, data BookingEmailD
 		return fmt.Errorf("failed to render template: %v", err)
 	}
 
-	return sendOTP(from, pass, toEmail, subject, body)
+	return sendEmailWithAttachments(from, pass, toEmail, subject, body, attachments)
 }
 
 func SendUnifiedOTP(toEmail, otp string, category string) error {
@@ -413,4 +431,91 @@ func SendPassConfirmationEmail(toEmail string, data BookingEmailData) error {
 	}
 
 	return sendOTP(from, pass, toEmail, subject, body.String())
+}
+
+func SendReceiptEmail(toEmail string, category string, bookingID string, receiptPdf []byte) error {
+	var from, pass string
+	switch category {
+	case "play":
+		from = Cfg.PlayEmail
+		pass = Cfg.PlayAppPass
+	case "events":
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
+	case "dining":
+		from = Cfg.DiningEmail
+		pass = Cfg.DiningAppPass
+	default:
+		from = Cfg.AdminEmail
+		pass = Cfg.AdminAppPass
+	}
+	if from == "" || pass == "" {
+		from = Cfg.AdminEmail
+		pass = Cfg.AdminAppPass
+	}
+
+	subject := "Payment Receipt for Booking #" + bookingID
+	body := `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; padding: 20px;">
+    <p>Hi,</p>
+    <p>Thank you for your transaction on Ticpin.</p>
+    <p>Please find the receipt for your recent purchase attached. Please note that this is not your e-ticket. Your booking confirmation has been sent separately and can also be viewed in your Ticpin account.</p>
+    <p>Receipt for your recent purchase on Ticpin.</p>
+    <br>
+    <p>Best regards,<br>Team Ticpin</p>
+</body>
+</html>`
+
+	attachments := []EmailAttachment{
+		{
+			Name:    fmt.Sprintf("Receipt_%s.pdf", bookingID),
+			Content: receiptPdf,
+		},
+	}
+	return sendEmailWithAttachments(from, pass, toEmail, subject, body, attachments)
+}
+
+func SendInvoiceEmail(toEmail string, category string, bookingID string, invoicePdf []byte) error {
+	var from, pass string
+	switch category {
+	case "play":
+		from = Cfg.PlayEmail
+		pass = Cfg.PlayAppPass
+	case "events":
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
+	case "dining":
+		from = Cfg.DiningEmail
+		pass = Cfg.DiningAppPass
+	default:
+		from = Cfg.AdminEmail
+		pass = Cfg.AdminAppPass
+	}
+	if from == "" || pass == "" {
+		from = Cfg.AdminEmail
+		pass = Cfg.AdminAppPass
+	}
+
+	subject := "Tax Invoice for Booking #" + bookingID
+	body := `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; padding: 20px;">
+    <p>Hi,</p>
+    <p>Thank you for your transaction on Ticpin.</p>
+    <p>Please find the tax invoice for your recent purchase attached.</p>
+    <br>
+    <p>Best regards,<br>Team Ticpin</p>
+</body>
+</html>`
+
+	attachments := []EmailAttachment{
+		{
+			Name:    fmt.Sprintf("Invoice_%s.pdf", bookingID),
+			Content: invoicePdf,
+		},
+	}
+	return sendEmailWithAttachments(from, pass, toEmail, subject, body, attachments)
 }

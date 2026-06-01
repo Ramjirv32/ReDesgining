@@ -67,11 +67,21 @@ func InitApp() *fiber.App {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
-		// Run GORM AutoMigrate for reservation models
-		if err := config.DB.AutoMigrate(&models.Event{}, &models.EventReservation{}, &models.ReservationTicket{}); err != nil {
+		// Run GORM AutoMigrate for database models
+		if err := config.DB.AutoMigrate(
+			&models.Event{},
+			&models.EventReservation{},
+			&models.ReservationTicket{},
+			&models.Booking{},
+			&models.PlayBooking{},
+			&models.DiningBooking{},
+			&models.Organizer{},
+			&models.OrganizerProfile{},
+			&models.OrganizerSetup{},
+		); err != nil {
 			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
 		} else {
-			stdlog.Println("✓ Event & Reservation schema migrated successfully")
+			stdlog.Println("✓ Database schema migrated successfully")
 		}
 	}
 

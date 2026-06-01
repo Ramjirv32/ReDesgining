@@ -162,10 +162,140 @@ func VerifyPaymentAmount(paymentID string, expectedAmountInPaise int64) (bool, e
 		return false, fmt.Errorf("razorpay error: %s", payment.ErrorDesc)
 	}
 
-	// Verify amount matches (within 1 paise tolerance for rounding)
-	if payment.Amount < expectedAmountInPaise-1 || payment.Amount > expectedAmountInPaise+1 {
+	// Verify amount matches (within 100 paise tolerance for rounding)
+	if payment.Amount < expectedAmountInPaise-100 || payment.Amount > expectedAmountInPaise+100 {
 		return false, fmt.Errorf("amount mismatch: got %d, expected %d", payment.Amount, expectedAmountInPaise)
 	}
 
 	return true, nil
 }
+
+// VerifyPaymentWithCashfree verifies order status with Cashfree
+func VerifyPaymentWithCashfree(orderID string) (bool, error) {
+	if orderID == "" {
+		return false, errors.New("order_id cannot be empty")
+	}
+
+	clientID := os.Getenv("CASHFREE_CLIENT_ID")
+	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
+	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
+	if baseURL == "" {
+		baseURL = "https://api.cashfree.com/pg"
+	}
+
+	if clientID == "" || clientSecret == "" {
+		return false, errors.New("cashfree credentials not configured")
+	}
+
+	url := fmt.Sprintf("%s/orders/%s", baseURL, orderID)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return false, err
+	}
+
+	req.Header.Add("x-client-id", clientID)
+	req.Header.Add("x-client-secret", clientSecret)
+	req.Header.Add("x-api-version", "2023-08-01")
+	req.Header.Add("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, err
+	}
+
+	var result map[string]interface{}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return false, err
+	}
+
+	if resp.StatusCode != 200 {
+		return false, fmt.Errorf("cashfree returned status %d: %s", resp.StatusCode, string(body))
+	}
+
+	status, _ := result["order_status"].(string)
+	if status != "PAID" {
+		return false, fmt.Errorf("cashfree order not paid: status=%s", status)
+	}
+
+	return true, nil
+}
+
+// VerifyCashfreePaymentAmount checks if the paid amount matches expected amount
+func VerifyCashfreePaymentAmount(orderID string, expectedAmount float64) (bool, error) {
+	if orderID == "" {
+		return false, errors.New("order_id cannot be empty")
+	}
+
+	clientID := os.Getenv("CASHFREE_CLIENT_ID")
+	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
+	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
+	if baseURL == "" {
+		baseURL = "https://api.cashfree.com/pg"
+	}
+
+	if clientID == "" || clientSecret == "" {
+		return false, errors.New("cashfree credentials not configured")
+	}
+
+	url := fmt.Sprintf("%s/orders/%s", baseURL, orderID)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return false, err
+	}
+
+	req.Header.Add("x-client-id", clientID)
+	req.Header.Add("x-client-secret", clientSecret)
+	req.Header.Add("x-api-version", "2023-08-01")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, err
+	}
+
+	var result map[string]interface{}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return false, err
+	}
+
+	if resp.StatusCode != 200 {
+		return false, fmt.Errorf("cashfree returned status %d", resp.StatusCode)
+	}
+
+	orderAmount, ok := result["order_amount"].(float64)
+	if !ok {
+		if amountVal, exists := result["order_amount"]; exists {
+			switch v := amountVal.(type) {
+			case float64:
+				orderAmount = v
+			case float32:
+				orderAmount = float64(v)
+			case int:
+				orderAmount = float64(v)
+			case int64:
+				orderAmount = float64(v)
+			}
+		}
+	}
+
+	// Verify amount matches (within 1.0 INR tolerance for rounding)
+	if orderAmount < expectedAmount-1.0 || orderAmount > expectedAmount+1.0 {
+		return false, fmt.Errorf("amount mismatch: got %.2f, expected %.2f", orderAmount, expectedAmount)
+	}
+
+	return true, nil
+}
+

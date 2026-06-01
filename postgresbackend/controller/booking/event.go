@@ -67,6 +67,11 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	if req.OrderID != "" || req.PaymentID != "" {
 		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
 		if err == nil {
+			// BUG 3 Fix: Verify user ownership on idempotency path
+			if existing.UserID != authUserID {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+			}
+
 			// 1. If it exists and status is already booked, just return it (Idempotency)
 			if existing.Status == "booked" || existing.Status == "confirmed" {
 				return c.Status(200).JSON(fiber.Map{
@@ -82,17 +87,32 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			// 2. If it exists as "pending" and we are now confirming it (status "booked" or empty)
 			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
 				// Verify payment before updating status
-				if existing.GrandTotal > 0 && req.PaymentGateway == "razorpay" {
-					if req.PaymentID == "" {
-						return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
-					}
-					ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
-					if err != nil || !ok {
-						return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-					}
-					okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
-					if err != nil || !okAmount {
-						return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+				if existing.GrandTotal > 0 {
+					if req.PaymentGateway == "razorpay" {
+						if req.PaymentID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+						}
+					} else if req.PaymentGateway == "cashfree" {
+						// BUG 2 Fix: Enforce Cashfree server-side payment verification
+						if req.OrderID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, existing.GrandTotal)
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+						}
 					}
 				}
 
@@ -140,9 +160,10 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		}
 	}
 
-	// Invalidate event cache after successful booking
+	// Invalidate event cache after successful booking (BUG 7 Fix: check bookingSuccess flag)
+	var bookingSuccess bool
 	defer func() {
-		if recover() == nil {
+		if recover() == nil && bookingSuccess {
 			cm := cache.NewCacheManager()
 			cm.InvalidateEntityType("event")
 			fmt.Printf("[Cache] Invalidated all event caches after booking creation\n")
@@ -333,17 +354,32 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		}
 
 		// SERVER-SIDE PAYMENT VERIFICATION
-		if (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0 && req.PaymentGateway == "razorpay" {
-			if req.PaymentID == "" {
-				return errors.New("payment_id is required for booked status")
-			}
-			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
-			if err != nil || !ok {
-				return fmt.Errorf("payment verification failed: %v", err)
-			}
-			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
-			if err != nil || !okAmount {
-				return fmt.Errorf("payment amount verification failed: %v", err)
+		if (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0 {
+			if req.PaymentGateway == "razorpay" {
+				if req.PaymentID == "" {
+					return errors.New("payment_id is required for booked status")
+				}
+				ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+				if err != nil || !ok {
+					return fmt.Errorf("payment verification failed: %v", err)
+				}
+				okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+				if err != nil || !okAmount {
+					return fmt.Errorf("payment amount verification failed: %v", err)
+				}
+			} else if req.PaymentGateway == "cashfree" {
+				// BUG 2 Fix: Enforce Cashfree server-side payment verification
+				if req.OrderID == "" {
+					return errors.New("order_id is required for booked status")
+				}
+				ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+				if err != nil || !ok {
+					return fmt.Errorf("payment verification failed: %v", err)
+				}
+				okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, grandTotal)
+				if err != nil || !okAmount {
+					return fmt.Errorf("payment amount verification failed: %v", err)
+				}
 			}
 		}
 
@@ -392,6 +428,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	if txErr != nil {
 		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
 	}
+
+	bookingSuccess = true
 
 	bookingID := booking.ID
 

@@ -154,7 +154,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		case "event":
 			result := config.DB.Model(&models.Booking{}).
 				Where("payment_id = ? OR order_id = ?", orderID, orderID).
-				Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+				Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
 			if result.Error == nil && result.RowsAffected > 0 {
 				fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
 				go func() {
@@ -195,9 +195,14 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				{&models.DiningBooking{}, "dining"},
 			}
 			for _, t := range tables {
+				updates := map[string]interface{}{"status": "booked", "paid_at": now}
+				if t.category == "events" {
+					updates["transaction_id"] = orderID
+					updates["payment_status"] = "booked"
+				}
 				result := config.DB.Model(t.model).
 					Where("payment_id = ? OR order_id = ?", orderID, orderID).
-					Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+					Updates(updates)
 				if result.Error == nil && result.RowsAffected > 0 {
 					fmt.Printf("DEBUG: Successfully updated booking status for Order/Payment ID: %s in table: %s\n", orderID, t.category)
 					go func(id string, cat string) {

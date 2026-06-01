@@ -48,7 +48,7 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 	if bookingType == "" {
 		bookingType = "booking"
 	}
-	orderID := fmt.Sprintf("%s_%d", bookingType, time.Now().UnixMilli())
+	orderID := fmt.Sprintf("TICPIN_%s_%d", bookingType, time.Now().UnixMilli())
 	if bookingType == "pass" && req.CustomerID != "" {
 		orderID = fmt.Sprintf("pass_%s_%d", req.CustomerID, time.Now().Unix()%10000)
 	}

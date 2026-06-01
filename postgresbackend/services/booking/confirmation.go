@@ -82,7 +82,12 @@ func SendConfirmationEmail(orderID string, category string) error {
 		}
 
 		go func() {
-			_ = config.SendBookingConfirmation(b.UserEmail, "play", playData)
+			err := config.SendBookingConfirmation(b.UserEmail, "play", playData)
+			if err != nil {
+				fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
+			} else {
+				fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
+			}
 		}()
 
 		return nil
@@ -195,7 +200,12 @@ func SendConfirmationEmail(orderID string, category string) error {
 		}
 
 		go func() {
-			_ = config.SendBookingConfirmation(b.UserEmail, "events", eventData)
+			err := config.SendBookingConfirmation(b.UserEmail, "events", eventData)
+			if err != nil {
+				fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)
+			} else {
+				fmt.Printf("✅ Event confirmation email sent successfully to %s\n", b.UserEmail)
+			}
 		}()
 
 		return nil
