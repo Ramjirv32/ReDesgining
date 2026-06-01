@@ -10,7 +10,6 @@ import (
 	paymentsvc "ticpin-backend/services/payment"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 )
@@ -204,6 +203,8 @@ func CancelBooking(c *fiber.Ctx) error {
 	refundAmount := grandTotal
 	penaltyAmount := 0.0
 
+	donationAmount := 0.0
+	/*
 	donationAmount := requestBody.DonationAmount
 	if donationAmount < 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot be negative"})
@@ -217,6 +218,7 @@ func CancelBooking(c *fiber.Ctx) error {
 		}
 		refundAmount = grandTotal - donationAmount
 	}
+	*/
 
 	fmt.Printf("DEBUG: Refund Calculation - Total: %.2f, Refund: %.2f, Penalty: %.2f, TimeLeft: %v\n",
 		grandTotal, refundAmount, penaltyAmount, timeLeft)
@@ -366,6 +368,7 @@ func CancelBooking(c *fiber.Ctx) error {
 		}
 	}()
 
+	/*
 	if donationAmount > 0 {
 		go func() {
 			var userID, userName, userEmail, userPhone string
@@ -424,6 +427,7 @@ func CancelBooking(c *fiber.Ctx) error {
 			}
 		}()
 	}
+	*/
 
 	return c.JSON(fiber.Map{
 		"message":      "booking cancelled successfully",

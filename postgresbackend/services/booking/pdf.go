@@ -171,18 +171,18 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	pdf.CellFormat(widths[11], 8, fmt.Sprintf("%.2f", b.TicketPrice-b.DiscountAmount), "", 1, "C", false, 0, "")
 
 	if entityLine2 != "" {
-		pdf.CellFormat(widths[0], 4, "", "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[1], 4, entityLine2, "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[2], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[3], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[4], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[5], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[6], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[7], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[8], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[9], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[10], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[11], 4, "", "", 1, "C", false, 0, "")
+		pdf.CellFormat(widths[0], 2, "", "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[1], 2, entityLine2, "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[2], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[3], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[4], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[5], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[6], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[7], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[8], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[9], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[10], 2, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[11], 2, "", "", 1, "C", false, 0, "")
 	}
 
 	// 2. Booking Fee Row
@@ -463,14 +463,13 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(190, 4, "Authorised Signatory", "", 1, "R", false, 0, "")
 
-	// Bottom CIN Section with Horizontal Lines (no side borders)
-	pdf.SetAutoPageBreak(false, 0)
-	pdf.SetY(260)
-	pdf.Line(10, 260, 200, 260) // Top line
-	pdf.SetY(261.5)
+	// CIN Section
+	pdf.Ln(10)
+	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
+	pdf.Ln(2)
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(190, 4, "CIN: U73100TZ2025PTC035834", "", 1, "C", false, 0, "")
-	pdf.Line(10, 266.5, 200, 266.5) // Bottom line
+	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
 
 	var buf bytes.Buffer
 	err := pdf.Output(&buf)
