@@ -78,6 +78,7 @@ func InitApp() *fiber.App {
 			&models.Organizer{},
 			&models.OrganizerProfile{},
 			&models.OrganizerSetup{},
+			&models.UserLike{},
 		); err != nil {
 			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
 		} else {
@@ -118,6 +119,21 @@ func InitApp() *fiber.App {
 
 	// SECURITY: Audit middleware for sensitive operations
 	app.Use(middleware.SecurityAuditMiddleware)
+
+	// SECURITY: Rate limiting — applied globally before routes
+	app.Use(middleware.RateLimitByPath)
+
+	// SECURITY: Baseline security headers
+	app.Use(func(c *fiber.Ctx) error {
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("X-Frame-Options", "DENY")
+		c.Set("X-XSS-Protection", "1; mode=block")
+		c.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		if config.IsProduction() {
+			c.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+		}
+		return c.Next()
+	})
 
 	// CORS — single source of truth via CORS_ORIGINS env var.
 	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000

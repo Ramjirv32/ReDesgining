@@ -4,6 +4,7 @@ import (
 	admincoupon "ticpin-backend/controller/admin/coupon"
 	adminoffer "ticpin-backend/controller/admin/offer"
 	ctrl "ticpin-backend/controller/user"
+	"ticpin-backend/middleware"
 
 	"ticpin-backend/controller/otp"
 
@@ -20,6 +21,11 @@ func UserRoutes(app *fiber.App) {
 
 	user.Post("/send-otp", otp.SendOTP)
 	user.Post("/verify-otp", otp.VerifyOTP)
+
+	// Likes functionality
+	user.Post("/likes/:eventId", middleware.RequireUserAuth, ctrl.ToggleLike)
+	user.Get("/likes/:eventId", ctrl.GetLikeStatus)
+	user.Get("/likes", middleware.RequireUserAuth, ctrl.GetLikedEvents)
 
 	api.Get("/coupons/:category", admincoupon.GetCouponsByCategory)
 	api.Get("/offers/:category", adminoffer.GetOffersByCategory)

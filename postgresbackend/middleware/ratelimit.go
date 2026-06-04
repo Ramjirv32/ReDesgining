@@ -17,7 +17,12 @@ var (
 		},
 
 		"auth": {
-			Max:        1000,
+			Max:        30, // 30 login attempts per minute per IP
+			Expiration: 60 * time.Second,
+		},
+
+		"otp": {
+			Max:        10, // 10 OTP send/verify attempts per minute per IP
 			Expiration: 60 * time.Second,
 		},
 
@@ -171,11 +176,14 @@ func RateLimitByPath(c *fiber.Ctx) error {
 
 	var category string
 	switch {
-	case path == "/api/organizer/login" ||
+	case path == "/api/user/send-otp" ||
+		path == "/api/user/verify-otp" ||
 		path == "/api/organizer/verify-otp" ||
+		path == "/api/organizer/resend-otp":
+		category = "otp"
+	case path == "/api/organizer/login" ||
 		path == "/api/organizer/google-auth" ||
-		path == "/api/user/login" ||
-		path == "/api/user/verify-otp":
+		path == "/api/user/login":
 		category = "auth"
 	case path == "/api/play/book" ||
 		path == "/api/events/book" ||

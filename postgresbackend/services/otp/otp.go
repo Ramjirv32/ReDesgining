@@ -2,27 +2,71 @@ package otp
 
 import (
 	"errors"
+	"fmt"
+	"math/rand"
 	"strings"
+	"sync"
+	"time"
 )
 
-// SendOTP is a mock function for local/testing OTP delivery
-func SendOTP(emailOrPhone, category string) error {
-	if emailOrPhone == "" {
+type otpEntry struct {
+	code      string
+	expiresAt time.Time
+}
+
+var (
+	otpStore   sync.Map // map[phone]otpEntry
+	rng        = rand.New(rand.NewSource(time.Now().UnixNano()))
+	rngMu      sync.Mutex
+)
+
+func generateCode() string {
+	rngMu.Lock()
+	n := rng.Intn(900000) + 100000
+	rngMu.Unlock()
+	return fmt.Sprintf("%d", n)
+}
+
+// SendOTP generates a 6-digit OTP for the given phone number and stores it
+// with a 10-minute TTL. In dev/test mode the OTP is printed to stdout.
+func SendOTP(phone, _ string) error {
+	if phone == "" {
 		return errors.New("identifier cannot be empty")
 	}
+
+	// Normalise to +91XXXXXXXXXX
+	normalized := phone
+	if !strings.HasPrefix(normalized, "+") {
+		if len(normalized) == 10 {
+			normalized = "+91" + normalized
+		} else if len(normalized) == 12 && strings.HasPrefix(normalized, "91") {
+			normalized = "+" + normalized
+		}
+	}
+
+	code := generateCode()
+	otpStore.Store(normalized, otpEntry{
+		code:      code,
+		expiresAt: time.Now().Add(10 * time.Minute),
+	})
+
+	// TODO: replace with real SMS/WhatsApp delivery when Firebase is re-enabled
+	fmt.Printf("[DEV OTP] Phone: %s  OTP: %s  (expires in 10 min)\n", normalized, code)
 	return nil
 }
 
-// VerifyOTP mock that directly treats the passed token/phone number as verified.
-// Firebase has been completely bypassed/commented out on the frontend and backend,
-// allowing any mobile number and any 6-digit OTP code to verify successfully.
-func VerifyOTP(firebaseIDToken string) (string, error) {
-	phone := strings.TrimSpace(firebaseIDToken)
-	if phone == "" {
-		return "", errors.New("verification token/phone number cannot be empty")
+// VerifyOTP checks the submitted token (format "phone:otp") against the
+// stored entry. Returns the normalised phone number on success.
+func VerifyOTP(token string) (string, error) {
+	parts := strings.SplitN(strings.TrimSpace(token), ":", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", errors.New("invalid token format — expected phone:otp")
 	}
 
-	// Standardize mock inputs to match Firebase phone format (+91 prefix)
+	phone := parts[0]
+	submitted := parts[1]
+
+	// Normalise phone
 	if !strings.HasPrefix(phone, "+") {
 		if len(phone) == 10 {
 			phone = "+91" + phone
@@ -31,8 +75,25 @@ func VerifyOTP(firebaseIDToken string) (string, error) {
 		}
 	}
 
+	val, ok := otpStore.Load(phone)
+	if !ok {
+		return "", errors.New("otp not found or expired — request a new one")
+	}
+
+	entry := val.(otpEntry)
+	if time.Now().After(entry.expiresAt) {
+		otpStore.Delete(phone)
+		return "", errors.New("otp has expired — request a new one")
+	}
+	if entry.code != submitted {
+		return "", errors.New("invalid otp")
+	}
+
+	// Consume OTP — single use
+	otpStore.Delete(phone)
 	return phone, nil
 }
+
 
 
 

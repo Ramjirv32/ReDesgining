@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"sync"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 
@@ -60,7 +61,7 @@ func NumberToWords(num float64) string {
 		return "Zero Rupees"
 	}
 	rupees := int(num)
-	paise := int((num - float64(rupees)) * 100 + 0.5)
+	paise := int((num-float64(rupees))*100 + 0.5)
 
 	rupeesStr := ""
 	if rupees > 0 {
@@ -108,14 +109,11 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 
 	// Header Separator line
 	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
-	pdf.Ln(4)
 
-	// Event details
+	// Event details (Left aligned as per user request)
 	pdf.SetFont("Arial", "B", 9)
-	pdf.CellFormat(30, 5, "EVENT NAME:", "", 0, "L", false, 0, "")
-	pdf.SetFont("Arial", "", 9)
-	pdf.CellFormat(160, 5, b.EventName, "", 1, "L", false, 0, "")
-	pdf.Ln(2)
+	eventText := fmt.Sprintf("EVENT NAME: %s", b.EventName)
+	pdf.CellFormat(190, 8, eventText, "", 1, "L", false, 0, "")
 
 	// Separator line
 	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
@@ -157,32 +155,32 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	partText := truncateText("Tickets - "+b.Tickets[0].Category, 22)
 	entityLine1, entityLine2 := splitStringToTwoLines(orgName, 20)
 
-	pdf.CellFormat(widths[0], 8, partText, "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[1], 8, entityLine1, "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[2], 8, fmt.Sprintf("%.2f", b.TicketPrice/float64(ticketQty)), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[3], 8, fmt.Sprintf("%d", ticketQty), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[4], 8, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[5], 8, fmt.Sprintf("%.2f", b.DiscountAmount), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[6], 8, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[7], 8, "0.00", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[8], 8, "0.00", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[9], 8, "0.00", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[10], 8, "0.00", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[11], 8, fmt.Sprintf("%.2f", b.TicketPrice-b.DiscountAmount), "", 1, "C", false, 0, "")
+	pdf.CellFormat(widths[0], 7, partText, "", 0, "L", false, 0, "")
+	pdf.CellFormat(widths[1], 7, entityLine1, "", 0, "L", false, 0, "")
+	pdf.CellFormat(widths[2], 7, fmt.Sprintf("%.2f", b.TicketPrice/float64(ticketQty)), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[3], 7, fmt.Sprintf("%d", ticketQty), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[4], 7, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[5], 7, fmt.Sprintf("%.2f", b.DiscountAmount), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[6], 7, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[7], 7, "0.00", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[8], 7, "0.00", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[9], 7, "0.00", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[10], 7, "0.00", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[11], 7, fmt.Sprintf("%.2f", b.TicketPrice-b.DiscountAmount), "", 1, "C", false, 0, "")
 
 	if entityLine2 != "" {
-		pdf.CellFormat(widths[0], 2, "", "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[1], 2, entityLine2, "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[2], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[3], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[4], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[5], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[6], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[7], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[8], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[9], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[10], 2, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[11], 2, "", "", 1, "C", false, 0, "")
+		pdf.CellFormat(widths[0], 3, "", "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[1], 3, entityLine2, "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[2], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[3], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[4], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[5], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[6], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[7], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[8], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[9], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[10], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[11], 3, "", "", 1, "C", false, 0, "")
 	}
 
 	// 2. Booking Fee Row
@@ -192,32 +190,32 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 
 	bfLine1, bfLine2 := splitStringToTwoLines("Velrona Technologies Private Limited", 20)
 
-	pdf.CellFormat(widths[0], 8, "Booking Fee", "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[1], 8, bfLine1, "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[2], 8, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[3], 8, "1", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[4], 8, fmt.Sprintf("%.2f", b.PlatformFee), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[5], 8, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[6], 8, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[7], 8, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[8], 8, fmt.Sprintf("%.2f", b.CGST), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[9], 8, fmt.Sprintf("%.2f", b.SGST), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[10], 8, fmt.Sprintf("%.2f", b.IGST), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[11], 8, fmt.Sprintf("%.2f", b.PlatformFee), "", 1, "C", false, 0, "")
+	pdf.CellFormat(widths[0], 7, "Booking Fee", "", 0, "L", false, 0, "")
+	pdf.CellFormat(widths[1], 7, bfLine1, "", 0, "L", false, 0, "")
+	pdf.CellFormat(widths[2], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[3], 7, "1", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[4], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[5], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[6], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[7], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[8], 7, fmt.Sprintf("%.2f", b.CGST), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[9], 7, fmt.Sprintf("%.2f", b.SGST), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[10], 7, fmt.Sprintf("%.2f", b.IGST), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[11], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 1, "C", false, 0, "")
 
 	if bfLine2 != "" {
-		pdf.CellFormat(widths[0], 4, "", "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[1], 4, bfLine2, "", 0, "L", false, 0, "")
-		pdf.CellFormat(widths[2], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[3], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[4], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[5], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[6], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[7], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[8], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[9], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[10], 4, "", "", 0, "C", false, 0, "")
-		pdf.CellFormat(widths[11], 4, "", "", 1, "C", false, 0, "")
+		pdf.CellFormat(widths[0], 3, "", "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[1], 3, bfLine2, "", 0, "L", false, 0, "")
+		pdf.CellFormat(widths[2], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[3], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[4], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[5], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[6], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[7], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[8], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[9], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[10], 3, "", "", 0, "C", false, 0, "")
+		pdf.CellFormat(widths[11], 3, "", "", 1, "C", false, 0, "")
 	}
 
 	// Separator line
@@ -250,6 +248,7 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	pdf.CellFormat(90, 4, "NOTES", "", 1, "L", false, 0, "")
 	pdf.SetFont("Arial", "", 8)
 	pdf.CellFormat(90, 4, "- Booking Fee is applied on total of each item.", "", 1, "L", false, 0, "")
+	pdf.CellFormat(90, 4, "- No signature required for digital receipt.", "", 1, "L", false, 0, "")
 	pdf.CellFormat(90, 4, "- All amounts are in INR.", "", 1, "L", false, 0, "")
 
 	// Summary Box (Right)
@@ -269,14 +268,15 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	pdf.SetXY(110, pdf.GetY())
 	pdf.CellFormat(50, 6, "RECEIPT VALUE", "1", 0, "L", true, 0, "")
 	pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", totalFinal-b.DiscountAmount), "1", 1, "R", true, 0, "")
-	
-	// Signature Section
-	pdf.Ln(4)
-	_, sigY := pdf.GetXY()
-	pdf.Image("/home/ramji/Desktop/FinalTickpinDesgin/ticpin/public/sign_converted.png", 120, sigY - 10, 80, 0, false, "", 0, "")
-	pdf.Ln(22)
+
+	// CIN Section
+	pdf.Ln(10)
+	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
+	pdf.Ln(2)
 	pdf.SetFont("Arial", "B", 8)
-	pdf.CellFormat(190, 4, "Authorised Signatory", "", 1, "R", false, 0, "")
+	pdf.CellFormat(190, 4, "CIN: U73100TZ2025PTC035834", "", 1, "C", false, 0, "")
+	pdf.Ln(2)
+	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
 
 	var buf bytes.Buffer
 	err := pdf.Output(&buf)
@@ -458,7 +458,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	// Signature Section
 	pdf.Ln(2)
 	_, currY = pdf.GetXY()
-	pdf.Image("/home/ramji/Desktop/FinalTickpinDesgin/ticpin/public/sign_converted.png", 120, currY - 10, 80, 0, false, "", 0, "")
+	pdf.Image("/home/ramji/Desktop/FinalTickpinDesgin/ticpin/public/sign_converted.png", 120, currY-10, 80, 0, false, "", 0, "")
 	pdf.Ln(22)
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(190, 4, "Authorised Signatory", "", 1, "R", false, 0, "")
@@ -469,6 +469,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	pdf.Ln(2)
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(190, 4, "CIN: U73100TZ2025PTC035834", "", 1, "C", false, 0, "")
+	pdf.Ln(2)
 	pdf.Line(10, pdf.GetY(), 200, pdf.GetY())
 
 	var buf bytes.Buffer
@@ -574,6 +575,8 @@ func DiningBookingToBooking(db *models.DiningBooking) *models.Booking {
 	return b
 }
 
+var organizerStateCache sync.Map
+
 func PopulateTaxesAndBranding(b *models.Booking) {
 	if b.TicketPrice == 0 {
 		b.TicketPrice = b.OrderAmount
@@ -587,9 +590,14 @@ func PopulateTaxesAndBranding(b *models.Booking) {
 	}
 
 	if b.OrganizerState == "" && b.OrganizerID != "" {
-		var orgProfile models.OrganizerProfile
-		if err := config.DB.Where("organizer_id = ?", b.OrganizerID).First(&orgProfile).Error; err == nil {
-			b.OrganizerState = orgProfile.State
+		if stateVal, ok := organizerStateCache.Load(b.OrganizerID); ok {
+			b.OrganizerState = stateVal.(string)
+		} else {
+			var orgProfile models.OrganizerProfile
+			if err := config.DB.Where("organizer_id = ?", b.OrganizerID).First(&orgProfile).Error; err == nil {
+				b.OrganizerState = orgProfile.State
+				organizerStateCache.Store(b.OrganizerID, orgProfile.State)
+			}
 		}
 	}
 
@@ -739,6 +747,3 @@ func getStateCode(state string) string {
 		return ""
 	}
 }
-
-
-

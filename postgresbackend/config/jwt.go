@@ -164,7 +164,8 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 
 func ClearAuthCookies(c *fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{Name: "ticpin_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "ticpin_session", Value: "", MaxAge: -1, SameSite: "Lax", Path: "/"})
+	c.Cookie(&fiber.Cookie{Name: "ticpin_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
+	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
 }
 
 type UserClaims struct {
@@ -239,13 +240,15 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 
 func ClearUserAuthCookies(c *fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{Name: "ticpin_user_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, SameSite: "Lax", Path: "/"})
+	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
+	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
 }
 
 func GetAdminEmail() string {
 	email := os.Getenv("ADMIN_EMAIL")
 	if email == "" {
-		email = "23cs139@kpriet.ac.in"
+		// ADMIN_EMAIL env var must be set in production — no hardcoded fallback
+		return ""
 	}
 	return email
 }
