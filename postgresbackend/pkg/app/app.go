@@ -100,6 +100,19 @@ func InitApp() *fiber.App {
 		JSONDecoder: json.Unmarshal,
 	})
 
+	// CORS — single source of truth via CORS_ORIGINS env var.
+	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
+	corsOrigins := os.Getenv("CORS_ORIGINS")
+	if corsOrigins == "" {
+		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,https://re-desgining-fxox.vercel.app"
+	}
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     corsOrigins,
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
+		AllowCredentials: true,
+	}))
+
 	// Logging Middleware
 	app.Use(func(c *fiber.Ctx) error {
 		start := time.Now()
@@ -135,18 +148,8 @@ func InitApp() *fiber.App {
 		return c.Next()
 	})
 
-	// CORS — single source of truth via CORS_ORIGINS env var.
-	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "https://ticpin.in,http://localhost:3000,http://localhost:3001"
-	}
-	app.Use(cors.New(cors.Config{
-		AllowOrigins:     corsOrigins,
-		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
-		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
-		AllowCredentials: true,
-	}))
+
+
 
 	app.Use(fiberRecover.New())
 	app.Use(compress.New(compress.Config{Level: compress.LevelDefault}))
