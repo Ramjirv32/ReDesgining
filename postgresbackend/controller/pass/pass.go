@@ -11,6 +11,9 @@ import (
 )
 
 func CreatePass(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	var req struct {
 		UserID         string `json:"user_id"`
 		OrderID        string `json:"order_id"`
@@ -62,6 +65,9 @@ func CreatePass(c *fiber.Ctx) error {
 }
 
 func ApplyPass(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	var req struct {
 		UserID    string `json:"user_id"`
 		PaymentID string `json:"payment_id"`
@@ -85,6 +91,9 @@ func ApplyPass(c *fiber.Ctx) error {
 }
 
 func GetPassByUser(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	p, err := passservice.GetActiveByUserID(c.Params("userId"))
 	if err != nil {
 		return c.Status(200).JSON(nil)
@@ -93,6 +102,9 @@ func GetPassByUser(c *fiber.Ctx) error {
 }
 
 func GetLatestPassByUser(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	fmt.Printf("DEBUG: GetLatestPassByUser called for User: %s\n", c.Params("userId"))
 	p, err := passservice.GetLatestByUserID(c.Params("userId"))
 	if err != nil {
@@ -103,6 +115,9 @@ func GetLatestPassByUser(c *fiber.Ctx) error {
 }
 
 func RenewPass(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	var req struct {
 		PaymentID string `json:"payment_id"`
 		OrderID   string `json:"order_id"`
@@ -122,6 +137,9 @@ func RenewPass(c *fiber.Ctx) error {
 }
 
 func UseTurfBooking(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	p, err := passservice.UseTurfBooking(c.Params("id"))
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
@@ -130,6 +148,9 @@ func UseTurfBooking(c *fiber.Ctx) error {
 }
 
 func UseDiningVoucher(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	p, err := passservice.UseDiningVoucher(c.Params("id"))
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
@@ -139,6 +160,9 @@ func UseDiningVoucher(c *fiber.Ctx) error {
 
 // CheckEmailExists validates if email already exists in user profiles
 func CheckEmailExists(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	email := c.Query("email")
 	if email == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "email is required"})

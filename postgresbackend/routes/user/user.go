@@ -23,6 +23,9 @@ func UserRoutes(app *fiber.App) {
 	user.Post("/verify-otp", otp.VerifyOTP)
 
 	// Likes functionality
+	user.Post("/likes/:type/:id", middleware.RequireUserAuth, ctrl.ToggleLike)
+	user.Get("/likes/:type/:id", ctrl.GetLikeStatus)
+	// Backward compatibility/aliases
 	user.Post("/likes/:eventId", middleware.RequireUserAuth, ctrl.ToggleLike)
 	user.Get("/likes/:eventId", ctrl.GetLikeStatus)
 	user.Get("/likes", middleware.RequireUserAuth, ctrl.GetLikedEvents)

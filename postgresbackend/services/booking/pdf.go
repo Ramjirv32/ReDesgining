@@ -133,7 +133,11 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	// Table Headers
 	pdf.SetFont("Arial", "B", 7)
 	for i, h := range headers {
-		pdf.CellFormat(widths[i], 8, h, "TB", 0, "C", false, 0, "")
+		align := "C"
+		if i == 0 || i == 1 { // Particulars and Entity
+			align = "L"
+		}
+		pdf.CellFormat(widths[i], 8, h, "TB", 0, align, false, 0, "")
 	}
 	pdf.Ln(8)
 
@@ -453,15 +457,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	pdf.SetFont("Arial", "B", 8)
 	wordsText := fmt.Sprintf("Amount in Words: %s", NumberToWords(b.PlatformFee))
 	pdf.CellFormat(190, 5, wordsText, "", 1, "L", false, 0, "")
-	pdf.Ln(10)
-
-	// Signature Section
-	pdf.Ln(2)
-	_, currY = pdf.GetXY()
-	pdf.Image("/home/ramji/Desktop/FinalTickpinDesgin/ticpin/public/sign_converted.png", 120, currY-10, 80, 0, false, "", 0, "")
-	pdf.Ln(22)
-	pdf.SetFont("Arial", "B", 8)
-	pdf.CellFormat(190, 4, "Authorised Signatory", "", 1, "R", false, 0, "")
+	pdf.Ln(5)
 
 	// CIN Section
 	pdf.Ln(10)

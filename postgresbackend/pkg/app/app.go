@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/middleware"
 	"ticpin-backend/models"
 	adminroutes "ticpin-backend/routes/admin"
+	"ticpin-backend/routes/auth"
 	bookingroutes "ticpin-backend/routes/booking"
 	"ticpin-backend/routes/cache"
 	diningroutes "ticpin-backend/routes/dining"
@@ -23,7 +24,6 @@ import (
 	paymentroutes "ticpin-backend/routes/payment"
 	playroutes "ticpin-backend/routes/play"
 	"ticpin-backend/routes/profile"
-	"ticpin-backend/routes/auth"
 	"ticpin-backend/routes/user"
 	"ticpin-backend/services/chat"
 	"ticpin-backend/worker"
@@ -69,16 +69,28 @@ func InitApp() *fiber.App {
 
 		// Run GORM AutoMigrate for database models
 		if err := config.DB.AutoMigrate(
+			&models.User{},
+			&models.Profile{},
 			&models.Event{},
 			&models.EventReservation{},
 			&models.ReservationTicket{},
 			&models.Booking{},
 			&models.PlayBooking{},
 			&models.DiningBooking{},
+			&models.TicpinPass{},
 			&models.Organizer{},
 			&models.OrganizerProfile{},
 			&models.OrganizerSetup{},
 			&models.UserLike{},
+			&models.Coupon{},
+			&models.EventOffer{},
+			&models.OTP{},
+			&models.Notification{},
+			&models.ChatRoom{},
+			&models.ChatMessage{},
+			&models.AuditLog{},
+			&models.Admin{},
+			&models.CredentialLog{},
 		); err != nil {
 			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
 		} else {
@@ -147,9 +159,6 @@ func InitApp() *fiber.App {
 		}
 		return c.Next()
 	})
-
-
-
 
 	app.Use(fiberRecover.New())
 	app.Use(compress.New(compress.Config{Level: compress.LevelDefault}))

@@ -61,7 +61,12 @@ func RequireSelfOrAdmin(c *fiber.Ctx) error {
 		organizerID = c.Params("organizerId")
 	}
 
-	authID := c.Locals("organizerId").(string)
+	authIDRaw := c.Locals("organizerId")
+	if authIDRaw == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: organizer session data missing"})
+	}
+	authID := authIDRaw.(string)
+
 	isAdmin, _ := c.Locals("isAdmin").(bool)
 
 	if !isAdmin && authID != organizerID {
@@ -79,6 +84,9 @@ type UserClaims struct {
 }
 
 func RequireUserAuth(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database connection unavailable"})
+	}
 	tokenStr := c.Cookies("ticpin_user_token")
 	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing user token"})
@@ -115,8 +123,17 @@ func RequireSelfUser(c *fiber.Ctx) error {
 		targetUserID = c.Params("id")
 	}
 
-	authUserID := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
+	authUserIDRaw := c.Locals("userId")
+	if authUserIDRaw == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: session data missing"})
+	}
+	authUserID := authUserIDRaw.(string)
+
+	authPhoneRaw := c.Locals("phone")
+	var authPhone string
+	if authPhoneRaw != nil {
+		authPhone = authPhoneRaw.(string)
+	}
 
 	if authUserID == targetUserID || (authPhone != "" && authPhone == targetUserID) {
 		return c.Next()
