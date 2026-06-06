@@ -300,8 +300,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			return errors.New("invalid order amount")
 		}
 
-		// 3. Verify booking fee (10% standard)
-		expectedFee := float64(int(expectedSubtotal * 0.1))
+		// 3. Verify booking fee (6% standard)
+		expectedFee := float64(int(expectedSubtotal * 0.06))
 		if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
 			req.BookingFee = expectedFee
 		}

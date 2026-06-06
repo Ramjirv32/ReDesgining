@@ -84,13 +84,16 @@ func InitApp() *fiber.App {
 			&models.UserLike{},
 			&models.Coupon{},
 			&models.EventOffer{},
-			&models.OTP{},
+			&models.OTPRecord{},
 			&models.Notification{},
-			&models.ChatRoom{},
+			&models.ChatSession{},
 			&models.ChatMessage{},
+			&models.ChatQuestion{},
 			&models.AuditLog{},
 			&models.Admin{},
-			&models.CredentialLog{},
+			&models.OrganizerMobileChangeLog{},
+			&models.OrganizerEmailChangeLog{},
+			&models.MobileChangeVerification{},
 		); err != nil {
 			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
 		} else {
@@ -146,7 +149,7 @@ func InitApp() *fiber.App {
 	app.Use(middleware.SecurityAuditMiddleware)
 
 	// SECURITY: Rate limiting — applied globally before routes
-	app.Use(middleware.RateLimitByPath)
+	// app.Use(middleware.RateLimitByPath)
 
 	// SECURITY: Baseline security headers
 	app.Use(func(c *fiber.Ctx) error {

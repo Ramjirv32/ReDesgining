@@ -149,18 +149,40 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 			formattedDate = event.Date.Format("2006-01-02")
 		}
 
+		eventName := event.Name
+		if eventName == "" {
+			eventName = b.EventName
+		}
+		venueName := event.VenueName
+		if venueName == "" {
+			venueName = eventName
+		}
+		venueAddress := event.VenueAddress
+		if venueAddress == "" {
+			venueAddress = event.City
+		}
+		if venueAddress == "" {
+			venueAddress = b.City
+		}
+
 		response["id"] = b.BookingID
-		response["event_name"] = event.Name
+		response["booking_id"] = b.BookingID
+		response["event_name"] = eventName
 		if event.LandscapeImageURL != "" {
 			response["event_image_url"] = event.LandscapeImageURL
 		} else {
 			response["event_image_url"] = event.PortraitImageURL
 		}
-		response["venue_name"] = event.VenueName
-		response["venue_address"] = event.VenueAddress
+		response["venue_name"] = venueName
+		response["venue_address"] = venueAddress
+		response["city"] = event.City
+		if response["city"] == "" {
+			response["city"] = b.City
+		}
+		response["google_map_link"] = event.GoogleMapLink
 		response["date"] = formattedDate
 		response["time"] = event.Time
-		response["user_name"] = "User"
+		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
 		response["tickets"] = b.Tickets
@@ -187,20 +209,41 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 			playImage = play.PortraitImageURL
 		}
 
+		playName := play.Name
+		if playName == "" {
+			playName = b.VenueName
+		}
+		venueName := play.VenueName
+		if venueName == "" {
+			venueName = b.VenueName
+		}
+		venueAddress := play.VenueAddress
+		if venueAddress == "" {
+			venueAddress = play.City
+		}
+		if venueAddress == "" {
+			venueAddress = b.City
+		}
+		if venueAddress == "" {
+			venueAddress = b.VenueName
+		}
+
 		response["id"] = b.BookingID
-		response["event_name"] = play.Name
+		response["booking_id"] = b.BookingID
+		response["event_name"] = playName
 		response["event_image_url"] = play.PortraitImageURL
 		response["play_image"] = playImage
-		response["venue_name"] = b.VenueName
-		if play.VenueAddress != "" {
-			response["venue_address"] = play.VenueAddress
-		} else {
-			response["venue_address"] = b.VenueName
+		response["venue_name"] = venueName
+		response["venue_address"] = venueAddress
+		response["city"] = play.City
+		if response["city"] == "" {
+			response["city"] = b.City
 		}
+		response["google_map_link"] = play.GoogleMapLink
 		response["date"] = b.Date
 		response["time"] = b.Slot
 		response["duration"] = b.Duration
-		response["user_name"] = "User"
+		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
 		response["tickets"] = b.Tickets
@@ -220,14 +263,39 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 		var dining models.Dining
 		config.DB.Where("id = ?", b.DiningID).First(&dining)
 
+		diningName := dining.Name
+		if diningName == "" {
+			diningName = b.VenueName
+		}
+		venueName := dining.VenueName
+		if venueName == "" {
+			venueName = b.VenueName
+		}
+		venueAddress := dining.VenueAddress
+		if venueAddress == "" {
+			venueAddress = dining.City
+		}
+		if venueAddress == "" {
+			venueAddress = b.City
+		}
+		if venueAddress == "" {
+			venueAddress = b.VenueName
+		}
+
 		response["id"] = b.BookingID
-		response["event_name"] = dining.Name
+		response["booking_id"] = b.BookingID
+		response["event_name"] = diningName
 		response["event_image_url"] = dining.PortraitImageURL
-		response["venue_name"] = dining.VenueName
-		response["venue_address"] = dining.VenueAddress
+		response["venue_name"] = venueName
+		response["venue_address"] = venueAddress
+		response["city"] = dining.City
+		if response["city"] == "" {
+			response["city"] = b.City
+		}
+		response["google_map_link"] = dining.GoogleMapLink
 		response["date"] = b.Date
 		response["time"] = b.TimeSlot
-		response["user_name"] = "User"
+		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
 		response["tickets"] = []map[string]interface{}{

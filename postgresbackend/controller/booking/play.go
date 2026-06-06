@@ -306,8 +306,8 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		req.OrderAmount = expectedSubtotal
 	}
 
-	// 3. Verify booking fee (10% standard)
-	expectedFee := float64(int(expectedSubtotal * 0.1))
+	// 3. Verify booking fee (13% standard)
+	expectedFee := float64(int(expectedSubtotal * 0.13))
 	if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
 		req.BookingFee = expectedFee
 	}

@@ -2,6 +2,7 @@ package booking
 
 import (
 	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"time"
@@ -18,8 +19,6 @@ func SendConfirmationEmail(orderID string, category string) error {
 		if err != nil {
 			return err
 		}
-
-
 
 		// Trigger WhatsApp Confirmation
 		go func() {
@@ -142,8 +141,6 @@ func SendConfirmationEmail(orderID string, category string) error {
 			event.Time = "All Day"
 		}
 
-
-
 		// Trigger WhatsApp Confirmation
 		go func() {
 			dateFormatted := ""
@@ -152,15 +149,15 @@ func SendConfirmationEmail(orderID string, category string) error {
 			} else {
 				dateFormatted = b.BookedAt.Format("02 Jan 2006")
 			}
-			timeStr := event.Time
-			if timeStr == "" {
-				timeStr = "TBA"
-			}
+			formattedTime := formatConfirmationTime(event.Time)
 			venueName := event.VenueName
+			if venueName == "" {
+				venueName = event.City
+			}
 			if venueName == "" {
 				venueName = b.City
 			}
-			_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, timeStr)
+			_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, formattedTime)
 		}()
 
 		// Trigger Email Confirmation
@@ -172,28 +169,27 @@ func SendConfirmationEmail(orderID string, category string) error {
 		dayStr := b.BookedAt.Format("Monday")
 		dateStr := b.BookedAt.Format("02")
 		monthStr := b.BookedAt.Format("January")
-		timeStr := event.Time
-		if timeStr == "" {
-			timeStr = "TBA"
-		}
+		formattedTime := formatConfirmationTime(event.Time)
 
 		eventImage := event.LandscapeImageURL
 		if eventImage == "" {
 			eventImage = event.PortraitImageURL
 		}
 
+		location := eventConfirmationLocation(event, b)
+
 		eventData := config.BookingEmailData{
 			Day:             dayStr,
 			Date:            dateStr,
 			Month:           monthStr,
-			Time:            timeStr,
+			Time:            formattedTime,
 			EventName:       event.Name,
 			Venue:           event.VenueName,
 			VenueAddress:    event.VenueAddress,
-			Location:        b.City,
+			Location:        location,
 			BookingID:       b.BookingID,
 			TicketCount:     ticketCount,
-			GateOpeningTime: event.Time,
+			GateOpeningTime: formattedTime,
 			UserPhone:       b.UserPhone,
 			Offer:           b.CouponCode,
 			EventImageURL:   eventImage,
@@ -216,4 +212,38 @@ func SendConfirmationEmail(orderID string, category string) error {
 	default:
 		return fmt.Errorf("invalid category: %s", category)
 	}
+}
+
+func formatConfirmationTime(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "TBA"
+	}
+
+	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "03:04 PM", "3:04PM", "03:04PM"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.Format("03:04 PM")
+		}
+	}
+
+	return raw
+}
+
+func eventConfirmationLocation(event models.Event, b models.Booking) string {
+	venueName := strings.TrimSpace(event.VenueName)
+	city := strings.TrimSpace(event.City)
+
+	if venueName != "" && city != "" {
+		return venueName + ", " + city
+	}
+	if strings.TrimSpace(event.VenueAddress) != "" {
+		return strings.TrimSpace(event.VenueAddress)
+	}
+	if city != "" {
+		return city
+	}
+	if strings.TrimSpace(b.City) != "" {
+		return strings.TrimSpace(b.City)
+	}
+	return venueName
 }
