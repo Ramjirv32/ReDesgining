@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Event Booking Cancelled</title>
+    <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body style="margin: 0; padding: 0; background-color: #f5f5f5; font-family:'Anek Latin',Arial,sans-serif;">
+    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="padding: 10px 0;">
+        <tr>
+            <td align="center">
+                <table width="500" border="0" cellspacing="0" cellpadding="0" bgcolor="#0A0132" style="border-radius: 15px; border: 1px solid #ffffff; overflow: hidden; margin: 0 auto;">
+                    
+                    <tr>
+                        <td align="center" style="padding: 20px 20px 0 20px;">
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#EBEBEB" style="border-radius: 15px; overflow: hidden; display: block; margin: 0 auto;">
+                                
+                                <!-- Purple Header with Logo -->
+                                <tr>
+                                    <td align="left" bgcolor="#5331EA" style="padding: 12px 16px;">
+                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/whitelogo.png" alt="TICPIN" height="20" style="display: block; margin: 0; outline: none; text-decoration: none;" oncontextmenu="return false;" ondragstart="return false;" />
+                                    </td>
+                                </tr>
+
+                                <!-- Gray Content Body -->
+                                <tr>
+                                    <td align="left" style="padding: 16px;">
+                                        
+                                        <!-- Heading: Event booking cancelled with red X -->
+                                        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 6px;">
+                                            <tr>
+                                                <td style="font-size: 20px; font-weight: 600; font-family: 'Anek Latin',Arial,sans-serif; color: #000000; vertical-align: middle; line-height: 24px;">
+                                                    Event booking cancelled<img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/into.png" width="18" height="18" style="display: inline-block; vertical-align: middle; margin-left: 5px; margin-top: -3px;" alt="Cancelled" />
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        
+                                        <!-- Booking Date subtitle -->
+                                        <p style="margin: 0 0 12px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 12px; font-weight: 500; color: #686868; line-height: 16px;">Booking Date : {{.Day}}, {{.Date}} {{.Month}}, {{.Time}}</p>
+
+                                        <!-- Event Image + Name Card -->
+                                        <table width="100%" border="0" cellspacing="0" cellpadding="10" bgcolor="#ffffff" style="border-radius: 10px; margin-bottom: 12px;">
+                                            <tr>
+                                                <td width="120" style="padding-right: 0;">
+                                                    {{if .EventImageURL}}
+                                                    <img src="{{.EventImageURL}}" width="120" height="68" style="border-radius: 6px; display: block; object-fit: cover;" alt="Event" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    {{else}}
+                                                    <div style="width: 120px; height: 68px; border-radius: 6px; display: block; background: linear-gradient(135deg, #AC9BF7, #8B5CF6); text-align: center; line-height: 68px; color: white; font-weight: bold; font-size: 12px;">EVENT</div>
+                                                    {{end}}
+                                                </td>
+                                                <td style="vertical-align: middle; padding-left: 10px;">
+                                                    <p style="margin: 0 0 6px 0; font-family: 'Anek Latin',Arial,sans-serif; font-weight: 600; font-size: 14px; color: #000000; line-height: 18px;">{{.EventName}}</p>
+                                                    <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 12px; font-weight: 500; color: #686868; line-height: 16px;">{{.Venue}}</p>
+                                                </td>
+                                            </tr>
+                                        </table>
+
+                                        <!-- Booking Details Card -->
+                                        <table width="100%" border="0" cellspacing="0" cellpadding="14" bgcolor="#ffffff" style="border-radius: 10px; margin-bottom: 12px;">
+                                            <tr>
+                                                <td align="left">
+                                                    <!-- Booking ID -->
+                                                    <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Booking ID</p>
+                                                    <p style="margin: 0 0 8px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.BookingID}}</p>
+                                                    
+                                                    <div style="border-top: 1px solid #D9D9D9; margin: 8px 0 12px 0;"></div>
+                                                    
+                                                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                                        <!-- Date & Time -->
+                                                        <tr>
+                                                            <td style="padding-bottom: 10px;">
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Date &amp; Time</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.Day}} {{.Date}} {{.Month}} | {{.Time}}</p>
+                                                            </td>
+                                                        </tr>
+                                                        
+                                                        <!-- Number of tickets -->
+                                                        <tr>
+                                                            <td style="padding-bottom: 10px;">
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Number of ticket(s)</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.TicketCount}}</p>
+                                                            </td>
+                                                        </tr>
+                                                        
+                                                        <!-- Location -->
+                                                        <tr>
+                                                            <td style="padding-bottom: 10px;">
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Location</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.Location}}</p>
+                                                            </td>
+                                                        </tr>
+
+                                                        <!-- Gate opening time -->
+                                                        <tr>
+                                                            <td style="padding-bottom: 10px;">
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Gate opening time</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.GateOpeningTime}}</p>
+                                                            </td>
+                                                        </tr>
+                                                        
+                                                        <!-- Offer -->
+                                                        {{if .Offer}}
+                                                        <tr>
+                                                            <td style="padding-bottom: 10px;">
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Offer</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #000000; line-height: 16px;">{{.Offer}}</p>
+                                                            </td>
+                                                        </tr>
+                                                        {{end}}
+
+                                                        <!-- Refund Amount -->
+                                                        {{if .RefundAmount}}
+                                                        <!-- <tr>
+                                                            <td>
+                                                                <p style="margin: 0 0 2px 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 11px; font-weight: 500; color: #686868; line-height: 14px;">Refund Amount</p>
+                                                                <p style="margin: 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 14px; font-weight: 600; color: #2e7d32; line-height: 18px;">₹{{.RefundAmount}}</p>
+                                                            </td>
+                                                        </tr> -->
+                                                        {{end}}
+                                                    </table>
+                                                </td>
+                                            </tr>
+                                        </table>
+
+                                        <!-- Notes Section -->
+                                        <p style="font-family: 'Anek Latin',Arial,sans-serif; font-weight: 600; font-size: 14px; color: #000000; margin-bottom: 8px; line-height: 18px;">Notes</p>
+                                        
+                                        <table width="100%" border="0" cellspacing="0" cellpadding="12" bgcolor="#ffffff" style="border-radius: 10px;">
+                                            <tr>
+                                                <td align="left">
+                                                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                                        <tr>
+                                                            <td width="18" style="vertical-align: top; padding-top: 20px; padding-left: 4px;">
+                                                                <div style="width: 8px; height: 8px; border: 2px solid #5331EA; box-sizing: border-box; transform: rotate(-45deg);"></div>
+                                                            </td>
+                                                            <td style="font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #686868; padding-bottom: 8px; padding-top: 10px; padding-left: 8px; line-height: 14px;">
+                                                                Please arrive at the venue at least 15 minutes before the event
+start time for smooth entry.
+                                                            </td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td width="18" style="vertical-align: top; padding-top: 20px; padding-left: 4px;">
+                                                                <div style="width: 8px; height: 8px; border: 2px solid #5331EA; box-sizing: border-box; transform: rotate(-45deg);"></div>
+                                                            </td>
+                                                            <td style="font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #686868; padding-bottom: 8px; padding-top: 10px; padding-left: 8px; line-height: 14px;">
+                                                                Carry your event booking confirmation or ticket
+(digital or printed) for verification.
+                                                            </td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td width="18" style="vertical-align: top; padding-top: 13px; padding-left: 4px;">
+                                                                <div style="width: 8px; height: 8px; border: 2px solid #5331EA; box-sizing: border-box; transform: rotate(-45deg);"></div>
+                                                            </td>
+                                                            <td style="font-family: 'Anek Latin',Arial,sans-serif; font-size: 13px; font-weight: 500; color: #686868; padding-bottom: 8px; padding-top: 10px; padding-left: 8px; line-height: 14px;">
+                                                                Follow all venue rules and safety instructions during the event.
+                                                            </td>
+                                                        </tr>
+                                                    </table>
+                                                    <p style="margin: 12px 0 0 0; font-family: 'Anek Latin',Arial,sans-serif; font-size: 12px; padding-left: 4px; font-weight: 500; color: #686868; line-height: 14px;">
+                                                        See you again soon!<br />
+                                                        Team <span style="color: #5331EA; font-weight: 500;">Ticpin</span>
+                                                    </p>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- LOOKING FOR HELP Section -->
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="padding: 20px 0 15px 0;">
+                                <tr>
+                                    <td align="center">
+                                        <p style="font-family: 'Anek Latin',Arial,sans-serif; color: #ffffff; font-weight: 600; font-size: 16px; margin: 0 0 8px 0; line-height: 20px;">LOOKING FOR HELP?</p>
+                                        <p style="font-family: 'Anek Latin',Arial,sans-serif; color: #ffffff; font-weight: 500; font-size: 11px; line-height: 14px; margin: 0 0 12px 0;">
+                                            Mail us at <a href="mailto:support@ticpin.in" style="color: #4DA3FF; text-decoration: none;">support@ticpin.in</a> (10AM-5PM), and we'll help you out.
+                                        </p>
+                                        
+                                        <div style="border-top: 1px solid #ffffff; margin-bottom: 12px;"></div>
+
+                                        <!-- Social Media Icons -->
+                                        <table border="0" cellspacing="0" cellpadding="0" align="center">
+                                            <tr>
+                                                <td style="padding-right: 8px;">
+                                                    <a href="https://whatsapp.com/channel/0029Vb8KoCH3mFY1M9gR4412" style="text-decoration: none;">
+                                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/whatsapp.png" width="28" height="28" style="display: block; border: 0;" alt="WA" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    </a>
+                                                </td>
+                                                <td style="padding-right: 8px;">
+                                                    <a href="https://www.facebook.com/profile.php?id=61579518933930#" style="text-decoration: none;">
+                                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/facebook.png" width="28" height="28" style="display: block; border: 0;" alt="FB" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    </a>
+                                                </td>
+                                                <td style="padding-right: 8px;">
+                                                    <a href="https://www.instagram.com/ticpinindia/" style="text-decoration: none;">
+                                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/insta.png" width="28" height="28" style="display: block; border: 0;" alt="IG" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    </a>
+                                                </td>
+                                                <td style="padding-right: 8px;">
+                                                    <a href="https://x.com/ticpin" style="text-decoration: none;">
+                                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/twitter.png" width="28" height="28" style="display: block; border: 0;" alt="X" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    </a>
+                                                </td>
+                                                <td>
+                                                    <a href="https://www.youtube.com/channel/UCrGSN3cv3q1x3yI5q7LILtw" style="text-decoration: none;">
+                                                        <img src="https://raw.githubusercontent.com/ramji2311/tailwind-tsx-replica/main/youtube.png" width="28" height="28" style="display: block; border: 0;" alt="YT" oncontextmenu="return false;" ondragstart="return false;" />
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        <div style="border-top: 1px solid #ffffff; margin-top: 12px;"></div>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

@@ -397,6 +397,12 @@ func Update(id string, organizerID string, update *models.Event) error {
 	original.TotalTicketsAvailable = update.TotalTicketsAvailable
 	original.IsSalesPaused = update.IsSalesPaused
 	original.IsCanceled = update.IsCanceled
+	original.IsLayoutBased = update.IsLayoutBased
+	if update.LayoutJSON != "" {
+		original.LayoutJSON = update.LayoutJSON
+	} else if !update.IsLayoutBased {
+		original.LayoutJSON = ""
+	}
 
 	if update.Time != "" {
 		original.Time = update.Time

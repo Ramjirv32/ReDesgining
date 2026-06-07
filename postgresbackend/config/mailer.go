@@ -50,11 +50,21 @@ type BookingEmailData struct {
 }
 
 type CancellationEmailData struct {
-	BookingID     string
-	CategoryLabel string
-	VenueName     string
-	Date          string
-	RefundAmount  string
+	BookingID       string
+	CategoryLabel   string
+	VenueName       string
+	EventName       string
+	Venue           string
+	Location        string
+	Day             string
+	Date            string
+	Month           string
+	Time            string
+	TicketCount     int
+	GateOpeningTime string
+	Offer           string
+	EventImageURL   string
+	RefundAmount    string
 }
 
 func sendEmailWithAttachments(from, pass, to, subject, body string, attachments []EmailAttachment) error {
@@ -184,6 +194,25 @@ func renderCancellationTemplate(data CancellationEmailData) (string, error) {
 		return "", err
 	}
 	return body.String(), nil
+}
+
+func parseCancellationDate(dateStr string) (day, date, month, timeStr string) {
+	dateStr = strings.TrimSpace(dateStr)
+	if dateStr == "" {
+		return "", "", "", ""
+	}
+
+	baseDate := dateStr
+	if idx := strings.Index(dateStr, " ("); idx != -1 {
+		baseDate = strings.TrimSpace(dateStr[:idx])
+		timeStr = strings.TrimSuffix(strings.TrimSpace(dateStr[idx+1:]), ")")
+	}
+
+	if parsed, err := time.Parse("2006-01-02", baseDate); err == nil {
+		return parsed.Format("Mon"), parsed.Format("02"), parsed.Format("Jan 2006"), timeStr
+	}
+
+	return "", dateStr, "", timeStr
 }
 
 func SendBookingConfirmation(toEmail string, category string, data BookingEmailData, attachments ...EmailAttachment) error {
@@ -399,12 +428,28 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 		categoryLabel = "Booking"
 	}
 
+	dayStr, dateStr, monthStr, timeStr := parseCancellationDate(date)
+	displayName := strings.TrimSpace(venueName)
+	if displayName == "" {
+		displayName = categoryLabel
+	}
+
 	data := CancellationEmailData{
-		BookingID:     bookingID,
-		CategoryLabel: categoryLabel,
-		VenueName:     venueName,
-		Date:          date,
-		RefundAmount:  grandTotal,
+		BookingID:       bookingID,
+		CategoryLabel:   categoryLabel,
+		VenueName:       venueName,
+		EventName:       displayName,
+		Venue:           displayName,
+		Location:        displayName,
+		Day:             dayStr,
+		Date:            dateStr,
+		Month:           monthStr,
+		Time:            timeStr,
+		TicketCount:     0,
+		GateOpeningTime: "",
+		Offer:           "",
+		EventImageURL:   "",
+		RefundAmount:    grandTotal,
 	}
 
 	body, err := renderCancellationTemplate(data)

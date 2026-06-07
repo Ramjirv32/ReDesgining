@@ -1,6 +1,7 @@
 package bookingctrl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"ticpin-backend/cache"
@@ -254,13 +255,46 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			}
 		}
 
+		// Reconstruct ticket categories from layout if layout-based
+		ticketCategories := event.TicketCategories
+		if event.IsLayoutBased && event.LayoutJSON != "" {
+			var layout struct {
+				Elements []struct {
+					Type        string  `json:"type"`
+					SectionType string  `json:"sectionType"`
+					Name        string  `json:"name"`
+					Price       float64 `json:"price"`
+					Capacity    int     `json:"capacity"`
+				} `json:"elements"`
+			}
+			if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
+				var extractedCategories []models.TicketCategory
+				for _, el := range layout.Elements {
+					if el.Type == "section" && el.SectionType == "class" {
+						name := el.Name
+						if name == "" {
+							name = "Unnamed Section"
+						}
+						extractedCategories = append(extractedCategories, models.TicketCategory{
+							Name:     name,
+							Price:    el.Price,
+							Capacity: el.Capacity,
+						})
+					}
+				}
+				if len(extractedCategories) > 0 {
+					ticketCategories = extractedCategories
+				}
+			}
+		}
+
 		// Check capacity for each ticket category being booked
 		for _, requestedTicket := range req.Tickets {
 			var categoryCapacity int
 			var currentBooked int
 
 			// Find capacity for this ticket category
-			for _, tc := range event.TicketCategories {
+			for _, tc := range ticketCategories {
 				if tc.Name == requestedTicket.Category {
 					categoryCapacity = tc.Capacity
 					break
@@ -283,13 +317,14 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		var expectedSubtotal float64
 		for _, reqTicket := range req.Tickets {
 			found := false
-			for _, tc := range event.TicketCategories {
+			for _, tc := range ticketCategories {
 				if tc.Name == reqTicket.Category {
 					expectedSubtotal += tc.Price * float64(reqTicket.Quantity)
 					found = true
 					break
 				}
 			}
+
 			if !found {
 				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
 			}

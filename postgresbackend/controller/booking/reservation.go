@@ -1,6 +1,7 @@
 package bookingctrl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"ticpin-backend/config"
@@ -177,6 +178,38 @@ func CreateReservation(c *fiber.Ctx) error {
 		}
 
 		// 5. Verify availability for each ticket category being requested
+		ticketCategories := event.TicketCategories
+		if event.IsLayoutBased && event.LayoutJSON != "" {
+			var layout struct {
+				Elements []struct {
+					Type        string  `json:"type"`
+					SectionType string  `json:"sectionType"`
+					Name        string  `json:"name"`
+					Price       float64 `json:"price"`
+					Capacity    int     `json:"capacity"`
+				} `json:"elements"`
+			}
+			if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
+				var extractedCategories []models.TicketCategory
+				for _, el := range layout.Elements {
+					if el.Type == "section" && el.SectionType == "class" {
+						name := el.Name
+						if name == "" {
+							name = "Unnamed Section"
+						}
+						extractedCategories = append(extractedCategories, models.TicketCategory{
+							Name:     name,
+							Price:    el.Price,
+							Capacity: el.Capacity,
+						})
+					}
+				}
+				if len(extractedCategories) > 0 {
+					ticketCategories = extractedCategories
+				}
+			}
+		}
+
 		for _, reqTicket := range req.Tickets {
 			if reqTicket.Quantity <= 0 {
 				return fmt.Errorf("invalid ticket quantity for %s", reqTicket.Category)
@@ -185,7 +218,7 @@ func CreateReservation(c *fiber.Ctx) error {
 			var categoryCapacity int
 			foundCategory := false
 
-			for _, tc := range event.TicketCategories {
+			for _, tc := range ticketCategories {
 				if tc.Name == reqTicket.Category {
 					categoryCapacity = tc.Capacity
 					foundCategory = true

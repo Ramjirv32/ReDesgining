@@ -98,6 +98,8 @@ type Event struct {
 	TotalTicketsAvailable int           `gorm:"type:integer;default:0" json:"total_tickets_available"`
 	IsSalesPaused      bool             `gorm:"type:boolean;default:false" json:"is_sales_paused"`
 	IsCanceled         bool             `gorm:"type:boolean;default:false" json:"is_canceled"`
+	IsLayoutBased      bool             `gorm:"type:boolean;default:false" json:"is_layout_based"`
+	LayoutJSON         string           `gorm:"type:text" json:"layout_json"`
 	CreatedAt          time.Time        `json:"createdAt"`
 	UpdatedAt          time.Time        `json:"updatedAt"`
 }

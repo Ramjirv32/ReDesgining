@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concert Seating Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --map-scale: 0.78;
+    --map-width: 715px;
+    --map-height: 770px;
+  }
+
+  body {
+    background: #fff;
+    font-family: 'Anek Latin', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 20px 16px;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  .venue-shell {
+    position: relative;
+    width: calc(var(--map-width) * var(--map-scale));
+    height: calc(var(--map-height) * var(--map-scale));
+    overflow: hidden;
+  }
+
+  .venue-map {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: var(--map-width);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    transform: translateX(-50%) scale(var(--map-scale));
+    transform-origin: top center;
+  }
+
+  /* STAGE */
+  .stage {
+    width: 715px;
+    height: 195px;
+    background: #D9D9D9;
+    border: 2px solid #686868;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage-label {
+    font-size: 30px;
+    font-weight: 600;
+    color: #686868;
+    letter-spacing: 1px;
+  }
+
+  /* ROW BELOW STAGE */
+  .fanpit-row {
+    width: 715px;
+    display: flex;
+    gap: 0;
+    margin-top: 10px;
+  }
+  .vip-fanpit-left {
+    width: 285px;
+    height: 195px;
+    background: rgba(101, 181, 78, 0.5);
+    border: 2px solid #208102;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ramp {
+    width: 125px;
+    height: 195px;
+    background: rgba(181, 78, 78, 0.5);
+    border: 2px solid #810202;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin: 0 5px;
+  }
+  .vip-fanpit-right {
+    width: 285px;
+    height: 195px;
+    background: rgba(101, 181, 78, 0.5);
+    border: 2px solid #208102;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  /* SEATING SECTIONS BELOW */
+  .seating-area {
+    width: 715px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 55px;
+  }
+
+  /* MIP - full width */
+  .mip-row {
+    width: 715px;
+  }
+  .mip {
+    width: 100%;
+    height: 135px;
+    background: rgba(181, 78, 145, 0.5);
+    border: 2px solid #81024E;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* VIP row */
+  .split-row {
+    width: 715px;
+    display: flex;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .vip-left, .vip-right {
+    flex: 1;
+    height: 135px;
+    background: rgba(93, 78, 181, 0.5);
+    border: 2px solid #240281;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* Platinum row */
+  .platinum-left-box, .platinum-right-box {
+    flex: 1;
+    height: 135px;
+    background: rgba(78, 157, 181, 0.5);
+    border: 2px solid #025B81;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* Gold row */
+  .gold-left-box, .gold-right-box {
+    flex: 1;
+    height: 135px;
+    background: rgba(181, 181, 78, 0.5);
+    border: 2px solid #817202;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* Labels */
+  .section-name {
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .section-price {
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .green  { color: #208102; }
+  .red    { color: #810202; }
+  .pink   { color: #81024E; }
+  .purple { color: #240281; }
+  .teal   { color: #025B81; }
+  .gold   { color: #817202; }
+  .gray   { color: #686868; }
+
+  /* Chair icon */
+  .chair-icon {
+    width: 22px;
+    height: 22px;
+    display: inline-block;
+  }
+  .chair-icon svg {
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<div class="venue-shell">
+<div class="venue-map">
+
+  <!-- STAGE -->
+  <div class="stage">
+    <span class="stage-label gray">STAGE</span>
+  </div>
+
+  <!-- VIP FANPIT + RAMP row -->
+  <div class="fanpit-row">
+    <div class="vip-fanpit-left">
+      <span class="section-name green">VIP FANPIT</span>
+      <span class="section-price green">₹ 1500</span>
+    </div>
+    <div class="ramp">
+      <span class="section-name red">RAMP</span>
+    </div>
+    <div class="vip-fanpit-right">
+      <span class="section-name green">VIP FANPIT</span>
+      <span class="section-price green">₹ 1500</span>
+    </div>
+  </div>
+
+  <!-- SEATING SECTIONS -->
+  <div class="seating-area">
+
+    <!-- MIP -->
+    <div class="mip-row">
+      <div class="mip">
+        <span class="section-name pink">MIP</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#81024E" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#81024E"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#81024E"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#81024E"/>
+          </svg>
+        </span>
+        <span class="section-price pink">₹ 5000</span>
+      </div>
+    </div>
+
+    <!-- VIP -->
+    <div class="split-row">
+      <div class="vip-left">
+        <span class="section-name purple">VIP</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#240281" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#240281"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#240281"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#240281"/>
+          </svg>
+        </span>
+        <span class="section-price purple">₹ 2000</span>
+      </div>
+      <div class="vip-right">
+        <span class="section-name purple">VIP</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#240281" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#240281"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#240281"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#240281"/>
+          </svg>
+        </span>
+        <span class="section-price purple">₹ 2000</span>
+      </div>
+    </div>
+
+    <!-- PLATINUM -->
+    <div class="split-row">
+      <div class="platinum-left-box">
+        <span class="section-name teal">PLATINUM LEFT</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#025B81" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#025B81"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#025B81"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#025B81"/>
+          </svg>
+        </span>
+        <span class="section-price teal">₹ 1200</span>
+      </div>
+      <div class="platinum-right-box">
+        <span class="section-name teal">PLATINUM LEFT</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#025B81" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#025B81"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#025B81"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#025B81"/>
+          </svg>
+        </span>
+        <span class="section-price teal">₹ 1200</span>
+      </div>
+    </div>
+
+    <!-- GOLD -->
+    <div class="split-row">
+      <div class="gold-left-box">
+        <span class="section-name gold">GOLD LEFT</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#817202" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#817202"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#817202"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#817202"/>
+          </svg>
+        </span>
+        <span class="section-price gold">₹ 1000</span>
+      </div>
+      <div class="gold-right-box">
+        <span class="section-name gold">GOLD LEFT</span>
+        <span class="chair-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="10" rx="2" fill="#817202" opacity="0.8"/>
+            <rect x="4" y="14" width="4" height="6" rx="1" fill="#817202"/>
+            <rect x="16" y="14" width="4" height="6" rx="1" fill="#817202"/>
+            <rect x="2" y="12" width="20" height="3" rx="1.5" fill="#817202"/>
+          </svg>
+        </span>
+        <span class="section-price gold">₹ 1000</span>
+      </div>
+    </div>
+
+  </div><!-- end seating-area -->
+</div><!-- end venue-map -->
+</div><!-- end venue-shell -->
+</body>
+</html>
