@@ -222,22 +222,22 @@ func SendBookingConfirmation(toEmail string, category string, data BookingEmailD
 	case "play":
 		from = Cfg.PlayEmail
 		pass = Cfg.PlayAppPass
-		subject = "Ticpin Play Booking Confirmed: #" + data.BookingID
+		subject = "Ticpin: #" + data.BookingID
 		templateName = "play_confirmation.html"
 	case "events":
 		from = Cfg.EventsEmail
 		pass = Cfg.EventsAppPass
-		subject = "Ticpin Event Booking Confirmed: #" + data.BookingID
+		subject = "Ticpin: #" + data.BookingID
 		templateName = "event_confirmation.html"
 	case "dining":
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
-		subject = "Ticpin Dining Voucher Confirmed: #" + data.BookingID
+		subject = "Ticpin: #" + data.BookingID
 		templateName = "dining_confirmation.html"
 	case "pass":
 		from = Cfg.AdminEmail
 		pass = Cfg.AdminAppPass
-		subject = "Ticpin Pass Purchase Confirmed: #" + data.PurchaseID
+		subject = "Ticpin: #" + data.PurchaseID
 		templateName = "pass_confirmation.html"
 	default:
 		return fmt.Errorf("invalid category for confirmation email")
@@ -414,7 +414,7 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 		return nil
 	}
 
-	subject := fmt.Sprintf("[Ticpin] Booking Cancelled: #%s", bookingID)
+	subject := "Ticpin: #" + bookingID
 
 	var categoryLabel string
 	switch category {
@@ -429,18 +429,112 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 	}
 
 	dayStr, dateStr, monthStr, timeStr := parseCancellationDate(date)
-	displayName := strings.TrimSpace(venueName)
-	if displayName == "" {
-		displayName = categoryLabel
+
+	var eventImageURL string
+	var venueLocation string
+	var eventName string
+
+	if DB != nil {
+		var bk struct {
+			EventID  string
+			PlayID   string
+			DiningID string
+			City     string
+		}
+		if category == "events" {
+			_ = DB.Table("bookings").Select("event_id, city").Where("booking_id = ? OR id = ?", bookingID, bookingID).Scan(&bk)
+			if bk.EventID != "" {
+				var ev struct {
+					Name              string
+					LandscapeImageURL string
+					PortraitImageURL  string
+					VenueName         string
+					City              string
+					VenueAddress      string
+				}
+				_ = DB.Table("events").Select("name, landscape_image_url, portrait_image_url, venue_name, city, venue_address").Where("id = ?", bk.EventID).Scan(&ev)
+				eventName = ev.Name
+				if ev.LandscapeImageURL != "" {
+					eventImageURL = ev.LandscapeImageURL
+				} else {
+					eventImageURL = ev.PortraitImageURL
+				}
+				if ev.VenueName != "" && ev.City != "" {
+					venueLocation = ev.VenueName + ", " + ev.City
+				} else if ev.VenueAddress != "" {
+					venueLocation = ev.VenueAddress
+				} else if ev.City != "" {
+					venueLocation = ev.City
+				} else {
+					venueLocation = ev.VenueName
+				}
+			}
+		} else if category == "play" {
+			_ = DB.Table("play_bookings").Select("play_id, city").Where("booking_id = ? OR id = ?", bookingID, bookingID).Scan(&bk)
+			if bk.PlayID != "" {
+				var pl struct {
+					Name              string
+					LandscapeImageURL string
+					PortraitImageURL  string
+					VenueName         string
+					VenueAddress      string
+				}
+				_ = DB.Table("plays").Select("name, landscape_image_url, portrait_image_url, venue_name, venue_address").Where("id = ?", bk.PlayID).Scan(&pl)
+				eventName = pl.Name
+				if pl.LandscapeImageURL != "" {
+					eventImageURL = pl.LandscapeImageURL
+				} else {
+					eventImageURL = pl.PortraitImageURL
+				}
+				if pl.VenueAddress != "" {
+					venueLocation = pl.VenueAddress
+				} else {
+					venueLocation = pl.VenueName
+				}
+			}
+		} else if category == "dining" {
+			_ = DB.Table("dining_bookings").Select("dining_id, city").Where("booking_id = ? OR id = ?", bookingID, bookingID).Scan(&bk)
+			if bk.DiningID != "" {
+				var dn struct {
+					Name              string
+					LandscapeImageURL string
+					PortraitImageURL  string
+					VenueName         string
+				}
+				_ = DB.Table("dinings").Select("name, landscape_image_url, portrait_image_url, venue_name").Where("id = ?", bk.DiningID).Scan(&dn)
+				eventName = dn.Name
+				if dn.LandscapeImageURL != "" {
+					eventImageURL = dn.LandscapeImageURL
+				} else {
+					eventImageURL = dn.PortraitImageURL
+				}
+				venueLocation = dn.VenueName
+			}
+		}
+
+		if venueLocation == "" {
+			venueLocation = bk.City
+		}
+	}
+
+	if eventName == "" {
+		eventName = strings.TrimSpace(venueName)
+	}
+	if eventName == "" {
+		eventName = categoryLabel
+	}
+
+	if venueLocation == "" {
+		venueLocation = eventName
 	}
 
 	data := CancellationEmailData{
 		BookingID:       bookingID,
 		CategoryLabel:   categoryLabel,
-		VenueName:       venueName,
-		EventName:       displayName,
-		Venue:           displayName,
-		Location:        displayName,
+		VenueName:       venueLocation,
+		EventName:       eventName,
+		Venue:           venueLocation,
+		Location:        venueLocation,
 		Day:             dayStr,
 		Date:            dateStr,
 		Month:           monthStr,
@@ -448,7 +542,7 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 		TicketCount:     0,
 		GateOpeningTime: "",
 		Offer:           "",
-		EventImageURL:   "",
+		EventImageURL:   eventImageURL,
 		RefundAmount:    grandTotal,
 	}
 
