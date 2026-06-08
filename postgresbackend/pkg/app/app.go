@@ -8,7 +8,8 @@ import (
 	cacheUtil "ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/middleware"
-	"ticpin-backend/models"
+
+	// "ticpin-backend/models"
 	adminroutes "ticpin-backend/routes/admin"
 	"ticpin-backend/routes/auth"
 	bookingroutes "ticpin-backend/routes/booking"
@@ -67,7 +68,10 @@ func InitApp() *fiber.App {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
-		// Run GORM AutoMigrate for database models
+		// DISABLED: AutoMigrate runs on every startup and is not needed
+		// Database schema is already created and stable
+		// If you need to run migrations, do so manually with a migration tool
+		/*
 		if err := config.DB.AutoMigrate(
 			&models.User{},
 			&models.Profile{},
@@ -99,6 +103,9 @@ func InitApp() *fiber.App {
 		} else {
 			stdlog.Println("✓ Database schema migrated successfully")
 		}
+		*/
+		stdlog.Println("✓ PostgreSQL database connected (migrations disabled)")
+
 	}
 
 	if err := config.InitCloudinary(); err != nil {

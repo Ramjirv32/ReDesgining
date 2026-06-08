@@ -29,6 +29,8 @@ func SecurityAuditMiddleware(c *fiber.Ctx) error {
 		"/api/organizer/upload-profile-photo": true,
 		"/api/payment/razorpay-webhook":       true,
 		"/api/admin":                          true,
+		"/api/auth/switch/organizer":          true, // BUG FIX #6: Audit role switches
+		"/api/auth/switch/user":               true, // BUG FIX #6: Audit role switches
 	}
 
 	// Check if this path should be audited

@@ -84,7 +84,7 @@ func CreateSlotLock(ctx context.Context, req models.LockRequest) (*models.SlotLo
 		var existingLock models.SlotLock
 		err = sameSlotQuery.First(&existingLock).Error
 		now := time.Now()
-		expiresAt := now.Add(5 * time.Minute)
+		expiresAt := now.Add(10 * time.Minute)
 
 		if err == nil {
 			existingLock.ExpiresAt = expiresAt

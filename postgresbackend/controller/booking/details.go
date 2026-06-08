@@ -182,6 +182,7 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 		response["google_map_link"] = event.GoogleMapLink
 		response["date"] = formattedDate
 		response["time"] = event.Time
+		response["user_id"] = b.UserID
 		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
@@ -243,6 +244,7 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 		response["date"] = b.Date
 		response["time"] = b.Slot
 		response["duration"] = b.Duration
+		response["user_id"] = b.UserID
 		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
@@ -295,6 +297,7 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 		response["google_map_link"] = dining.GoogleMapLink
 		response["date"] = b.Date
 		response["time"] = b.TimeSlot
+		response["user_id"] = b.UserID
 		response["user_name"] = b.UserName
 		response["user_email"] = b.UserEmail
 		response["user_phone"] = b.UserPhone
