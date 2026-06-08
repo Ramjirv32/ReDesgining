@@ -82,7 +82,7 @@ func main() {
 	port := config.Cfg.Port
 
 	go func() {
-		if err := fiberApp.Listen(":" + port); err != nil {
+		if err := fiberApp.Listen("0.0.0.0:" + port); err != nil {
 			log.Printf("Listen: %v", err)
 		}
 	}()
