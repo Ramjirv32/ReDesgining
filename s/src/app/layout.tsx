@@ -3,6 +3,26 @@ import { Anek_Latin, Anek_Tamil, Inter, Geist } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 
+// Rewrite relative /backend api calls to point directly to Cloudflare backend container
+if (typeof globalThis !== "undefined") {
+  const originalFetch = globalThis.fetch;
+  if (originalFetch) {
+    globalThis.fetch = function (input, init) {
+      const targetBackend = "https://go-backend.ramjib2311.workers.dev";
+      if (typeof input === "string" && input.startsWith("/backend/")) {
+        input = input.replace("/backend", targetBackend);
+      } else if (input instanceof URL && input.pathname.startsWith("/backend/")) {
+        const newUrl = new URL(input.toString());
+        newUrl.protocol = "https:";
+        newUrl.host = "go-backend.ramjib2311.workers.dev";
+        newUrl.pathname = newUrl.pathname.replace("/backend", "");
+        input = newUrl;
+      }
+      return originalFetch(input, init);
+    };
+  }
+}
+
 
 import NavbarWrapper from "@/components/layout/NavbarWrapper";
 import Providers from "@/components/providers/Providers";

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+  output: "export",
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -10,8 +11,7 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
 
- 
-
+  /*
   async rewrites() {
     return [
       {
@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  */
 
   images: {
     remotePatterns: [
