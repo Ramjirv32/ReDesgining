@@ -10,7 +10,6 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
 
-  /*
   async rewrites() {
     return [
       {
@@ -20,7 +19,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  */
 
   images: {
     remotePatterns: [

@@ -7,13 +7,17 @@ export default function InteractiveVenueMap({
     selectedSectionName, 
     onSelectSection,
     getZonePrice,
-    getZoneQuantity
+    getZoneQuantity,
+    getZoneStyle,
+    zoneStyles
 }: {
     layoutJson: string;
     selectedSectionName: string | null;
     onSelectSection: (name: string) => void;
     getZonePrice: (name: string) => string;
     getZoneQuantity: (name: string) => number;
+    getZoneStyle?: (zoneKey: string, baseStyle: any) => any;
+    zoneStyles?: any;
 }) {
     const layout = useMemo(() => {
         try {
@@ -62,8 +66,9 @@ export default function InteractiveVenueMap({
                         const isSelected = selectedSectionName?.toUpperCase() === el.name?.toUpperCase();
                         
                         if (el.type === 'section') {
-                            const price = getZonePrice(el.name);
-                            const qty = getZoneQuantity(el.name);
+                            const isRamp = el.name?.toUpperCase() === 'RAMP';
+                            const price = isRamp ? '' : getZonePrice(el.name);
+                            const qty = isRamp ? 0 : getZoneQuantity(el.name);
                             const priceOrQtyText = qty > 0 ? `${qty} Selected` : price;
 
                             const isSitting = el.sectionType === 'class' && (el.seatingType === 'sitting' || el.icon === 'sitting');
@@ -84,8 +89,30 @@ export default function InteractiveVenueMap({
 
                             const gap = isSitting ? Math.max(2, Math.round(4 * scaleFactor)) : Math.max(3, Math.round(6 * scaleFactor));
 
-                            const textColor = isSelected ? '#FFFFFF' : (el.textColor || '#1A1A1A');
-                            const iconColor = isSelected ? '#FFFFFF' : (el.iconColor || el.borderColor || '#1A1A1A');
+                            // Find the corresponding zoneStyle
+                            const getElementBaseStyle = (name: string) => {
+                                if (!zoneStyles) return null;
+                                const upper = name.toUpperCase();
+                                if (upper.includes("FANPIT")) return zoneStyles.FANPIT;
+                                if (upper.includes("STAGE")) return zoneStyles.STAGE;
+                                if (upper.includes("RAMP")) return zoneStyles.RAMP;
+                                if (upper.includes("MIP")) return zoneStyles.MIP;
+                                if (upper.includes("VIP")) return zoneStyles.VIP;
+                                if (upper.includes("PLATINUM")) return zoneStyles.PLATINUM;
+                                if (upper.includes("GOLD")) return zoneStyles.GOLD;
+                                return null;
+                            };
+
+                            const baseStyle = getElementBaseStyle(el.name);
+                            const appliedStyle = (getZoneStyle && baseStyle) 
+                                ? getZoneStyle(el.name, baseStyle)
+                                : null;
+
+                            const fill = appliedStyle?.backgroundColor || (el.color || '#F5F5F5');
+                            const stroke = appliedStyle?.borderColor || (el.borderColor || '#D0D0D0');
+                            const strokeWidth = 2;
+                            const textColor = appliedStyle?.color || (el.textColor || '#1A1A1A');
+                            const iconColor = appliedStyle?.color || (el.iconColor || el.borderColor || '#1A1A1A');
 
                             // Compute y offsets inside the box
                             let nameY = 0;
@@ -108,8 +135,8 @@ export default function InteractiveVenueMap({
                             return (
                                 <g 
                                     key={i} 
-                                    onClick={() => onSelectSection(el.name)}
-                                    className="cursor-pointer transition-all duration-200 hover:opacity-80"
+                                    onClick={isRamp ? undefined : () => onSelectSection(el.name)}
+                                    className={isRamp ? "pointer-events-none select-none" : "cursor-pointer transition-all duration-200 hover:opacity-80"}
                                 >
                                     <rect
                                         x={el.x}
@@ -117,9 +144,9 @@ export default function InteractiveVenueMap({
                                         width={el.width}
                                         height={el.height}
                                         rx={10}
-                                        fill={isSelected ? '#5331EA' : (el.color || '#F5F5F5')}
-                                        stroke={isSelected ? '#3D1FCC' : (el.borderColor || '#D0D0D0')}
-                                        strokeWidth={isSelected ? 4 : 2}
+                                        fill={fill}
+                                        stroke={stroke}
+                                        strokeWidth={strokeWidth}
                                     />
                                     <text
                                         x={el.x + el.width / 2}

@@ -1,5 +1,5 @@
 
-const OTP_COOLDOWN = 180; // 3 minutes
+const OTP_COOLDOWN = 120; // 2 minutes
 
 export const getOTPSentAt = (email: string, vertical: string): number | null => {
     if (typeof window === 'undefined') return null;

@@ -333,8 +333,8 @@ function PayoutsContent() {
                                                 </td>
                                             </tr>
                                         ) : (
-                                            bookings.map((booking) => (
-                                                <tr key={booking._id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
+                                            bookings.map((booking, index) => (
+                                                <tr key={booking._id || booking.booking_id || index} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
                                                     <td className="py-5 px-8 text-center">
                                                         {!booking.payout_processed && booking.payout_status !== 'pending_approval' && (
                                                             <input 

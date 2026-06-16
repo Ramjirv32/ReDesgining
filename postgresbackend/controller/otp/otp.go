@@ -1,7 +1,6 @@
 package otp
 
 import (
-	"fmt"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/services/otp"
@@ -36,10 +35,10 @@ func SendOTP(c *fiber.Ctx) error {
 
 	if err := otp.SendOTP(identifier, category); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			seconds := strings.TrimPrefix(err.Error(), "cooldown:")
-			return c.Status(429).JSON(fiber.Map{"error": fmt.Sprintf("Please wait %s seconds before resending OTP", seconds)})
+			msg := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": "failed to send otp"})
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	return c.JSON(fiber.Map{"message": "otp sent successfully"})

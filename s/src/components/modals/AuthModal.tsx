@@ -38,6 +38,31 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [confirmationResult, setConfirmationResult] = useState<any>(null);
     const recaptchaVerifierRef = useRef<any>(null);
+    const [timeLeft, setTimeLeft] = useState(0);
+
+    useEffect(() => {
+        if (view !== 'otp' || !number) return;
+
+        const getRemaining = () => {
+            const sentAt = localStorage.getItem(`user_otp_sent_at_${number}`);
+            if (!sentAt) return 0;
+            const elapsed = Math.floor((Date.now() - parseInt(sentAt, 10)) / 1000);
+            const remaining = 120 - elapsed;
+            return remaining > 0 ? remaining : 0;
+        };
+
+        setTimeLeft(getRemaining());
+
+        const interval = setInterval(() => {
+            const remaining = getRemaining();
+            setTimeLeft(remaining);
+            if (remaining <= 0) {
+                clearInterval(interval);
+            }
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [view, number]);
 
     const [isMobile, setIsMobile] = useState(false);
     useEffect(() => {
@@ -201,6 +226,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
                 setError(d.error || 'Failed to send OTP');
                 return;
             }
+            localStorage.setItem(`user_otp_sent_at_${number}`, Date.now().toString());
+            setTimeLeft(120);
             setView('otp');
         } catch (err: any) {
             console.error('Send OTP Error:', err);
@@ -323,6 +350,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
                         otpRefs={otpRefs} loading={loading} error={error}
                         handleSendOtp={handleLogin} handleVerifyOtp={handleOtpSubmit} handleResend={handleLogin}
                         onClose={onClose}
+                        timeLeft={timeLeft}
                         onNumberChange={() => { 
                             setView('number'); 
                             setOtp(['', '', '', '', '', '']); 

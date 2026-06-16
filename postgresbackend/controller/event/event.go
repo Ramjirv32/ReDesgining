@@ -12,11 +12,6 @@ import (
 )
 
 func GetAllEvents(c *fiber.Ctx) error {
-	cm := cache.NewCacheManager()
-	if cached, ok := cm.GetList("event", nil); ok {
-		return c.JSON(cached)
-	}
-
 	category := c.Query("category")
 	artist := c.Query("artist")
 	limit, _ := c.ParamsInt("limit", 20)
@@ -30,7 +25,6 @@ func GetAllEvents(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	cm.SetList("event", nil, fiber.Map{"data": events, "next_cursor": nextCursor}, cache.TTLShort)
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"data": events, "next_cursor": nextCursor})
 }
 

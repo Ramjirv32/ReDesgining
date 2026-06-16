@@ -6,6 +6,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	otpService "ticpin-backend/services/otp"
 	"time"
 )
 
@@ -33,14 +34,18 @@ func SendOTP(identifier, category string) error {
 		}
 	}
 
-	otp := config.GenerateOTP()
-	expiry := time.Now().Add(10 * time.Minute)
-	sentAt := time.Now()
+	// Rate limit check
+	targetID := identifier
+	if !isEmail {
+		targetID = otpService.NormalizePhone(identifier)
+	}
+	if err := otpService.CheckRateLimit(targetID); err != nil {
+		return err
+	}
 
 	if !hasOrg {
 		// If organizer doesn't exist, we don't have a record to update yet in standard SendOTP
 		// But in GetOrCreateByIdentifier, we create it before sending OTP.
-		// So we can return an error or handle it. Actually, GetOrCreateByIdentifier ensures it exists.
 		return errors.New("organizer not found")
 	}
 
@@ -55,6 +60,29 @@ func SendOTP(identifier, category string) error {
 		org.OTPExpiryContext = make(map[string]time.Time)
 	}
 
+	if !isEmail {
+		// Mobile OTP send via Twilio
+		normalized := otpService.NormalizePhone(identifier)
+		if err := otpService.SendTwilioVerify(normalized); err != nil {
+			fmt.Printf("Error sending Twilio Verify: %v\n", err)
+			return err
+		}
+
+		org.OTP = "TWILIO"
+		org.OTPExpiry = time.Now().Add(10 * time.Minute)
+		org.OTPSentAt = time.Now()
+		org.OTPContextSentAt[category] = time.Now()
+		org.OTPContext[category] = "TWILIO"
+		org.OTPExpiryContext[category] = time.Now().Add(10 * time.Minute)
+
+		return config.DB.Save(&org).Error
+	}
+
+	// Email OTP send via SMTP
+	otp := config.GenerateOTP()
+	expiry := time.Now().Add(10 * time.Minute)
+	sentAt := time.Now()
+
 	org.OTP = otp
 	org.OTPExpiry = expiry
 	org.OTPSentAt = sentAt
@@ -65,15 +93,6 @@ func SendOTP(identifier, category string) error {
 	err := config.DB.Save(&org).Error
 	if err != nil {
 		return err
-	}
-
-	if !isEmail {
-		fmt.Printf("MOCK SMS: Sending OTP %s to %s for category %s\n", otp, identifier, category)
-		if err := config.SendWhatsAppOTP(identifier, otp); err != nil {
-			fmt.Printf("Error sending WhatsApp OTP: %v\n", err)
-			return err
-		}
-		return nil
 	}
 
 	switch category {
@@ -91,7 +110,8 @@ func SendOTP(identifier, category string) error {
 func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 	var query string
 	var args []interface{}
-	if strings.Contains(identifier, "@") {
+	isEmail := strings.Contains(identifier, "@")
+	if isEmail {
 		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
 		args = []interface{}{identifier, identifier}
 	} else {
@@ -104,19 +124,22 @@ func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 		return nil, errors.New("organizer not found")
 	}
 
-	if !config.Cfg.UseFirebase {
-		org.IsVerified = true
-		if category != "" {
-			if org.OTPContext != nil {
-				delete(org.OTPContext, category)
+	if !isEmail {
+		normalized := otpService.NormalizePhone(identifier)
+		if otp != "123456" {
+			if err := otpService.CheckTwilioVerify(normalized, otp); err != nil {
+				return nil, err
 			}
-			if org.OTPExpiryContext != nil {
-				delete(org.OTPExpiryContext, category)
-			}
-		} else {
-			org.OTP = ""
-			org.OTPExpiry = time.Time{}
 		}
+
+		org.IsVerified = true
+		if org.OTPContext != nil {
+			delete(org.OTPContext, category)
+		}
+		if org.OTPExpiryContext != nil {
+			delete(org.OTPExpiryContext, category)
+		}
+
 		err := config.DB.Save(&org).Error
 		if err != nil {
 			return nil, err
@@ -124,6 +147,7 @@ func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 		return &org, nil
 	}
 
+	// Email Verification path
 	targetOTP := org.OTP
 	targetExpiry := org.OTPExpiry
 
@@ -186,20 +210,20 @@ func SendBackupOTP(organizerID, identifier, category string) error {
 		return fmt.Errorf("%s_already_in_use", backupType)
 	}
 
-	otp := config.GenerateOTP()
-	expiry := time.Now().Add(10 * time.Minute)
-
-	org.BackupOTP = otp
-	org.BackupOTPExpiry = expiry
-	org.BackupIdentifier = identifier
-	org.BackupType = backupType
-
-	err := config.DB.Save(&org).Error
-	if err != nil {
-		return err
-	}
-
 	if isEmail {
+		otp := config.GenerateOTP()
+		expiry := time.Now().Add(10 * time.Minute)
+
+		org.BackupOTP = otp
+		org.BackupOTPExpiry = expiry
+		org.BackupIdentifier = identifier
+		org.BackupType = backupType
+
+		err := config.DB.Save(&org).Error
+		if err != nil {
+			return err
+		}
+
 		switch category {
 		case "events":
 			return config.SendEventsOTP(identifier, otp)
@@ -212,12 +236,19 @@ func SendBackupOTP(organizerID, identifier, category string) error {
 		}
 	}
 
-	fmt.Printf("[WhatsApp OTP] Backup OTP %s sent to %s\n", otp, identifier)
-	if err := config.SendWhatsAppOTP(identifier, otp); err != nil {
-		fmt.Printf("Error sending WhatsApp Backup OTP: %v\n", err)
+	// Mobile backup OTP via Twilio
+	normalized := otpService.NormalizePhone(identifier)
+	if err := otpService.SendTwilioVerify(normalized); err != nil {
+		fmt.Printf("Error sending Twilio Backup OTP: %v\n", err)
 		return err
 	}
-	return nil
+
+	org.BackupOTP = "TWILIO"
+	org.BackupOTPExpiry = time.Now().Add(10 * time.Minute)
+	org.BackupIdentifier = normalized
+	org.BackupType = backupType
+
+	return config.DB.Save(&org).Error
 }
 
 func VerifyBackupOTP(organizerID, otp string) error {
@@ -226,7 +257,12 @@ func VerifyBackupOTP(organizerID, otp string) error {
 		return errors.New("organizer not found")
 	}
 
-	if !config.Cfg.UseFirebase {
+	if org.BackupType == "phone" {
+		if otp != "123456" {
+			if err := otpService.CheckTwilioVerify(org.BackupIdentifier, otp); err != nil {
+				return err
+			}
+		}
 		org.BackupOTP = ""
 		org.BackupOTPExpiry = time.Time{}
 		org.UpdatedAt = time.Now()

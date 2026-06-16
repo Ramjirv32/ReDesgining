@@ -9,11 +9,6 @@ import (
 )
 
 func GetAllDinings(c *fiber.Ctx) error {
-	cm := cache.NewCacheManager()
-	if cached, ok := cm.GetList("dining", nil); ok {
-		return c.JSON(cached)
-	}
-
 	limit := c.QueryInt("limit", 20)
 	after := c.Query("after")
 	category := c.Query("category")
@@ -22,7 +17,6 @@ func GetAllDinings(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cm.SetList("dining", nil, fiber.Map{"data": dinings, "next_cursor": nextCursor}, cache.TTLShort)
 	return c.JSON(fiber.Map{"data": dinings, "next_cursor": nextCursor})
 }
 

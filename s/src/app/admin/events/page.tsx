@@ -10,6 +10,7 @@ import {
   ChevronDown, ChevronUp, PlusCircle, Upload, MapPin
 } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
+import Footer from '@/components/layout/Footer';
 
 
 const CATEGORIES = ["Music", "Comedy", "Workshop", "Festival", "Meetup", "Exhibition"];
@@ -1526,21 +1527,7 @@ function AdminEventsContent() {
         </div>
       </main>
 
-      <footer className="w-full bg-[#2A2A2A] text-white pt-[60px] pb-[40px] px-[80px] mt-20">
-        <div className="max-w-[1440px] mx-auto grid grid-cols-4 gap-20">
-          <div className="col-span-1"><div className="text-3xl font-bold mb-10">TICPIN</div></div>
-          <div className="col-span-3 grid grid-cols-4 text-[16px] font-semibold">
-            <span className="cursor-pointer hover:underline">Terms & Conditions</span>
-            <span className="cursor-pointer hover:underline">Privacy Policy</span>
-            <span className="cursor-pointer hover:underline">Contact Us</span>
-            <span className="cursor-pointer hover:underline">List your events</span>
-          </div>
-        </div>
-        <div className="max-w-[1440px] mx-auto mt-20 pt-10 border-t border-white/20 flex justify-between items-center text-[#686868] text-[16px]">
-          <p className="max-w-3xl">By accessing this page, you confirm that you have read, understood, and agreed to our Terms of Service, Cookie Policy, Privacy Policy, and Content Guidelines. All rights reserved.</p>
-          <div className="bg-[#D9D9D9] text-black px-10 py-2 rounded-md font-bold text-xl">Socials</div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

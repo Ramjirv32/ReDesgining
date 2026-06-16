@@ -53,6 +53,7 @@ func OrganizerRoutes(app *fiber.App) {
 
 	// Analytics & Payouts
 	app.Get("/api/organizer/analytics", middleware.RequireAuth, morganalytics.GetOrganizerAnalytics)
+	app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, morganalytics.GetOrganizerTicketsOverview)
 	app.Get("/api/organizer/payouts", middleware.RequireAuth, morgpayouts.GetPayoutsList)
 	app.Post("/api/organizer/payouts/trigger", middleware.RequireAuth, morgpayouts.TriggerPayout)
 }

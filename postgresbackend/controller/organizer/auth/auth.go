@@ -85,11 +85,11 @@ func Login(c *fiber.Ctx) error {
 
 	if err := organizer.SendOTP(req.Email, vertical); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			seconds := strings.TrimPrefix(err.Error(), "cooldown:")
-			return c.Status(429).JSON(fiber.Map{"error": fmt.Sprintf("Please wait %s seconds before resending OTP", seconds)})
+			msg := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
 		fmt.Printf("OTP Login Error for %s: %v\n", req.Email, err)
-		return c.Status(500).JSON(fiber.Map{"error": fmt.Sprintf("failed to send otp: %v", err)})
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.JSON(fiber.Map{
 		"status":      "otp_sent",
@@ -160,10 +160,10 @@ func ResendOTP(c *fiber.Ctx) error {
 
 	if err := organizer.SendOTP(req.Email, vertical); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			seconds := strings.TrimPrefix(err.Error(), "cooldown:")
-			return c.Status(429).JSON(fiber.Map{"error": fmt.Sprintf("Please wait %s seconds before resending OTP", seconds)})
+			msg := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": fmt.Sprintf("failed to send otp: %v", err)})
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.JSON(fiber.Map{"message": "otp resent"})
 }

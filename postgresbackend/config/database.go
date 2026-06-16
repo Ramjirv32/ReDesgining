@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -25,6 +26,14 @@ func ConnectDB() error {
 	}
 
 	DB = db
+
+	// Configure connection pool for high concurrency
+	sqlDB, err := db.DB()
+	if err == nil {
+		sqlDB.SetMaxIdleConns(25)
+		sqlDB.SetMaxOpenConns(80)
+		sqlDB.SetConnMaxLifetime(5 * time.Minute)
+	}
 
 	fmt.Println("✓ PostgreSQL database connection established")
 	return nil

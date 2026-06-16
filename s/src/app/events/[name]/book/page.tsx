@@ -132,17 +132,17 @@ export default function TicketSelectionPage() {
   }, [event]);
 
   const zoneStyles = {
-    STAGE: { background: "#d9d9d9", borderColor: "#686868", color: "#686868" },
-    FANPIT: { background: "#cdeabf", borderColor: "#208102", color: "#208102" },
-    RAMP: { background: "#edd2d2", borderColor: "#810202", color: "#810202" },
-    MIP: { background: "#ecd2e3", borderColor: "#81024E", color: "#81024E" },
-    VIP: { background: "#dbd5ed", borderColor: "#240281", color: "#240281" },
+    STAGE: { background: "#D9D9D9", borderColor: "#686868", color: "#686868" },
+    FANPIT: { background: "#dcfce7", borderColor: "#166534", color: "#166534" },
+    RAMP: { background: "#fecaca", borderColor: "#b91c1c", color: "#b91c1c" },
+    MIP: { background: "#cffafe", borderColor: "#0369a1", color: "#0369a1" },
+    VIP: { background: "rgba(93, 78, 181, 0.5)", borderColor: "#240281", color: "#240281" },
     PLATINUM: {
-      background: "#d0ecf4",
-      borderColor: "#025B81",
-      color: "#025B81",
+      background: "#fef9c3",
+      borderColor: "#eab308",
+      color: "#eab308",
     },
-    GOLD: { background: "#ececc5", borderColor: "#817202", color: "#817202" },
+    GOLD: { background: "#fed7aa", borderColor: "#c2410c", color: "#c2410c" },
   };
 
   const getZoneStyle = (
@@ -215,17 +215,17 @@ export default function TicketSelectionPage() {
   // BUG FIX #4: Check if organizer is trying to access booking flow (enforce user-only)
   useEffect(() => {
     if (isAuthChecking) return;
-    
+
     const userSession = getUserSession();
     // Use the organizerSession already declared at component level (top-level hook)
-    
+
     // If user is logged in as organizer (has ticpin_session), block access
     if (organizerSession && !userSession) {
       toast.error('Only user accounts can book tickets. Please login as a user.');
       router.push('/auth/login');
       return;
     }
-    
+
     // If user has no session at all after auth check, show auth modal
     if (!userSession && !organizerSession) {
       // This is handled by the first useEffect above
@@ -574,10 +574,10 @@ export default function TicketSelectionPage() {
     return [
       event?.date
         ? new Date(event.date).toLocaleDateString("en-IN", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        })
         : null,
       event?.time ?? null,
       locationPart,
@@ -745,6 +745,8 @@ export default function TicketSelectionPage() {
                   onSelectSection={(name) => handleZoneClick(name)}
                   getZonePrice={(name) => getZonePrice(name)}
                   getZoneQuantity={(name) => getZoneQuantity(name)}
+                  getZoneStyle={getZoneStyle}
+                  zoneStyles={zoneStyles}
                 />
               </div>
             ) : (
@@ -836,6 +838,8 @@ export default function TicketSelectionPage() {
                   onSelectSection={(name) => handleZoneClick(name)}
                   getZonePrice={(name) => getZonePrice(name)}
                   getZoneQuantity={(name) => getZoneQuantity(name)}
+                  getZoneStyle={getZoneStyle}
+                  zoneStyles={zoneStyles}
                 />
               </div>
             ) : (

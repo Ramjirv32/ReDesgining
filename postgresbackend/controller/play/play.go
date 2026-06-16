@@ -9,11 +9,6 @@ import (
 )
 
 func GetAllPlays(c *fiber.Ctx) error {
-	cm := cache.NewCacheManager()
-	if cached, ok := cm.GetList("play", nil); ok {
-		return c.JSON(cached)
-	}
-
 	category := c.Query("category")
 	limit := c.QueryInt("limit", 20)
 	after := c.Query("after")
@@ -22,7 +17,6 @@ func GetAllPlays(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	cm.SetList("play", nil, fiber.Map{"data": plays, "next_cursor": nextCursor}, cache.TTLShort)
 	return c.JSON(fiber.Map{"data": plays, "next_cursor": nextCursor})
 }
 

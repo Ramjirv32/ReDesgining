@@ -21,12 +21,12 @@ interface Props {
 export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: Props) {
     const { rememberedEmail } = useIdentityStore();
     const [identifier, setIdentifier] = useState('');
-    const [loginType, setLoginType] = useState<'email' | 'mobile'>('email');
+    const [loginType, setLoginType] = useState<'email' | 'phone'>('email');
 
     useEffect(() => {
         if (rememberedEmail) {
             setIdentifier(rememberedEmail);
-            if (!rememberedEmail.includes('@')) setLoginType('mobile');
+            if (!rememberedEmail.includes('@')) setLoginType('phone');
         }
     }, [rememberedEmail]);
 
@@ -65,7 +65,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
             return;
         }
 
-        if (loginType === 'mobile' && !/^\d{10}$/.test(identifier)) {
+        if (loginType === 'phone' && !/^\d{10}$/.test(identifier)) {
             setError('Please enter a valid 10-digit phone number');
             return;
         }
@@ -107,7 +107,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
 
         const triggerUIActivation = () => {
             setOtpSent(true);
-            setTimeLeft(180);
+            setTimeLeft(120);
             sessionStorage.setItem('otp_pending_email', identifier);
             sessionStorage.setItem('otp_pending_type', loginType);
         };
@@ -261,7 +261,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
             const { setOTPSentAt } = await import('@/lib/utils/otp-state');
             setOTPSentAt(identifier, vertical);
             setResent(true);
-            setTimeLeft(180);
+            setTimeLeft(120);
         } catch (e: any) {
             const msg = e instanceof Error ? e.message : 'Could not resend OTP';
             
@@ -282,8 +282,6 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
     const bgClass = isPlay ? 'bg-gradient-to-b from-[#FFFCED] via-white to-white' : '';
     const bgStyle = !isPlay ? { background: 'rgba(211, 203, 245, 0.1)' } : {};
 
-
-
     return (
         <div className={`overflow-hidden flex flex-col font-[family-name:var(--font-anek-latin)] ${bgClass}`} style={{ ...bgStyle, height: 'calc(100vh - 80px)' }}>
             <main className="flex-1 flex flex-col items-center justify-start pt-20 px-6 overflow-y-auto scrollbar-hide">
@@ -302,7 +300,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                         onChange={(val) => {
                             setLoginType(val);
                             if (val === 'email' && !identifier.includes('@')) setIdentifier('');
-                            if (val === 'mobile' && identifier.includes('@')) setIdentifier('');
+                            if (val === 'phone' && identifier.includes('@')) setIdentifier('');
                             setVerificationStep('none');
                             setVerificationCredential('');
                         }} 
@@ -314,7 +312,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                         </label>
                         <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4">
                             <div className="relative flex items-center flex-1">
-                                {loginType === 'mobile' && (
+                                {loginType === 'phone' && (
                                     <div className="absolute left-6 flex items-center gap-1.5 text-zinc-800 font-medium border-r border-[#AEAEAE] pr-3 mr-3 h-1/2">
                                         <span>+91</span>
                                         <ChevronDown size={16} className="text-[#AEAEAE]" />
@@ -327,7 +325,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                                     disabled={otpSent}
                                     onChange={e => {
                                         const val = e.target.value;
-                                        if (loginType === 'mobile') {
+                                        if (loginType === 'phone') {
                                             setIdentifier(val.replace(/\D/g, '').slice(0, 10));
                                         } else {
                                             setIdentifier(val);
@@ -339,7 +337,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                                             else handleVerify();
                                         }
                                     }}
-                                    className={`w-full py-4 border-[1.5px] border-[#AEAEAE] rounded-[20px] text-zinc-800 placeholder-[#AEAEAE] focus:outline-none focus:border-black transition-colors ${loginType === 'mobile' ? 'pl-24 pr-6' : 'px-6'} ${otpSent ? 'bg-zinc-50 cursor-not-allowed opacity-70' : ''}`}
+                                    className={`w-full py-4 border-[1.5px] border-[#AEAEAE] rounded-[20px] text-zinc-800 placeholder-[#AEAEAE] focus:outline-none focus:border-black transition-colors ${loginType === 'phone' ? 'pl-24 pr-6' : 'px-6'} ${otpSent ? 'bg-zinc-50 cursor-not-allowed opacity-70' : ''}`}
                                     style={{ height: '65px' }} />
                             </div>
 
@@ -430,4 +428,3 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
         </div>
     );
 }
-

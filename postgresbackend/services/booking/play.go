@@ -11,6 +11,7 @@ import (
 	"ticpin-backend/models"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func parseTimeMins(s string) (int, error) {
@@ -177,6 +178,7 @@ func slotLabelStartMin(label string) int {
 }
 
 func buildOccupiedGrid(
+	db *gorm.DB,
 	ctx context.Context,
 	playID string,
 	date string,
@@ -185,7 +187,7 @@ func buildOccupiedGrid(
 	excludeLockKey string,
 ) (map[string][]bool, error) {
 	var bookings []models.PlayBooking
-	err := config.DB.Where("play_id = ? AND date = ? AND status IN ?", playID, date, []string{"booked", "confirmed"}).Find(&bookings).Error
+	err := db.Where("play_id = ? AND date = ? AND status IN ?", playID, date, []string{"booked", "confirmed"}).Find(&bookings).Error
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +237,7 @@ func buildOccupiedGrid(
 
 	// Also check LOCKS table (pre-payment reservations)
 	var locks []models.SlotLock
-	lockQuery := config.DB.Where("play_id = ? AND date = ? AND (booking_id IS NULL OR booking_id = '') AND expires_at > ?", playID, date, time.Now())
+	lockQuery := db.Where("play_id = ? AND date = ? AND (booking_id IS NULL OR booking_id = '') AND expires_at > ?", playID, date, time.Now())
 	if excludeLockKey != "" {
 		lockQuery = lockQuery.Where("lock_key != ?", excludeLockKey)
 	}
@@ -310,7 +312,7 @@ func IsAvailable(
 		return false, fmt.Errorf("slot %q is outside venue operating hours", startSlotLabel)
 	}
 
-	grid, err := buildOccupiedGrid(ctx, playID, date, open, close, venueSlots, lockKey)
+	grid, err := buildOccupiedGrid(config.DB, ctx, playID, date, open, close, venueSlots, lockKey)
 	if err != nil {
 		return false, err
 	}
@@ -337,7 +339,7 @@ func GetPlayBookedSlots(playIDHex string, date string, excludeLockKey string) ([
 	open, close := venueHoursForDate(&play, date)
 	venueSlots := generateSlots(open, close)
 
-	grid, err := buildOccupiedGrid(ctx, playIDHex, date, open, close, venueSlots, excludeLockKey)
+	grid, err := buildOccupiedGrid(config.DB, ctx, playIDHex, date, open, close, venueSlots, excludeLockKey)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +395,7 @@ func FindNextAvailable(
 		}
 	}
 
-	grid, err := buildOccupiedGrid(ctx, playID, date, open, close, venueSlots, lockKey)
+	grid, err := buildOccupiedGrid(config.DB, ctx, playID, date, open, close, venueSlots, lockKey)
 	if err != nil {
 		return "", err
 	}
@@ -474,75 +476,80 @@ func CreatePlay(b *models.PlayBooking) error {
 	}
 
 	ctx := context.Background()
-	grid, err := buildOccupiedGrid(ctx, b.PlayID, b.Date, open, close, venueSlots, b.LockKey)
-	if err != nil {
-		return err
-	}
 
-	validCourts := make(map[string]bool)
-	for _, court := range play.Courts {
-		validCourts[court.Name] = true
-	}
-
-	for _, ticket := range b.Tickets {
-		if !validCourts[ticket.Category] {
-			return fmt.Errorf("court %q does not exist in this venue", ticket.Category)
-		}
-	}
-
-	for _, ticket := range b.Tickets {
-		courtGrid := grid[ticket.Category]
-		if courtGrid == nil {
-			courtGrid = make([]bool, n)
-		}
-		for i := 0; i < duration; i++ {
-			idx := si + i
-			if idx < n && courtGrid[idx] {
-				nextLabel := findNextFromGrid(grid, venueSlots, n, si+1, duration, ticket.Category)
-				msg := fmt.Sprintf(
-					"court %q is already booked during %s",
-					ticket.Category, b.Slot,
-				)
-				if nextLabel != "" {
-					msg += fmt.Sprintf(". Next available slot: %s", nextLabel)
-				}
-				return errors.New(msg)
+	return config.DB.Transaction(func(tx *gorm.DB) error {
+		// Acquire exclusive advisory lock for the slot to prevent concurrency race conditions
+		for _, ticket := range b.Tickets {
+			lockKeyStr := fmt.Sprintf("slot_lock:%s:%s:%s:%s:%s", "play", b.PlayID, ticket.Category, b.Date, b.Slot)
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
+				return err
 			}
 		}
-	}
 
-	b.ID = uuid.New().String()
-	b.BookingID = generateBookingID()
-	if b.Status == "" {
-		b.Status = "pending"
-	}
-	b.BookedAt = time.Now()
-
-	if b.LockKey != "" {
-		res := config.DB.Model(&models.SlotLock{}).Where(
-			"lock_key = ? AND play_id = ? AND type = ?",
-			b.LockKey, b.PlayID, "play",
-		).Updates(map[string]interface{}{"booking_id": b.ID})
-
-		if res.Error != nil {
-			return fmt.Errorf("could not convert locks to booking: %w", res.Error)
+		grid, err := buildOccupiedGrid(tx, ctx, b.PlayID, b.Date, open, close, venueSlots, b.LockKey)
+		if err != nil {
+			return err
 		}
-		if res.RowsAffected == 0 {
-			return errors.New("slot locks expired, please retry booking")
-		}
-	}
 
-	err = config.DB.Create(b).Error
-	if err != nil {
+		validCourts := make(map[string]bool)
+		for _, court := range play.Courts {
+			validCourts[court.Name] = true
+		}
+
+		for _, ticket := range b.Tickets {
+			if !validCourts[ticket.Category] {
+				return fmt.Errorf("court %q does not exist in this venue", ticket.Category)
+			}
+		}
+
+		for _, ticket := range b.Tickets {
+			courtGrid := grid[ticket.Category]
+			if courtGrid == nil {
+				courtGrid = make([]bool, n)
+			}
+			for i := 0; i < duration; i++ {
+				idx := si + i
+				if idx < n && courtGrid[idx] {
+					nextLabel := findNextFromGrid(grid, venueSlots, n, si+1, duration, ticket.Category)
+					msg := fmt.Sprintf(
+						"court %q is already booked during %s",
+						ticket.Category, b.Slot,
+					)
+					if nextLabel != "" {
+						msg += fmt.Sprintf(". Next available slot: %s", nextLabel)
+					}
+					return errors.New(msg)
+				}
+			}
+		}
+
+		b.ID = uuid.New().String()
+		b.BookingID = generateBookingID()
+		if b.Status == "" {
+			b.Status = "pending"
+		}
+		b.BookedAt = time.Now()
+
 		if b.LockKey != "" {
-			config.DB.Model(&models.SlotLock{}).Where(
+			res := tx.Model(&models.SlotLock{}).Where(
 				"lock_key = ? AND play_id = ? AND type = ?",
 				b.LockKey, b.PlayID, "play",
-			).Updates(map[string]interface{}{"booking_id": ""})
+			).Updates(map[string]interface{}{"booking_id": b.ID})
+
+			if res.Error != nil {
+				return fmt.Errorf("could not convert locks to booking: %w", res.Error)
+			}
+			if res.RowsAffected == 0 {
+				return errors.New("slot locks expired, please retry booking")
+			}
 		}
-		return err
-	}
-	return nil
+
+		err = tx.Create(b).Error
+		if err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func DeletePlayLocks(bookingID string) error {

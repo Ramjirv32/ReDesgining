@@ -31,6 +31,18 @@ func Create(p *models.Play) error {
 }
 
 func GetAll(category string, status string, limit int, after string) ([]models.Play, string, error) {
+	cacheManager := cache.NewCacheManager()
+	cacheParams := []interface{}{category, status, limit, after}
+	if cached, found := cacheManager.GetList("play", cacheParams); found {
+		if cachedList, ok := cached.([]models.Play); ok {
+			nextCursor := ""
+			if len(cachedList) > 0 && len(cachedList) >= limit {
+				nextCursor = cachedList[len(cachedList)-1].ID
+			}
+			return cachedList, nextCursor, nil
+		}
+	}
+
 	query := config.DB.Model(&models.Play{})
 	if category != "" {
 		query = query.Where("category = ?", category)
@@ -55,6 +67,10 @@ func GetAll(category string, status string, limit int, after string) ([]models.P
 	nextCursor := ""
 	if len(plays) > 0 {
 		nextCursor = plays[len(plays)-1].ID
+	}
+
+	if len(plays) > 0 {
+		cacheManager.SetList("play", cacheParams, plays, cache.TTLMedium)
 	}
 
 	return plays, nextCursor, nil

@@ -74,25 +74,18 @@ export function MobileVisualMap({
           </div>
         </button>
 
-        <button
-          onClick={() => handleZoneClick("RAMP")}
-          className="w-[90px] rounded-[10px] py-[12px] px-[4px] text-center border-2 border-solid transition-all duration-300 active:scale-95 cursor-pointer flex flex-col items-center justify-center"
-          style={getZoneStyle("RAMP", zoneStyles.RAMP)}
+        <div
+          className="w-[90px] rounded-[10px] py-[12px] px-[4px] text-center border-2 border-solid flex flex-col items-center justify-center select-none"
+          style={{
+            backgroundColor: zoneStyles.RAMP.background,
+            borderColor: zoneStyles.RAMP.borderColor,
+            color: zoneStyles.RAMP.color,
+          }}
         >
           <div className="font-extrabold text-[20px] leading-tight flex items-center justify-center gap-1.5 w-full">
             RAMP
-            {getZoneQuantity("RAMP") > 0 && (
-              <span className="bg-[#810202] text-white rounded-full w-[22px] h-[22px] flex items-center justify-center text-[11px] font-black shrink-0">
-                {getZoneQuantity("RAMP")}
-              </span>
-            )}
           </div>
-          {getZonePrice("RAMP") && (
-            <div className="text-[13px] mt-[6px] font-bold">
-              {getZonePrice("RAMP")}
-            </div>
-          )}
-        </button>
+        </div>
 
         <button
           onClick={() => handleZoneClick("VIP FANPIT")}
@@ -495,25 +488,18 @@ export function DesktopVisualMap({
           </div>
         </button>
 
-        <button
-          onClick={() => handleZoneClick("RAMP")}
-          className="w-[90px] rounded-[10px] py-[12px] px-[4px] text-center border-2 border-solid transition-all duration-300 active:scale-95 cursor-pointer flex flex-col items-center justify-center"
-          style={getZoneStyle("RAMP", zoneStyles.RAMP)}
+        <div
+          className="w-[90px] rounded-[10px] py-[12px] px-[4px] text-center border-2 border-solid flex flex-col items-center justify-center select-none"
+          style={{
+            backgroundColor: zoneStyles.RAMP.background,
+            borderColor: zoneStyles.RAMP.borderColor,
+            color: zoneStyles.RAMP.color,
+          }}
         >
           <div className="font-extrabold text-[20px] leading-tight flex items-center justify-center gap-1.5 w-full">
             RAMP
-            {getZoneQuantity("RAMP") > 0 && (
-              <span className="bg-[#810202] text-white rounded-full w-[22px] h-[22px] flex items-center justify-center text-[11px] font-black shrink-0">
-                {getZoneQuantity("RAMP")}
-              </span>
-            )}
           </div>
-          {getZonePrice("RAMP") && (
-            <div className="text-[13px] mt-[6px] font-bold">
-              {getZonePrice("RAMP")}
-            </div>
-          )}
-        </button>
+        </div>
 
         <button
           onClick={() => handleZoneClick("VIP FANPIT")}
