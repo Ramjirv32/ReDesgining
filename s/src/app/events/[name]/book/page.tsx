@@ -204,13 +204,8 @@ export default function TicketSelectionPage() {
   };
 
   useEffect(() => {
-    // BUG FIX #4: Validate role - only users can access booking pages
-    const activeSession = getUserSession();
-    if (!activeSession) {
-      setShowAuthModal(true);
-    }
-    setIsAuthChecking(false);
-  }, []);
+    router.push("/events");
+  }, [router]);
 
   // BUG FIX #4: Check if organizer is trying to access booking flow (enforce user-only)
   useEffect(() => {

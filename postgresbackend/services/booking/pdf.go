@@ -2,8 +2,8 @@ package booking
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"ticpin-backend/config"
@@ -12,18 +12,8 @@ import (
 	"github.com/jung-kurt/gofpdf/v2"
 )
 
-func resolveSignaturePath() string {
-	if p := os.Getenv("SIGNATURE_PATH"); p != "" {
-		return p
-	}
-	if _, err := os.Stat("config/templates/sign_converted.png"); err == nil {
-		return "config/templates/sign_converted.png"
-	}
-	if _, err := os.Stat("templates/sign_converted.png"); err == nil {
-		return "templates/sign_converted.png"
-	}
-	return "config/templates/sign_converted.png"
-}
+//go:embed sign_converted.png
+var signatureBytes []byte
 
 var units = []string{"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"}
 var tens = []string{"", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"}
@@ -474,7 +464,8 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	_, currY = pdf.GetXY()
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(190, 4, "For VELRONA TECHNOLOGIES PRIVATE LIMITED", "", 1, "R", false, 0, "")
-	pdf.Image(resolveSignaturePath(), 140, currY+2, 50, 0, false, "", 0, "")
+	pdf.RegisterImageOptionsReader("signature", gofpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(signatureBytes))
+	pdf.Image("signature", 140, currY+2, 50, 0, false, "", 0, "")
 	pdf.Ln(18)
 	pdf.CellFormat(190, 4, "Authorised Signatory", "", 1, "R", false, 0, "")
 
