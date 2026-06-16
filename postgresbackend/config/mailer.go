@@ -346,7 +346,24 @@ func SendStatusEmail(toEmail, vertical, status, reason string) error {
 	return sendOTP(from, pass, toEmail, subject, body)
 }
 
-func SendSaleNotification(toEmail, eventName, customerEmail string, grandTotal float64, bookingID string) error {
+type SaleTicketDetail struct {
+	Category string  `json:"category"`
+	Price    float64 `json:"price"`
+	Quantity int     `json:"quantity"`
+}
+
+type SaleNotificationData struct {
+	EventName     string             `json:"event_name"`
+	CustomerName  string             `json:"customer_name"`
+	CustomerEmail string             `json:"customer_email"`
+	CustomerPhone string             `json:"customer_phone"`
+	BookingID     string             `json:"booking_id"`
+	AmountPaid    float64            `json:"amount_paid"`
+	BookedAt      string             `json:"booked_at"`
+	Tickets       []SaleTicketDetail `json:"tickets"`
+}
+
+func SendSaleNotification(toEmail string, data SaleNotificationData) error {
 	from := os.Getenv("EVENTS_EMAIL")
 	if from == "" {
 		from = os.Getenv("ADMIN_EMAIL")
@@ -358,19 +375,20 @@ func SendSaleNotification(toEmail, eventName, customerEmail string, grandTotal f
 	if from == "" || pass == "" {
 		return nil
 	}
-	subject := fmt.Sprintf("[Ticpin] New Sale: %s", eventName)
-	body := fmt.Sprintf(`
-<html><body style="font-family:sans-serif;color:#222;">
-  <h2 style="color:#5331EA;">🎟 New Booking Received</h2>
-  <table style="border-collapse:collapse;width:100%%;max-width:480px;">
-    <tr><td style="padding:8px 0;color:#686868;">Event</td><td style="padding:8px 0;font-weight:600;">%s</td></tr>
-    <tr><td style="padding:8px 0;color:#686868;">Customer Email</td><td style="padding:8px 0;">%s</td></tr>
-    <tr><td style="padding:8px 0;color:#686868;">Amount Paid</td><td style="padding:8px 0;font-weight:600;">₹%.2f</td></tr>
-    <tr><td style="padding:8px 0;color:#686868;">Booking ID</td><td style="padding:8px 0;font-family:monospace;">#%s</td></tr>
-  </table>
-  <p style="color:#AEAEAE;font-size:12px;margin-top:24px;">This is an automated sale notification from Ticpin.</p>
-</body></html>`, eventName, customerEmail, grandTotal, bookingID)
-	return sendOTP(from, pass, toEmail, subject, body)
+	tmpl, err := template.ParseFS(templateFS, "templates/sale_notification.html")
+	if err != nil {
+		fmt.Printf("❌ Failed to parse embedded sale notification template: %v\n", err)
+		return err
+	}
+
+	var body bytes.Buffer
+	if err := tmpl.Execute(&body, data); err != nil {
+		fmt.Printf("❌ Failed to execute embedded sale notification template: %v\n", err)
+		return err
+	}
+
+	subject := fmt.Sprintf("[Ticpin] New Sale: %s", data.EventName)
+	return sendOTP(from, pass, toEmail, subject, body.String())
 }
 
 func SendNotificationEmail(toEmail, subject, content, imageURL string) error {

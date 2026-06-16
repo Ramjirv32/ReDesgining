@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Ticket Booking Received</title>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #F8FAFC;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrapper {
+      width: 100%;
+      background-color: #F8FAFC;
+      padding: 40px 0;
+    }
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #FFFFFF;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+      border: 1px solid #E2E8F0;
+    }
+    .header {
+      background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%);
+      padding: 32px 24px;
+      text-align: center;
+      color: #FFFFFF;
+    }
+    .header .icon {
+      font-size: 32px;
+      margin-bottom: 12px;
+      display: inline-block;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .header p {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: #DDD6FE;
+      font-weight: 500;
+    }
+    .content {
+      padding: 32px 24px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #475569;
+      letter-spacing: 0.05em;
+      margin: 24px 0 12px;
+      border-bottom: 1.5px solid #F1F5F9;
+      padding-bottom: 6px;
+    }
+    .section-title:first-child {
+      margin-top: 0;
+    }
+    .info-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+    }
+    .info-grid td {
+      padding: 10px 0;
+      font-size: 14px;
+      color: #334155;
+      vertical-align: top;
+    }
+    .info-label {
+      font-weight: 500;
+      color: #64748B;
+      width: 35%;
+    }
+    .info-value {
+      font-weight: 600;
+      color: #0F172A;
+      text-align: right;
+    }
+    .ticket-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .ticket-table th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: #64748B;
+      background-color: #F8FAFC;
+      padding: 10px 12px;
+      border-bottom: 1.5px solid #E2E8F0;
+    }
+    .ticket-table td {
+      padding: 12px;
+      font-size: 14px;
+      color: #334155;
+      border-bottom: 1px solid #F1F5F9;
+    }
+    .ticket-total-row td {
+      background-color: #F8FAFC;
+      font-weight: 700;
+      color: #0F172A;
+      font-size: 16px;
+      border-top: 1.5px solid #E2E8F0;
+      border-bottom: none;
+    }
+    .footer {
+      background-color: #F8FAFC;
+      padding: 24px;
+      text-align: center;
+      border-top: 1px solid #E2E8F0;
+      font-size: 12px;
+      color: #94A3B8;
+    }
+    .footer a {
+      color: #7C3AED;
+      text-decoration: none;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="container">
+      <div class="header">
+        <div class="icon">🎟️</div>
+        <h1>New Booking Received</h1>
+        <p>A new ticket order has been confirmed</p>
+      </div>
+      <div class="content">
+        <div class="section-title">Order Summary</div>
+        <table class="info-grid">
+          <tr>
+            <td class="info-label">Event</td>
+            <td class="info-value">{{.EventName}}</td>
+          </tr>
+          <tr>
+            <td class="info-label">Booking ID</td>
+            <td class="info-value" style="font-family: monospace; font-size: 15px;">#{{.BookingID}}</td>
+          </tr>
+          <tr>
+            <td class="info-label">Booking Time</td>
+            <td class="info-value">{{.BookedAt}}</td>
+          </tr>
+        </table>
+
+        <div class="section-title">Customer Details</div>
+        <table class="info-grid">
+          <tr>
+            <td class="info-label">Name</td>
+            <td class="info-value">{{.CustomerName}}</td>
+          </tr>
+          <tr>
+            <td class="info-label">Email</td>
+            <td class="info-value"><a href="mailto:{{.CustomerEmail}}" style="color: #7C3AED; text-decoration: none;">{{.CustomerEmail}}</a></td>
+          </tr>
+          <tr>
+            <td class="info-label">Phone</td>
+            <td class="info-value">{{.CustomerPhone}}</td>
+          </tr>
+        </table>
+
+        <div class="section-title">Ticket Breakdown</div>
+        <table class="ticket-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th style="text-align: center;">Qty</th>
+              <th style="text-align: right;">Price</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Tickets}}
+            <tr>
+              <td style="font-weight: 600;">{{.Category}}</td>
+              <td style="text-align: center;">{{.Quantity}}</td>
+              <td style="text-align: right;">₹{{printf "%.2f" .Price}}</td>
+            </tr>
+            {{end}}
+            <tr class="ticket-total-row">
+              <td>Total Paid</td>
+              <td style="text-align: center;">-</td>
+              <td style="text-align: right; color: #7C3AED;">₹{{printf "%.2f" .AmountPaid}}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="footer">
+        <p>This is an automated sale notification sent to you as an event organizer on Ticpin.</p>
+        <p>&copy; 2026 <a href="https://ticpin.in">Ticpin</a>. All rights reserved.</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

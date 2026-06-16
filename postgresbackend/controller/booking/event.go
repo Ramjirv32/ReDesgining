@@ -466,15 +466,34 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 	bookingSuccess = true
 
-	bookingID := booking.ID
-
 	worker.Submit(func() {
 		var ev models.Event
 		if err := config.DB.Where("id = ?", req.EventID).First(&ev).Error; err == nil {
 			if ev.SalesNotifications != nil {
+				// Map tickets for sale notification data
+				ticketsList := make([]config.SaleTicketDetail, len(booking.Tickets))
+				for i, t := range booking.Tickets {
+					ticketsList[i] = config.SaleTicketDetail{
+						Category: t.Category,
+						Price:    t.Price,
+						Quantity: t.Quantity,
+					}
+				}
+
+				saleData := config.SaleNotificationData{
+					EventName:     booking.EventName,
+					CustomerName:  booking.UserName,
+					CustomerEmail: booking.UserEmail,
+					CustomerPhone: booking.UserPhone,
+					BookingID:     booking.BookingID,
+					AmountPaid:    booking.GrandTotal,
+					BookedAt:      booking.BookedAt.Format("02 Jan 2006, 03:04 PM"),
+					Tickets:       ticketsList,
+				}
+
 				for _, sc := range ev.SalesNotifications {
 					if sc.Email != "" {
-						_ = config.SendSaleNotification(sc.Email, booking.EventName, req.UserEmail, grandTotal, bookingID)
+						_ = config.SendSaleNotification(sc.Email, saleData)
 					}
 				}
 			}
