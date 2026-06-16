@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/Toast';
 import Footer from '@/components/layout/Footer';
 import OrganizerLogoutModal from '@/components/modals/OrganizerLogoutModal';
 import MobileEventDetails from '@/components/mobile/MobileEventDetails';
+import { getMinPrice } from '@/lib/utils';
 
 interface TicketCategory {
     name: string;
@@ -80,6 +81,7 @@ export default function EventDetailClient({ event, id }: { event: EventData, id:
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
     const session = useUserSession();
     const organizerSession = getOrganizerSession();
+    const minPrice = useMemo(() => getMinPrice(event), [event]);
 
     const closedBooking = useMemo(() => {
         if (!event) return false;
@@ -419,7 +421,7 @@ export default function EventDetailClient({ event, id }: { event: EventData, id:
                                     <div className="flex items-center justify-between gap-4">
                                         <div style={{ fontFamily: 'var(--font-anek-latin)' }}>
                                             <span className="text-xs font-medium text-[#686868] pl-[18px] tracking-wide uppercase">Starts from</span>
-                                            <span className="text-2xl font-medium text-black block pl-[18px]">₹{event.price_starts_from?.toLocaleString('en-IN') || 'TBA'}</span>
+                                            <span className="text-2xl font-medium text-black block pl-[18px]">₹{minPrice > 0 ? minPrice.toLocaleString('en-IN') : 'TBA'}</span>
                                         </div>
                                         <button
                                             onClick={handleBook}
