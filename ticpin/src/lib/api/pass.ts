@@ -38,6 +38,9 @@ export const passApi = {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
       });
+      if (res.status === 404) {
+        return null;
+      }
       if (!res.ok) {
         console.error(`getActivePass status: ${res.status}`);
         return null;

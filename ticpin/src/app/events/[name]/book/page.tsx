@@ -5,8 +5,15 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import Image from "next/image";
 import { bookingApi } from "@/lib/api/booking";
 import { passApi, TicpinPass } from "@/lib/api/pass";
-import { useUserSession, getUserSession, clearUserSession } from "@/lib/auth/user";
-import { useOrganizerSession, clearOrganizerSession } from "@/lib/auth/organizer";
+import {
+  useUserSession,
+  getUserSession,
+  clearUserSession,
+} from "@/lib/auth/user";
+import {
+  useOrganizerSession,
+  clearOrganizerSession,
+} from "@/lib/auth/organizer";
 import { TicketSkeleton } from "@/components/ui/Skeleton";
 import { Zap, Clock, User, ChevronLeft, Percent, Info } from "lucide-react";
 import { useReservationStore } from "@/store/useReservationStore";
@@ -197,7 +204,9 @@ export default function TicketSelectionPage() {
         "ticpin_auto_select_category_index",
         String(foundIndex),
       );
-      categoryRoute = encodeURIComponent(categories[foundIndex].name.toLowerCase());
+      categoryRoute = encodeURIComponent(
+        categories[foundIndex].name.toLowerCase(),
+      );
     }
 
     router.push(`/events/${name}/book/tickets/${categoryRoute}`);
@@ -215,17 +224,19 @@ export default function TicketSelectionPage() {
   // BUG FIX #4: Check if organizer is trying to access booking flow (enforce user-only)
   useEffect(() => {
     if (isAuthChecking) return;
-    
+
     const userSession = getUserSession();
     // Use the organizerSession already declared at component level (top-level hook)
-    
+
     // If user is logged in as organizer (has ticpin_session), block access
     if (organizerSession && !userSession) {
-      toast.error('Only user accounts can book tickets. Please login as a user.');
-      router.push('/auth/login');
+      toast.error(
+        "Only user accounts can book tickets. Please login as a user.",
+      );
+      router.push("/auth/login");
       return;
     }
-    
+
     // If user has no session at all after auth check, show auth modal
     if (!userSession && !organizerSession) {
       // This is handled by the first useEffect above
@@ -294,11 +305,7 @@ export default function TicketSelectionPage() {
           }
         }
 
-        if (
-          hasStoreRes &&
-          parsedCart &&
-          parsedCart.eventId === eventData.id
-        ) {
+        if (hasStoreRes && parsedCart && parsedCart.eventId === eventData.id) {
           if (parsedCart && parsedCart.tickets) {
             // If store doesn't have it but session does, restore store first
             if (!hasStoreRes) {
@@ -454,7 +461,7 @@ export default function TicketSelectionPage() {
         const layout = JSON.parse(event.layout_json);
         if (layout && Array.isArray(layout.elements)) {
           const classSections = layout.elements.filter(
-            (el: any) => el.type === "section" && el.sectionType === "class"
+            (el: any) => el.type === "section" && el.sectionType === "class",
           );
           if (classSections.length > 0) {
             return classSections.map((el: any) => ({
@@ -502,13 +509,11 @@ export default function TicketSelectionPage() {
 
       const filterPlatinum = (node: any): any => {
         if (Array.isArray(node)) {
-          return node
-            .map(filterPlatinum)
-            .filter((n) => {
-              if (!n) return false;
-              const name = (n.name || n.label || "").toString().toUpperCase();
-              return !name.includes("PLATINUM");
-            });
+          return node.map(filterPlatinum).filter((n) => {
+            if (!n) return false;
+            const name = (n.name || n.label || "").toString().toUpperCase();
+            return !name.includes("PLATINUM");
+          });
         }
         if (node && typeof node === "object") {
           const out: any = {};
@@ -574,10 +579,10 @@ export default function TicketSelectionPage() {
     return [
       event?.date
         ? new Date(event.date).toLocaleDateString("en-IN", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        })
         : null,
       event?.time ?? null,
       locationPart,
@@ -625,7 +630,7 @@ export default function TicketSelectionPage() {
 
     // Try exact or normalized match
     const exactMatchKey = Object.keys(layoutPrices).find(
-      (k) => norm(k) === zNameNorm
+      (k) => norm(k) === zNameNorm,
     );
     if (exactMatchKey) {
       return `₹${layoutPrices[exactMatchKey]}`;
@@ -668,7 +673,9 @@ export default function TicketSelectionPage() {
   const handleCategorySelectMobile = (index: number) => {
     sessionStorage.setItem("ticpin_auto_select_category_index", String(index));
     const catName = categories[index]?.name || "all";
-    router.push(`/events/${name}/book/tickets/${encodeURIComponent(catName.toLowerCase())}`);
+    router.push(
+      `/events/${name}/book/tickets/${encodeURIComponent(catName.toLowerCase())}`,
+    );
   };
 
   return (

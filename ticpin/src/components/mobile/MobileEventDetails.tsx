@@ -36,6 +36,8 @@ interface MobileEventDetailsProps {
         landscape_image_url?: string;
         gallery_urls?: string[];
         price_starts_from?: number;
+        ticket_categories?: { name: string; price?: number; capacity?: number }[];
+        layout_json?: string;
         artist_details?: { name: string; profession?: string; image_url?: string }[];
         artists?: { name: string; image_url?: string; description?: string }[];
         event_category?: string;
@@ -63,6 +65,8 @@ interface MobileEventDetailsProps {
     };
     offers: OfferRecord[];
 }
+
+import { getMinPrice } from '@/lib/utils';
 
 export default function MobileEventDetails({ event, offers }: MobileEventDetailsProps) {
     const router = useRouter();
@@ -248,8 +252,9 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
         }
     }, [event.date]);
 
+    const minPrice = useMemo(() => getMinPrice(event), [event]);
     const displayTime = event.time || 'Time TBA';
-    const displayPrice = event.price_starts_from ? `₹${event.price_starts_from}` : 'Free';
+    const displayPrice = minPrice > 0 ? `₹${minPrice}` : 'TBA';
 
     // Get languages from guide
     const languages = event.guide?.languages?.join(', ') || event.language || null;

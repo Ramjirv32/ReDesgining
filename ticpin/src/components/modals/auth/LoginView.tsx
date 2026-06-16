@@ -18,6 +18,7 @@ interface LoginViewProps {
     handleResend: () => void;
     onClose: () => void;
     onNumberChange?: () => void;
+    timeLeft?: number;
 }
 
 const LoginView: React.FC<LoginViewProps> = ({
@@ -35,7 +36,8 @@ const LoginView: React.FC<LoginViewProps> = ({
     handleVerifyOtp,
     handleResend,
     onClose,
-    onNumberChange
+    onNumberChange,
+    timeLeft
 }) => {
     React.useEffect(() => {
         if (view === 'otp' && otpRefs.current && otpRefs.current[0]) {
@@ -96,9 +98,18 @@ const LoginView: React.FC<LoginViewProps> = ({
                             <button
                                 onClick={handleSendOtp}
                                 disabled={number.length !== 10 || loading}
-                                className="w-full h-[55px] bg-black text-white text-base font-bold rounded-[15px] hover:bg-zinc-800 transition-all active:scale-[0.98] disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed shadow-sm"
+                                className={`w-full h-[55px] text-base font-bold rounded-[15px] transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-2
+                                    ${loading 
+                                        ? 'bg-black text-white cursor-wait' 
+                                        : 'bg-black text-white hover:bg-zinc-800 disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed'
+                                    }`}
                             >
-                                {loading ? ' ' : 'Continue'}
+                                {loading ? (
+                                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                ) : 'Continue'}
                             </button>
 
                             <div className="text-center pt-2">
@@ -149,20 +160,44 @@ const LoginView: React.FC<LoginViewProps> = ({
                                 <button
                                     onClick={handleVerifyOtp}
                                     disabled={otp.some(d => !d) || loading}
-                                    className="w-full h-[55px] bg-black text-white text-base font-bold rounded-[15px] hover:bg-zinc-800 transition-all active:scale-[0.98] disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed shadow-sm"
+                                    className={`w-full h-[55px] text-base font-bold rounded-[15px] transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-2
+                                        ${loading 
+                                            ? 'bg-black text-white cursor-wait' 
+                                            : 'bg-black text-white hover:bg-zinc-800 disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed'
+                                        }`}
                                 >
-                                    {loading ? ' ' : 'Continue'}
+                                    {loading ? (
+                                        <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                    ) : 'Continue'}
                                 </button>
                                 <div className="text-center pt-1">
-                                    <p className="text-[14px] text-zinc-500 font-semibold">
-                                        Didn&apos;t get the OTP?{' '}
-                                        <span
-                                            onClick={handleResend}
-                                            className="text-[#3311D1] font-bold cursor-pointer hover:underline"
-                                        >
-                                            {loading ? 'Sending…' : 'Resend OTP'}
-                                        </span>
-                                    </p>
+                                    {timeLeft && timeLeft > 0 ? (
+                                        <p className="text-[14px] text-zinc-400 font-semibold">
+                                            Resend OTP in {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
+                                        </p>
+                                    ) : (
+                                        <p className="text-[14px] text-zinc-500 font-semibold">
+                                            Didn&apos;t get the OTP?{' '}
+                                            <span
+                                                onClick={handleResend}
+                                                className="text-[#3311D1] font-bold cursor-pointer hover:underline inline-flex items-center gap-1.5"
+                                                style={{ pointerEvents: loading ? 'none' : 'auto' }}
+                                            >
+                                                {loading ? (
+                                                    <>
+                                                        <svg className="animate-spin h-3.5 w-3.5 text-[#3311D1]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                        </svg>
+                                                        <span>Sending…</span>
+                                                    </>
+                                                ) : 'Resend OTP'}
+                                            </span>
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </div>

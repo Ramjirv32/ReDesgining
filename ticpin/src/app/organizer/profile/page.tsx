@@ -236,44 +236,44 @@ function ProfileContent() {
     }
 
     return (
-        <div className={`min-h-screen flex flex-col font-[family-name:var(--font-anek-latin)] pb-32 ${isPlayVerified ? 'bg-gradient-to-b from-[#FFFCED] via-white' : 'bg-[#5331EA]/5'}`}>
+        <div className={`min-h-screen flex flex-col font-[family-name:var(--font-anek-latin)] pb-24 ${isPlayVerified ? 'bg-gradient-to-b from-[#FFFCED] via-white' : 'bg-[#5331EA]/5'}`}>
             <OrganizerHeader activeTab="play" />
 
-            <main className="flex-1 w-full max-w-[1440px] mx-auto px-8 md:px-14 lg:px-20 py-10 space-y-12">
+            <main className="flex-1 w-full max-w-[1100px] mx-auto px-6 py-8 space-y-8">
                 {/* Title Section */}
                 <div className="flex items-center justify-between">
-                    <div className="space-y-2">
-                        <h1 className="text-[40px] font-medium text-black leading-tight">Settings</h1>
-                        <p className="text-[30px] font-medium text-[#686868]">Manage your brand settings here</p>
+                    <div className="space-y-1">
+                        <h1 className="text-[24px] md:text-[28px] font-bold text-black leading-tight">Settings</h1>
+                        <p className="text-[15px] md:text-[16px] font-medium text-[#686868]">Manage your brand settings here</p>
                     </div>
                     {!isEditing && (
                         <button
                             onClick={() => setIsEditing(true)}
-                            className="px-8 py-3 bg-black text-white rounded-xl font-bold text-lg hover:bg-zinc-800 transition-all active:scale-95 shadow-lg"
+                            className="px-6 py-2 bg-black text-white rounded-lg font-bold text-sm md:text-base hover:bg-zinc-800 transition-all active:scale-95 shadow-md"
                         >
                             Edit
                         </button>
                     )}
                 </div>
 
-                <div className="w-full h-[1px] bg-[#AEAEAE]" />
+                <div className="w-full h-[1px] bg-[#E5E7EB]" />
 
                 {/* Login Details Card */}
-                <div className="bg-white rounded-[15px] p-8 space-y-8 shadow-sm">
-                    <h2 className="text-[28px] font-medium text-black flex items-center gap-1">
+                <div className="bg-white rounded-[12px] p-6 space-y-6 shadow-sm border border-zinc-100">
+                    <h2 className="text-[18px] md:text-[20px] font-semibold text-black flex items-center gap-1">
                         Login details<span className="text-red-500">*</span>
                     </h2>
 
-                    <div className="flex flex-col md:flex-row md:items-center gap-8">
-                        <label className="text-[23px] font-medium text-black w-48">User email:</label>
-                        <div className="flex-1 max-w-[933px] flex items-center gap-4">
-                            <div className="flex-1 h-[59px] bg-[#E1E1E1] border border-[#686868] rounded-[8px] flex items-center px-6">
-                                <span className="text-[23px] font-medium text-black">{formData.email}</span>
+                    <div className="flex flex-col md:flex-row md:items-center gap-4">
+                        <label className="text-[14px] md:text-[15px] font-semibold text-black w-36">User email:</label>
+                        <div className="flex-1 max-w-[800px] flex items-center gap-3">
+                            <div className="flex-1 h-[42px] md:h-[46px] bg-[#F3F4F6] border border-[#D1D5DB] rounded-[6px] flex items-center px-4">
+                                <span className="text-[14px] md:text-[15px] font-medium text-zinc-700">{formData.email}</span>
                             </div>
                             {isEditing && (
                                 <button
                                     onClick={() => setIsEmailModalOpen(true)}
-                                    className="px-6 h-[59px] bg-black text-white rounded-[8px] font-bold text-lg hover:bg-zinc-800 transition-all active:scale-95"
+                                    className="px-4 h-[42px] md:h-[46px] bg-black text-white rounded-[6px] font-bold text-sm hover:bg-zinc-800 transition-all active:scale-95 shrink-0"
                                 >
                                     Change
                                 </button>
@@ -281,16 +281,16 @@ function ProfileContent() {
                         </div>
                     </div>
 
-                    <div className="flex flex-col md:flex-row md:items-center gap-8">
-                        <label className="text-[23px] font-medium text-black w-48">User phone:</label>
-                        <div className="flex-1 max-w-[933px] flex items-center gap-4">
-                            <div className="flex-1 h-[59px] bg-[#E1E1E1] border border-[#686868] rounded-[8px] flex items-center px-6">
-                                <span className="text-[23px] font-medium text-black">{formData.phone || 'Not specified'}</span>
+                    <div className="flex flex-col md:flex-row md:items-center gap-4">
+                        <label className="text-[14px] md:text-[15px] font-semibold text-black w-36">User phone:</label>
+                        <div className="flex-1 max-w-[800px] flex items-center gap-3">
+                            <div className="flex-1 h-[42px] md:h-[46px] bg-[#F3F4F6] border border-[#D1D5DB] rounded-[6px] flex items-center px-4">
+                                <span className="text-[14px] md:text-[15px] font-medium text-zinc-700">{formData.phone || 'Not specified'}</span>
                             </div>
                             {isEditing && (
                                 <button
                                     onClick={() => setIsMobileModalOpen(true)}
-                                    className="px-6 h-[59px] bg-black text-white rounded-[8px] font-bold text-lg hover:bg-zinc-800 transition-all active:scale-95"
+                                    className="px-4 h-[42px] md:h-[46px] bg-black text-white rounded-[6px] font-bold text-sm hover:bg-zinc-800 transition-all active:scale-95 shrink-0"
                                 >
                                     Change
                                 </button>
@@ -300,56 +300,55 @@ function ProfileContent() {
                 </div>
 
                 {/* Brand Details Card */}
-                <div className="bg-white rounded-[15px] p-8 space-y-10 shadow-sm">
-                    <div className="space-y-4">
-                        <h2 className="text-[28px] font-medium text-black flex items-center gap-1">
+                <div className="bg-white rounded-[12px] p-6 space-y-6 shadow-sm border border-zinc-100">
+                    <div className="space-y-1">
+                        <h2 className="text-[18px] md:text-[20px] font-semibold text-black flex items-center gap-1">
                             Brand details<span className="text-red-500">*</span>
                         </h2>
-                        <p className="text-[23px] font-medium text-[#686868]">Add brand details to display across your hosted events.</p>
+                        <p className="text-[14px] md:text-[15px] font-medium text-[#686868]">Add brand details to display across your hosted events.</p>
                     </div>
 
-                    <div className="w-full h-[1px] bg-[#AEAEAE]" />
+                    <div className="w-full h-[1px] bg-[#E5E7EB]" />
 
-                    <div className="space-y-8">
-                        <p className="text-[23px] font-medium text-[#686868]">Select your brand from the dropdown below and add their profile details.</p>
+                    <div className="space-y-4">
+                        <p className="text-[14px] md:text-[15px] font-medium text-[#686868]">Select your brand from the dropdown below and add their profile details.</p>
 
-                        <div className="flex flex-col md:flex-row md:items-center gap-8">
-                            <label className="text-[23px] font-medium text-black w-48">Select your brand:</label>
-                            <div className="flex-1 max-w-[933px] h-[59px] bg-[#E1E1E1] border border-[#686868] rounded-[8px] flex items-center justify-between px-6 cursor-pointer">
-                                <span className="text-[23px] font-medium text-black">{formData.brandName || '{BRAND NAME}'}</span>
-                                <ChevronDown className="text-[#686868]" size={24} />
+                        <div className="flex flex-col md:flex-row md:items-center gap-4">
+                            <label className="text-[14px] md:text-[15px] font-semibold text-black w-36">Select your brand:</label>
+                            <div className="flex-1 max-w-[800px] h-[42px] md:h-[46px] bg-[#F3F4F6] border border-[#D1D5DB] rounded-[6px] flex items-center justify-between px-4 cursor-pointer">
+                                <span className="text-[14px] md:text-[15px] font-medium text-zinc-700">{formData.brandName || '{BRAND NAME}'}</span>
+                                <ChevronDown className="text-[#686868]" size={20} />
                             </div>
                         </div>
                     </div>
 
-                    <div className="w-full h-[1px] bg-[#AEAEAE]" />
+                    <div className="w-full h-[1px] bg-[#E5E7EB]" />
 
                     {/* Brand Info & Photo */}
-                    <div className="space-y-8">
+                    <div className="space-y-6">
                         <div className="space-y-1">
-                            <h3 className="text-[28px] font-medium text-black uppercase">{formData.brandName || '{CHOOSED BRAND NAME}'}</h3>
-                            {/* <p className="text-[23px] font-medium text-[#686868] uppercase">{formData.pan || '{CHOOSED BRAND PAN}'}</p> */}
+                            <h3 className="text-[18px] md:text-[20px] font-semibold text-black uppercase">{formData.brandName || '{CHOOSED BRAND NAME}'}</h3>
                         </div>
 
-                        <div className="flex flex-col md:flex-row gap-12">
+                        <div className="flex flex-col md:flex-row gap-8">
                             {/* Photo Upload */}
-                            <div className="flex flex-col items-center gap-4 w-[195px]">
+                            <div className="flex flex-col items-center gap-3 w-[150px] shrink-0">
                                 <div
-                                    className={`w-[157px] h-[157px] rounded-full border-[3px] border-[#E7C200] flex flex-col items-center justify-center cursor-pointer overflow-hidden relative group bg-white ${!isEditing ? 'pointer-events-none' : ''}`}
+                                    className={`w-[110px] h-[110px] rounded-full border-[2px] border-[#E7C200] flex flex-col items-center justify-center cursor-pointer overflow-hidden relative group bg-white ${!isEditing ? 'pointer-events-none' : ''}`}
                                     onClick={() => fileInputRef.current?.click()}
                                 >
                                     {previewPhoto ? (
                                         <img src={previewPhoto} alt="Preview" className="w-full h-full object-cover" />
                                     ) : (
-                                        <div className="flex flex-col items-center gap-2">
-                                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <div className="flex flex-col items-center gap-1.5">
+                                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                                 <path d="M4 16L8.586 11.414C8.96106 11.0391 9.46967 10.8284 10 10.8284C10.5303 10.8284 11.0389 11.0391 11.414 11.414L16 16M14 14L15.586 12.414C15.9611 12.0391 16.4697 11.8284 17 11.8284C17.5303 11.8284 18.0389 12.0391 18.414 12.414L20 14M14 8H14.01M6 20H18C18.5304 20 19.0391 19.7893 19.4142 19.4142C19.7893 19.0391 20 18.5304 20 18V6C20 5.46957 19.7893 4.96086 19.4142 4.58579C19.0391 4.21071 18.5304 4 18 4H6C5.46957 4 4.96086 4.21071 4.58579 4.58579C4.21071 4.96086 4 5.46957 4 6V18C4 18.5304 4.21071 19.0391 4.58579 19.4142C4.96086 19.7893 5.46957 20 6 20Z" stroke="#E7C200" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                                             </svg>
-                                            <span className="text-[23px] font-semibold text-[#E7C200]">Upload</span>
+                                            <span className="text-[14px] font-semibold text-[#E7C200]">Upload</span>
                                         </div>
                                     )}
                                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <Camera className="text-white" size={32} />
+                                        <Camera className="text-white" size={24} />
                                     </div>
                                     <input
                                         type="file"
@@ -359,13 +358,13 @@ function ProfileContent() {
                                         onChange={handlePhotoChange}
                                     />
                                 </div>
-                                <p className="text-[15px] font-medium text-[#686868] text-center">This photo is displayed on your Organiser page.</p>
+                                <p className="text-[12px] font-medium text-[#686868] text-center">This photo is displayed on your Organiser page.</p>
                             </div>
 
                             {/* Description Input */}
-                            <div className="flex-1 max-w-[933px]">
+                            <div className="flex-1 max-w-[800px]">
                                 <textarea
-                                    className={`w-full h-[206px] border border-[#686868] rounded-[8px] p-6 text-[20px] outline-none focus:ring-1 focus:ring-black ${!isEditing ? 'bg-[#F5F5F5] text-[#686868]' : 'bg-white'}`}
+                                    className={`w-full h-[140px] border border-[#D1D5DB] rounded-[6px] p-4 text-[14px] md:text-[15px] outline-none focus:ring-1 focus:ring-black ${!isEditing ? 'bg-[#F9FAFB] text-[#686868]' : 'bg-white'}`}
                                     placeholder="Tell people about your brand..."
                                     value={formData.description}
                                     onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
@@ -375,34 +374,34 @@ function ProfileContent() {
                         </div>
                     </div>
 
-                    <div className="w-full h-[1px] bg-[#AEAEAE]" />
+                    <div className="w-full h-[1px] bg-[#E5E7EB]" />
                 </div>
             </main>
 
             {/* Save Button Footer */}
             {isEditing && (
-                <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-md flex flex-col items-center justify-center px-8 z-50 animate-in slide-in-from-bottom duration-300">
+                <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md flex flex-col items-center justify-center px-6 z-50 border-t border-zinc-200 py-3 animate-in slide-in-from-bottom duration-300">
                     {saveError && (
-                        <div className="w-full max-w-[1374px] p-4 bg-red-50 text-red-600 rounded-t-xl text-center text-sm font-medium border-b border-red-100">
+                        <div className="w-full max-w-[1100px] p-2 bg-red-50 text-red-600 rounded-t-lg text-center text-xs font-medium border-b border-red-100 mb-2">
                             {saveError}
                         </div>
                     )}
-                    <div className="w-full max-w-[1374px] h-[100px] flex gap-4">
+                    <div className="w-full max-w-[1100px] flex gap-3">
                         <button
                             onClick={() => {
                                 setIsEditing(false);
                                 setSaveError('');
                             }}
-                            className="flex-1 h-[64px] bg-zinc-200 text-black rounded-[15px] text-[25px] font-semibold flex items-center justify-center transition-all active:scale-[0.98] hover:bg-zinc-300"
+                            className="flex-1 h-[42px] md:h-[46px] bg-zinc-200 text-black rounded-[8px] text-[15px] md:text-[16px] font-semibold flex items-center justify-center transition-all active:scale-[0.98] hover:bg-zinc-300"
                         >
                             Cancel
                         </button>
                         <button
                             onClick={handleSave}
                             disabled={saving}
-                            className="flex-[2] h-[64px] bg-black text-white rounded-[15px] text-[25px] font-semibold flex items-center justify-center gap-3 transition-all active:scale-[0.98] hover:bg-zinc-900 disabled:opacity-50 shadow-xl"
+                            className="flex-[2] h-[42px] md:h-[46px] bg-black text-white rounded-[8px] text-[15px] md:text-[16px] font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] hover:bg-zinc-900 disabled:opacity-50 shadow-md"
                         >
-                            {saving ? <Loader2 className="animate-spin" /> : 'Save Changes'}
+                            {saving ? <Loader2 className="animate-spin" size={18} /> : 'Save Changes'}
                         </button>
                     </div>
                 </div>

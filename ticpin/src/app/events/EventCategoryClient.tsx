@@ -8,6 +8,8 @@ import Image from 'next/image';
 import FilterBar from '@/components/play/FilterBar';
 import { useMemo } from 'react';
 
+import { getMinPrice } from '@/lib/utils';
+
 interface RealEvent {
     id: string;
     name: string;
@@ -20,6 +22,8 @@ interface RealEvent {
     portrait_image_url?: string;
     landscape_image_url?: string;
     category?: string;
+    ticket_categories?: Array<{ name: string; price?: number; capacity?: number }>;
+    layout_json?: string;
 }
 
 export default function EventCategoryClient({
@@ -133,7 +137,10 @@ export default function EventCategoryClient({
                                     location={event.city ?? ''}
                                     date={formatDate(event.date)}
                                     time={event.time ?? ''}
-                                    ticketPrice={typeof event.price_starts_from === 'number' ? `₹${event.price_starts_from}` : '—'}
+                                    ticketPrice={(() => {
+                                        const minP = getMinPrice(event);
+                                        return minP > 0 ? `₹${minP}` : '—';
+                                    })()}
                                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}
                                 />
                             ))}

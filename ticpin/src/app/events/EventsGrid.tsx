@@ -3,6 +3,8 @@
 import React from 'react';
 import EventCard from '@/components/events/EventCard';
 
+import { getMinPrice } from '@/lib/utils';
+
 interface RealEvent {
     id: string;
     name: string;
@@ -14,6 +16,8 @@ interface RealEvent {
     price_starts_from?: number;
     portrait_image_url?: string;
     landscape_image_url?: string;
+    ticket_categories?: Array<{ name: string; price?: number; capacity?: number }>;
+    layout_json?: string;
 }
 
 interface EventsGridProps {
@@ -46,7 +50,10 @@ const EventsGrid = React.memo(function EventsGrid({ events }: EventsGridProps) {
                     location={event.city ?? ''}
                     date={formatDate(event.date)}
                     time={event.time ?? ''}
-                    ticketPrice={typeof event.price_starts_from === 'number' ? `₹${event.price_starts_from}` : '—'}
+                    ticketPrice={(() => {
+                        const minP = getMinPrice(event);
+                        return minP > 0 ? `₹${minP}` : '—';
+                    })()}
                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}
                 />
             ))}

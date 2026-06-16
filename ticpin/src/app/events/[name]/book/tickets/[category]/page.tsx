@@ -31,6 +31,7 @@ import { useReservationStore } from "@/store/useReservationStore";
 import { useRef } from "react";
 import { MobileVisualMap, DesktopVisualMap } from "./VisualMap";
 import { toast } from "@/components/ui/Toast";
+import { formatPrice } from "@/lib/utils";
 
 interface TicketCategory {
   name: string;
@@ -113,17 +114,17 @@ export default function TicketSelectionPage() {
   };
 
   const zoneStyles = {
-    STAGE: { background: "#d9d9d9", borderColor: "#686868", color: "#686868" },
-    FANPIT: { background: "#cdeabf", borderColor: "#208102", color: "#208102" },
-    RAMP: { background: "#edd2d2", borderColor: "#810202", color: "#810202" },
-    MIP: { background: "#ecd2e3", borderColor: "#81024E", color: "#81024E" },
-    VIP: { background: "#dbd5ed", borderColor: "#240281", color: "#240281" },
+    STAGE: { background: "#D9D9D9", borderColor: "#686868", color: "#686868" },
+    FANPIT: { background: "#dcfce7", borderColor: "#166534", color: "#166534" },
+    RAMP: { background: "#fecaca", borderColor: "#b91c1c", color: "#b91c1c" },
+    MIP: { background: "#cffafe", borderColor: "#0369a1", color: "#0369a1" },
+    VIP: { background: "rgba(93, 78, 181, 0.5)", borderColor: "#240281", color: "#240281" },
     PLATINUM: {
-      background: "#d0ecf4",
-      borderColor: "#025B81",
-      color: "#025B81",
+      background: "#fef9c3",
+      borderColor: "#eab308",
+      color: "#eab308",
     },
-    GOLD: { background: "#ececc5", borderColor: "#817202", color: "#817202" },
+    GOLD: { background: "#fed7aa", borderColor: "#c2410c", color: "#c2410c" },
   };
 
   const getZoneStyle = (
@@ -670,7 +671,7 @@ export default function TicketSelectionPage() {
       const selectedIndices = Object.keys(counts)
         .filter((idx) => (counts[Number(idx)] ?? 0) > 0)
         .map(Number);
-      
+
       let nextPath = `/events/${name}/book/tickets/selected`;
       if (selectedIndices.length === 1) {
         const cat = categories[selectedIndices[0]];
@@ -843,7 +844,7 @@ export default function TicketSelectionPage() {
                         className="text-[18px] font-medium text-[#686868]"
                         style={{ fontFamily: "var(--font-anek-latin)" }}
                       >
-                        ₹{(cat.price ?? 0).toLocaleString("en-IN")}
+                        ₹{formatPrice(cat.price ?? 0)}
                       </div>
 
                       {/* Separator */}
@@ -932,7 +933,7 @@ export default function TicketSelectionPage() {
               className="text-[20px] font-medium text-white"
               style={{ fontFamily: "var(--font-anek-latin)" }}
             >
-              ₹{totalPrice.toLocaleString("en-IN")}
+              ₹{formatPrice(totalPrice)}
             </span>
             <span
               className="text-[12px] font-medium text-white opacity-80 uppercase"
@@ -1100,7 +1101,7 @@ export default function TicketSelectionPage() {
                           className="text-[26px] font-medium text-[#686868] leading-[30px]"
                           style={{ fontFamily: "'Anek Latin', sans-serif" }}
                         >
-                          ₹{(cat.price ?? 0).toLocaleString("en-IN")}
+                          ₹{formatPrice(cat.price ?? 0)}
                         </div>
                       </div>
 
@@ -1227,7 +1228,7 @@ export default function TicketSelectionPage() {
               className="text-[26px] font-medium text-white leading-[30px]"
               style={{ fontFamily: "'Anek Latin', sans-serif" }}
             >
-              ₹{totalPrice.toLocaleString("en-IN")}
+              ₹{formatPrice(totalPrice)}
             </span>
             <span
               className="text-[16px] font-medium text-white leading-[20px]"

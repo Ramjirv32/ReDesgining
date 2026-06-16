@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Trash2, ChevronRight } from 'lucide-react';
+import { formatPrice } from '@/lib/utils';
 
 interface Ticket {
     name: string;
@@ -129,7 +130,7 @@ export default function OrderSummary({
                                         onClick={() => removeTicket(i)}
                                     />
                                     <span className="fone-meidum" style={{ color: 'black', fontSize: '20px', fontFamily: "var(--font-anek-tamil-condensed), 'Anek Tamil Condensed', sans-serif" }}>
-                                        ₹{(ticket.price * ticket.quantity).toLocaleString('en-IN')}
+                                        ₹{formatPrice(ticket.price * ticket.quantity)}
                                     </span>
                                 </div>
                             </div>
@@ -157,7 +158,7 @@ export default function OrderSummary({
                         <div className="space-y-2">
                             <div className="flex justify-between items-center mt-[-10px]" style={{ color: 'black', fontSize: '18px', fontFamily: 'var(--font-anek-latin)', fontWeight: 500 }}>
                                 <span>Order amount</span>
-                                <span className='font-medium'>₹{orderAmount.toLocaleString('en-IN')}</span>
+                                <span className='font-medium'>₹{formatPrice(orderAmount)}</span>
                             </div>
                             <div className="flex flex-col">
                                 <div
@@ -169,17 +170,17 @@ export default function OrderSummary({
                                         <span>Booking fee (inc. of GST)</span>
                                         <ChevronRight size={18} className={`transition-transform duration-300 ${showGstDetails ? 'rotate-90' : ''}`} />
                                     </div>
-                                    <span>₹{bookingFee.toLocaleString('en-IN')}</span>
+                                    <span>₹{formatPrice(bookingFee)}</span>
                                 </div>
                                 {showGstDetails && (
                                     <div className="pl-4 pr-1 mt-2 mb-1 space-y-2 animate-in slide-in-from-top-2 duration-300 overflow-hidden">
                                         <div className="flex justify-between text-[13px] text-[#686868] font-medium">
                                             <span>Base Platform Fee</span>
-                                            <span>₹{Math.round(bookingFee / 1.18).toLocaleString('en-IN')}</span>
+                                            <span>₹{formatPrice(bookingFee / 1.18)}</span>
                                         </div>
                                         <div className="flex justify-between text-[13px] text-[#686868] font-medium">
                                             <span>Integrated GST (18%)</span>
-                                            <span>₹{(bookingFee - Math.round(bookingFee / 1.18)).toLocaleString('en-IN')}</span>
+                                            <span>₹{formatPrice(bookingFee - (bookingFee / 1.18))}</span>
                                         </div>
                                         <div className="h-[0.5px] bg-[#EBEBEB] w-full" />
                                     </div>
@@ -188,20 +189,20 @@ export default function OrderSummary({
                             {passDiscount > 0 && (
                                 <div className="flex justify-between items-center" style={{ color: '#5331EA', fontSize: '18px', fontFamily: 'var(--font-anek-latin)', fontWeight: 600 }}>
                                     <span>Ticpin Pass Member Discount (10%)</span>
-                                    <span>-₹{passDiscount.toLocaleString('en-IN')}</span>
+                                    <span>-₹{formatPrice(passDiscount)}</span>
                                 </div>
                             )}
                             {totalDiscount - passDiscount > 0 && (
                                 <div className="flex justify-between items-center" style={{ color: '#16a34a', fontSize: '18px', fontFamily: 'var(--font-anek-latin)', fontWeight: 500 }}>
                                     <span>Other Discounts applied</span>
-                                    <span>-₹{(totalDiscount - passDiscount).toLocaleString('en-IN')}</span>
+                                    <span>-₹{formatPrice(totalDiscount - passDiscount)}</span>
                                 </div>
                             )}
                             <div className="h-[0.5px] bg-[#AEAEAE] mt-2" />
                             <div className="pt-2 flex justify-between items-center" style={{ color: 'black', fontFamily: 'var(--font-anek-latin)', }}>
                                 <span style={{ fontSize: '20px' }} className='font-bold'>Grand total</span>
                                 <span className='font-medium' style={{ fontSize: '25px', color: grandTotal === 0 ? '#5331EA' : 'black' }}>
-                                    {grandTotal === 0 ? 'FREE' : `₹${grandTotal.toLocaleString('en-IN')}`}
+                                    {grandTotal === 0 ? 'FREE' : `₹${formatPrice(grandTotal)}`}
                                 </span>
                             </div>
                         </div>

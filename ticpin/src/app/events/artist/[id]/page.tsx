@@ -13,6 +13,8 @@ interface Artist {
     description?: string;
 }
 
+import { getMinPrice } from '@/lib/utils';
+
 interface RealEvent {
     id: string;
     name: string;
@@ -26,6 +28,8 @@ interface RealEvent {
     landscape_image_url?: string;
     category?: string;
     artists?: Artist[];
+    ticket_categories?: Array<{ name: string; price?: number; capacity?: number }>;
+    layout_json?: string;
 }
 
 export default function ArtistDetailPage() {
@@ -131,7 +135,10 @@ export default function ArtistDetailPage() {
                                     location={event.city ?? ''}
                                     date={formatDate(event.date)}
                                     time={event.time ?? ''}
-                                    ticketPrice={typeof event.price_starts_from === 'number' ? `₹${event.price_starts_from}` : '—'}
+                                    ticketPrice={(() => {
+                                        const minP = getMinPrice(event);
+                                        return minP > 0 ? `₹${minP}` : '—';
+                                    })()}
                                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}
                                 />
                             ))}

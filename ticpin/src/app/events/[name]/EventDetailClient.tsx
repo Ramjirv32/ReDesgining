@@ -10,6 +10,7 @@ import { getOrganizerSession, clearOrganizerSession } from '@/lib/auth/organizer
 import AuthModal from '@/components/modals/AuthModal';
 import { bookingApi } from '@/lib/api/booking';
 import { toast } from '@/components/ui/Toast';
+import Footer from '@/components/layout/Footer';
 import OrganizerLogoutModal from '@/components/modals/OrganizerLogoutModal';
 import MobileEventDetails from '@/components/mobile/MobileEventDetails';
 
@@ -70,7 +71,10 @@ interface EventData {
     event_end_date?: string;
     is_sales_paused?: boolean;
     is_canceled?: boolean;
+    layout_json?: string;
 }
+
+import { getMinPrice } from '@/lib/utils';
 
 export default function EventDetailClient({ event, id }: { event: EventData, id: string }) {
     const router = useRouter();
@@ -79,6 +83,8 @@ export default function EventDetailClient({ event, id }: { event: EventData, id:
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
     const session = useUserSession();
     const organizerSession = getOrganizerSession();
+
+    const minPrice = useMemo(() => getMinPrice(event), [event]);
 
     const closedBooking = useMemo(() => {
         if (!event) return false;
@@ -418,7 +424,7 @@ export default function EventDetailClient({ event, id }: { event: EventData, id:
                                     <div className="flex items-center justify-between gap-4">
                                         <div style={{ fontFamily: 'var(--font-anek-latin)' }}>
                                             <span className="text-xs font-medium text-[#686868] pl-[18px] tracking-wide uppercase">Starts from</span>
-                                            <span className="text-2xl font-medium text-black block pl-[18px]">₹{event.price_starts_from?.toLocaleString('en-IN') || 'TBA'}</span>
+                                            <span className="text-2xl font-medium text-black block pl-[18px]">₹{minPrice > 0 ? minPrice.toLocaleString('en-IN') : 'TBA'}</span>
                                         </div>
                                         <button
                                             onClick={handleBook}
@@ -448,33 +454,7 @@ export default function EventDetailClient({ event, id }: { event: EventData, id:
                 </div>
             </main>
 
-            <footer className="w-full min-h-[410px] bg-[#2A2A2A] relative overflow-hidden text-white px-6 md:px-[80px] pt-20 md:pt-[136px] pb-10 md:pb-0">
-                <div className="flex flex-col md:flex-row justify-between gap-10">
-                    <div>
-                        <Image src="/ticpin-logo-black.png" alt="TICPIN" width={150} height={40} className="brightness-0 invert" />
-                    </div>
-                    <div className="flex flex-wrap gap-6 md:gap-[40px] text-[16px] font-semibold" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                        <a href="#" className="hover:text-purple-300">Terms & Conditions</a>
-                        <a href="#" className="hover:text-purple-300">Privacy Policy</a>
-                        <a href="#" className="hover:text-purple-300">Contact Us</a>
-                        <a href="#" className="hover:text-purple-300">List your events</a>
-                    </div>
-                </div>
-
-                <div className="md:absolute md:bottom-[20px] md:left-[80px] md:right-[80px] mt-12">
-                    <div className="w-full h-[1px] bg-white mb-[20px] opacity-20" />
-                    <div className="flex flex-col md:flex-row justify-between items-center text-[#AEAEAE] text-[16px] font-medium" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                        <p className="max-w-[900px] text-center md:text-left mb-6 md:mb-0 leading-snug">
-                            By accessing this page, you confirm that you have read, understood, and agreed to our Terms of Service, Cookie Policy, Privacy Policy, and Content Guidelines. All rights reserved.
-                        </p>
-                        <div className="flex gap-4">
-                            <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center cursor-pointer hover:bg-zinc-200 transition-colors">
-                                <Share2 className="w-4 h-4 text-black" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </footer>
+            <Footer />
 
             <AuthModal
                 isOpen={isLoginModalOpen}

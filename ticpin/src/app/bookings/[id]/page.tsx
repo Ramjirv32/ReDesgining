@@ -1842,6 +1842,16 @@ import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { QRCodeCanvas } from "qrcode.react";
 
+function formatPrice(price: number): string {
+  if (price % 1 === 0) {
+    return price.toLocaleString('en-IN');
+  }
+  return price.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
 export default function BookingDetailsPage() {
   const params = useParams();
   const router = useRouter();
@@ -2133,8 +2143,9 @@ export default function BookingDetailsPage() {
   const displayBillValue =
     bookingTotal === 0
       ? "FREE"
-      : `₹${Number(bookingTotal || 0).toLocaleString("en-IN")}`;
-  const bookingFeeValue = Number(booking.order_amount || 0);
+      : `₹${formatPrice(Number(bookingTotal || 0))}`;
+  const orderAmountValue = Number(booking.order_amount || 0);
+  const bookingFeeValue = Number(booking.booking_fee || 0);
   const basePlatformFee = bookingFeeValue > 0 ? bookingFeeValue / 1.18 : 0;
   const gstOnFee = bookingFeeValue - basePlatformFee;
   const donationValue = Number(booking.donation_amount || 0);
@@ -3009,30 +3020,40 @@ export default function BookingDetailsPage() {
             <div className="p-5 space-y-5">
               <div className="space-y-3">
 
-                <div className="flex justify-between text-[15px] text-black">
-                  <span>Booking fee</span>
-                  <span>₹{bookingFeeValue.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="pl-3 space-y-1 border-l-2 border-[#E5E5E5]">
-                  <div className="flex justify-between text-[13px] text-[#686868]">
-                    <span>Base platform fee</span>
-                    <span>₹{basePlatformFee.toFixed(2)}</span>
+                {orderAmountValue > 0 && (
+                  <div className="flex justify-between text-[15px] text-[#686868]">
+                    <span>Order amount</span>
+                    <span>₹{formatPrice(orderAmountValue)}</span>
                   </div>
-                  <div className="flex justify-between text-[13px] text-[#686868]">
-                    <span>GST (18%)</span>
-                    <span>₹{gstOnFee.toFixed(2)}</span>
-                  </div>
-                </div>
+                )}
+                {bookingFeeValue > 0 && (
+                  <>
+                    <div className="flex justify-between text-[15px] text-black">
+                      <span>Booking fee</span>
+                      <span>₹{formatPrice(bookingFeeValue)}</span>
+                    </div>
+                    <div className="pl-3 space-y-1 border-l-2 border-[#E5E5E5]">
+                      <div className="flex justify-between text-[13px] text-[#686868]">
+                        <span>Base platform fee</span>
+                        <span>₹{formatPrice(basePlatformFee)}</span>
+                      </div>
+                      <div className="flex justify-between text-[13px] text-[#686868]">
+                        <span>GST (18%)</span>
+                        <span>₹{formatPrice(gstOnFee)}</span>
+                      </div>
+                    </div>
+                  </>
+                )}
                 {discountValue > 0 && (
                   <div className="flex justify-between text-[15px] text-[#16a34a]">
                     <span>Discount</span>
-                    <span>-₹{discountValue.toLocaleString("en-IN")}</span>
+                    <span>-₹{formatPrice(discountValue)}</span>
                   </div>
                 )}
                 {donationValue > 0 && (
                   <div className="flex justify-between text-[15px] text-black">
                     <span>Donation</span>
-                    <span>₹{donationValue.toLocaleString("en-IN")}</span>
+                    <span>₹{formatPrice(donationValue)}</span>
                   </div>
                 )}
                 <div className="h-[0.5px] bg-[#D9D9D9]" />
@@ -3269,7 +3290,7 @@ export default function BookingDetailsPage() {
                           Get full refund
                         </h3>
                         <p className="text-[10px] md:text-[9px] font-medium text-[#686868] mt-1 md:mt-2 max-w-[140px] leading-tight">
-                          Refund ₹{bookingTotal.toLocaleString("en-IN")} will be
+                          Refund ₹{formatPrice(bookingTotal)} will be
                           sent to your original payment method.
                         </p>
 
@@ -3278,7 +3299,7 @@ export default function BookingDetailsPage() {
                             You get
                           </p>
                           <p className="text-[14px] md:text-[17px] font-semibold text-[#2F834E]">
-                            ₹{bookingTotal.toLocaleString("en-IN")}
+                            ₹{formatPrice(bookingTotal)}
                           </p>
                         </div>
                       </div>
@@ -3328,7 +3349,7 @@ export default function BookingDetailsPage() {
                           Donate my refund
                         </h3>
                         <p className="text-[10px] md:text-[9px] font-medium text-[#686868] mt-1 md:mt-2 max-w-[140px] leading-tight">
-                          Donate ₹{bookingTotal.toLocaleString("en-IN")} to
+                          Donate ₹{formatPrice(bookingTotal)} to
                           support verified NGOs and create impact
                         </p>
 
@@ -3337,7 +3358,7 @@ export default function BookingDetailsPage() {
                             You donate
                           </p>
                           <p className="text-[14px] md:text-[17px] font-semibold text-[#DB5244]">
-                            ₹{bookingTotal.toLocaleString("en-IN")}
+                            ₹{formatPrice(bookingTotal)}
                           </p>
                         </div>
                       </div>
@@ -3424,20 +3445,20 @@ export default function BookingDetailsPage() {
                           !isNaN(parseFloat(splitAmount)) && (
                             <p className="text-[11px] md:text-[13px] font-medium text-black mt-1.5 md:mt-2 bg-zinc-100 px-3 md:px-4 py-1 md:py-1.5 rounded-full">
                               Refund: ₹
-                              {Math.max(
+                              {formatPrice(Math.max(
                                 0,
                                 parseFloat(splitAmount) || 0,
-                              ).toLocaleString("en-IN")}
+                              ))}
                               <span className="mx-1 md:mx-2 text-[#AEAEAE]">
                                 |
                               </span>
                               Donation:{" "}
                               <span className="text-[#ED4D1B]">
                                 ₹
-                                {Math.max(
+                                {formatPrice(Math.max(
                                   0,
                                   bookingTotal - (parseFloat(splitAmount) || 0),
-                                ).toLocaleString("en-IN")}
+                                ))}
                               </span>
                             </p>
                           )}
@@ -3562,7 +3583,7 @@ export default function BookingDetailsPage() {
                       >
                         <span>Total booking amount</span>
                         <span className="text-black font-semibold">
-                          ₹{bookingTotal.toLocaleString("en-IN")}
+                          ₹{formatPrice(bookingTotal)}
                         </span>
                       </div>
                       {donationChoice === "full_donate" ? (
@@ -3572,7 +3593,7 @@ export default function BookingDetailsPage() {
                         >
                           <span>Donation to NGO partner</span>
                           <span className="text-[#DB5244] font-semibold">
-                            ₹{bookingTotal.toLocaleString("en-IN")}
+                            ₹{formatPrice(bookingTotal)}
                           </span>
                         </div>
                       ) : donationChoice === "split" ? (
@@ -3584,9 +3605,7 @@ export default function BookingDetailsPage() {
                             <span>Donation to NGO partner</span>
                             <span className="text-[#DB5244] font-semibold">
                               ₹
-                              {(
-                                bookingTotal - (parseFloat(splitAmount) || 0)
-                              ).toLocaleString("en-IN")}
+                              {formatPrice(bookingTotal - (parseFloat(splitAmount) || 0))}
                             </span>
                           </div>
                           <div
@@ -3596,10 +3615,10 @@ export default function BookingDetailsPage() {
                             <span>Estimated Refund</span>
                             <span>
                               ₹
-                              {Math.max(
+                              {formatPrice(Math.max(
                                 0,
                                 parseFloat(splitAmount) || 0,
-                              ).toLocaleString("en-IN")}
+                              ))}
                             </span>
                           </div>
                         </>
@@ -3609,7 +3628,7 @@ export default function BookingDetailsPage() {
                           style={{ fontFamily: "var(--font-anek-latin)" }}
                         >
                           <span>Estimated Refund</span>
-                          <span>₹{bookingTotal.toLocaleString("en-IN")}</span>
+                          <span>₹{formatPrice(bookingTotal)}</span>
                         </div>
                       )}
                     </div>

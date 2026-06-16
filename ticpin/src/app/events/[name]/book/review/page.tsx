@@ -31,6 +31,7 @@ import {
 import { getBookingStatus } from "@/lib/utils/booking-status";
 import { toast } from "@/components/ui/Toast";
 import { AlertCircle } from "lucide-react";
+import { formatPrice } from "@/lib/utils";
 import dynamic from "next/dynamic";
 
 const AuthModal = dynamic(() => import("@/components/modals/AuthModal"), {
@@ -1797,7 +1798,7 @@ export default function ReviewBookingPage() {
                         className="text-[15px] font-normal text-[#686868] mt-1"
                         style={{ fontFamily: "var(--font-anek-latin)" }}
                       >
-                        ₹{t.price.toLocaleString("en-IN")} cover
+                        ₹{formatPrice(t.price)} cover
                       </span>
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
@@ -1805,7 +1806,7 @@ export default function ReviewBookingPage() {
                         className="text-[18px] font-semibold text-black"
                         style={{ fontFamily: "var(--font-anek-latin)" }}
                       >
-                        ₹{(t.price * t.quantity).toLocaleString("en-IN")}
+                        ₹{formatPrice(t.price * t.quantity)}
                       </span>
                       <button
                         onClick={() => removeTicket(i)}
@@ -1965,7 +1966,7 @@ export default function ReviewBookingPage() {
                   className="text-[17px] font-semibold text-black"
                   style={{ fontFamily: "var(--font-anek-latin)" }}
                 >
-                  ₹{orderAmount.toLocaleString("en-IN")}
+                  ₹{formatPrice(orderAmount)}
                 </span>
               </div>
 
@@ -1981,7 +1982,7 @@ export default function ReviewBookingPage() {
                   className="text-[12px] font-normal text-black"
                   style={{ fontFamily: "var(--font-anek-latin)" }}
                 >
-                  ₹{bookingFee.toLocaleString("en-IN")}
+                  ₹{formatPrice(bookingFee)}
                 </span>
               </div>
 
@@ -1997,7 +1998,7 @@ export default function ReviewBookingPage() {
                     className="text-[12px] font-bold"
                     style={{ fontFamily: "var(--font-anek-latin)" }}
                   >
-                    -₹{totalDiscount.toLocaleString("en-IN")}
+                    -₹{formatPrice(totalDiscount)}
                   </span>
                 </div>
               )}
@@ -2015,7 +2016,7 @@ export default function ReviewBookingPage() {
                   className="text-[17px] font-semibold text-black"
                   style={{ fontFamily: "var(--font-anek-latin)" }}
                 >
-                  ₹{grandTotal.toLocaleString("en-IN")}
+                  ₹{formatPrice(grandTotal)}
                 </span>
               </div>
             </div>
@@ -2268,7 +2269,7 @@ export default function ReviewBookingPage() {
               className="text-[20px] font-medium text-black leading-tight"
               style={{ fontFamily: "var(--font-anek-latin)" }}
             >
-              ₹{grandTotal.toLocaleString("en-IN")}
+              ₹{formatPrice(grandTotal)}
             </span>
           </div>
 
