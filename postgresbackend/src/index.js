@@ -11,7 +11,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path !== "/health" && path !== "/api/health" && request.method !== "OPTIONS") {
+    if (path !== "/health" && path !== "/api/health" && path !== "/db-test" && request.method !== "OPTIONS") {
       const origin = request.headers.get("Origin");
       const referer = request.headers.get("Referer");
 
@@ -19,7 +19,10 @@ export default {
         if (!urlStr) return false;
         try {
           const parsed = new URL(urlStr);
-          return parsed.hostname === "ticpin.in" || parsed.hostname === "www.ticpin.in" || parsed.hostname.endsWith(".ticpin.in");
+          const host = parsed.hostname;
+          return host === "ticpin.in" || host === "www.ticpin.in" || host.endsWith(".ticpin.in") ||
+                 host === "ticpin.io" || host === "www.ticpin.io" || host.endsWith(".ticpin.io") ||
+                 host === "localhost" || host === "127.0.0.1";
         } catch (e) {
           return false;
         }
@@ -31,12 +34,14 @@ export default {
       }
 
       const secFetchMode = request.headers.get("Sec-Fetch-Mode");
-      if (!secFetchMode) {
-        return new Response("Forbidden: Browser request expected", { status: 403 });
-      }
-
-      if (!isAllowedOrigin(origin) && !isAllowedOrigin(referer)) {
-        return new Response("Forbidden: Access Denied", { status: 403 });
+      // If Origin or Referer are present, they must be allowed.
+      if (origin || referer) {
+        if (!isAllowedOrigin(origin) && !isAllowedOrigin(referer)) {
+          return new Response("Forbidden: Access Denied", { status: 403 });
+        }
+      } else if (!secFetchMode) {
+        // If neither Origin/Referer nor Sec-Fetch-Mode is present, and it's not a browser request (e.g. server components fetch),
+        // we can allow it as a server-to-server request, provided it doesn't match a blocked user agent.
       }
     }
 

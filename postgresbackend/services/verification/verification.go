@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha1"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -103,12 +102,10 @@ func getCashfreeHeaders(req *http.Request) error {
 			return fmt.Errorf("public key is not RSA")
 		}
 
-		encryptedBytes, err := rsa.EncryptOAEP(
-			sha1.New(),
+		encryptedBytes, err := rsa.EncryptPKCS1v15(
 			rand.Reader,
 			rsaPub,
 			[]byte(data),
-			nil,
 		)
 		if err != nil {
 			return fmt.Errorf("encryption failed: %w", err)

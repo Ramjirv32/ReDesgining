@@ -9,6 +9,7 @@ import (
 	"ticpin-backend/models"
 	admin "ticpin-backend/services/admin"
 	organizersvc "ticpin-backend/services/organizer"
+	verifysvc "ticpin-backend/services/verification"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -176,4 +177,33 @@ func UpdateOrganizer(c *fiber.Ctx) error {
 	fmt.Printf("[Cache] Invalidated all organizer caches after update\n")
 
 	return c.JSON(fiber.Map{"message": "organizer updated successfully"})
+}
+
+func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
+	organizerID := c.Params("id")
+	category := c.Params("category")
+
+	var setup models.OrganizerSetup
+	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "Agreement setup not found"})
+	}
+
+	if setup.Signature == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
+	}
+
+	pdfBytes, err := verifysvc.GenerateAgreementPDF(
+		setup.SignatoryEmail,
+		setup.SignedAt,
+		setup.SignedIP,
+		setup.Signature,
+	)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to generate agreement PDF: " + err.Error()})
+	}
+
+	c.Set("Content-Type", "application/pdf")
+	c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
+	return c.Send(pdfBytes)
 }

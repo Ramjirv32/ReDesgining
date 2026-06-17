@@ -158,7 +158,7 @@ func Create(e *models.Event) error {
 	err := config.DB.Create(e).Error
 	if err == nil {
 		cacheManager := cache.NewCacheManager()
-		cacheManager.DeleteList("event")
+		cacheManager.InvalidateEntityType("event")
 	}
 	return err
 }
@@ -262,7 +262,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &e, 5*time.Minute)
+	cache.GlobalCache.Set(cacheKey, &e, 1*time.Minute)
 
 	UpdateDynamicPriceStartsFrom(&e)
 	return &e, nil
@@ -511,8 +511,7 @@ func Update(id string, organizerID string, update *models.Event) error {
 	err := config.DB.Save(&original).Error
 	if err == nil {
 		cacheManager := cache.NewCacheManager()
-		cacheManager.DeleteEntity("event", id)
-		cacheManager.DeleteList("event")
+		cacheManager.InvalidateEntityType("event")
 
 		// Trigger Attendee Notification asynchronously if schedule changed
 		if dateChanged {
@@ -532,8 +531,7 @@ func Delete(id string, organizerID string) error {
 	}
 
 	cacheManager := cache.NewCacheManager()
-	cacheManager.DeleteEntity("event", id)
-	cacheManager.DeleteList("event")
+	cacheManager.InvalidateEntityType("event")
 
 	return nil
 }

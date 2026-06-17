@@ -50,11 +50,15 @@ type OrganizerSetup struct {
 	BackupPhone   string       `gorm:"type:varchar(20)" json:"backupPhone"`
 	PANVerified   bool         `json:"panVerified"`
 	VerifiedName  string       `gorm:"type:varchar(255)" json:"verifiedName"`
-	GSTList       []string     `gorm:"serializer:json;type:jsonb" json:"gstList"`
-	GSTFetched    bool         `json:"gstFetched"`
-	FetchedGSTs   []GSTAccount `gorm:"serializer:json;type:jsonb" json:"fetchedGsts"`
-	CreatedAt     time.Time    `json:"createdAt"`
-	UpdatedAt     time.Time    `json:"updatedAt"`
+	GSTList        []string     `gorm:"serializer:json;type:jsonb" json:"gstList"`
+	GSTFetched     bool         `json:"gstFetched"`
+	FetchedGSTs    []GSTAccount `gorm:"serializer:json;type:jsonb" json:"fetchedGsts"`
+	Signature      string       `gorm:"type:text" json:"signature"`
+	SignatoryEmail string       `gorm:"type:varchar(255)" json:"signatoryEmail"`
+	SignedAt       string       `gorm:"type:varchar(255)" json:"signedAt"`
+	SignedIP       string       `gorm:"type:varchar(255)" json:"signedIP"`
+	CreatedAt      time.Time    `json:"createdAt"`
+	UpdatedAt      time.Time    `json:"updatedAt"`
 }
 
 type OrganizerProfile struct {

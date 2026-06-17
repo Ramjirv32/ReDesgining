@@ -29,6 +29,7 @@ func AdminRoutes(app *fiber.App) {
 
 	admin.Get("/organizers", adminorgs.ListOrganizers)
 	admin.Get("/organizers/:id", adminorgs.GetOrganizerDetail)
+	admin.Get("/organizers/:id/agreement/:category", adminorgs.GetOrganizerAgreementPDF)
 	admin.Put("/organizers/:id/status", adminorgs.UpdateCategoryStatus)
 	admin.Put("/organizers/:id", adminorgs.UpdateOrganizer)
 	admin.Delete("/organizers/:id", adminorgs.DeleteOrganizer)

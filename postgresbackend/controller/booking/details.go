@@ -3,6 +3,7 @@ package bookingctrl
 import (
 	"fmt"
 	"ticpin-backend/config"
+	scannerctrl "ticpin-backend/controller/scanner"
 	"ticpin-backend/models"
 	"time"
 
@@ -86,6 +87,12 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
 	}
 
+	// Enforce scanner authorization so public QR requests can only be performed by logged-in scanner clients
+	_, authErr := scannerctrl.AuthenticateScanner(c)
+	if authErr != nil {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: scanner authentication required"})
+	}
+
 	bookingID := c.Params("id")
 	fmt.Printf("DEBUG: GetPublicBookingDetails called - ID: %s\n", bookingID)
 
@@ -126,6 +133,25 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	}
 
 	response := buildBookingResponse(booking, bookingType)
+
+	var verified models.VerifiedBooking
+	if errV := config.DB.Where("booking_id = ?", bookingID).First(&verified).Error; errV == nil {
+		response["verified_status"] = verified.Status
+		response["check_in_time_str"] = verified.CheckInTimeStr
+		response["check_out_time_str"] = verified.CheckOutTimeStr
+		response["verified_gate"] = verified.Gate
+		response["verified_day"] = verified.Day
+		response["verified_by"] = verified.VerifiedBy
+		response["verified_at"] = verified.VerifiedAt
+	} else {
+		response["verified_status"] = ""
+		response["check_in_time_str"] = ""
+		response["check_out_time_str"] = ""
+		response["verified_gate"] = ""
+		response["verified_day"] = ""
+		response["verified_by"] = ""
+	}
+
 	fmt.Printf("DEBUG: Returning public booking details response\n")
 	return c.JSON(response)
 }

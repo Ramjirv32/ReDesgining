@@ -64,40 +64,48 @@ func EventsSetup(c *fiber.Ctx) error {
 	}
 
 	var payload struct {
-		OrgType       string   `json:"orgType"`
-		Phone         string   `json:"phone"`
-		BankAccountNo string   `json:"bankAccountNo"`
-		BankIfsc      string   `json:"bankIfsc"`
-		BankName      string   `json:"bankName"`
-		AccountHolder string   `json:"accountHolder"`
-		GSTNumber     string   `json:"gstNumber"`
-		GSTList       []string `json:"gstList"`
-		PAN           string   `json:"pan"`
-		PANName       string   `json:"panName"`
-		PANCardURL    string   `json:"panCardUrl"`
-		BackupEmail   string   `json:"backupEmail"`
-		BackupPhone   string   `json:"backupPhone"`
+		OrgType        string   `json:"orgType"`
+		Phone          string   `json:"phone"`
+		BankAccountNo  string   `json:"bankAccountNo"`
+		BankIfsc       string   `json:"bankIfsc"`
+		BankName       string   `json:"bankName"`
+		AccountHolder  string   `json:"accountHolder"`
+		GSTNumber      string   `json:"gstNumber"`
+		GSTList        []string `json:"gstList"`
+		PAN            string   `json:"pan"`
+		PANName        string   `json:"panName"`
+		PANCardURL     string   `json:"panCardUrl"`
+		BackupEmail    string   `json:"backupEmail"`
+		BackupPhone    string   `json:"backupPhone"`
+		Signature      string   `json:"signature"`
+		SignatoryEmail string   `json:"signatoryEmail"`
+		SignedAt       string   `json:"signedAt"`
+		SignedIP       string   `json:"signedIP"`
 	}
 	if err := c.BodyParser(&payload); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	setup := &models.OrganizerSetup{
-		OrganizerID:   authOrgID,
-		Category:      "events",
-		OrgType:       payload.OrgType,
-		Phone:         payload.Phone,
-		BankAccountNo: payload.BankAccountNo,
-		BankIfsc:      payload.BankIfsc,
-		BankName:      payload.BankName,
-		AccountHolder: payload.AccountHolder,
-		GSTNumber:     payload.GSTNumber,
-		PAN:           payload.PAN,
-		PANName:       payload.PANName,
-		PANCardURL:    payload.PANCardURL,
-		BackupEmail:   payload.BackupEmail,
-		BackupPhone:   payload.BackupPhone,
-		GSTList:       payload.GSTList,
+		OrganizerID:    authOrgID,
+		Category:       "events",
+		OrgType:        payload.OrgType,
+		Phone:          payload.Phone,
+		BankAccountNo:  payload.BankAccountNo,
+		BankIfsc:       payload.BankIfsc,
+		BankName:       payload.BankName,
+		AccountHolder:  payload.AccountHolder,
+		GSTNumber:      payload.GSTNumber,
+		PAN:            payload.PAN,
+		PANName:        payload.PANName,
+		PANCardURL:     payload.PANCardURL,
+		BackupEmail:    payload.BackupEmail,
+		BackupPhone:    payload.BackupPhone,
+		GSTList:        payload.GSTList,
+		Signature:      payload.Signature,
+		SignatoryEmail: payload.SignatoryEmail,
+		SignedAt:       payload.SignedAt,
+		SignedIP:       payload.SignedIP,
 	}
 	if err := organizersvc.CheckPANDuplicate(payload.PAN, authOrgID); err != nil {
 		if err.Error() == "pan_already_used" {

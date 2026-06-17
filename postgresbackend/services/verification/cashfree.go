@@ -113,6 +113,42 @@ func VerifyPAN(pan, name, verificationID string) (*PANVerifyResponse, error) {
 		matched = true
 	}
 
+	// 1. Substring matching
+	if !matched && nameOnPan != "" && (strings.Contains(nameOnPan, nameProvided) || strings.Contains(nameProvided, nameOnPan)) {
+		matched = true
+	}
+	if !matched && registeredName != "" && (strings.Contains(registeredName, nameProvided) || strings.Contains(nameProvided, registeredName)) {
+		matched = true
+	}
+
+	// 2. Token-based word overlap matching (ignoring short initials like 'B' or 'R')
+	if !matched {
+		providedTokens := strings.Fields(nameProvided)
+		panTokens := strings.Fields(nameOnPan)
+		regTokens := strings.Fields(registeredName)
+
+		for _, pt := range providedTokens {
+			if len(pt) <= 2 {
+				continue
+			}
+			for _, t := range panTokens {
+				if pt == t {
+					matched = true
+					break
+				}
+			}
+			for _, t := range regTokens {
+				if pt == t {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				break
+			}
+		}
+	}
+
 	if !matched {
 		return nil, fmt.Errorf("Name is not same as in the PAN. Please enter correct name.")
 	}

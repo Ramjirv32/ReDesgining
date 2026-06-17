@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -29,13 +30,21 @@ func ConnectDB() error {
 
 	// Configure connection pool for high concurrency
 	sqlDB, err := db.DB()
-	if err == nil {
-		sqlDB.SetMaxIdleConns(25)
-		sqlDB.SetMaxOpenConns(80)
-		sqlDB.SetConnMaxLifetime(5 * time.Minute)
+	if err != nil {
+		log.Fatalf("❌ Database connection failed: %v", err)
 	}
 
-	fmt.Println("✓ PostgreSQL database connection established")
+	err = sqlDB.Ping()
+	if err != nil {
+		log.Fatalf("❌ Database connection failed: %v", err)
+	}
+
+	log.Println("✅ Database connected successfully")
+
+	sqlDB.SetMaxIdleConns(25)
+	sqlDB.SetMaxOpenConns(80)
+	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+
 	return nil
 }
 

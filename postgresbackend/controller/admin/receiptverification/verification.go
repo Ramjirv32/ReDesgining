@@ -248,12 +248,11 @@ func Approve(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to generate invoice PDF: " + err.Error()})
 	}
 
-	// 2. Send Emails (decoupled, separate messages)
-	emailErr1 := config.SendReceiptEmail(b.UserEmail, payload.Category, b.BookingID, receiptBytes)
-	emailErr2 := config.SendInvoiceEmail(b.UserEmail, payload.Category, b.BookingID, invoiceBytes)
+	// 2. Send Email with both attachments
+	emailErr := config.SendReceiptAndInvoiceEmail(b.UserEmail, payload.Category, b.BookingID, receiptBytes, invoiceBytes)
 
-	if emailErr1 != nil || emailErr2 != nil {
-		fmt.Printf("⚠️ Email dispatch warning - Receipt err: %v, Invoice err: %v\n", emailErr1, emailErr2)
+	if emailErr != nil {
+		fmt.Printf("⚠️ Email dispatch warning - Receipt & Invoice err: %v\n", emailErr)
 	}
 
 	// 3. Update database verification status and populated tax fields

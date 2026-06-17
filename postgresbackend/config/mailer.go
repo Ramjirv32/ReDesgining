@@ -235,8 +235,8 @@ func SendBookingConfirmation(toEmail string, category string, data BookingEmailD
 		subject = "Ticpin: #" + data.BookingID
 		templateName = "dining_confirmation.html"
 	case "pass":
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 		subject = "Ticpin: #" + data.PurchaseID
 		templateName = "pass_confirmation.html"
 	default:
@@ -244,9 +244,9 @@ func SendBookingConfirmation(toEmail string, category string, data BookingEmailD
 	}
 
 	if from == "" || pass == "" {
-		// Fallback to admin if vertical specific not set
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		// Fallback to events if vertical specific not set
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	body, err := renderBookingTemplate(templateName, data)
@@ -271,18 +271,18 @@ func SendUnifiedOTP(toEmail, otp string, category string) error {
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
 	case "admin":
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	default:
 		// Default to Play for general user OTP
 		from = Cfg.PlayEmail
 		pass = Cfg.PlayAppPass
 	}
 
-	// Final fallback to Admin if module specific is empty
+	// Final fallback to Events if module specific is empty
 	if from == "" || pass == "" {
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	body, err := renderOTPTemplate("Ticpin", otp)
@@ -326,13 +326,13 @@ func SendStatusEmail(toEmail, vertical, status, reason string) error {
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
 	default:
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	if from == "" || pass == "" {
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	subject := fmt.Sprintf("Ticpin Organizer Application: %s", status)
@@ -590,6 +590,54 @@ func SendPassConfirmationEmail(toEmail string, data BookingEmailData) error {
 	return sendOTP(from, pass, toEmail, subject, body.String())
 }
 
+func SendReceiptAndInvoiceEmail(toEmail string, category string, bookingID string, receiptPdf []byte, invoicePdf []byte) error {
+	var from, pass string
+	switch category {
+	case "play":
+		from = Cfg.PlayEmail
+		pass = Cfg.PlayAppPass
+	case "events":
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
+	case "dining":
+		from = Cfg.DiningEmail
+		pass = Cfg.DiningAppPass
+	default:
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
+	}
+	if from == "" || pass == "" {
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
+	}
+
+	subject := "Payment Receipt and Tax Invoice for Booking #" + bookingID
+	body := `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; padding: 20px;">
+    <p>Hi,</p>
+    <p>Thank you for your transaction on Ticpin.</p>
+    <p>Please find attached the Payment Receipt and Tax Invoice for your recent purchase (Booking #` + bookingID + `).</p>
+    <p>Please note that the payment receipt is not your e-ticket. Your booking confirmation has been sent separately and can also be viewed in your Ticpin account.</p>
+    <br>
+    <p>Best regards,<br>Team Ticpin</p>
+</body>
+</html>`
+
+	attachments := []EmailAttachment{
+		{
+			Name:    fmt.Sprintf("Receipt_%s.pdf", bookingID),
+			Content: receiptPdf,
+		},
+		{
+			Name:    fmt.Sprintf("Invoice_%s.pdf", bookingID),
+			Content: invoicePdf,
+		},
+	}
+	return sendEmailWithAttachments(from, pass, toEmail, subject, body, attachments)
+}
+
 func SendReceiptEmail(toEmail string, category string, bookingID string, receiptPdf []byte) error {
 	var from, pass string
 	switch category {
@@ -603,12 +651,12 @@ func SendReceiptEmail(toEmail string, category string, bookingID string, receipt
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
 	default:
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 	if from == "" || pass == "" {
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	subject := "Payment Receipt for Booking #" + bookingID
@@ -647,12 +695,12 @@ func SendInvoiceEmail(toEmail string, category string, bookingID string, invoice
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
 	default:
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 	if from == "" || pass == "" {
-		from = Cfg.AdminEmail
-		pass = Cfg.AdminAppPass
+		from = Cfg.EventsEmail
+		pass = Cfg.EventsAppPass
 	}
 
 	subject := "Tax Invoice for Booking #" + bookingID

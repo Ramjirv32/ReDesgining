@@ -9,7 +9,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/middleware"
 
-	// "ticpin-backend/models"
+	"ticpin-backend/models"
 	adminroutes "ticpin-backend/routes/admin"
 	"ticpin-backend/routes/auth"
 	bookingroutes "ticpin-backend/routes/booking"
@@ -25,6 +25,7 @@ import (
 	paymentroutes "ticpin-backend/routes/payment"
 	playroutes "ticpin-backend/routes/play"
 	"ticpin-backend/routes/profile"
+	scannerroutes "ticpin-backend/routes/scanner"
 	"ticpin-backend/routes/user"
 	"ticpin-backend/services/chat"
 	"ticpin-backend/worker"
@@ -67,6 +68,12 @@ func InitApp() *fiber.App {
 	} else {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
+
+		if err := config.DB.AutoMigrate(&models.Verifier{}, &models.VerifiedBooking{}); err != nil {
+			stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
+		} else {
+			stdlog.Println("✓ Scanner database schema migrated successfully")
+		}
 
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
@@ -190,6 +197,7 @@ func InitApp() *fiber.App {
 	organizerplay.PlayRoutes(app)
 	organizerEvents.EventsRoutes(app)
 	organizerdining.DiningRoutes(app)
+	scannerroutes.ScannerRoutes(app)
 
 	auth.AuthRoutes(app)
 	user.UserRoutes(app)
@@ -205,6 +213,30 @@ func InitApp() *fiber.App {
 	paymentroutes.PaymentRoutes(app)
 	chat.SetupRoutes(app)
 	cache.SetupCacheRoutes(app)
+
+	app.Get("/db-test", func(c *fiber.Ctx) error {
+		db, err := config.DB.DB()
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
+			})
+		}
+		var now string
+
+		err = db.QueryRow("SELECT NOW()").Scan(&now)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
+			})
+		}
+
+		return c.JSON(fiber.Map{
+			"success": true,
+			"time":    now,
+		})
+	})
 
 	app.Get("/api/health", func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{"status": "ok"})

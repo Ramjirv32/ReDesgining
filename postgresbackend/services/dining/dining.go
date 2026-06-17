@@ -114,7 +114,7 @@ func GetByID(id string, bypassCache bool) (*models.Dining, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &d, 5*time.Minute)
+	cache.GlobalCache.Set(cacheKey, &d, 1*time.Minute)
 
 	return &d, nil
 }
@@ -239,8 +239,7 @@ func Update(id string, organizerID string, update *models.Dining) error {
 	err := config.DB.Save(&original).Error
 	if err == nil {
 		cacheManager := cache.NewCacheManager()
-		cacheManager.DeleteEntity("dining", id)
-		cacheManager.DeleteList("dining")
+		cacheManager.InvalidateEntityType("dining")
 	}
 	return err
 }
@@ -255,8 +254,7 @@ func Delete(id string, organizerID string) error {
 	}
 
 	cacheManager := cache.NewCacheManager()
-	cacheManager.DeleteEntity("dining", id)
-	cacheManager.DeleteList("dining")
+	cacheManager.InvalidateEntityType("dining")
 
 	return nil
 }
