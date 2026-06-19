@@ -1,14 +1,60 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Pencil, MessageCircle, HelpCircle, User, Info, LogOut, Music, Utensils, PlayCircle, List, Bell } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 interface MobileProfileProps {
     onBack?: () => void;
 }
 
 export default function MobileProfile({ onBack }: MobileProfileProps) {
+    const router = useRouter();
     const name = "{NAME}";
     const number = "{NUMBER}";
+
+    // FIX #12: Comprehensive logout state cleanup function
+    const handleLogout = async () => {
+        try {
+            // FIX #13: Clear all session storage data
+            if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+                const keysToRemove = [
+                    'selected_ticket_count',
+                    'ticpin_booking_step',
+                    'event_cart',
+                    'dining_cart',
+                    'play_cart',
+                    'payment_attempt',
+                    'reservation_timer',
+                ];
+                keysToRemove.forEach(key => sessionStorage.removeItem(key));
+            }
+
+            // FIX #14: Clear localStorage auth data
+            if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+                localStorage.removeItem('ticpin_user_token');
+                localStorage.removeItem('ticpin_session');
+                localStorage.removeItem('ticpin_lock_key');
+            }
+
+            // FIX #15: Clear cookies
+            if (typeof document !== 'undefined') {
+                document.cookie.split(';').forEach((c) => {
+                    const eqPos = c.indexOf('=');
+                    const name = eqPos > -1 ? c.substr(0, eqPos).trim() : c.trim();
+                    if (name.includes('ticpin') || name.includes('session')) {
+                        document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
+                    }
+                });
+            }
+
+            // FIX #16: Hard page reload to clear browser memory
+            window.location.href = '/login';
+        } catch (err) {
+            console.error('[Profile] Logout error:', err);
+            // Even if API fails, still clear local state
+            window.location.href = '/login';
+        }
+    };
 
     const menuGroups = [
         {

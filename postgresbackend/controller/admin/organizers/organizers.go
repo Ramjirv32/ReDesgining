@@ -193,6 +193,12 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
 	}
 
+	// If a Cloudinary URL is already stored, redirect to it
+	if setup.AgreementPDFURL != "" {
+		return c.Redirect(setup.AgreementPDFURL, 302)
+	}
+
+	// Fallback: generate PDF on-the-fly from stored signature data
 	pdfBytes, err := verifysvc.GenerateAgreementPDF(
 		setup.SignatoryEmail,
 		setup.SignedAt,
@@ -203,7 +209,22 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to generate agreement PDF: " + err.Error()})
 	}
 
+	// Asynchronously upload so it's cached next time
+	go func() {
+		pdfURL, uploadErr := config.UploadAgreementPDF(pdfBytes, organizerID, category)
+		if uploadErr != nil {
+			fmt.Printf("[Agreement PDF] Cloudinary upload failed for organizer %s: %v\n", organizerID, uploadErr)
+			return
+		}
+		if dbErr := config.DB.Model(&models.OrganizerSetup{}).
+			Where("organizer_id = ? AND category = ?", organizerID, category).
+			Update("agreement_pdf_url", pdfURL).Error; dbErr != nil {
+			fmt.Printf("[Agreement PDF] DB update failed for organizer %s: %v\n", organizerID, dbErr)
+		}
+	}()
+
 	c.Set("Content-Type", "application/pdf")
 	c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
 	return c.Send(pdfBytes)
 }
+

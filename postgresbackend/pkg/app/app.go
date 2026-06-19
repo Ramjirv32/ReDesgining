@@ -75,6 +75,14 @@ func InitApp() *fiber.App {
 			stdlog.Println("✓ Scanner database schema migrated successfully")
 		}
 
+		// Targeted migration: add agreement_pdf_url to organizer_setups if missing
+		if err := config.DB.AutoMigrate(&models.OrganizerSetup{}); err != nil {
+			stdlog.Printf("[WARN] OrganizerSetup AutoMigrate error: %v", err)
+		} else {
+			stdlog.Println("✓ OrganizerSetup schema migrated (agreement_pdf_url)")
+		}
+
+
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
 		// If you need to run migrations, do so manually with a migration tool

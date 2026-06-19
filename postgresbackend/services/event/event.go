@@ -209,7 +209,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	}
 
 	if len(events) > 0 {
-		cacheManager.SetList("event", cacheParams, events, cache.TTLMedium)
+		cacheManager.SetList("event", cacheParams, events, 10 * time.Second)
 	}
 
 	return events, nextCursor, nil
@@ -262,7 +262,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &e, 1*time.Minute)
+	cache.GlobalCache.Set(cacheKey, &e, 10 * time.Second)
 
 	UpdateDynamicPriceStartsFrom(&e)
 	return &e, nil

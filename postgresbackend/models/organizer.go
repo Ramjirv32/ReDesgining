@@ -53,12 +53,13 @@ type OrganizerSetup struct {
 	GSTList        []string     `gorm:"serializer:json;type:jsonb" json:"gstList"`
 	GSTFetched     bool         `json:"gstFetched"`
 	FetchedGSTs    []GSTAccount `gorm:"serializer:json;type:jsonb" json:"fetchedGsts"`
-	Signature      string       `gorm:"type:text" json:"signature"`
-	SignatoryEmail string       `gorm:"type:varchar(255)" json:"signatoryEmail"`
-	SignedAt       string       `gorm:"type:varchar(255)" json:"signedAt"`
-	SignedIP       string       `gorm:"type:varchar(255)" json:"signedIP"`
-	CreatedAt      time.Time    `json:"createdAt"`
-	UpdatedAt      time.Time    `json:"updatedAt"`
+	Signature        string       `gorm:"type:text" json:"signature"`
+	SignatoryEmail   string       `gorm:"type:varchar(255)" json:"signatoryEmail"`
+	SignedAt         string       `gorm:"type:varchar(255)" json:"signedAt"`
+	SignedIP         string       `gorm:"type:varchar(255)" json:"signedIP"`
+	AgreementPDFURL  string       `gorm:"type:text" json:"agreementPdfUrl"`
+	CreatedAt        time.Time    `json:"createdAt"`
+	UpdatedAt        time.Time    `json:"updatedAt"`
 }
 
 type OrganizerProfile struct {

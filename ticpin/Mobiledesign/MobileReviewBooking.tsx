@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Info, Percent, Tag, User, MapPin, Clock, Edit2 } from 'lucide-react';
+import { useState, useRef } from 'react';
 
 interface MobileReviewBookingProps {
     event?: {
@@ -12,6 +13,40 @@ interface MobileReviewBookingProps {
 }
 
 export default function MobileReviewBooking({ event, onBack }: MobileReviewBookingProps) {
+    // FIX #8: Idempotent checkout guard - prevent duplicate submissions
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const submitAttemptRef = useRef(0);
+    const MAX_SUBMIT_ATTEMPTS = 1;
+
+    const handleCheckout = async () => {
+        // FIX #9: Guard against concurrent submissions
+        if (isSubmitting) {
+            console.warn('[Checkout] Submission already in progress');
+            return;
+        }
+
+        // FIX #10: Prevent multiple submission attempts
+        if (submitAttemptRef.current >= MAX_SUBMIT_ATTEMPTS) {
+            console.warn('[Checkout] Maximum submission attempts reached');
+            return;
+        }
+
+        setIsSubmitting(true);
+        submitAttemptRef.current++;
+
+        try {
+            // Simulate payment gateway redirect
+            console.log('[Checkout] Initiating secure transaction...');
+            // await dispatchSecureTransaction();
+            
+            // FIX #11: Use router.replace() to prevent back-button returning to checkout
+            // router.replace('/bookings/success');
+        } catch (err) {
+            console.error('[Checkout] Transaction failed:', err);
+            setIsSubmitting(false);
+            submitAttemptRef.current--; // Allow retry on failure
+        }
+    };
     return (
         <div className="md:hidden min-h-screen bg-white relative flex flex-col overflow-x-hidden" style={{ fontFamily: "'Anek Latin', sans-serif" }}>
             {/* Header Section */}

@@ -63,7 +63,7 @@ func GetAll(category string, limit int, after string) ([]models.Dining, string, 
 		nextCursor = dinings[len(dinings)-1].ID
 	}
 
-	cacheManager.SetList("dining", params, dinings, cache.TTLMedium)
+	cacheManager.SetList("dining", params, dinings, 10 * time.Second)
 
 	return dinings, nextCursor, nil
 }
@@ -114,7 +114,7 @@ func GetByID(id string, bypassCache bool) (*models.Dining, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &d, 1*time.Minute)
+	cache.GlobalCache.Set(cacheKey, &d, 10 * time.Second)
 
 	return &d, nil
 }

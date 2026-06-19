@@ -17,7 +17,6 @@ func UserRoutes(app *fiber.App) {
 
 	user.Post("", ctrl.CreateUser)
 	user.Post("/login", ctrl.LoginUser)
-	user.Get("/:id", ctrl.GetUser)
 
 	user.Post("/send-otp", otp.SendOTP)
 	user.Post("/verify-otp", otp.VerifyOTP)
@@ -29,6 +28,8 @@ func UserRoutes(app *fiber.App) {
 	user.Post("/likes/:eventId", middleware.RequireUserAuth, ctrl.ToggleLike)
 	user.Get("/likes/:eventId", ctrl.GetLikeStatus)
 	user.Get("/likes", middleware.RequireUserAuth, ctrl.GetLikedEvents)
+
+	user.Get("/:id", ctrl.GetUser)
 
 	api.Get("/coupons/:category", admincoupon.GetCouponsByCategory)
 	api.Get("/offers/:category", adminoffer.GetOffersByCategory)

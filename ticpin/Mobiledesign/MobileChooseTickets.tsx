@@ -2,6 +2,7 @@
 
 import { ChevronLeft, Info, Percent } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 
 interface MobileChooseTicketsProps {
     event?: {
@@ -14,6 +15,39 @@ interface MobileChooseTicketsProps {
 }
 
 export default function MobileChooseTickets({ event, onBack, onCheckout }: MobileChooseTicketsProps) {
+    // FIX #5: Track ticket quantities with validation bounds
+    const [ticketCount, setTicketCount] = useState(0);
+    const MAX_TICKETS = 10; // Business rule: max 10 tickets per purchase
+    const MIN_TICKETS = 1;
+
+    // FIX #6: Validated add/remove functions with boundary checks
+    const handleAddTicket = () => {
+        setTicketCount((prev) => {
+            const newCount = prev + 1;
+            if (newCount > MAX_TICKETS) {
+                console.warn(`Maximum ${MAX_TICKETS} tickets allowed`);
+                return prev;
+            }
+            return newCount;
+        });
+    };
+
+    const handleRemoveTicket = () => {
+        setTicketCount((prev) => Math.max(prev - 1, 0));
+    };
+
+    // FIX #7: Prevent checkout if no tickets selected
+    const handleCheckoutClick = () => {
+        if (ticketCount < MIN_TICKETS) {
+            alert('Please select at least 1 ticket');
+            return;
+        }
+        // Store ticket count in sessionStorage for persistence across navigation
+        if (typeof window !== 'undefined') {
+            sessionStorage.setItem('selected_ticket_count', JSON.stringify({ count: ticketCount, eventId: event?.name }));
+        }
+        onCheckout();
+    };
     return (
         <div className="md:hidden min-h-screen bg-white relative flex flex-col" style={{ fontFamily: "'Anek Latin', sans-serif" }}>
             {/* Header Section */}

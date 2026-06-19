@@ -2,6 +2,7 @@
 
 import { ChevronLeft, Share2, ChevronRight, Star, ChevronDown, MapPin, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
 
 interface MobileEventDetailsProps {
     event: {
@@ -17,6 +18,46 @@ interface MobileEventDetailsProps {
 
 export default function MobileEventDetails({ event }: MobileEventDetailsProps) {
     const router = useRouter();
+    
+    // FIX #3: Hydration safety - only render time-sensitive content on client
+    const [isMounted, setIsMounted] = useState(false);
+    const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+
+    useEffect(() => {
+        setIsMounted(true);
+        // Only calculate time on client to avoid hydration mismatch
+        setTimeRemaining(calculateTimeRemaining());
+    }, []);
+
+    // FIX #4: Countdown timer with proper cleanup
+    useEffect(() => {
+        if (!isMounted) return;
+
+        const timer = setInterval(() => {
+            setTimeRemaining((prev) => {
+                if (prev === null) return null;
+                if (prev <= 0) {
+                    clearInterval(timer);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+
+        return () => clearInterval(timer);
+    }, [isMounted]);
+
+    const calculateTimeRemaining = (): number => {
+        // Placeholder: calculate actual time remaining
+        return 3600; // 1 hour in seconds
+    };
+
+    const formatTimeRemaining = (seconds: number | null): string => {
+        if (!seconds) return '00:00';
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+    };
 
     return (
         <div className="md:hidden min-h-screen w-full bg-[#EAEAEA] font-sans selection:bg-[#866BFF]/20 overflow-x-hidden relative" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>

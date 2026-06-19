@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -79,8 +80,9 @@ func getCashfreeHeaders(req *http.Request) error {
 		pemContent = cashfreePublicKeyPEM
 	}
 
-	use2FA := os.Getenv("CASHFREE_VERIFICATION_USE_2FA") == "true"
-	if use2FA && len(pemContent) > 0 {
+	// Cashfree Verification API always requires x-cf-signature (RSA encrypted).
+	// Generate it whenever a PEM key is available (embedded or from env path).
+	if len(pemContent) > 0 {
 		timestamp := time.Now().Unix()
 		data := fmt.Sprintf("%s.%d", clientID, timestamp)
 
@@ -102,10 +104,13 @@ func getCashfreeHeaders(req *http.Request) error {
 			return fmt.Errorf("public key is not RSA")
 		}
 
-		encryptedBytes, err := rsa.EncryptPKCS1v15(
+		// Cashfree Verification API requires RSA-OAEP with SHA-1 (confirmed via live API test)
+		encryptedBytes, err := rsa.EncryptOAEP(
+			sha1.New(),
 			rand.Reader,
 			rsaPub,
 			[]byte(data),
+			nil,
 		)
 		if err != nil {
 			return fmt.Errorf("encryption failed: %w", err)
@@ -115,6 +120,7 @@ func getCashfreeHeaders(req *http.Request) error {
 		req.Header.Set("x-cf-signature", signature)
 		req.Header.Set("x-cf-timestamp", fmt.Sprintf("%d", timestamp))
 	} else {
+		// Fallback: secret-only auth (no signature). Cashfree may still reject this.
 		if clientSecret == "" {
 			return fmt.Errorf("neither public key nor client secret is available for authentication")
 		}

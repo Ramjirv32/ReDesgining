@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/cloudinary/cloudinary-go/v2/api/admin"
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"
 )
+
 
 var CloudinaryClient *cloudinary.Cloudinary
 
@@ -118,3 +120,26 @@ func DeletePANCard(publicID string) error {
 
 	return nil
 }
+
+// UploadAgreementPDF uploads the signed agreement PDF to Cloudinary and returns its secure URL.
+// The file is stored as a public raw resource under the "agreement_docs" folder.
+func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	overwrite := true
+	params := uploader.UploadParams{
+		Folder:       "agreement_docs",
+		ResourceType: "raw",
+		PublicID:     fmt.Sprintf("agreement_%s_%s", organizerID, category),
+		Overwrite:    &overwrite,
+	}
+
+	result, err := CloudinaryClient.Upload.Upload(ctx, bytes.NewReader(pdfBytes), params)
+	if err != nil {
+		return "", fmt.Errorf("failed to upload agreement PDF: %w", err)
+	}
+
+	return result.SecureURL, nil
+}
+

@@ -70,7 +70,7 @@ func GetAll(category string, status string, limit int, after string) ([]models.P
 	}
 
 	if len(plays) > 0 {
-		cacheManager.SetList("play", cacheParams, plays, cache.TTLMedium)
+		cacheManager.SetList("play", cacheParams, plays, 10 * time.Second)
 	}
 
 	return plays, nextCursor, nil
@@ -95,7 +95,7 @@ func GetByID(id string, bypassCache bool) (*models.Play, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &p, 1*time.Minute)
+	cache.GlobalCache.Set(cacheKey, &p, 10 * time.Second)
 
 	return &p, nil
 }
