@@ -14,7 +14,13 @@ import (
 
 func GetExistingSetup(organizerID string) (*models.OrganizerSetup, error) {
 	var setup models.OrganizerSetup
-	if err := config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error; err != nil {
+	// Try to find any setup record for this organizer that has bank account details
+	err := config.DB.Where("organizer_id = ? AND bank_account_no != ?", organizerID, "").First(&setup).Error
+	if err != nil {
+		// Fallback: fall back to the first setup record
+		err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &setup, nil

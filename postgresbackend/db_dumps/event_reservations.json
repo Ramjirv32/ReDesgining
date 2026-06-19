@@ -1,0 +1,13 @@
+[
+  {
+    "booking_id": "b35f6110-69e4-42ad-9511-28344464ca62",
+    "created_at": "2026-06-19T11:37:34Z",
+    "event_id": "a8bbc553-c133-4ea9-8410-1af77e2658b1",
+    "expires_at": "2026-06-19T11:47:34Z",
+    "id": "829f59c4-6e1d-481a-9bc9-4f7df81e9c77",
+    "payment_expires_at": "2026-06-19T11:43:18Z",
+    "payment_started_at": "2026-06-19T11:38:18Z",
+    "status": "CONFIRMED",
+    "user_id": "3d043c81-8784-4336-8cdb-1b314699a830"
+  }
+]

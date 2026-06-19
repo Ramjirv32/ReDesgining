@@ -42,9 +42,19 @@ func GetExistingSetupHandler(c *fiber.Ctx) error {
 	}
 
 	var setup models.OrganizerSetup
-	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
-	if err != nil && category != "" {
-		err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+	var err error
+	if category != "" {
+		err = config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	} else {
+		err = gorm.ErrRecordNotFound
+	}
+	if err != nil {
+		// Fallback 1: try to find any setup record for this organizer that has bank account details
+		err = config.DB.Where("organizer_id = ? AND bank_account_no != ?", organizerID, "").First(&setup).Error
+		if err != nil {
+			// Fallback 2: fall back to the first setup record
+			err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+		}
 	}
 
 	if err != nil {
@@ -62,9 +72,19 @@ func GetMyExistingSetup(c *fiber.Ctx) error {
 	category := c.Query("category")
 
 	var setup models.OrganizerSetup
-	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
-	if err != nil && category != "" {
-		err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+	var err error
+	if category != "" {
+		err = config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	} else {
+		err = gorm.ErrRecordNotFound
+	}
+	if err != nil {
+		// Fallback 1: try to find any setup record for this organizer that has bank account details
+		err = config.DB.Where("organizer_id = ? AND bank_account_no != ?", organizerID, "").First(&setup).Error
+		if err != nil {
+			// Fallback 2: fall back to the first setup record
+			err = config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
+		}
 	}
 
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -54,12 +55,22 @@ func main() {
 		time.Sleep(7 * time.Second)
 		log.Info().Msg("[Reservation-Expiry] Running initial reservation cleanup...")
 		if config.DB != nil {
-			err := config.DB.Where(
+			var expiredIDs []string
+			_ = config.DB.Model(&models.EventReservation{}).Where(
 				"((status = 'PENDING' AND expires_at < ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at < ?) OR status = 'EXPIRED') AND (booking_id IS NULL OR booking_id = '')",
 				time.Now(), time.Now(),
-			).Delete(&models.EventReservation{}).Error
-			if err != nil {
-				log.Error().Err(err).Msg("[Reservation-Expiry] Initial reservation cleanup failed")
+			).Pluck("id", &expiredIDs).Error
+
+			if len(expiredIDs) > 0 {
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Where("reservation_id IN ?", expiredIDs).Delete(&models.ReservationTicket{}).Error; err != nil {
+						return err
+					}
+					return tx.Where("id IN ?", expiredIDs).Delete(&models.EventReservation{}).Error
+				})
+				if txErr != nil {
+					log.Error().Err(txErr).Msg("[Reservation-Expiry] Initial reservation cleanup failed")
+				}
 			}
 		}
 
@@ -67,12 +78,22 @@ func main() {
 		defer ticker.Stop()
 		for range ticker.C {
 			if config.DB != nil {
-				err := config.DB.Where(
+				var expiredIDs []string
+				_ = config.DB.Model(&models.EventReservation{}).Where(
 					"((status = 'PENDING' AND expires_at < ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at < ?) OR status = 'EXPIRED') AND (booking_id IS NULL OR booking_id = '')",
 					time.Now(), time.Now(),
-				).Delete(&models.EventReservation{}).Error
-				if err != nil {
-					log.Error().Err(err).Msg("[Reservation-Expiry] Periodic reservation cleanup failed")
+				).Pluck("id", &expiredIDs).Error
+
+				if len(expiredIDs) > 0 {
+					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+						if err := tx.Where("reservation_id IN ?", expiredIDs).Delete(&models.ReservationTicket{}).Error; err != nil {
+							return err
+						}
+						return tx.Where("id IN ?", expiredIDs).Delete(&models.EventReservation{}).Error
+					})
+					if txErr != nil {
+						log.Error().Err(txErr).Msg("[Reservation-Expiry] Periodic reservation cleanup failed")
+					}
 				}
 			}
 		}

@@ -1,0 +1,103 @@
+[
+  {
+    "artist_image_url": "",
+    "artist_name": "",
+    "artists": [
+      {
+        "description": "Anirudh Ravichander, also credited mononymously as Anirudh, is an Indian composer and playback singer who works primarily in Tamil cinema, in addition to Telugu and Hindi films. He has won two Filmfare Awards South, ten SIIMA Awards, six Edison Awards and five Vijay awards.",
+        "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781873128/ticpin/media/obmbsrmxmzxuxq8ietkb.jpg",
+        "name": "Anirudh"
+      }
+    ],
+    "card_video_url": "",
+    "category": "Music",
+    "city": "Coimbatore",
+    "created_at": "2026-06-19T12:46:23Z",
+    "date": "2026-06-22T00:00:00Z",
+    "description": "TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT TESTING EVENT",
+    "duration": "4 hours",
+    "event_end_date": "2026-06-29T18:30:00Z",
+    "event_instructions": "",
+    "fa_qs": [],
+    "gallery_urls": [],
+    "google_map_link": "https://www.google.com/maps?q=11.0351585,77.02837989999999",
+    "guide": {
+      "audience_type": "Seated",
+      "facilities": [],
+      "gates_open_before": false,
+      "gates_open_before_unit": "Minutes",
+      "gates_open_before_value": 0,
+      "is_kid_friendly": false,
+      "is_pet_friendly": false,
+      "languages": [
+        "Tamil"
+      ],
+      "min_age": 0,
+      "ticket_required_above_age": 0,
+      "venue_type": "Indoor"
+    },
+    "id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "instagram_link": "https://www.ticpin.in/events/create",
+    "is_canceled": false,
+    "is_layout_based": false,
+    "is_sales_paused": false,
+    "landscape_image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781873010/ticpin/media/svl1v47mofn0pwspckpc.avif",
+    "layout_json": "",
+    "name": "TESTING",
+    "organizer_id": "af4a0813-b730-48ff-a030-3f426003851c",
+    "payment": {
+      "account_number": "50100742849947",
+      "account_type": "",
+      "gstin": "DNKPR0517M",
+      "ifsc": "HDFC0005972",
+      "organizer_name": "DHARUN BALAJI"
+    },
+    "points_of_contact": [
+      {
+        "email": "dharunbalajidesigns@gmail.com",
+        "mobile": "12345678901",
+        "name": "Aravinth"
+      }
+    ],
+    "portrait_image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781873073/ticpin/media/hwv2sakdhhvwlnvzpo0x.webp",
+    "price_starts_from": "1",
+    "prohibited_items": [],
+    "sales_notifications": [],
+    "status": "approved",
+    "sub_category": "Concerts",
+    "terms": "",
+    "ticket_categories": [
+      {
+        "capacity": 5,
+        "has_image": false,
+        "image_url": "",
+        "name": "GOLD",
+        "price": 10
+      },
+      {
+        "capacity": 5,
+        "has_image": false,
+        "image_url": "",
+        "name": "SILVER",
+        "price": 5
+      },
+      {
+        "capacity": 5,
+        "has_image": false,
+        "image_url": "",
+        "name": "BRONZE",
+        "price": 1
+      }
+    ],
+    "ticket_close_date": "2026-06-28T17:30:00Z",
+    "ticket_open_date": "2026-06-23T14:30:00Z",
+    "tickets_needed_for": "",
+    "time": "",
+    "timezone": "Asia/Kolkata",
+    "total_tickets_available": 5,
+    "updated_at": "2026-06-19T12:47:30Z",
+    "venue_address": "22PH+396, Peelamedu, Civil Aerodrome Post, Coimbatore, Tamil Nadu 641014, India",
+    "venue_name": "Codissia Ground",
+    "youtube_video_url": ""
+  }
+]

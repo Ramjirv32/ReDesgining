@@ -1,0 +1,194 @@
+[
+  {
+    "backup_identifier": "+919345150564",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "phone",
+    "category_status": {
+      "events": "approved"
+    },
+    "created_at": "2026-06-19T07:32:35Z",
+    "email": "successeventsalm@gmail.com",
+    "id": "b63751d7-3e05-4983-b6a3-4db56f27c4d2",
+    "is_verified": true,
+    "name": "JAMES THANGADURAI  ISAAC IMMANUEL",
+    "organizer_category": [],
+    "otp": "405076",
+    "otp_context": {},
+    "otp_context_sent_at": {
+      "events": "2026-06-19T08:14:17.886051803Z"
+    },
+    "otp_expiry": "2026-06-19T08:24:17Z",
+    "otp_expiry_context": {},
+    "otp_sent_at": "2026-06-19T08:14:17Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "approved",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781856989/ticpin/pan/ifik6arcjwx6nju8cmoz.pdf",
+    "password": "",
+    "phone": "",
+    "role": "",
+    "updated_at": "2026-06-19T12:59:05Z"
+  },
+  {
+    "backup_identifier": "",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "",
+    "category_status": {},
+    "created_at": "2026-06-19T08:48:48Z",
+    "email": "itzrvm2337@gmail.com",
+    "id": "007923be-5deb-4ec7-8b21-5d8fb4bd3e8c",
+    "is_verified": false,
+    "name": "",
+    "organizer_category": [],
+    "otp": "990423",
+    "otp_context": {
+      "dining": "052446",
+      "events": "194495",
+      "play": "990423"
+    },
+    "otp_context_sent_at": {
+      "dining": "2026-06-19T14:18:49.114564907+05:30",
+      "events": "2026-06-19T08:56:05.853056131Z",
+      "play": "2026-06-19T14:26:35.04502886+05:30"
+    },
+    "otp_expiry": "2026-06-19T09:06:35Z",
+    "otp_expiry_context": {
+      "dining": "2026-06-19T14:28:49.11456449+05:30",
+      "events": "2026-06-19T09:06:05.853056031Z",
+      "play": "2026-06-19T14:36:35.04502876+05:30"
+    },
+    "otp_sent_at": "2026-06-19T08:56:35Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "",
+    "password": "",
+    "phone": "",
+    "role": "",
+    "updated_at": "2026-06-19T08:56:35Z"
+  },
+  {
+    "backup_identifier": "",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "",
+    "category_status": {},
+    "created_at": "2026-06-19T10:55:59Z",
+    "email": "",
+    "id": "f522afce-1561-46ee-b9a6-49c147ab0ba7",
+    "is_verified": false,
+    "name": "",
+    "organizer_category": [],
+    "otp": "TWILIO",
+    "otp_context": {
+      "events": "TWILIO"
+    },
+    "otp_context_sent_at": {
+      "events": "2026-06-19T16:26:01.260813274+05:30"
+    },
+    "otp_expiry": "2026-06-19T11:06:01Z",
+    "otp_expiry_context": {
+      "events": "2026-06-19T16:36:01.260835794+05:30"
+    },
+    "otp_sent_at": "2026-06-19T10:56:01Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "",
+    "password": "",
+    "phone": "6383667872",
+    "role": "",
+    "updated_at": "2026-06-19T10:56:01Z"
+  },
+  {
+    "backup_identifier": "",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "",
+    "category_status": {},
+    "created_at": "2026-06-19T07:45:28Z",
+    "email": "",
+    "id": "d3165f7c-cfe7-40af-9419-6f06044bd29a",
+    "is_verified": true,
+    "name": "",
+    "organizer_category": [],
+    "otp": "TWILIO",
+    "otp_context": {},
+    "otp_context_sent_at": {
+      "events": "2026-06-19T07:54:51.134285315Z"
+    },
+    "otp_expiry": "2026-06-19T08:04:51Z",
+    "otp_expiry_context": {},
+    "otp_sent_at": "2026-06-19T07:54:51Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781855250/ticpin/pan/bkapyafidfy5judbc8rf.jpg",
+    "password": "",
+    "phone": "7904040739",
+    "role": "",
+    "updated_at": "2026-06-19T07:55:25Z"
+  },
+  {
+    "backup_identifier": "",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "",
+    "category_status": {},
+    "created_at": "2026-06-19T08:25:11Z",
+    "email": "ticpin.inc@gmail.com",
+    "id": "0bd2ce18-bb5c-4d71-9770-f18d825e4d22",
+    "is_verified": true,
+    "name": "",
+    "organizer_category": [],
+    "otp": "595335",
+    "otp_context": {},
+    "otp_context_sent_at": {
+      "play": "2026-06-19T08:25:11.806855105Z"
+    },
+    "otp_expiry": "2026-06-19T08:35:11Z",
+    "otp_expiry_context": {},
+    "otp_sent_at": "2026-06-19T08:25:11Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "",
+    "password": "",
+    "phone": "",
+    "role": "",
+    "updated_at": "2026-06-19T08:25:48Z"
+  },
+  {
+    "backup_identifier": "+917305610564",
+    "backup_otp": "",
+    "backup_otp_expiry": "0001-01-01T00:00:00Z",
+    "backup_type": "phone",
+    "category_status": {
+      "events": "approved"
+    },
+    "created_at": "2026-06-19T10:54:29Z",
+    "email": "aravinthrajan390@gmail.com",
+    "id": "af4a0813-b730-48ff-a030-3f426003851c",
+    "is_verified": true,
+    "name": "",
+    "organizer_category": [],
+    "otp": "255438",
+    "otp_context": {},
+    "otp_context_sent_at": {
+      "events": "2026-06-19T12:26:11.013095524Z"
+    },
+    "otp_expiry": "2026-06-19T12:36:11Z",
+    "otp_expiry_context": {},
+    "otp_sent_at": "2026-06-19T12:26:11Z",
+    "pan_card_public_id": "",
+    "pan_card_status": "",
+    "pan_card_uploaded_at": null,
+    "pan_card_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1781872293/ticpin/pan/gylkjsjfi93ozcsxho7f.jpg",
+    "password": "",
+    "phone": "",
+    "role": "",
+    "updated_at": "2026-06-19T12:37:07Z"
+  }
+]

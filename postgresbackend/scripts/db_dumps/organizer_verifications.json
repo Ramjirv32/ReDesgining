@@ -1,0 +1,149 @@
+[
+  {
+    "created_at": "2026-06-19T07:26:22Z",
+    "id": "0956422c-e9c7-4b18-9de9-a6f12eb8431d",
+    "organizer_id": "190f1b9d-de54-4e2c-bfa4-0f1e18505d82",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": true,
+        "status": "pending"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T07:31:11Z"
+  },
+  {
+    "created_at": "2026-06-19T07:45:28Z",
+    "id": "2558dbaa-22d3-4fbb-bab8-d29d17dd2a16",
+    "organizer_id": "d3165f7c-cfe7-40af-9419-6f06044bd29a",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T07:45:28Z"
+  },
+  {
+    "created_at": "2026-06-19T08:25:11Z",
+    "id": "83c719ee-ea74-47b3-933f-eae50d1a0432",
+    "organizer_id": "0bd2ce18-bb5c-4d71-9770-f18d825e4d22",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T08:25:11Z"
+  },
+  {
+    "created_at": "2026-06-19T08:48:48Z",
+    "id": "96170878-1f24-4844-baa0-ba67a2887a9f",
+    "organizer_id": "007923be-5deb-4ec7-8b21-5d8fb4bd3e8c",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T08:48:48Z"
+  },
+  {
+    "created_at": "2026-06-19T10:55:59Z",
+    "id": "ef227cf5-417a-4852-a71e-2627027ea7af",
+    "organizer_id": "f522afce-1561-46ee-b9a6-49c147ab0ba7",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T10:55:59Z"
+  },
+  {
+    "created_at": "2026-06-19T10:54:29Z",
+    "id": "1c89deb3-ec3f-4d82-a95d-9e8845220df4",
+    "organizer_id": "af4a0813-b730-48ff-a030-3f426003851c",
+    "pan_verified": false,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": true,
+        "status": "approved"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T12:37:07Z"
+  },
+  {
+    "created_at": "2026-06-19T07:32:35Z",
+    "id": "d02167ca-289f-44c9-adaa-1ba628ca1a63",
+    "organizer_id": "b63751d7-3e05-4983-b6a3-4db56f27c4d2",
+    "pan_verified": true,
+    "roles": {
+      "dining": {
+        "profile_completed": false,
+        "status": "not_applied"
+      },
+      "event": {
+        "profile_completed": true,
+        "status": "approved"
+      },
+      "play": {
+        "profile_completed": false,
+        "status": "not_applied"
+      }
+    },
+    "updated_at": "2026-06-19T12:59:06Z"
+  }
+]

@@ -140,12 +140,22 @@ func CreateReservation(c *fiber.Ctx) error {
 			hasPrevious = true
 
 			// Delete the previous reservation so that its locked slots are released
-			tx.Where("id = ?", activeUserRes.ID).Delete(&models.EventReservation{})
+			if err := tx.Where("reservation_id = ?", activeUserRes.ID).Delete(&models.ReservationTicket{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("id = ?", activeUserRes.ID).Delete(&models.EventReservation{}).Error; err != nil {
+				return err
+			}
 		}
 
 		// Also clear the requested previous reservation ID if it was different
 		if req.PreviousReservationID != "" && (activeUserRes.ID == "" || req.PreviousReservationID != activeUserRes.ID) {
-			tx.Where("id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID).Delete(&models.EventReservation{})
+			if err := tx.Where("reservation_id = ?", req.PreviousReservationID).Delete(&models.ReservationTicket{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID).Delete(&models.EventReservation{}).Error; err != nil {
+				return err
+			}
 		}
 
 		// 4. Calculate total booked + active locked tickets per category
@@ -311,7 +321,13 @@ func UnlockReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	if err := config.DB.Where("id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')", req.ReservationID, authUserID).Delete(&models.EventReservation{}).Error; err != nil {
+	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("reservation_id = ?", req.ReservationID).Delete(&models.ReservationTicket{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')", req.ReservationID, authUserID).Delete(&models.EventReservation{}).Error
+	})
+	if txErr != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to delete reservation"})
 	}
 

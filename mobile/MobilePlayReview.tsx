@@ -2,7 +2,7 @@
 
 import { ChevronLeft, Percent, Ticket, User, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 
 interface MobilePlayReviewProps {
     venue: {
@@ -14,57 +14,14 @@ interface MobilePlayReviewProps {
 }
 
 export default function MobilePlayReview({ venue, onBack }: MobilePlayReviewProps) {
-    const router = useRouter();
     const [timeLeft, setTimeLeft] = useState(600); // 10 mins
-    const [isCheckingOut, setIsCheckingOut] = useState(false);
-    const holdExpiryRef = useRef<number | null>(null);
 
-    // FIX #17: Track hold window expiration server-side to sync with inventory locks
-    useEffect(() => {
-        // Store hold expiry time on component mount
-        holdExpiryRef.current = Date.now() + (600 * 1000); // 10 mins from now
-    }, []);
-
-    // FIX #18: Hold timer with server sync validation
     useEffect(() => {
         const timer = setInterval(() => {
-            if (!holdExpiryRef.current) return;
-
-            const remaining = Math.max(0, holdExpiryRef.current - Date.now());
-            const secondsRemaining = Math.floor(remaining / 1000);
-
-            setTimeLeft(secondsRemaining);
-
-            // FIX #19: If hold expires, disable checkout
-            if (secondsRemaining <= 0) {
-                clearInterval(timer);
-                console.warn('[PlayReview] Hold window expired. Seats no longer reserved.');
-            }
+            setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
         }, 1000);
-
         return () => clearInterval(timer);
     }, []);
-
-    // FIX #20: Validate hold window before allowing checkout
-    const handleCheckout = async () => {
-        // Guard against concurrent submissions
-        if (isCheckingOut) return;
-
-        if (!holdExpiryRef.current || Date.now() >= holdExpiryRef.current) {
-            alert('Your hold window has expired. Please select seats again.');
-            onBack();
-            return;
-        }
-
-        setIsCheckingOut(true);
-        try {
-            console.log('[PlayReview] Processing play booking with active hold window...');
-            // Proceed with payment
-        } catch (err) {
-            console.error('[PlayReview] Checkout failed:', err);
-            setIsCheckingOut(false);
-        }
-    };
 
     const formatTime = (seconds: number) => {
         const mins = Math.floor(seconds / 60);

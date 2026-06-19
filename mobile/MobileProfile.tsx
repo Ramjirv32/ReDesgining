@@ -1,60 +1,14 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Pencil, MessageCircle, HelpCircle, User, Info, LogOut, Music, Utensils, PlayCircle, List, Bell } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 
 interface MobileProfileProps {
     onBack?: () => void;
 }
 
 export default function MobileProfile({ onBack }: MobileProfileProps) {
-    const router = useRouter();
     const name = "{NAME}";
     const number = "{NUMBER}";
-
-    // FIX #12: Comprehensive logout state cleanup function
-    const handleLogout = async () => {
-        try {
-            // FIX #13: Clear all session storage data
-            if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
-                const keysToRemove = [
-                    'selected_ticket_count',
-                    'ticpin_booking_step',
-                    'event_cart',
-                    'dining_cart',
-                    'play_cart',
-                    'payment_attempt',
-                    'reservation_timer',
-                ];
-                keysToRemove.forEach(key => sessionStorage.removeItem(key));
-            }
-
-            // FIX #14: Clear localStorage auth data
-            if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-                localStorage.removeItem('ticpin_user_token');
-                localStorage.removeItem('ticpin_session');
-                localStorage.removeItem('ticpin_lock_key');
-            }
-
-            // FIX #15: Clear cookies
-            if (typeof document !== 'undefined') {
-                document.cookie.split(';').forEach((c) => {
-                    const eqPos = c.indexOf('=');
-                    const name = eqPos > -1 ? c.substr(0, eqPos).trim() : c.trim();
-                    if (name.includes('ticpin') || name.includes('session')) {
-                        document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
-                    }
-                });
-            }
-
-            // FIX #16: Hard page reload to clear browser memory
-            window.location.href = '/login';
-        } catch (err) {
-            console.error('[Profile] Logout error:', err);
-            // Even if API fails, still clear local state
-            window.location.href = '/login';
-        }
-    };
 
     const menuGroups = [
         {
@@ -118,10 +72,96 @@ export default function MobileProfile({ onBack }: MobileProfileProps) {
             </div>
 
             {/* 3. Ticpin Pass Banner */}
-            <div className="w-full h-[57px] bg-white bg-opacity-60 rounded-[15px] flex items-center justify-center mb-[20px] border border-[#D0D0D0]">
-                <span className="text-[18px] font-medium text-black">
-                    Ticpin Pass Banner
-                </span>
+            <div className="w-full mb-[20px]">
+                <div
+                    className="w-full relative overflow-hidden"
+                    style={{
+                        aspectRatio: '377 / 74',
+                        borderRadius: '15px',
+                        backgroundImage: 'url(/mobile_icons/profile_page/TICPASS%20BG%20WEB%202.svg)',
+                        backgroundSize: '100% 100%',
+                        backgroundRepeat: 'no-repeat',
+                    }}
+                >
+                    {/* Vertical separator line (Line 117) — 1px solid white, 27px tall */}
+                    <div
+                        className="absolute"
+                        style={{
+                            left: '38.5%',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            width: '1px',
+                            height: 'min(7.2vw, 27px)',
+                            backgroundColor: '#FFFFFF',
+                        }}
+                    />
+
+                    {/* 3 stat rectangles — anchored to the right side of card */}
+                    <div
+                        className="absolute flex items-center"
+                        style={{
+                            right: '4.65%',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            gap: 'min(4.7vw, 10px)',
+                        }}
+                    >
+                        {[
+                            { count: 0, label: 'Play' },
+                            { count: 0, label: 'Dinning' },
+                            { count: 0, label: 'Events' },
+                        ].map((item, i) => (
+                            <div
+                                key={i}
+                                className="flex flex-col items-center justify-center"
+                                style={{
+                                    width: i === 0
+                                        ? 'min(calc((100vw - 30px) * 55 / 377), 55px)'
+                                        : 'min(calc((100vw - 30px) * 56 / 377), 56px)',
+                                    height: 'min(calc((100vw - 30px) * 38 / 377), 38px)',
+                                    background: 'rgba(255, 255, 255, 0.1)',
+                                    borderRadius: '10px',
+                                    gap: '2px',
+                                }}
+                            >
+                                <span
+                                    style={{
+                                        fontFamily: "'Anek Latin', var(--font-anek-latin), sans-serif",
+                                        fontWeight: 500,
+                                        fontSize: 'min(calc((100vw - 30px) * 15 / 377), 15px)',
+                                        lineHeight: '1',
+                                        color: '#FFFFFF',
+                                        letterSpacing: 0,
+                                    }}
+                                >
+                                    {item.count}
+                                </span>
+                                <div
+                                    style={{
+                                        width: 'min(calc((100vw - 30px) * 28 / 377), 28px)',
+                                        height: '1px',
+                                        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+                                        transform: 'scaleY(0.5)',
+                                        transformOrigin: 'center',
+                                        flexShrink: 0,
+                                    }}
+                                />
+                                <span
+                                    style={{
+                                        fontFamily: "'Anek Latin', var(--font-anek-latin), sans-serif",
+                                        fontWeight: 500,
+                                        fontSize: 'min(calc((100vw - 30px) * 7 / 377), 7px)',
+                                        lineHeight: '1',
+                                        color: '#FFFFFF',
+                                        letterSpacing: 0,
+                                    }}
+                                >
+                                    {item.label}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
             </div>
 
             {/* 4. Your Bookings Section */}

@@ -117,6 +117,38 @@ func RequireUserAuth(c *fiber.Ctx) error {
 	return c.Next()
 }
 
+func OptionalUserAuth(c *fiber.Ctx) error {
+	if config.DB == nil {
+		return c.Next()
+	}
+	tokenStr := c.Cookies("ticpin_user_token")
+	if tokenStr == "" {
+		return c.Next()
+	}
+
+	claims := &UserClaims{}
+	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (interface{}, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fiber.ErrUnauthorized
+		}
+		return jwtSecret(), nil
+	})
+
+	if err != nil || !token.Valid {
+		return c.Next()
+	}
+
+	var user models.User
+	err = config.DB.Where("id = ?", claims.UserID).First(&user).Error
+	if err != nil {
+		return c.Next()
+	}
+
+	c.Locals("userId", claims.UserID)
+	c.Locals("phone", claims.Phone)
+	return c.Next()
+}
+
 func RequireSelfUser(c *fiber.Ctx) error {
 	targetUserID := c.Params("userId")
 	if targetUserID == "" {
