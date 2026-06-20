@@ -11,6 +11,32 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+var auditQueue = make(chan models.AuditLog, 1000)
+
+func init() {
+	// Start a single background worker to process audit logs sequentially and safely
+	go func() {
+		for audit := range auditQueue {
+			if config.DB != nil {
+				insertErr := config.DB.Create(&audit).Error
+				if insertErr != nil {
+					log.Warn().Err(insertErr).Msg("Failed to write audit log from queue")
+				}
+			}
+		}
+	}()
+}
+
+func queueAuditLog(audit models.AuditLog) {
+	select {
+	case auditQueue <- audit:
+		// Log queued successfully
+	default:
+		// Queue is full, drop the log to save the server from crashing or running out of memory
+		log.Warn().Str("event_type", audit.EventType).Msg("Audit queue full, dropping security log to prevent OOM panic")
+	}
+}
+
 // SecurityAuditMiddleware logs security-sensitive operations
 func SecurityAuditMiddleware(c *fiber.Ctx) error {
 	path := c.Path()
@@ -79,16 +105,8 @@ func SecurityAuditMiddleware(c *fiber.Ctx) error {
 			audit.Error = "Unauthorized or forbidden access attempt"
 		}
 
-		// Save to database asynchronously
-		go func() {
-
-			if config.DB != nil {
-				insertErr := config.DB.Create(&audit).Error
-				if insertErr != nil {
-					log.Warn().Err(insertErr).Msg("Failed to write audit log")
-				}
-			}
-		}()
+		// Save to database asynchronously via non-blocking queue
+		queueAuditLog(audit)
 
 		// Log to console for immediate visibility
 		if status >= 400 {
@@ -122,23 +140,19 @@ func LogAuthAttempt(c *fiber.Ctx, email string, success bool, reason string) {
 		Msg("Authentication attempt")
 
 	// Also save to database
-	go func() {
-		audit := models.AuditLog{
-			ID:        uuid.New().String(),
-			Timestamp: time.Now(),
-			EventType: fmt.Sprintf("AUTH_%s", status),
-			Email:     email,
-			IP:        c.IP(),
-			Method:    "POST",
-			Path:      "/api/*/login",
-			Status:    200,
-			Error:     reason,
-		}
+	audit := models.AuditLog{
+		ID:        uuid.New().String(),
+		Timestamp: time.Now(),
+		EventType: fmt.Sprintf("AUTH_%s", status),
+		Email:     email,
+		IP:        c.IP(),
+		Method:    "POST",
+		Path:      "/api/*/login",
+		Status:    200,
+		Error:     reason,
+	}
 
-		if config.DB != nil {
-			_ = config.DB.Create(&audit).Error
-		}
-	}()
+	queueAuditLog(audit)
 }
 
 // LogPaymentEvent logs payment-related events
@@ -150,19 +164,15 @@ func LogPaymentEvent(userID, email, paymentID, eventType string, details interfa
 		Str("payment_id", paymentID).
 		Msg("Payment event")
 
-	go func() {
-		audit := models.AuditLog{
-			ID:        uuid.New().String(),
-			Timestamp: time.Now(),
-			EventType: fmt.Sprintf("PAYMENT_%s", eventType),
-			UserID:    userID,
-			Email:     email,
-			Path:      "/api/payment/*",
-			Details:   details,
-		}
+	audit := models.AuditLog{
+		ID:        uuid.New().String(),
+		Timestamp: time.Now(),
+		EventType: fmt.Sprintf("PAYMENT_%s", eventType),
+		UserID:    userID,
+		Email:     email,
+		Path:      "/api/payment/*",
+		Details:   details,
+	}
 
-		if config.DB != nil {
-			_ = config.DB.Create(&audit).Error
-		}
-	}()
+	queueAuditLog(audit)
 }

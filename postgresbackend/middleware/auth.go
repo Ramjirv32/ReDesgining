@@ -3,7 +3,6 @@ package middleware
 import (
 	stdlog "log"
 	"ticpin-backend/config"
-	"ticpin-backend/models"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
@@ -28,14 +27,6 @@ func RequireAuth(c *fiber.Ctx) error {
 	})
 	if err != nil || !token.Valid {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid or expired token"})
-	}
-
-	// Verify organizer still exists in the database
-	var org models.Organizer
-	err = config.DB.Where("id = ?", claims.OrganizerID).First(&org).Error
-	if err != nil {
-		config.ClearAuthCookies(c)
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: organizer not found in database"})
 	}
 
 	c.Locals("organizerId", claims.OrganizerID)
@@ -84,9 +75,6 @@ type UserClaims struct {
 }
 
 func RequireUserAuth(c *fiber.Ctx) error {
-	if config.DB == nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database connection unavailable"})
-	}
 	tokenStr := c.Cookies("ticpin_user_token")
 	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing user token"})
@@ -104,23 +92,12 @@ func RequireUserAuth(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: invalid or expired user token"})
 	}
 
-	// Verify user still exists in the database
-	var user models.User
-	err = config.DB.Where("id = ?", claims.UserID).First(&user).Error
-	if err != nil {
-		config.ClearUserAuthCookies(c)
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: user not found in database"})
-	}
-
 	c.Locals("userId", claims.UserID)
 	c.Locals("phone", claims.Phone)
 	return c.Next()
 }
 
 func OptionalUserAuth(c *fiber.Ctx) error {
-	if config.DB == nil {
-		return c.Next()
-	}
 	tokenStr := c.Cookies("ticpin_user_token")
 	if tokenStr == "" {
 		return c.Next()
@@ -135,12 +112,6 @@ func OptionalUserAuth(c *fiber.Ctx) error {
 	})
 
 	if err != nil || !token.Valid {
-		return c.Next()
-	}
-
-	var user models.User
-	err = config.DB.Where("id = ?", claims.UserID).First(&user).Error
-	if err != nil {
 		return c.Next()
 	}
 

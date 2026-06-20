@@ -2,28 +2,17 @@ package mobile
 
 import (
 	"fmt"
-	diningservice "ticpin-backend/services/dining"
-	eventservice "ticpin-backend/services/event"
-	offerservice "ticpin-backend/services/offer"
-	playservice "ticpin-backend/services/play"
+	"strings"
+	"ticpin-backend/config"
+	mobileservice "ticpin-backend/services/mobile"
 
 	"github.com/gofiber/fiber/v2"
 )
 
 func GetMobileHomeData(c *fiber.Ctx) error {
-	events, _, err := eventservice.GetAll("", "", 10, "")
+	events, dinings, plays, err := mobileservice.GetHomeData()
 	if err != nil {
-		events = nil
-	}
-
-	dinings, _, err := diningservice.GetAll("", 10, "")
-	if err != nil {
-		dinings = nil
-	}
-
-	plays, _, err := playservice.GetAll("", "approved", 10, "")
-	if err != nil {
-		plays = nil
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	return c.JSON(fiber.Map{
@@ -35,12 +24,10 @@ func GetMobileHomeData(c *fiber.Ctx) error {
 
 func GetEventDetails(c *fiber.Ctx) error {
 	id := c.Params("id")
-	event, err := eventservice.GetByID(id, false)
+	event, offers, err := mobileservice.GetEventDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
 	}
-
-	offers, _ := offerservice.GetForEntity("event", event.ID)
 
 	return c.JSON(fiber.Map{
 		"event":  event,
@@ -48,15 +35,27 @@ func GetEventDetails(c *fiber.Ctx) error {
 	})
 }
 
+func GetEventChooseTickets(c *fiber.Ctx) error {
+	id := c.Params("id")
+	event, booked, offers, err := mobileservice.GetEventChooseTickets(id)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(fiber.Map{
+		"event":  event,
+		"booked": booked,
+		"offers": offers,
+	})
+}
+
 func GetDiningDetails(c *fiber.Ctx) error {
 	id := c.Params("id")
 	fmt.Printf("Fetching mobile dining details for: %s\n", id)
-	dining, err := diningservice.GetByID(id, false)
+	dining, offers, err := mobileservice.GetDiningDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "dining not found"})
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
 	}
-
-	offers, _ := offerservice.GetForEntity("dining", dining.ID)
 
 	return c.JSON(fiber.Map{
 		"venue":  dining,
@@ -67,12 +66,10 @@ func GetDiningDetails(c *fiber.Ctx) error {
 func GetPlayDetails(c *fiber.Ctx) error {
 	id := c.Params("id")
 	fmt.Printf("Fetching mobile play details for: %s\n", id)
-	play, err := playservice.GetByID(id, false)
+	play, offers, err := mobileservice.GetPlayDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
 	}
-
-	offers, _ := offerservice.GetForEntity("play", play.ID)
 
 	return c.JSON(fiber.Map{
 		"play":   play,
@@ -86,7 +83,7 @@ func GetMobileEvents(c *fiber.Ctx) error {
 	limit := c.QueryInt("limit", 20)
 	after := c.Query("after")
 
-	events, nextCursor, err := eventservice.GetAll(category, city, limit, after)
+	events, nextCursor, err := mobileservice.GetEvents(category, city, limit, after)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -102,7 +99,7 @@ func GetMobileDinings(c *fiber.Ctx) error {
 	limit := c.QueryInt("limit", 20)
 	after := c.Query("after")
 
-	dinings, nextCursor, err := diningservice.GetAll(category, limit, after)
+	dinings, nextCursor, err := mobileservice.GetDinings(category, limit, after)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -118,7 +115,7 @@ func GetMobilePlays(c *fiber.Ctx) error {
 	limit := c.QueryInt("limit", 20)
 	after := c.Query("after")
 
-	plays, nextCursor, err := playservice.GetAll(category, "approved", limit, after)
+	plays, nextCursor, err := mobileservice.GetPlays(category, limit, after)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -126,5 +123,63 @@ func GetMobilePlays(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"plays":       plays,
 		"next_cursor": nextCursor,
+	})
+}
+
+func SendOTP(c *fiber.Ctx) error {
+	var req struct {
+		Phone string `json:"phone"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if req.Phone == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "phone is required"})
+	}
+
+	alreadySent, remaining, err := mobileservice.SendOTP(req.Phone)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "cooldown:") {
+			msg := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": msg})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(fiber.Map{
+		"message":            "otp sent successfully",
+		"already_sent":       alreadySent,
+		"remaining_cooldown": remaining,
+	})
+}
+
+func VerifyOTP(c *fiber.Ctx) error {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if req.Token == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "token is required"})
+	}
+
+	u, err := mobileservice.VerifyOTP(req.Token)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to set session"})
+	}
+
+	return c.JSON(fiber.Map{
+		"message": "logged in successfully",
+		"user":    u,
+		"id":      u.ID,
+		"phone":   u.Phone,
+		"name":    u.Name,
 	})
 }

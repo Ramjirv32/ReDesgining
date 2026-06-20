@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
+	"ticpin-backend/cache"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -57,6 +59,17 @@ type rateLimitEntry struct {
 }
 
 func (m *syncMapStorage) Get(key string) int {
+	if cache.IsRedisAvailable() {
+		client := cache.GetRedisClient()
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		val, err := client.Get(ctx, "rl:"+key).Int()
+		if err != nil {
+			return 0
+		}
+		return val
+	}
+
 	if value, ok := m.data.Load(key); ok {
 		entry := value.(*rateLimitEntry)
 		now := time.Now().Unix()
@@ -72,6 +85,14 @@ func (m *syncMapStorage) Get(key string) int {
 }
 
 func (m *syncMapStorage) Set(key string, value int, expiration time.Duration) {
+	if cache.IsRedisAvailable() {
+		client := cache.GetRedisClient()
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		_ = client.Set(ctx, "rl:"+key, value, expiration).Err()
+		return
+	}
+
 	entry := &rateLimitEntry{
 		count:     int32(value),
 		expiresAt: time.Now().Add(expiration).Unix(),
@@ -84,6 +105,20 @@ func (m *syncMapStorage) Set(key string, value int, expiration time.Duration) {
 }
 
 func (m *syncMapStorage) Increment(key string, expiration time.Duration) int {
+	if cache.IsRedisAvailable() {
+		client := cache.GetRedisClient()
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		pipe := client.TxPipeline()
+		incr := pipe.Incr(ctx, "rl:"+key)
+		pipe.Expire(ctx, "rl:"+key, expiration)
+		_, err := pipe.Exec(ctx)
+		if err != nil {
+			return 1
+		}
+		return int(incr.Val())
+	}
+
 	now := time.Now().Unix()
 
 	value, _ := m.data.LoadOrStore(key, &rateLimitEntry{
@@ -104,6 +139,14 @@ func (m *syncMapStorage) Increment(key string, expiration time.Duration) int {
 }
 
 func (m *syncMapStorage) Reset(key string) {
+	if cache.IsRedisAvailable() {
+		client := cache.GetRedisClient()
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		_ = client.Del(ctx, "rl:"+key).Err()
+		return
+	}
+
 	m.data.Delete(key)
 	atomic.AddInt64(&m.count, -1)
 }

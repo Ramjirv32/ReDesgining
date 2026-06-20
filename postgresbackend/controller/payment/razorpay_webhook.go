@@ -8,7 +8,7 @@ import (
 	"os"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingservice "ticpin-backend/services/booking"
+	bookingservice "ticpin-backend/services/bookings"
 	paymentsvc "ticpin-backend/services/payment"
 	passservice "ticpin-backend/services/pass"
 	profileservice "ticpin-backend/services/profile"
@@ -121,13 +121,19 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 
 		now := time.Now()
 
+		amountVal, _ := entity["amount"].(float64) // in paisa
+		paidAmount := amountVal / 100.0
+
 		switch bookingType {
 		case "pass":
 			userID, _ := notes["user_id"].(string)
 			passID, _ := notes["pass_id"].(string)
 			customerPhone, _ := notes["customer_phone"].(string)
-			amountVal, _ := entity["amount"].(float64)
-			amount := amountVal / 100.0
+
+			if paidAmount < passservice.PassPrice-0.01 || paidAmount > passservice.PassPrice+0.01 {
+				fmt.Printf("WARNING: Razorpay Pass price mismatch. Paid: %f, Expected: %f\n", paidAmount, passservice.PassPrice)
+				return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "payment amount mismatch"})
+			}
 
 			if userID != "" {
 				if passID != "" {
@@ -140,7 +146,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				} else {
 					_, err := passservice.Apply(userID, orderID, customerPhone, orderID, models.TicpinPass{
 						Status: "active",
-						Price:  amount,
+						Price:  paidAmount,
 					})
 					if err != nil {
 						fmt.Printf("DEBUG: Error creating pass from webhook: %v\n", err)
@@ -152,36 +158,54 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			return c.Status(200).JSON(fiber.Map{"status": "received", "message": "pass processed"})
 
 		case "event":
-			result := config.DB.Model(&models.Booking{}).
-				Where("payment_id = ? OR order_id = ?", orderID, orderID).
-				Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
-			if result.Error == nil && result.RowsAffected > 0 {
-				fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
-				go func() {
-					bookingservice.SendConfirmationEmail(orderID, "events")
-				}()
+			var booking models.Booking
+			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
+					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
+					if result.Error == nil && result.RowsAffected > 0 {
+						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
+						go func() {
+							bookingservice.SendConfirmationEmail(orderID, "events")
+						}()
+					}
+				} else {
+					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Event Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
+					config.DB.Model(&booking).Update("status", "failed")
+				}
 			}
 
 		case "play":
-			result := config.DB.Model(&models.PlayBooking{}).
-				Where("payment_id = ? OR order_id = ?", orderID, orderID).
-				Updates(map[string]interface{}{"status": "booked", "paid_at": now})
-			if result.Error == nil && result.RowsAffected > 0 {
-				fmt.Printf("DEBUG: Successfully updated play booking for Order ID: %s\n", orderID)
-				go func() {
-					bookingservice.SendConfirmationEmail(orderID, "play")
-				}()
+			var booking models.PlayBooking
+			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
+					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+					if result.Error == nil && result.RowsAffected > 0 {
+						fmt.Printf("DEBUG: Successfully updated play booking for Order ID: %s\n", orderID)
+						go func() {
+							bookingservice.SendConfirmationEmail(orderID, "play")
+						}()
+					}
+				} else {
+					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Play Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
+					config.DB.Model(&booking).Update("status", "failed")
+				}
 			}
 
 		case "dining":
-			result := config.DB.Model(&models.DiningBooking{}).
-				Where("payment_id = ? OR order_id = ?", orderID, orderID).
-				Updates(map[string]interface{}{"status": "booked", "paid_at": now})
-			if result.Error == nil && result.RowsAffected > 0 {
-				fmt.Printf("DEBUG: Successfully updated dining booking for Order ID: %s\n", orderID)
-				go func() {
-					bookingservice.SendConfirmationEmail(orderID, "dining")
-				}()
+			var booking models.DiningBooking
+			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
+					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+					if result.Error == nil && result.RowsAffected > 0 {
+						fmt.Printf("DEBUG: Successfully updated dining booking for Order ID: %s\n", orderID)
+						go func() {
+							bookingservice.SendConfirmationEmail(orderID, "dining")
+						}()
+					}
+				} else {
+					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Dining Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
+					config.DB.Model(&booking).Update("status", "failed")
+				}
 			}
 
 		default:
@@ -195,20 +219,50 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				{&models.DiningBooking{}, "dining"},
 			}
 			for _, t := range tables {
-				updates := map[string]interface{}{"status": "booked", "paid_at": now}
-				if t.category == "events" {
-					updates["transaction_id"] = orderID
-					updates["payment_status"] = "booked"
+				var expectedAmount float64
+				var found bool
+				switch t.category {
+				case "play":
+					var b models.PlayBooking
+					if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+						expectedAmount = b.GrandTotal
+						found = true
+					}
+				case "events":
+					var b models.Booking
+					if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+						expectedAmount = b.GrandTotal
+						found = true
+					}
+				case "dining":
+					var b models.DiningBooking
+					if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+						expectedAmount = b.GrandTotal
+						found = true
+					}
 				}
-				result := config.DB.Model(t.model).
-					Where("payment_id = ? OR order_id = ?", orderID, orderID).
-					Updates(updates)
-				if result.Error == nil && result.RowsAffected > 0 {
-					fmt.Printf("DEBUG: Successfully updated booking status for Order/Payment ID: %s in table: %s\n", orderID, t.category)
-					go func(id string, cat string) {
-						bookingservice.SendConfirmationEmail(id, cat)
-					}(orderID, t.category)
-					break
+
+				if found {
+					if paidAmount >= expectedAmount-1.0 && paidAmount <= expectedAmount+1.0 {
+						updates := map[string]interface{}{"status": "booked", "paid_at": now}
+						if t.category == "events" {
+							updates["transaction_id"] = orderID
+							updates["payment_status"] = "booked"
+						}
+						result := config.DB.Model(t.model).
+							Where("payment_id = ? OR order_id = ?", orderID, orderID).
+							Updates(updates)
+						if result.Error == nil && result.RowsAffected > 0 {
+							fmt.Printf("DEBUG: Successfully updated booking status for Order/Payment ID: %s in table: %s\n", orderID, t.category)
+							go func(id string, cat string) {
+								bookingservice.SendConfirmationEmail(id, cat)
+							}(orderID, t.category)
+							break
+						}
+					} else {
+						fmt.Printf("WARNING: Razorpay Payment amount mismatch for default %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
+						config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
+					}
 				}
 			}
 		}

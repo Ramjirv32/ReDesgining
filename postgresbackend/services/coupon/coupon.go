@@ -41,7 +41,7 @@ func GetAll(limit int, after string) ([]models.Coupon, string, error) {
 	}
 
 	var coupons []models.Coupon
-	err := query.Order("id ASC").Limit(limit).Find(&coupons).Error
+	err := query.Preload("UsedByUsers").Order("id ASC").Limit(limit).Find(&coupons).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -57,7 +57,7 @@ func GetAll(limit int, after string) ([]models.Coupon, string, error) {
 func GetByCategory(category string, userID string) ([]models.Coupon, error) {
 	now := time.Now()
 	var coupons []models.Coupon
-	err := config.DB.Where(
+	err := config.DB.Preload("UsedByUsers").Where(
 		"category = ? AND is_active = ? AND valid_from <= ? AND valid_until >= ?",
 		category, true, now, now,
 	).Where("max_uses = 0 OR used_count < max_uses").Find(&coupons).Error
@@ -95,7 +95,7 @@ func Validate(code string, category string, orderAmount float64, userID string, 
 	}
 
 	var c models.Coupon
-	err := config.DB.Where("code = ?", code).First(&c).Error
+	err := config.DB.Preload("UsedByUsers").Where("code = ?", code).First(&c).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, errors.New("invalid coupon code")
@@ -170,16 +170,20 @@ func IncrementUsage(couponID string, maxUses int, userID string, userEmail strin
 	}
 
 	c.UsedCount++
+	if err := tx.Save(&c).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+
 	usage := models.CouponUsage{
+		CouponID:  couponID,
 		UserID:    userID,
 		UserEmail: userEmail,
 		UsedAt:    time.Now(),
 		BookingID: bookingID,
 		Amount:    amount,
 	}
-	c.UsedByUsers = append(c.UsedByUsers, usage)
-
-	if err := tx.Save(&c).Error; err != nil {
+	if err := tx.Create(&usage).Error; err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -225,7 +229,7 @@ func ValidateTx(tx *gorm.DB, code string, category string, orderAmount float64, 
 	}
 
 	var c models.Coupon
-	err := tx.Where("code = ?", code).First(&c).Error
+	err := tx.Preload("UsedByUsers").Where("code = ?", code).First(&c).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, errors.New("invalid coupon code")
@@ -291,15 +295,17 @@ func IncrementUsageTx(tx *gorm.DB, couponID string, maxUses int, userID string, 
 	}
 
 	c.UsedCount++
+	if err := tx.Save(&c).Error; err != nil {
+		return err
+	}
+
 	usage := models.CouponUsage{
+		CouponID:  couponID,
 		UserID:    userID,
 		UserEmail: userEmail,
 		UsedAt:    time.Now(),
 		BookingID: bookingID,
 		Amount:    amount,
 	}
-	c.UsedByUsers = append(c.UsedByUsers, usage)
-
-	return tx.Save(&c).Error
+	return tx.Create(&usage).Error
 }
-

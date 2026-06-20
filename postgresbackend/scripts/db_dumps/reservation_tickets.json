@@ -4,5 +4,41 @@
     "id": "3d3ba7ff-f191-4b27-b6f7-850d2aab7052",
     "quantity": 1,
     "reservation_id": "829f59c4-6e1d-481a-9bc9-4f7df81e9c77"
+  },
+  {
+    "category": "SILVER",
+    "id": "c67f3374-7129-47d9-a500-15264034ae97",
+    "quantity": 1,
+    "reservation_id": "33a4b273-aa30-40e7-aeb7-f2f82651aae8"
+  },
+  {
+    "category": "GOLD",
+    "id": "302147ff-946d-46e3-b128-64b7636a1de7",
+    "quantity": 1,
+    "reservation_id": "1796a847-8473-4966-a741-0503698bcb07"
+  },
+  {
+    "category": "BRONZE",
+    "id": "f7b4a7d5-cecd-4469-8695-3aec15493ea4",
+    "quantity": 1,
+    "reservation_id": "92b68ffe-8692-47de-aabf-58fa53f5cbce"
+  },
+  {
+    "category": "GOLD",
+    "id": "1426a704-3f66-4aa7-ab7b-dbcb10b56ecc",
+    "quantity": 1,
+    "reservation_id": "088b36e7-34b2-4337-807e-0478e9df4c68"
+  },
+  {
+    "category": "GOLD",
+    "id": "656c6a71-2330-4959-a950-7f22ff922b8f",
+    "quantity": 1,
+    "reservation_id": "67db40f6-936e-4f37-b58a-8011bd358a89"
+  },
+  {
+    "category": "BRONZE",
+    "id": "b283ab5b-4b5d-43c3-a20d-c37fb1a19251",
+    "quantity": 1,
+    "reservation_id": "44df0fc2-8ad6-4192-b3ee-fe87f3edd34a"
   }
 ]

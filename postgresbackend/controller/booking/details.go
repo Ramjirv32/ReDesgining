@@ -1,7 +1,10 @@
 package bookingctrl
 
 import (
+	"crypto/rand"
 	"fmt"
+	"math/big"
+	"strings"
 	"ticpin-backend/config"
 	scannerctrl "ticpin-backend/controller/scanner"
 	"ticpin-backend/models"
@@ -134,6 +137,31 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 
 	response := buildBookingResponse(booking, bookingType)
 
+	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.
+	// QR payload will be: TICPIN:<token>
+	if bookingType == "event" {
+		var tokenRow models.TicketQRToken
+		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
+		if lookupErr != nil {
+			tokenRow.Token = generateShortToken()
+			tokenRow.BookingID = bookingID
+			tokenRow.EventID = eventBooking.EventID
+			tokenRow.CreatedAt = time.Now()
+
+			if errCreate := config.DB.Create(&tokenRow).Error; errCreate != nil {
+				fmt.Printf("ERROR: failed creating TicketQRToken for booking_id=%s: %v\n", bookingID, errCreate)
+			}
+		}
+
+		if strings.TrimSpace(tokenRow.Token) != "" {
+			response["qr_token"] = tokenRow.Token
+			response["qr_payload"] = "TICPIN:" + tokenRow.Token
+		} else {
+			response["qr_token"] = ""
+			response["qr_payload"] = ""
+		}
+	}
+
 	var verified models.VerifiedBooking
 	if errV := config.DB.Where("booking_id = ?", bookingID).First(&verified).Error; errV == nil {
 		response["verified_status"] = verified.Status
@@ -150,6 +178,7 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		response["verified_gate"] = ""
 		response["verified_day"] = ""
 		response["verified_by"] = ""
+		response["verified_at"] = time.Time{}
 	}
 
 	fmt.Printf("DEBUG: Returning public booking details response\n")
@@ -343,4 +372,15 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 	}
 
 	return response
+}
+
+// generateShortToken generates a random token string.
+// It uses cryptographically secure RNG and returns a numeric string safe for QR payloads.
+func generateShortToken() string {
+	// Range: 0..9_000_000_000 (9e9) -> 10 digits with offset; collisions are very unlikely.
+	n, err := rand.Int(rand.Reader, big.NewInt(9000000000))
+	if err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return fmt.Sprintf("%010d", n.Int64()+1000000000)
 }

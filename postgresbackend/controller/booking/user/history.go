@@ -22,15 +22,31 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	var allBookings []fiber.Map
 
+	// 1. Fetch Event Bookings
 	var events []models.Booking
 	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
-	if err == nil {
+	if err == nil && len(events) > 0 {
+		eventIDs := make([]string, 0, len(events))
+		for _, b := range events {
+			if b.EventID != "" {
+				eventIDs = append(eventIDs, b.EventID)
+			}
+		}
+		var eventsList []models.Event
+		eventMap := make(map[string]models.Event)
+		if len(eventIDs) > 0 {
+			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err == nil {
+				for _, e := range eventsList {
+					eventMap[e.ID] = e
+				}
+			}
+		}
+
 		for _, b := range events {
 			eventImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var event models.Event
-			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+			if event, exists := eventMap[b.EventID]; exists {
 				if event.LandscapeImageURL != "" {
 					eventImageUrl = event.LandscapeImageURL
 				} else {
@@ -67,15 +83,31 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		}
 	}
 
+	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
 	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&dinings).Error
-	if err == nil {
+	if err == nil && len(dinings) > 0 {
+		diningIDs := make([]string, 0, len(dinings))
+		for _, b := range dinings {
+			if b.DiningID != "" {
+				diningIDs = append(diningIDs, b.DiningID)
+			}
+		}
+		var diningList []models.Dining
+		diningMap := make(map[string]models.Dining)
+		if len(diningIDs) > 0 {
+			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err == nil {
+				for _, d := range diningList {
+					diningMap[d.ID] = d
+				}
+			}
+		}
+
 		for _, b := range dinings {
 			diningImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var dining models.Dining
-			if err := config.DB.Where("id = ?", b.DiningID).First(&dining).Error; err == nil {
+			if dining, exists := diningMap[b.DiningID]; exists {
 				if dining.LandscapeImageURL != "" {
 					diningImageUrl = dining.LandscapeImageURL
 				} else {
@@ -113,15 +145,31 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		}
 	}
 
+	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
 	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&plays).Error
-	if err == nil {
+	if err == nil && len(plays) > 0 {
+		playIDs := make([]string, 0, len(plays))
+		for _, b := range plays {
+			if b.PlayID != "" {
+				playIDs = append(playIDs, b.PlayID)
+			}
+		}
+		var playList []models.Play
+		playMap := make(map[string]models.Play)
+		if len(playIDs) > 0 {
+			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err == nil {
+				for _, p := range playList {
+					playMap[p.ID] = p
+				}
+			}
+		}
+
 		for _, b := range plays {
 			playImage := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var play models.Play
-			if err := config.DB.Where("id = ?", b.PlayID).First(&play).Error; err == nil {
+			if play, exists := playMap[b.PlayID]; exists {
 				if play.LandscapeImageURL != "" {
 					playImage = play.LandscapeImageURL
 				} else {
@@ -183,10 +231,27 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	var allBookings []fiber.Map
 
+	// 1. Fetch Event Bookings
 	var events []models.Booking
 	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
 		authUserID, authPhone, authPhone, emailParam).Find(&events).Error
-	if err == nil {
+	if err == nil && len(events) > 0 {
+		eventIDs := make([]string, 0, len(events))
+		for _, b := range events {
+			if b.EventID != "" {
+				eventIDs = append(eventIDs, b.EventID)
+			}
+		}
+		var eventsList []models.Event
+		eventMap := make(map[string]models.Event)
+		if len(eventIDs) > 0 {
+			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err == nil {
+				for _, e := range eventsList {
+					eventMap[e.ID] = e
+				}
+			}
+		}
+
 		for _, b := range events {
 			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
 				continue
@@ -195,8 +260,7 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 			eventImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var event models.Event
-			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
+			if event, exists := eventMap[b.EventID]; exists {
 				if event.LandscapeImageURL != "" {
 					eventImageUrl = event.LandscapeImageURL
 				} else {
@@ -225,10 +289,27 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		}
 	}
 
+	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
 	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
 		authUserID, authPhone, authPhone, emailParam).Find(&dinings).Error
-	if err == nil {
+	if err == nil && len(dinings) > 0 {
+		diningIDs := make([]string, 0, len(dinings))
+		for _, b := range dinings {
+			if b.DiningID != "" {
+				diningIDs = append(diningIDs, b.DiningID)
+			}
+		}
+		var diningList []models.Dining
+		diningMap := make(map[string]models.Dining)
+		if len(diningIDs) > 0 {
+			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err == nil {
+				for _, d := range diningList {
+					diningMap[d.ID] = d
+				}
+			}
+		}
+
 		for _, b := range dinings {
 			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
 				continue
@@ -236,8 +317,7 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 			diningImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var dining models.Dining
-			if err := config.DB.Where("id = ?", b.DiningID).First(&dining).Error; err == nil {
+			if dining, exists := diningMap[b.DiningID]; exists {
 				if dining.LandscapeImageURL != "" {
 					diningImageUrl = dining.LandscapeImageURL
 				} else {
@@ -266,10 +346,27 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		}
 	}
 
+	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
 	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
 		authUserID, authPhone, authPhone, emailParam).Find(&plays).Error
-	if err == nil {
+	if err == nil && len(plays) > 0 {
+		playIDs := make([]string, 0, len(plays))
+		for _, b := range plays {
+			if b.PlayID != "" {
+				playIDs = append(playIDs, b.PlayID)
+			}
+		}
+		var playList []models.Play
+		playMap := make(map[string]models.Play)
+		if len(playIDs) > 0 {
+			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err == nil {
+				for _, p := range playList {
+					playMap[p.ID] = p
+				}
+			}
+		}
+
 		for _, b := range plays {
 			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
 				continue
@@ -277,8 +374,7 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 			playImage := ""
 			venueAddress := ""
 			googleMapLink := ""
-			var play models.Play
-			if err := config.DB.Where("id = ?", b.PlayID).First(&play).Error; err == nil {
+			if play, exists := playMap[b.PlayID]; exists {
 				if play.LandscapeImageURL != "" {
 					playImage = play.LandscapeImageURL
 				} else {

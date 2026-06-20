@@ -5,7 +5,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizer"
+	organizersvc "ticpin-backend/services/organizers"
 	"ticpin-backend/services/verification"
 	"time"
 
@@ -41,6 +41,14 @@ func GetExistingSetupHandler(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "organizerId required"})
 	}
 
+	authOrgID, _ := c.Locals("organizerId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+	role, _ := c.Locals("role").(string)
+
+	if !isAdmin && role != "admin" && authOrgID != organizerID {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: access to setup details denied"})
+	}
+
 	var setup models.OrganizerSetup
 	var err error
 	if category != "" {
@@ -59,6 +67,13 @@ func GetExistingSetupHandler(c *fiber.Ctx) error {
 
 	if err != nil {
 		return c.JSON(nil)
+	}
+
+	if setup.AgreementPDFURL != "" && !strings.HasPrefix(setup.AgreementPDFURL, "http") {
+		signedURL, err := config.GenerateSignedAgreementURL(setup.AgreementPDFURL, 5)
+		if err == nil {
+			setup.AgreementPDFURL = signedURL
+		}
 	}
 
 	return c.JSON(setup)
@@ -90,6 +105,14 @@ func GetMyExistingSetup(c *fiber.Ctx) error {
 	if err != nil {
 		return c.JSON(nil)
 	}
+
+	if setup.AgreementPDFURL != "" && !strings.HasPrefix(setup.AgreementPDFURL, "http") {
+		signedURL, err := config.GenerateSignedAgreementURL(setup.AgreementPDFURL, 5)
+		if err == nil {
+			setup.AgreementPDFURL = signedURL
+		}
+	}
+
 	return c.JSON(setup)
 }
 

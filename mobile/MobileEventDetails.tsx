@@ -114,39 +114,7 @@ export default function MobileEventDetails({ event }: MobileEventDetailsProps) {
                 </div>
 
                 {/* Offers Section */}
-                <div className="mb-10">
-                    <h2 className="text-[20px] font-semibold text-black mb-4">Offers for you</h2>
-                    <div className="flex gap-[10px] overflow-x-auto scrollbar-hide snap-x snap-mandatory pb-2">
-                        {[1, 2].map((i) => (
-                            <div key={i} className="min-w-full h-[120px] bg-[#AC9BF7] rounded-[8px] flex-shrink-0 snap-start" />
-                        ))}
-                    </div>
-                    {/* Carousel Indicator - Custom styled as per design specs */}
-                    <div className="relative w-full h-[12px] mt-1">
-                        <div
-                            style={{
-                                position: 'absolute',
-                                left: '36.18%',
-                                right: '36.11%',
-                                top: '30.47%',
-                                bottom: '65.56%',
-                                background: '#3E3E3E',
-                                borderRadius: '8px'
-                            }}
-                        />
-                        <div
-                            style={{
-                                position: 'absolute',
-                                left: '64.5%',
-                                width: '6px',
-                                top: '30.47%',
-                                bottom: '65.56%',
-                                background: '#D9D9D9',
-                                borderRadius: '8px'
-                            }}
-                        />
-                    </div>
-                </div>
+               
 
                 {/* About the event */}
                 <div className="mb-12">

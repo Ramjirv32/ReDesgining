@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizer"
+	organizersvc "ticpin-backend/services/organizers"
 	"time"
 
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"
@@ -34,6 +34,7 @@ func UploadPANCard(c *fiber.Ctx) error {
 
 	var resp *uploader.UploadResult
 	var uploadErr error
+	overwrite := true
 	for i := 0; i < 3; i++ {
 		if i > 0 {
 			file.Seek(0, 0)
@@ -42,7 +43,11 @@ func UploadPANCard(c *fiber.Ctx) error {
 
 		attemptCtx, attemptCancel := context.WithTimeout(context.Background(), 120*time.Second)
 		resp, uploadErr = config.GetCloudinary().Upload.Upload(attemptCtx, file, uploader.UploadParams{
-			Folder: "ticpin/pan",
+			Folder:       "pan_docs",
+			ResourceType: "auto",
+			Type:         "authenticated",
+			PublicID:     fmt.Sprintf("pan_%s", organizerID),
+			Overwrite:    &overwrite,
 		})
 		attemptCancel()
 
@@ -55,14 +60,22 @@ func UploadPANCard(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "upload failed after retries: " + uploadErr.Error()})
 	}
 
-	url := resp.SecureURL
-
-	err = config.DB.Model(&models.Organizer{}).Where("id = ?", organizerID).Update("pan_card_url", url).Error
+	now := time.Now()
+	err = config.DB.Model(&models.Organizer{}).Where("id = ?", organizerID).Updates(map[string]interface{}{
+		"pan_card_public_id":   resp.PublicID,
+		"pan_card_uploaded_at": &now,
+		"pan_card_status":      "uploaded",
+		"pan_card_url":         resp.PublicID,
+		"updated_at":           now,
+	}).Error
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "database update failed"})
 	}
 
-	return c.JSON(fiber.Map{"url": url})
+	// Also update existing organizer setup records if they exist
+	config.DB.Model(&models.OrganizerSetup{}).Where("organizer_id = ?", organizerID).Update("pan_card_url", resp.PublicID)
+
+	return c.JSON(fiber.Map{"url": resp.PublicID})
 }
 
 func UploadMedia(c *fiber.Ctx) error {

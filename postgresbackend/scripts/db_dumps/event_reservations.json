@@ -9,5 +9,71 @@
     "payment_started_at": "2026-06-19T11:38:18Z",
     "status": "CONFIRMED",
     "user_id": "3d043c81-8784-4336-8cdb-1b314699a830"
+  },
+  {
+    "booking_id": "69e185f8-8d7e-4bba-a607-0ba7f46435d2",
+    "created_at": "2026-06-19T16:58:52Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-19T17:06:46Z",
+    "id": "33a4b273-aa30-40e7-aeb7-f2f82651aae8",
+    "payment_expires_at": "2026-06-19T17:04:16Z",
+    "payment_started_at": "2026-06-19T16:59:16Z",
+    "status": "CONFIRMED",
+    "user_id": "3d043c81-8784-4336-8cdb-1b314699a830"
+  },
+  {
+    "booking_id": "7cae1939-cf9e-493c-9068-bbc800b32854",
+    "created_at": "2026-06-19T19:22:18Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-19T19:32:18Z",
+    "id": "1796a847-8473-4966-a741-0503698bcb07",
+    "payment_expires_at": "2026-06-19T19:27:28Z",
+    "payment_started_at": "2026-06-19T19:22:28Z",
+    "status": "CONFIRMED",
+    "user_id": "e26e71a3-3ce5-4c2e-9d77-80827b4b950e"
+  },
+  {
+    "booking_id": "9f7865bc-38fb-4b59-9f8b-5583b3b7a1c7",
+    "created_at": "2026-06-19T20:24:53Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-19T20:34:53Z",
+    "id": "92b68ffe-8692-47de-aabf-58fa53f5cbce",
+    "payment_expires_at": "2026-06-19T20:30:28Z",
+    "payment_started_at": "2026-06-19T20:25:28Z",
+    "status": "CONFIRMED",
+    "user_id": "1586d73d-a128-4baf-8d3a-4ba37fcf5229"
+  },
+  {
+    "booking_id": "47e9b878-2701-4d4c-8b88-cf1699919d4d",
+    "created_at": "2026-06-20T08:11:12Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-20T08:21:12Z",
+    "id": "088b36e7-34b2-4337-807e-0478e9df4c68",
+    "payment_expires_at": "2026-06-20T08:16:34Z",
+    "payment_started_at": "2026-06-20T08:11:34Z",
+    "status": "CONFIRMED",
+    "user_id": "311502b1-94e8-4b5b-b10c-4527367e46ea"
+  },
+  {
+    "booking_id": "802517d8-18fe-41ca-a7bd-fb5efb883a31",
+    "created_at": "2026-06-20T14:35:18Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-20T14:44:42Z",
+    "id": "67db40f6-936e-4f37-b58a-8011bd358a89",
+    "payment_expires_at": "2026-06-20T14:41:02Z",
+    "payment_started_at": "2026-06-20T14:36:02Z",
+    "status": "CONFIRMED",
+    "user_id": "3d043c81-8784-4336-8cdb-1b314699a830"
+  },
+  {
+    "booking_id": "6ee583d5-e871-4f78-b152-b30d154cb031",
+    "created_at": "2026-06-20T14:46:39Z",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "expires_at": "2026-06-20T14:56:39Z",
+    "id": "44df0fc2-8ad6-4192-b3ee-fe87f3edd34a",
+    "payment_expires_at": "2026-06-20T14:51:48Z",
+    "payment_started_at": "2026-06-20T14:46:48Z",
+    "status": "CONFIRMED",
+    "user_id": "3d043c81-8784-4336-8cdb-1b314699a830"
   }
 ]

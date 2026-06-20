@@ -109,22 +109,28 @@ func NotifyEventScheduleChange(eventID string, eventName string, newStart time.T
 		return
 	}
 
-	for _, b := range bookings {
-		if b.UserEmail == "" {
-			continue
-		}
-		go func(email, name string) {
-			title := "Event Schedule Update: " + eventName
-			endStr := "N/A"
-			if newEnd != nil {
-				endStr = newEnd.In(time.Local).Format("02 Jan 2006 at 03:04 PM")
+	// Use a rate-limited concurrency worker pool to prevent SMTP/DNS provider throttling
+	go func() {
+		throttle := make(chan struct{}, 10) // Max 10 concurrent emails at once
+		for _, b := range bookings {
+			if b.UserEmail == "" {
+				continue
 			}
-			description := fmt.Sprintf("Dear %s,\n\nThe event '%s' has updated its schedule.\n\nNew Event Start: %s\nNew Event End: %s\n\nThank you for choosing Ticpin!",
-				name, eventName, newStart.In(time.Local).Format("02 Jan 2006 at 03:04 PM"), endStr)
+			throttle <- struct{}{} // Acquire token
+			go func(email, name string) {
+				defer func() { <-throttle }() // Release token
+				title := "Event Schedule Update: " + eventName
+				endStr := "N/A"
+				if newEnd != nil {
+					endStr = newEnd.In(time.Local).Format("02 Jan 2006 at 03:04 PM")
+				}
+				description := fmt.Sprintf("Dear %s,\n\nThe event '%s' has updated its schedule.\n\nNew Event Start: %s\nNew Event End: %s\n\nThank you for choosing Ticpin!",
+					name, eventName, newStart.In(time.Local).Format("02 Jan 2006 at 03:04 PM"), endStr)
 
-			_ = config.SendNotificationEmail(email, title, description, "")
-		}(b.UserEmail, b.UserName)
-	}
+				_ = config.SendNotificationEmail(email, title, description, "")
+			}(b.UserEmail, b.UserName)
+		}
+	}()
 }
 
 func Create(e *models.Event) error {
@@ -184,17 +190,17 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		query = query.Where("category = ?", category)
 	}
 	if artist != "" {
-		query = query.Where("artists::text ILIKE ?", "%"+artist+"%")
+		query = query.Joins("JOIN artists ON artists.event_id = events.id").Where("artists.name ILIKE ?", "%"+artist+"%")
 	}
 	if after != "" {
-		query = query.Where("id > ?", after)
+		query = query.Where("events.id > ?", after)
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
 
 	var events []models.Event
-	err := query.Order("id ASC").Limit(limit).Find(&events).Error
+	err := query.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -221,7 +227,7 @@ func GetAllForAdmin(category string, limit int, after string) ([]models.Event, s
 		query = query.Where("category = ?", category)
 	}
 	if after != "" {
-		query = query.Where("id > ?", after)
+		query = query.Where("events.id > ?", after)
 	}
 
 	if limit <= 0 || limit > 100 {
@@ -229,7 +235,7 @@ func GetAllForAdmin(category string, limit int, after string) ([]models.Event, s
 	}
 
 	var events []models.Event
-	err := query.Order("id ASC").Limit(limit).Find(&events).Error
+	err := query.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -254,9 +260,9 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	}
 
 	var e models.Event
-	err := config.DB.Where("id = ?", id).First(&e).Error
+	err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ?", id).First(&e).Error
 	if err != nil {
-		err = config.DB.Where("name = ?", id).First(&e).Error
+		err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", id).First(&e).Error
 		if err != nil {
 			return nil, err
 		}
@@ -280,7 +286,7 @@ func GetEventOffers(eventIdentifier string) ([]models.EventOffer, error) {
 
 func GetByName(name string) (*models.Event, error) {
 	var e models.Event
-	if err := config.DB.Where("name = ?", name).First(&e).Error; err != nil {
+	if err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", name).First(&e).Error; err != nil {
 		return nil, err
 	}
 	UpdateDynamicPriceStartsFrom(&e)
@@ -289,7 +295,7 @@ func GetByName(name string) (*models.Event, error) {
 
 func GetByOrganizer(organizerID string) ([]models.Event, error) {
 	var events []models.Event
-	if err := config.DB.Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
+	if err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
 		return nil, err
 	}
 	for i := range events {
@@ -300,7 +306,7 @@ func GetByOrganizer(organizerID string) ([]models.Event, error) {
 
 func Update(id string, organizerID string, update *models.Event) error {
 	var original models.Event
-	if err := config.DB.Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
+	if err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("event not found or not owned by this organizer")
 	}
 
@@ -471,13 +477,13 @@ func Update(id string, organizerID string, update *models.Event) error {
 		original.ProhibitedItems = update.ProhibitedItems
 	}
 	if len(update.FAQs) > 0 {
-		original.FAQs = update.FAQs
+		config.DB.Model(&original).Association("FAQs").Replace(update.FAQs)
 	}
 	if len(update.Artists) > 0 {
-		original.Artists = update.Artists
+		config.DB.Model(&original).Association("Artists").Replace(update.Artists)
 	}
 	if len(update.TicketCategories) > 0 {
-		original.TicketCategories = update.TicketCategories
+		config.DB.Model(&original).Association("TicketCategories").Replace(update.TicketCategories)
 		original.PriceStartsFrom = calculateMinPrice(update.TicketCategories)
 	}
 	if update.Payment.OrganizerName != "" {
@@ -496,10 +502,38 @@ func Update(id string, organizerID string, update *models.Event) error {
 		original.Payment.AccountType = update.Payment.AccountType
 	}
 	if len(update.PointsOfContact) > 0 {
-		original.PointsOfContact = update.PointsOfContact
+		config.DB.Model(&original).Association("PointsOfContact").Replace(update.PointsOfContact)
 	}
 	if len(update.SalesNotifications) > 0 {
-		original.SalesNotifications = update.SalesNotifications
+		config.DB.Model(&original).Association("SalesNotifications").Replace(update.SalesNotifications)
+	}
+	// Guide fields updates
+	if update.Guide.MinAge > 0 {
+		original.Guide.MinAge = update.Guide.MinAge
+	}
+	if len(update.Guide.Languages) > 0 {
+		original.Guide.Languages = update.Guide.Languages
+	}
+	if update.Guide.TicketRequiredAboveAge > 0 {
+		original.Guide.TicketRequiredAboveAge = update.Guide.TicketRequiredAboveAge
+	}
+	if update.Guide.VenueType != "" {
+		original.Guide.VenueType = update.Guide.VenueType
+	}
+	if update.Guide.AudienceType != "" {
+		original.Guide.AudienceType = update.Guide.AudienceType
+	}
+	original.Guide.IsKidFriendly = update.Guide.IsKidFriendly
+	original.Guide.IsPetFriendly = update.Guide.IsPetFriendly
+	original.Guide.GatesOpenBefore = update.Guide.GatesOpenBefore
+	if update.Guide.GatesOpenBeforeValue > 0 {
+		original.Guide.GatesOpenBeforeValue = update.Guide.GatesOpenBeforeValue
+	}
+	if update.Guide.GatesOpenBeforeUnit != "" {
+		original.Guide.GatesOpenBeforeUnit = update.Guide.GatesOpenBeforeUnit
+	}
+	if len(update.Guide.Facilities) > 0 {
+		original.Guide.Facilities = update.Guide.Facilities
 	}
 	if update.Description != "" {
 		original.Description = update.Description
@@ -510,6 +544,9 @@ func Update(id string, organizerID string, update *models.Event) error {
 
 	err := config.DB.Save(&original).Error
 	if err == nil {
+		config.DB.Save(&original.Payment)
+		config.DB.Save(&original.Guide)
+
 		cacheManager := cache.NewCacheManager()
 		cacheManager.InvalidateEntityType("event")
 

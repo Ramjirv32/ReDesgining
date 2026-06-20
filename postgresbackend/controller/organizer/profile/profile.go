@@ -44,32 +44,66 @@ func GetProfile(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	cm := cache.NewCacheManager()
-	if cached, ok := cm.GetEntity("organizer", organizerID); ok {
-		return c.JSON(cached)
-	}
-
 	var profile models.OrganizerProfile
 	err := config.DB.Where("organizer_id = ?", organizerID).First(&profile).Error
 	if err != nil {
+		// If profile not found, let's create a default blank profile record in DB
+		var org models.Organizer
+		_ = config.DB.Where("id = ?", organizerID).First(&org).Error
+
 		var setup models.OrganizerSetup
-		setupErr := config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error
-		if setupErr == nil && setup.PANName != "" {
-			defaultProfile := models.OrganizerProfile{
-				ID:          uuid.New().String(),
-				OrganizerID: organizerID,
-				Name:        setup.PANName,
-				Email:       "",
-				CreatedAt:   time.Now(),
-				UpdatedAt:   time.Now(),
-			}
-			cm.SetEntity("organizer", organizerID, defaultProfile, cache.TTLMedium)
-			return c.JSON(defaultProfile)
+		setupName := ""
+		if setupErr := config.DB.Where("organizer_id = ?", organizerID).First(&setup).Error; setupErr == nil {
+			setupName = setup.PANName
 		}
-		return c.Status(404).JSON(fiber.Map{"error": "profile not found"})
+
+		profile = models.OrganizerProfile{
+			ID:                uuid.New().String(),
+			OrganizerID:       organizerID,
+			Name:              setupName,
+			OrganizerCategory: []string{},
+			CreatedAt:         time.Now(),
+			UpdatedAt:         time.Now(),
+		}
+
+		if err := config.DB.Create(&profile).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
 	}
+
+	// Populate virtual fields for JSON compatibility
+	var org models.Organizer
+	if err := config.DB.Where("id = ?", organizerID).First(&org).Error; err == nil {
+		profile.Email = org.Email
+		profile.Phone = org.Phone
+	}
+	profile.GPS = models.GPS{
+		Lat: profile.Latitude,
+		Lng: profile.Longitude,
+	}
+
+	cm := cache.NewCacheManager()
 	cm.SetEntity("organizer", organizerID, profile, cache.TTLMedium)
 	return c.JSON(profile)
+}
+
+type UpdateProfileRequest struct {
+	Name                    *string                         `json:"name"`
+	OrganizerCategory       *[]string                       `json:"organizerCategory"`
+	Address                 *string                         `json:"address"`
+	Street                  *string                         `json:"street"`
+	City                    *string                         `json:"city"`
+	District                *string                         `json:"district"`
+	State                   *string                         `json:"state"`
+	Country                 *string                         `json:"country"`
+	Latitude                *float64                        `json:"latitude"`
+	Longitude               *float64                        `json:"longitude"`
+	ProfilePhoto            *string                         `json:"profilePhoto"`
+	DOB                     *string                         `json:"dob"`
+	Gender                  *string                         `json:"gender"`
+	NotificationPreferences *models.NotificationPreferences `json:"notificationPreferences"`
+	PreferredLanguage       *string                         `json:"preferredLanguage"`
+	GPS                     *models.GPS                     `json:"gps"`
 }
 
 func UpdateProfile(c *fiber.Ctx) error {
@@ -81,46 +115,68 @@ func UpdateProfile(c *fiber.Ctx) error {
 		}
 	}
 
-	var body map[string]interface{}
-	if err := c.BodyParser(&body); err != nil {
+	var req UpdateProfileRequest
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	delete(body, "id")
-	delete(body, "_id")
-	delete(body, "organizerId")
-	delete(body, "organizer_id")
-	delete(body, "createdAt")
-	delete(body, "updatedAt")
-	delete(body, "created_at")
-	delete(body, "updated_at")
-	body["updated_at"] = time.Now()
-
-	// Map camelCase JSON keys to snake_case DB columns
-	renameKeys := map[string]string{
-		"profilePhoto":            "profile_photo",
-		"preferredLanguage":       "preferred_language",
-		"organizerCategory":       "organizer_category",
-		"notificationPreferences": "notification_preferences",
+	updateData := map[string]interface{}{}
+	if req.Name != nil {
+		updateData["name"] = *req.Name
 	}
-	for jsonKey, dbCol := range renameKeys {
-		if val, exists := body[jsonKey]; exists {
-			body[dbCol] = val
-			delete(body, jsonKey)
+	if req.OrganizerCategory != nil {
+		bytes, err := json.Marshal(*req.OrganizerCategory)
+		if err == nil {
+			updateData["organizer_category"] = string(bytes)
 		}
 	}
-
-	// Serialize any map or slice values in body to JSON string because GORM Updates(map)
-	// does not automatically serialize nested maps/slices when using map[string]interface{} updates.
-	for k, v := range body {
-		switch val := v.(type) {
-		case map[string]interface{}, []interface{}:
-			bytes, err := json.Marshal(val)
-			if err == nil {
-				body[k] = string(bytes)
-			}
+	if req.Address != nil {
+		updateData["address"] = *req.Address
+	}
+	if req.Street != nil {
+		updateData["street"] = *req.Street
+	}
+	if req.City != nil {
+		updateData["city"] = *req.City
+	}
+	if req.District != nil {
+		updateData["district"] = *req.District
+	}
+	if req.State != nil {
+		updateData["state"] = *req.State
+	}
+	if req.Country != nil {
+		updateData["country"] = *req.Country
+	}
+	if req.Latitude != nil {
+		updateData["latitude"] = *req.Latitude
+	}
+	if req.Longitude != nil {
+		updateData["longitude"] = *req.Longitude
+	}
+	if req.ProfilePhoto != nil {
+		updateData["profile_photo"] = *req.ProfilePhoto
+	}
+	if req.DOB != nil {
+		updateData["dob"] = *req.DOB
+	}
+	if req.Gender != nil {
+		updateData["gender"] = *req.Gender
+	}
+	if req.PreferredLanguage != nil {
+		updateData["preferred_language"] = *req.PreferredLanguage
+	}
+	if req.NotificationPreferences != nil {
+		bytes, err := json.Marshal(*req.NotificationPreferences)
+		if err == nil {
+			updateData["notification_preferences"] = string(bytes)
 		}
 	}
+	if req.GPS != nil {
+		updateData["latitude"] = req.GPS.Lat
+		updateData["longitude"] = req.GPS.Lng
+	}
+	updateData["updated_at"] = time.Now()
 
 	var original models.OrganizerProfile
 	err := config.DB.Where("organizer_id = ?", organizerID).First(&original).Error
@@ -143,7 +199,7 @@ func UpdateProfile(c *fiber.Ctx) error {
 		}
 	}
 
-	err = config.DB.Model(&original).Updates(body).Error
+	err = config.DB.Model(&original).Updates(updateData).Error
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}

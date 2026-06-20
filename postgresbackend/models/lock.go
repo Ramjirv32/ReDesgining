@@ -5,17 +5,19 @@ import (
 )
 
 type SlotLock struct {
-	ID          string    `gorm:"primaryKey;type:varchar(36)" json:"id"`
-	LockKey     string    `gorm:"index;type:varchar(100)" json:"lock_key"` // user browser session ID
-	Type        string    `gorm:"type:varchar(50)" json:"type"`         // "play", "event", "dining"
-	ReferenceID string    `gorm:"index;type:varchar(36)" json:"reference_id"`
-	PlayID      string    `gorm:"index;type:varchar(36)" json:"play_id,omitempty"`
-	Date        string    `gorm:"type:varchar(20)" json:"date"`
-	Slot        string    `gorm:"type:varchar(50)" json:"slot"`
-	CourtName   string    `gorm:"type:varchar(255)" json:"court_name,omitempty"`
+	ID          string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	LockKey     string    `gorm:"index;type:varchar(100);not null" json:"lock_key"` 
+	Type        string    `gorm:"type:varchar(50);not null" json:"type"`
+	ReferenceID string    `gorm:"index;type:varchar(36);not null" json:"reference_id"`
+	
+	PlayID      string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(36)" json:"play_id,omitempty"`
+	Date        string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(20);not null" json:"date"`
+	Slot        string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(50);not null" json:"slot"`
+	CourtName   string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(255)" json:"court_name,omitempty"`
+	
 	BookingID   string    `gorm:"index;type:varchar(36)" json:"booking_id,omitempty"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `gorm:"index;not null" json:"expires_at"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
 }
 
 type LockRequest struct {

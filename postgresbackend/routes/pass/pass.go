@@ -20,7 +20,7 @@ func PassRoutes(app *fiber.App) {
 	pass.Post("/:id/renew", middleware.RequireUserAuth, ctrl.RenewPass)
 	pass.Post("/:id/use-turf", middleware.RequireUserAuth, ctrl.UseTurfBooking)
 	pass.Post("/:id/use-dining", middleware.RequireUserAuth, ctrl.UseDiningVoucher)
-	pass.Get("/check-email", ctrl.CheckEmailExists)
+	pass.Get("/check-email", middleware.RateLimit("auth"), ctrl.CheckEmailExists)
 
 	// Catch-all for /api/pass/*
 	pass.Use(func(c *fiber.Ctx) error {

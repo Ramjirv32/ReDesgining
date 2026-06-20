@@ -59,7 +59,15 @@ func GetAll(category string, status string, limit int, after string) ([]models.P
 	}
 
 	var plays []models.Play
-	err := query.Order("id ASC").Limit(limit).Find(&plays).Error
+	err := query.Preload("Courts").
+		Preload("Guide").
+		Preload("PricingPlans").
+		Preload("CustomAvailabilities").
+		Preload("FAQs").
+		Preload("Payment").
+		Preload("PointsOfContact").
+		Preload("SalesNotifications").
+		Order("id ASC").Limit(limit).Find(&plays).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -87,9 +95,25 @@ func GetByID(id string, bypassCache bool) (*models.Play, error) {
 	}
 
 	var p models.Play
-	err := config.DB.Where("id = ?", id).First(&p).Error
+	err := config.DB.Preload("Courts").
+		Preload("Guide").
+		Preload("PricingPlans").
+		Preload("CustomAvailabilities").
+		Preload("FAQs").
+		Preload("Payment").
+		Preload("PointsOfContact").
+		Preload("SalesNotifications").
+		Where("id = ?", id).First(&p).Error
 	if err != nil {
-		err = config.DB.Where("name = ?", id).First(&p).Error
+		err = config.DB.Preload("Courts").
+			Preload("Guide").
+			Preload("PricingPlans").
+			Preload("CustomAvailabilities").
+			Preload("FAQs").
+			Preload("Payment").
+			Preload("PointsOfContact").
+			Preload("SalesNotifications").
+			Where("name = ?", id).First(&p).Error
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +126,15 @@ func GetByID(id string, bypassCache bool) (*models.Play, error) {
 
 func GetByName(name string) (*models.Play, error) {
 	var p models.Play
-	if err := config.DB.Where("name = ?", name).First(&p).Error; err != nil {
+	if err := config.DB.Preload("Courts").
+		Preload("Guide").
+		Preload("PricingPlans").
+		Preload("CustomAvailabilities").
+		Preload("FAQs").
+		Preload("Payment").
+		Preload("PointsOfContact").
+		Preload("SalesNotifications").
+		Where("name = ?", name).First(&p).Error; err != nil {
 		return nil, err
 	}
 	return &p, nil
@@ -110,7 +142,15 @@ func GetByName(name string) (*models.Play, error) {
 
 func GetByOrganizer(organizerID string) ([]models.Play, error) {
 	var plays []models.Play
-	if err := config.DB.Where("organizer_id = ?", organizerID).Find(&plays).Error; err != nil {
+	if err := config.DB.Preload("Courts").
+		Preload("Guide").
+		Preload("PricingPlans").
+		Preload("CustomAvailabilities").
+		Preload("FAQs").
+		Preload("Payment").
+		Preload("PointsOfContact").
+		Preload("SalesNotifications").
+		Where("organizer_id = ?", organizerID).Find(&plays).Error; err != nil {
 		return nil, err
 	}
 	return plays, nil
@@ -118,7 +158,15 @@ func GetByOrganizer(organizerID string) ([]models.Play, error) {
 
 func Update(id string, organizerID string, update *models.Play) error {
 	var original models.Play
-	if err := config.DB.Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
+	if err := config.DB.Preload("Courts").
+		Preload("Guide").
+		Preload("PricingPlans").
+		Preload("CustomAvailabilities").
+		Preload("FAQs").
+		Preload("Payment").
+		Preload("PointsOfContact").
+		Preload("SalesNotifications").
+		Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("play not found or not owned by this organizer")
 	}
 
@@ -164,8 +212,9 @@ func Update(id string, organizerID string, update *models.Play) error {
 	if update.GalleryURLs != nil {
 		original.GalleryURLs = update.GalleryURLs
 	}
+
 	if update.Courts != nil {
-		original.Courts = update.Courts
+		config.DB.Model(&original).Association("Courts").Replace(update.Courts)
 	}
 
 	hasGuideUpdate := update.Guide.Facilities != nil ||
@@ -207,10 +256,10 @@ func Update(id string, organizerID string, update *models.Play) error {
 		original.WeekendPrice = update.WeekendPrice
 	}
 	if update.PricingPlans != nil {
-		original.PricingPlans = update.PricingPlans
+		config.DB.Model(&original).Association("PricingPlans").Replace(update.PricingPlans)
 	}
 	if update.CustomAvailabilities != nil {
-		original.CustomAvailabilities = update.CustomAvailabilities
+		config.DB.Model(&original).Association("CustomAvailabilities").Replace(update.CustomAvailabilities)
 	}
 
 	if update.EventInstructions != "" {
@@ -223,7 +272,7 @@ func Update(id string, organizerID string, update *models.Play) error {
 		original.ProhibitedItems = update.ProhibitedItems
 	}
 	if update.FAQs != nil {
-		original.FAQs = update.FAQs
+		config.DB.Model(&original).Association("FAQs").Replace(update.FAQs)
 	}
 	if update.Payment.OrganizerName != "" {
 		original.Payment.OrganizerName = update.Payment.OrganizerName
@@ -241,10 +290,10 @@ func Update(id string, organizerID string, update *models.Play) error {
 		original.Payment.AccountType = update.Payment.AccountType
 	}
 	if update.PointsOfContact != nil {
-		original.PointsOfContact = update.PointsOfContact
+		config.DB.Model(&original).Association("PointsOfContact").Replace(update.PointsOfContact)
 	}
 	if update.SalesNotifications != nil {
-		original.SalesNotifications = update.SalesNotifications
+		config.DB.Model(&original).Association("SalesNotifications").Replace(update.SalesNotifications)
 	}
 	if update.PriceStartsFrom > 0 {
 		original.PriceStartsFrom = update.PriceStartsFrom
@@ -258,6 +307,9 @@ func Update(id string, organizerID string, update *models.Play) error {
 
 	err := config.DB.Save(&original).Error
 	if err == nil {
+		config.DB.Save(&original.Payment)
+		config.DB.Save(&original.Guide)
+
 		cacheManager := cache.NewCacheManager()
 		cacheManager.InvalidateEntityType("play")
 	}

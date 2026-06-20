@@ -13,12 +13,17 @@ import (
 )
 
 var (
-	twilioAccountSID = getEnv("TWILIO_ACCOUNT_SID", "ACe58040ae6794748237c168dfa54d3c51")
-	twilioAuthToken  = getEnv("TWILIO_AUTH_TOKEN", "cf13538d5e8725d849b1517c993d23c6")
-	twilioServiceSID = getEnv("TWILIO_SERVICE_SID", "VA031227f319d7ae9e8ab7093391615d78")
+	twilioAccountSID = getEnv("TWILIO_ACCOUNT_SID", "")
+	twilioAuthToken  = getEnv("TWILIO_AUTH_TOKEN", "")
+	twilioServiceSID = getEnv("TWILIO_SERVICE_SID", "")
 
 	otpAttemptsMap sync.Map // map[string][]time.Time
+	otpSentStateMap sync.Map // map[string]OTPState
 )
+
+type OTPState struct {
+	SentAt time.Time
+}
 
 func getEnv(key, fallback string) string {
 	if val := os.Getenv(key); val != "" {
@@ -178,24 +183,43 @@ func CheckTwilioVerify(to, code string) error {
 }
 
 // SendOTP is the user entrypoint for sending OTP via Twilio
-func SendOTP(phone, _ string) error {
+func SendOTP(phone, _ string) (bool, int, error) {
 	if phone == "" {
-		return errors.New("identifier cannot be empty")
+		return false, 0, errors.New("identifier cannot be empty")
 	}
 
 	normalized := NormalizePhone(phone)
 
+	// Check our cooldown and validity states
+	if val, ok := otpSentStateMap.Load(normalized); ok {
+		state := val.(OTPState)
+		elapsed := time.Since(state.SentAt)
+		if elapsed < 2*time.Minute {
+			// Cooldown active, don't send a new OTP
+			remaining := 120 - int(elapsed.Seconds())
+			if remaining < 0 {
+				remaining = 0
+			}
+			return true, remaining, nil
+		}
+	}
+
 	// Rate limit check
 	if err := CheckRateLimit(normalized); err != nil {
-		return err
+		return false, 0, err
 	}
 
 	// Send OTP using Twilio Verify
 	if err := SendTwilioVerify(normalized); err != nil {
-		return err
+		return false, 0, err
 	}
 
-	return nil
+	// Store sent state
+	otpSentStateMap.Store(normalized, OTPState{
+		SentAt: time.Now(),
+	})
+
+	return false, 120, nil
 }
 
 // VerifyOTP parses the token "phone:otp" and checks it via Twilio
@@ -210,14 +234,53 @@ func VerifyOTP(token string) (string, error) {
 
 	normalized := NormalizePhone(phone)
 
-	// Development / Testing bypass code
-	if submitted == "123456" {
-		return normalized, nil
-	}
+
 
 	if err := CheckTwilioVerify(normalized, submitted); err != nil {
 		return "", err
 	}
 
+	otpSentStateMap.Delete(normalized)
 	return normalized, nil
+}
+
+// CheckCooldown returns (isCooldownActive, remainingSeconds) for a given identifier.
+func CheckCooldown(identifier string) (bool, int) {
+	normalized := identifier
+	if !strings.Contains(identifier, "@") {
+		normalized = NormalizePhone(identifier)
+	}
+
+	if val, ok := otpSentStateMap.Load(normalized); ok {
+		state := val.(OTPState)
+		elapsed := time.Since(state.SentAt)
+		if elapsed < 2*time.Minute {
+			remaining := 120 - int(elapsed.Seconds())
+			if remaining < 0 {
+				remaining = 0
+			}
+			return true, remaining
+		}
+	}
+	return false, 0
+}
+
+// RecordOTPStore records the current time as the last sent time for the identifier.
+func RecordOTPStore(identifier string) {
+	normalized := identifier
+	if !strings.Contains(identifier, "@") {
+		normalized = NormalizePhone(identifier)
+	}
+	otpSentStateMap.Store(normalized, OTPState{
+		SentAt: time.Now(),
+	})
+}
+
+// ClearCooldown clears the cooldown state for a given identifier.
+func ClearCooldown(identifier string) {
+	normalized := identifier
+	if !strings.Contains(identifier, "@") {
+		normalized = NormalizePhone(identifier)
+	}
+	otpSentStateMap.Delete(normalized)
 }

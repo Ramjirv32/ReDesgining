@@ -5,10 +5,11 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/booking"
+	bookingsvc "ticpin-backend/services/bookings"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
+	"ticpin-backend/services/payment"
 	"ticpin-backend/utils"
 	"time"
 
@@ -74,6 +75,35 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 
 			// 2. If it exists as "pending" and we are now confirming it (status "booked" or empty)
 			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
+				// Verify payment before updating status
+				if existing.GrandTotal > 0 {
+					if req.PaymentGateway == "razorpay" {
+						if req.PaymentID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+						}
+					} else if req.PaymentGateway == "cashfree" {
+						if req.OrderID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, existing.GrandTotal)
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+						}
+					}
+				}
+
 				now := time.Now()
 				config.DB.Model(&existing).Updates(map[string]interface{}{
 					"status":     "booked",
@@ -245,6 +275,35 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 
 	if booking.Status == "" {
 		booking.Status = "pending"
+	}
+
+	// Verify payment for new bookings if they are marked confirmed/booked immediately
+	if (booking.Status == "booked" || booking.Status == "confirmed") && grandTotal > 0 {
+		if req.PaymentGateway == "razorpay" {
+			if req.PaymentID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+			}
+			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		} else if req.PaymentGateway == "cashfree" {
+			if req.OrderID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+			}
+			ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, grandTotal)
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		}
 	}
 
 	// CRITICAL: Lock the time slot

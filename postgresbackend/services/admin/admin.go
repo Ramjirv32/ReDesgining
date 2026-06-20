@@ -2,29 +2,25 @@ package admin
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	otpService "ticpin-backend/services/otp"
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func Create(email, password, name, phone string) (*models.Admin, error) {
+func Create(email, name, phone string) (*models.Admin, error) {
 	var existing models.Admin
-	if err := config.DB.Where("email = ?", email).First(&existing).Error; err == nil {
+	if err := config.DB.Where("email = ? OR phone = ?", email, phone).First(&existing).Error; err == nil {
 		return nil, errors.New("admin already exists")
-	}
-
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, err
 	}
 
 	admin := models.Admin{
 		ID:        uuid.New().String(),
 		Email:     email,
-		Password:  string(hashed),
 		Name:      name,
 		Phone:     phone,
 		IsSuper:   true,
@@ -35,21 +31,6 @@ func Create(email, password, name, phone string) (*models.Admin, error) {
 	if err := config.DB.Create(&admin).Error; err != nil {
 		return nil, err
 	}
-
-	return &admin, nil
-}
-
-func Login(email, password string) (*models.Admin, error) {
-	var admin models.Admin
-	err := config.DB.Where("email = ?", email).First(&admin).Error
-	if err != nil {
-		return nil, errors.New("invalid credentials")
-	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(admin.Password), []byte(password)); err != nil {
-		return nil, errors.New("invalid credentials")
-	}
-
 	return &admin, nil
 }
 
@@ -70,5 +51,157 @@ func GetByPhone(phone string) (*models.Admin, error) {
 		return nil, err
 	}
 
+	return &admin, nil
+}
+
+func GetOrCreateByIdentifier(identifier string) (*models.Admin, error) {
+	isEmail := strings.Contains(identifier, "@")
+	var query string
+	if isEmail {
+		query = "email = ?"
+	} else {
+		query = "phone = ?"
+	}
+
+	var admin models.Admin
+	if err := config.DB.Where(query, identifier).First(&admin).Error; err == nil {
+		return &admin, nil
+	}
+
+	newAdmin := models.Admin{
+		ID:        uuid.New().String(),
+		IsSuper:   false,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	if isEmail {
+		newAdmin.Email = identifier
+		newAdmin.Name = strings.Split(identifier, "@")[0]
+	} else {
+		newAdmin.Phone = identifier
+		newAdmin.Name = identifier
+	}
+
+	if identifier == config.Cfg.AdminEmail || identifier == config.Cfg.AdminPhone {
+		newAdmin.IsSuper = true
+	}
+
+	if err := config.DB.Create(&newAdmin).Error; err != nil {
+		if config.IsDuplicateKeyError(err) {
+			if errRefetch := config.DB.Where(query, identifier).First(&admin).Error; errRefetch == nil {
+				return &admin, nil
+			}
+		}
+		return nil, err
+	}
+	return &newAdmin, nil
+}
+
+func SendOTP(identifier string) error {
+	isEmail := strings.Contains(identifier, "@")
+	var query string
+	if isEmail {
+		query = "email = ?"
+	} else {
+		query = "phone = ?"
+	}
+
+	var admin models.Admin
+	if err := config.DB.Where(query, identifier).First(&admin).Error; err != nil {
+		return errors.New("admin account not found")
+	}
+
+	targetID := identifier
+	if !isEmail {
+		targetID = otpService.NormalizePhone(identifier)
+	}
+
+	if isCooldown, remaining := otpService.CheckCooldown(targetID); isCooldown {
+		return fmt.Errorf("cooldown:Please wait %d seconds", remaining)
+	}
+
+	if err := otpService.CheckRateLimit(targetID); err != nil {
+		return err
+	}
+
+	if !isEmail {
+		normalized := otpService.NormalizePhone(identifier)
+		if err := otpService.SendTwilioVerify(normalized); err != nil {
+			fmt.Printf("Error sending Twilio Verify to admin: %v\n", err)
+			return err
+		}
+
+		admin.OTP = "TWILIO"
+		admin.OTPExpiry = time.Now().Add(10 * time.Minute)
+		admin.OTPSentAt = time.Now()
+
+		otpService.RecordOTPStore(normalized)
+		return config.DB.Save(&admin).Error
+	}
+
+	otp := config.GenerateOTP()
+	expiry := time.Now().Add(10 * time.Minute)
+	sentAt := time.Now()
+
+	admin.OTP = otp
+	admin.OTPExpiry = expiry
+	admin.OTPSentAt = sentAt
+
+	otpService.RecordOTPStore(identifier)
+
+	err := config.DB.Save(&admin).Error
+	if err != nil {
+		return err
+	}
+
+	return config.SendAdminOTP(identifier, otp)
+}
+
+func VerifyOTP(identifier, otp string) (*models.Admin, error) {
+	isEmail := strings.Contains(identifier, "@")
+	var query string
+	if isEmail {
+		query = "email = ?"
+	} else {
+		query = "phone = ?"
+	}
+
+	var admin models.Admin
+	if err := config.DB.Where(query, identifier).First(&admin).Error; err != nil {
+		return nil, errors.New("admin account not found")
+	}
+
+	if !isEmail {
+		normalized := otpService.NormalizePhone(identifier)
+		if err := otpService.CheckTwilioVerify(normalized, otp); err != nil {
+			return nil, err
+		}
+
+		admin.OTP = ""
+		admin.OTPExpiry = time.Time{}
+		otpService.ClearCooldown(normalized)
+
+		err := config.DB.Save(&admin).Error
+		if err != nil {
+			return nil, err
+		}
+		return &admin, nil
+	}
+
+	if admin.OTP != otp {
+		return nil, errors.New("invalid otp")
+	}
+	if !admin.OTPExpiry.IsZero() && time.Now().After(admin.OTPExpiry) {
+		return nil, errors.New("otp expired")
+	}
+
+	admin.OTP = ""
+	admin.OTPExpiry = time.Time{}
+	otpService.ClearCooldown(identifier)
+
+	err := config.DB.Save(&admin).Error
+	if err != nil {
+		return nil, err
+	}
 	return &admin, nil
 }

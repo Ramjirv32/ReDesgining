@@ -121,8 +121,8 @@ func DeletePANCard(publicID string) error {
 	return nil
 }
 
-// UploadAgreementPDF uploads the signed agreement PDF to Cloudinary and returns its secure URL.
-// The file is stored as a public raw resource under the "agreement_docs" folder.
+// UploadAgreementPDF uploads the signed agreement PDF to Cloudinary as an authenticated resource
+// and returns its PublicID.
 func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -131,6 +131,7 @@ func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, 
 	params := uploader.UploadParams{
 		Folder:       "agreement_docs",
 		ResourceType: "raw",
+		Type:         "authenticated",
 		PublicID:     fmt.Sprintf("agreement_%s_%s", organizerID, category),
 		Overwrite:    &overwrite,
 	}
@@ -140,6 +141,29 @@ func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, 
 		return "", fmt.Errorf("failed to upload agreement PDF: %w", err)
 	}
 
-	return result.SecureURL, nil
+	return result.PublicID, nil
 }
+
+// GenerateSignedAgreementURL generates a time-limited signed URL for viewing an agreement PDF
+func GenerateSignedAgreementURL(publicID string, expiresInMinutes int) (string, error) {
+	if expiresInMinutes <= 0 || expiresInMinutes > 60 {
+		expiresInMinutes = 5 // Default to 5 minutes
+	}
+
+	file, err := CloudinaryClient.File(publicID)
+	if err != nil {
+		return "", fmt.Errorf("failed to initialize file helper: %w", err)
+	}
+
+	file.DeliveryType = api.Authenticated
+	file.Config.URL.SignURL = true
+
+	url, err := file.String()
+	if err != nil {
+		return "", fmt.Errorf("failed to generate signed URL string: %w", err)
+	}
+
+	return url, nil
+}
+
 

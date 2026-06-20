@@ -18,7 +18,7 @@ func OrganizerRoutes(app *fiber.App) {
 	app.Post("/api/organizer/resend-otp", orgauth.ResendOTP)
 	app.Post("/api/organizer/logout", orgauth.Logout)
 
-	app.Get("/api/organizer/check-email", orgauth.CheckEmailExists)
+	app.Get("/api/organizer/check-email", middleware.RateLimit("auth"), orgauth.CheckEmailExists)
 	app.Get("/api/organizer/me", middleware.RequireAuth, orgmedia.GetOrganizerMe)
 
 	app.Get("/api/organizer/me/existing-setup", middleware.RequireAuth, orgver.GetMyExistingSetup)

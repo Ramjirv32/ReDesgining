@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"github.com/microcosm-cc/bluemonday"
 )
 
 var validate = validator.New()
@@ -34,8 +35,13 @@ func validateFutureDate(fl validator.FieldLevel) bool {
 		return false
 	}
 	
-	// Date must be today or in the future
-	today := time.Now().Truncate(24 * time.Hour)
+	// Date must be today or in the future in IST
+	loc, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		// Fallback to UTC if loading fails
+		loc = time.UTC
+	}
+	today := time.Now().In(loc).Truncate(24 * time.Hour)
 	return bookingDate.After(today) || bookingDate.Equal(today)
 }
 
@@ -183,9 +189,6 @@ type DiningRequest struct {
 }
 
 func SanitizeInput(input string) string {
-
-	input = regexp.MustCompile(`<[^>]*>`).ReplaceAllString(input, "")
-
-	input = strings.TrimSpace(input)
-	return input
+	p := bluemonday.StrictPolicy()
+	return strings.TrimSpace(p.Sanitize(input))
 }

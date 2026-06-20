@@ -100,27 +100,8 @@ func CascadeDeleteOrganizer(orgID string) error {
 			}
 		}
 
-		// 7. Delete slot locks
-		var locksDeleted int64
-		if len(eventIDs) > 0 {
-			res := tx.Where("reference_id IN ? AND type = ?", eventIDs, "event").Delete(&models.SlotLock{})
-			if res.Error == nil {
-				locksDeleted += res.RowsAffected
-			}
-		}
-		if len(playIDs) > 0 {
-			res := tx.Where("play_id IN ? AND type = ?", playIDs, "play").Delete(&models.SlotLock{})
-			if res.Error == nil {
-				locksDeleted += res.RowsAffected
-			}
-		}
-		if len(diningIDs) > 0 {
-			res := tx.Where("reference_id IN ? AND type = ?", diningIDs, "dining").Delete(&models.SlotLock{})
-			if res.Error == nil {
-				locksDeleted += res.RowsAffected
-			}
-		}
-		deletionLog["slot_locks_deleted"] = locksDeleted
+		// 7. Delete slot locks (handled automatically by Redis TTL)
+		deletionLog["slot_locks_deleted"] = int64(0)
 
 		// 8. Delete organizer profile
 		resProfile := tx.Where("organizer_id = ?", orgID).Delete(&models.OrganizerProfile{})

@@ -2,10 +2,8 @@ package event
 
 import (
 	"net/url"
-	"time"
 	"ticpin-backend/cache"
-	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/booking"
+	bookingsvc "ticpin-backend/services/bookings"
 	eventservice "ticpin-backend/services/event"
 
 	"github.com/gofiber/fiber/v2"
@@ -40,19 +38,11 @@ func GetEventByID(c *fiber.Ctx) error {
 	}
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("event", id); ok {
-		if eventObj, ok := cached.(*models.Event); ok {
-			if eventObj.EventEndDate != nil && eventObj.EventEndDate.Before(time.Now()) {
-				return c.Status(404).JSON(fiber.Map{"error": "Event has ended"})
-			}
-		}
 		return c.JSON(cached)
 	}
 	event, err := eventservice.GetByID(id, false)
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
-	}
-	if event.EventEndDate != nil && event.EventEndDate.Before(time.Now()) {
-		return c.Status(404).JSON(fiber.Map{"error": "Event has ended"})
 	}
 	cm.SetEntity("event", id, event, cache.TTLMedium)
 	return c.Status(fiber.StatusOK).JSON(event)

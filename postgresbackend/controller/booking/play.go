@@ -7,11 +7,12 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/booking"
+	bookingsvc "ticpin-backend/services/bookings"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
 	playservice "ticpin-backend/services/play"
+	"ticpin-backend/services/payment"
 	"ticpin-backend/utils"
 	"time"
 
@@ -184,6 +185,35 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 								"discount_amount": existing.OrderAmount,
 								"status":          "booked",
 							})
+						}
+					}
+				}
+
+				// If not a Ticpass booking and grandTotal > 0, verify payment
+				if existing.GrandTotal > 0 {
+					if req.PaymentGateway == "razorpay" {
+						if req.PaymentID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+						}
+					} else if req.PaymentGateway == "cashfree" {
+						if req.OrderID == "" {
+							return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+						}
+						ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+						if err != nil || !ok {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+						}
+						okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, existing.GrandTotal)
+						if err != nil || !okAmount {
+							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
 					}
 				}
@@ -391,7 +421,17 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		Date:           req.Date,
 		Slot:           req.Slot,
 		Duration:       duration,
-		Tickets:        req.Tickets,
+		Tickets: func() []models.PlayBookingTicket {
+			pTickets := make([]models.PlayBookingTicket, len(req.Tickets))
+			for i, t := range req.Tickets {
+				pTickets[i] = models.PlayBookingTicket{
+					Category: t.Category,
+					Price:    t.Price,
+					Quantity: t.Quantity,
+				}
+			}
+			return pTickets
+		}(),
 		OrderAmount:    req.OrderAmount,
 		BookingFee:     req.BookingFee,
 		DiscountAmount: discountAmount,
@@ -408,6 +448,35 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	}
 	if booking.Status == "" {
 		booking.Status = "booked"
+	}
+
+	// Verify payment for new bookings if they are marked confirmed/booked immediately
+	if (booking.Status == "booked" || booking.Status == "confirmed") && grandTotal > 0 {
+		if req.PaymentGateway == "razorpay" {
+			if req.PaymentID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
+			}
+			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		} else if req.PaymentGateway == "cashfree" {
+			if req.OrderID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+			}
+			ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, grandTotal)
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		}
 	}
 
 	// Only decrement Ticpass turf benefit if the booking is immediately confirmed/booked

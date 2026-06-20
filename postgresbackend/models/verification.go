@@ -11,7 +11,6 @@ type EmailChangeVerification struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-
 type RoleStatus struct {
 	Status           string `json:"status"`
 	ProfileCompleted bool   `json:"profile_completed"`
@@ -21,15 +20,6 @@ type RoleVerifications struct {
 	Event  RoleStatus `json:"event"`
 	Play   RoleStatus `json:"play"`
 	Dining RoleStatus `json:"dining"`
-}
-
-type OrganizerVerification struct {
-	ID          string            `gorm:"primaryKey;type:varchar(36)" json:"id"`
-	OrganizerID string            `gorm:"uniqueIndex;type:varchar(36)" json:"organizer_id"`
-	PanVerified bool              `json:"pan_verified"`
-	Roles       RoleVerifications `gorm:"serializer:json;type:jsonb" json:"roles"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	UpdatedAt   time.Time         `json:"updatedAt"`
 }
 
 type GSTAccount struct {
@@ -51,50 +41,24 @@ type BankDetails struct {
 	City            string `json:"city"`
 }
 
-type PlayVerification struct {
-	ID              string       `gorm:"primaryKey;type:varchar(36)" json:"id"`
-	OrganizerID     string       `gorm:"index;type:varchar(36)" json:"organizer_id"`
-	OrgType         string       `gorm:"type:varchar(255)" json:"org_type"`
-	PanNumber       string       `gorm:"type:varchar(20)" json:"pan_number"`
-	PanName         string       `gorm:"type:varchar(255)" json:"pan_name"`
-	PanCardURL      string       `gorm:"type:text" json:"pan_card_url"`
-	GSTAccounts     []GSTAccount `gorm:"serializer:json;type:jsonb" json:"gst_accounts"`
-	Bank            BankDetails  `gorm:"serializer:json;type:jsonb" json:"bank_details"`
-	BackupEmail     string       `gorm:"type:varchar(255)" json:"backup_email"`
-	AgreementSigned bool         `json:"agreement_signed"`
-	Status          string       `gorm:"type:varchar(50)" json:"status"`
-	CreatedAt       time.Time    `json:"createdAt"`
-	UpdatedAt       time.Time    `json:"updatedAt"`
+type OrganizerVerification struct {
+	ID              string            `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID     string            `gorm:"uniqueIndex;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	OrgType         string            `gorm:"type:varchar(255)" json:"org_type"`
+	PanNumber       string            `gorm:"type:varchar(20)" json:"pan_number"`
+	PanName         string            `gorm:"type:varchar(255)" json:"pan_name"`
+	PanCardURL      string            `gorm:"type:text" json:"pan_card_url"`
+	GSTAccounts     []GSTAccount      `gorm:"serializer:json;type:jsonb" json:"gst_accounts"`
+	Bank            BankDetails       `gorm:"serializer:json;type:jsonb" json:"bank_details"`
+	BackupEmail     string            `gorm:"type:varchar(255)" json:"backup_email"`
+	AgreementSigned bool              `gorm:"type:boolean;default:false" json:"agreement_signed"`
+	Status          string            `gorm:"type:varchar(50);default:'pending'" json:"status"`
+	PanVerified     bool              `gorm:"type:boolean;default:false" json:"pan_verified"`
+	Roles           RoleVerifications `gorm:"serializer:json;type:jsonb" json:"roles"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
 }
 
-type EventVerification struct {
-	ID              string       `gorm:"primaryKey;type:varchar(36)" json:"id"`
-	OrganizerID     string       `gorm:"index;type:varchar(36)" json:"organizer_id"`
-	OrgType         string       `gorm:"type:varchar(255)" json:"org_type"`
-	PanNumber       string       `gorm:"type:varchar(20)" json:"pan_number"`
-	PanName         string       `gorm:"type:varchar(255)" json:"pan_name"`
-	PanCardURL      string       `gorm:"type:text" json:"pan_card_url"`
-	GSTAccounts     []GSTAccount `gorm:"serializer:json;type:jsonb" json:"gst_accounts"`
-	Bank            BankDetails  `gorm:"serializer:json;type:jsonb" json:"bank_details"`
-	BackupEmail     string       `gorm:"type:varchar(255)" json:"backup_email"`
-	AgreementSigned bool         `json:"agreement_signed"`
-	Status          string       `gorm:"type:varchar(50)" json:"status"`
-	CreatedAt       time.Time    `json:"createdAt"`
-	UpdatedAt       time.Time    `json:"updatedAt"`
-}
-
-type DiningVerification struct {
-	ID              string       `gorm:"primaryKey;type:varchar(36)" json:"id"`
-	OrganizerID     string       `gorm:"index;type:varchar(36)" json:"organizer_id"`
-	OrgType         string       `gorm:"type:varchar(255)" json:"org_type"`
-	PanNumber       string       `gorm:"type:varchar(20)" json:"pan_number"`
-	PanName         string       `gorm:"type:varchar(255)" json:"pan_name"`
-	PanCardURL      string       `gorm:"type:text" json:"pan_card_url"`
-	GSTAccounts     []GSTAccount `gorm:"serializer:json;type:jsonb" json:"gst_accounts"`
-	Bank            BankDetails  `gorm:"serializer:json;type:jsonb" json:"bank_details"`
-	BackupEmail     string       `gorm:"type:varchar(255)" json:"backup_email"`
-	AgreementSigned bool         `json:"agreement_signed"`
-	Status          string       `gorm:"type:varchar(50)" json:"status"`
-	CreatedAt       time.Time    `json:"createdAt"`
-	UpdatedAt       time.Time    `json:"updatedAt"`
-}
+type PlayVerification = OrganizerVerification
+type EventVerification = OrganizerVerification
+type DiningVerification = OrganizerVerification

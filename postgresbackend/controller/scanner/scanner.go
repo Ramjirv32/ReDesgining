@@ -9,7 +9,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizer"
+	organizersvc "ticpin-backend/services/organizers"
 	otpService "ticpin-backend/services/otp"
 	"time"
 
@@ -249,8 +249,8 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			}
 		}
 
-		// Validate key (with "123456" master bypass)
-		if inputPassword != "123456" && inputPassword != verifier.Password {
+		// Validate key
+		if inputPassword != verifier.Password {
 			return c.Status(400).JSON(fiber.Map{"error": "invalid verifier password key"})
 		}
 

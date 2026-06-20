@@ -9,8 +9,9 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingservice "ticpin-backend/services/booking"
+	bookingservice "ticpin-backend/services/bookings"
 	passservice "ticpin-backend/services/pass"
+	paymentsvc "ticpin-backend/services/payment"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -42,11 +43,13 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 		EventName string `json:"event_name"`
 		Data      struct {
 			Order struct {
-				OrderID string `json:"order_id"`
+				OrderID     string  `json:"order_id"`
+				OrderAmount float64 `json:"order_amount"`
 			} `json:"order"`
 			Payment struct {
 				CFPaymentID   interface{} `json:"cf_payment_id"`
 				PaymentStatus string      `json:"payment_status"`
+				PaymentAmount float64     `json:"payment_amount"`
 			} `json:"payment"`
 		} `json:"data"`
 	}
@@ -66,14 +69,31 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no order_id"})
 	}
 
+	// Idempotency check: process exactly once
+	if paymentsvc.IsWebhookProcessed(orderID) {
+		fmt.Printf("DEBUG: Duplicate Cashfree webhook detected and ignored for Order: %s\n", orderID)
+		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "duplicate webhook"})
+	}
+	paymentsvc.MarkWebhookProcessed(orderID)
+
+	paidAmount := payload.Data.Payment.PaymentAmount
+	if paidAmount <= 0 {
+		paidAmount = payload.Data.Order.OrderAmount
+	}
+
 	// Handle pass creation if it's a pass payment
 	if status == "SUCCESS" {
 		if strings.HasPrefix(orderID, "pass_") {
 			parts := strings.Split(orderID, "_")
 			if len(parts) >= 2 {
 				userID := parts[1]
+				if paidAmount < passservice.PassPrice-0.01 || paidAmount > passservice.PassPrice+0.01 {
+					fmt.Printf("WARNING: Cashfree Pass price mismatch. Paid: %f, Expected: %f\n", paidAmount, passservice.PassPrice)
+					return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "payment amount mismatch"})
+				}
 				_, err := passservice.Apply(userID, orderID, "", orderID, models.TicpinPass{
 					Status: "active",
+					Price:  paidAmount,
 				})
 				if err != nil {
 					fmt.Printf("DEBUG: Error creating pass from cashfree webhook: %v\n", err)
@@ -113,6 +133,39 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	}
 
 	for _, t := range tables {
+		if newStatus == "booked" {
+			var expectedAmount float64
+			var found bool
+			switch t.category {
+			case "play":
+				var b models.PlayBooking
+				if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+					expectedAmount = b.GrandTotal
+					found = true
+				}
+			case "events":
+				var b models.Booking
+				if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+					expectedAmount = b.GrandTotal
+					found = true
+				}
+			case "dining":
+				var b models.DiningBooking
+				if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&b).Error; err == nil {
+					expectedAmount = b.GrandTotal
+					found = true
+				}
+			}
+
+			if found {
+				if paidAmount < expectedAmount-1.0 || paidAmount > expectedAmount+1.0 {
+					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
+					config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
+					continue
+				}
+			}
+		}
+
 		fieldsToUpdate := make(map[string]interface{})
 		for k, v := range updateFields {
 			fieldsToUpdate[k] = v

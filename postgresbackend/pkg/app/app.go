@@ -69,11 +69,12 @@ func InitApp() *fiber.App {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
-		if err := config.DB.AutoMigrate(&models.Verifier{}, &models.VerifiedBooking{}); err != nil {
-			stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
-		} else {
-			stdlog.Println("✓ Scanner database schema migrated successfully")
-		}
+		if os.Getenv("SKIP_MIGRATIONS") != "true" {
+			if err := config.DB.AutoMigrate(&models.Verifier{}, &models.VerifiedBooking{}); err != nil {
+				stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
+			} else {
+				stdlog.Println("✓ Scanner database schema migrated successfully")
+			}
 
 		// Targeted migration: add agreement_pdf_url to organizer_setups if missing
 		if err := config.DB.AutoMigrate(&models.OrganizerSetup{}); err != nil {
@@ -82,7 +83,118 @@ func InitApp() *fiber.App {
 			stdlog.Println("✓ OrganizerSetup schema migrated (agreement_pdf_url)")
 		}
 
+		// Relational event schemas migration
+		if err := config.DB.AutoMigrate(
+			&models.Event{},
+			&models.FAQ{},
+			&models.ContactPerson{},
+			&models.SalesContact{},
+			&models.EventGuide{},
+			&models.Artist{},
+			&models.TicketCategory{},
+			&models.PaymentDetails{},
+		); err != nil {
+			stdlog.Printf("[WARN] Event tables migration error: %v", err)
+		} else {
+			stdlog.Println("✓ Event relational tables migrated successfully")
+		}
+		// Relational play schemas migration
+		if err := config.DB.AutoMigrate(
+			&models.Play{},
+			&models.Court{},
+			&models.PlayGuide{},
+			&models.PlayPricingPlan{},
+			&models.PlayCustomAvailability{},
+			&models.PlayFAQ{},
+			&models.PlayPaymentDetails{},
+			&models.PlayContactPerson{},
+			&models.PlaySalesContact{},
+		); err != nil {
+			stdlog.Printf("[WARN] Play tables migration error: %v", err)
+		} else {
+			stdlog.Println("✓ Play relational tables migrated successfully")
+		}
 
+		// Relational dining schemas migration
+		if err := config.DB.AutoMigrate(
+			&models.Dining{},
+			&models.DiningGuide{},
+			&models.DiningFAQ{},
+			&models.DiningPaymentDetails{},
+			&models.DiningContactPerson{},
+			&models.DiningSalesContact{},
+		); err != nil {
+			stdlog.Printf("[WARN] Dining tables migration error: %v", err)
+		} else {
+			stdlog.Println("✓ Dining relational tables migrated successfully")
+		}
+
+		// Relational coupon schemas migration
+		if err := config.DB.AutoMigrate(
+			&models.Coupon{},
+			&models.CouponUsage{},
+		); err != nil {
+			stdlog.Printf("[WARN] Coupon tables migration error: %v", err)
+		}
+
+		// Relational booking and user normalization migration
+		if err := config.DB.AutoMigrate(
+			&models.User{},
+			&models.Admin{},
+			&models.Booking{},
+			&models.BookingTicket{},
+			&models.PlayBooking{},
+			&models.PlayBookingTicket{},
+			&models.DiningBooking{},
+			&models.TicpinPass{},
+			&models.PassBenefit{},
+			&models.Organizer{},
+			&models.OrganizerSetup{},
+			&models.OrganizerProfile{},
+			&models.Play{},
+			&models.Court{},
+			&models.PlayGuide{},
+			&models.PlayPricingPlan{},
+			&models.PlayCustomAvailability{},
+			&models.PlayFAQ{},
+			&models.PlayPaymentDetails{},
+			&models.PlayContactPerson{},
+			&models.PlaySalesContact{},
+			&models.Dining{},
+			&models.DiningGuide{},
+			&models.DiningFAQ{},
+			&models.DiningPaymentDetails{},
+			&models.DiningContactPerson{},
+			&models.DiningSalesContact{},
+			&models.Coupon{},
+			&models.CouponUsage{},
+			&models.EventOffer{},
+			&models.AuditLog{},
+			&models.MediaLog{},
+			&models.ChatMessage{},
+			&models.ChatSession{},
+			&models.ChatQuestion{},
+			&models.Donation{},
+			&models.EventReservation{},
+			&models.ReservationTicket{},
+			&models.TicketQRToken{},
+			&models.OrganizerVerification{},
+			&models.EmailChangeVerification{},
+			&models.OrganizerMobileChangeLog{},
+			&models.OrganizerEmailChangeLog{},
+			&models.MobileChangeVerification{},
+			&models.UserLike{},
+			&models.Profile{},
+			&models.Notification{},
+			&models.UserNotification{},
+			&models.Verifier{},
+			&models.VerifiedBooking{},
+		); err != nil {
+			stdlog.Printf("[WARN] Normalization tables migration error: %v", err)
+		} else {
+			stdlog.Println("✓ Normalized tables migrated successfully")
+		}
+		}
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
 		// If you need to run migrations, do so manually with a migration tool

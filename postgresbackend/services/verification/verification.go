@@ -224,45 +224,36 @@ func CreateOrganizerVerification(organizerID string) error {
 	return config.DB.Create(&v).Error
 }
 
-func SubmitDiningVerification(v *models.DiningVerification) error {
+func submitUnifiedVerification(v *models.OrganizerVerification, role string) error {
+	var existing models.OrganizerVerification
+	err := config.DB.Where("organizer_id = ?", v.OrganizerID).First(&existing).Error
+	if err == nil {
+		existing.OrgType = v.OrgType
+		existing.PanNumber = v.PanNumber
+		existing.PanName = v.PanName
+		existing.PanCardURL = v.PanCardURL
+		existing.GSTAccounts = v.GSTAccounts
+		existing.Bank = v.Bank
+		existing.BackupEmail = v.BackupEmail
+		existing.AgreementSigned = v.AgreementSigned
+		existing.Status = "pending"
+		existing.UpdatedAt = time.Now()
+		
+		switch role {
+		case "event":
+			existing.Roles.Event.Status = "pending"
+		case "play":
+			existing.Roles.Play.Status = "pending"
+		case "dining":
+			existing.Roles.Dining.Status = "pending"
+		}
+		return config.DB.Save(&existing).Error
+	}
+
 	v.ID = uuid.New().String()
 	v.Status = "pending"
 	v.CreatedAt = time.Now()
 	v.UpdatedAt = time.Now()
-	if err := config.DB.Create(v).Error; err != nil {
-		return err
-	}
-	return setRolePending(v.OrganizerID, "dining")
-}
-
-func SubmitPlayVerification(v *models.PlayVerification) error {
-	v.ID = uuid.New().String()
-	v.Status = "pending"
-	v.CreatedAt = time.Now()
-	v.UpdatedAt = time.Now()
-	if err := config.DB.Create(v).Error; err != nil {
-		return err
-	}
-	return setRolePending(v.OrganizerID, "play")
-}
-
-func SubmitEventVerification(v *models.EventVerification) error {
-	v.ID = uuid.New().String()
-	v.Status = "pending"
-	v.CreatedAt = time.Now()
-	v.UpdatedAt = time.Now()
-	if err := config.DB.Create(v).Error; err != nil {
-		return err
-	}
-	return setRolePending(v.OrganizerID, "event")
-}
-
-func setRolePending(organizerID string, role string) error {
-	var v models.OrganizerVerification
-	if err := config.DB.Where("organizer_id = ?", organizerID).First(&v).Error; err != nil {
-		return err
-	}
-
 	switch role {
 	case "event":
 		v.Roles.Event.Status = "pending"
@@ -271,7 +262,17 @@ func setRolePending(organizerID string, role string) error {
 	case "dining":
 		v.Roles.Dining.Status = "pending"
 	}
+	return config.DB.Create(v).Error
+}
 
-	v.UpdatedAt = time.Now()
-	return config.DB.Save(&v).Error
+func SubmitDiningVerification(v *models.DiningVerification) error {
+	return submitUnifiedVerification(v, "dining")
+}
+
+func SubmitPlayVerification(v *models.PlayVerification) error {
+	return submitUnifiedVerification(v, "play")
+}
+
+func SubmitEventVerification(v *models.EventVerification) error {
+	return submitUnifiedVerification(v, "event")
 }

@@ -30,10 +30,50 @@ func GetProfile(c *fiber.Ctx) error {
 	return c.JSON(p)
 }
 
+type UpdateProfileRequest struct {
+	Name                    string                         `json:"name"`
+	Address                 string                         `json:"address"`
+	Street                  string                         `json:"street"`
+	City                    string                         `json:"city"`
+	District                string                         `json:"district"`
+	State                   string                         `json:"state"`
+	Country                 string                         `json:"country"`
+	Pincode                 string                         `json:"pincode"`
+	Lat                     float64                        `json:"lat"`
+	Lng                     float64                        `json:"lng"`
+	GPS                     models.GPS                     `json:"gps"`
+	DOB                     string                         `json:"dob"`
+	Gender                  string                         `json:"gender"`
+	PreferredLanguage       string                         `json:"preferredLanguage"`
+	NotificationPreferences models.NotificationPreferences `json:"notificationPreferences"`
+	Email                   string                         `json:"email"`
+	Phone                   string                         `json:"phone"`
+}
+
 func UpdateProfile(c *fiber.Ctx) error {
-	var p models.Profile
-	if err := c.BodyParser(&p); err != nil {
+	var req UpdateProfileRequest
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	p := models.Profile{
+		Name:                    req.Name,
+		Address:                 req.Address,
+		Street:                  req.Street,
+		City:                    req.City,
+		District:                req.District,
+		State:                   req.State,
+		Country:                 req.Country,
+		Pincode:                 req.Pincode,
+		Lat:                     req.Lat,
+		Lng:                     req.Lng,
+		GPS:                     req.GPS,
+		DOB:                     req.DOB,
+		Gender:                  req.Gender,
+		PreferredLanguage:       req.PreferredLanguage,
+		NotificationPreferences: req.NotificationPreferences,
+		Email:                   req.Email,
+		Phone:                   req.Phone,
 	}
 
 	if err := profilesvc.Update(c.Params("userId"), &p); err != nil {

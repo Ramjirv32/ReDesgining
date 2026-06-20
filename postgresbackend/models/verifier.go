@@ -5,16 +5,16 @@ import (
 )
 
 type Verifier struct {
-	Phone       string    `gorm:"primaryKey;type:varchar(20)" json:"phone"`
-	OrganizerID string    `gorm:"type:varchar(36);index" json:"organizerId"`
+	Phone       string    `gorm:"primaryKey;type:varchar(20);not null" json:"phone"`
+	OrganizerID string    `gorm:"type:varchar(36);index;not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizerId"`
 	Gate        string    `gorm:"type:varchar(100)" json:"gate"`
-	Password    string    `gorm:"type:varchar(20)" json:"password"`
-	CreatedAt   time.Time `json:"createdAt"`
+	Password    string    `gorm:"type:varchar(255);not null" json:"-"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"createdAt"`
 }
 
 type VerifiedBooking struct {
 	ID            uint       `gorm:"primaryKey;autoIncrement" json:"id"`
-	BookingID     string     `gorm:"type:varchar(50);index" json:"bookingId"`
+	BookingID     string     `gorm:"type:varchar(50);index;not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"bookingId"`
 	EventID       string     `gorm:"type:varchar(50)" json:"eventId"`
 	EventName     string     `gorm:"type:varchar(255)" json:"eventName"`
 	OrganizerID   string     `gorm:"type:varchar(50)" json:"organizerId"`

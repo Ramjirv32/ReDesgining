@@ -15,6 +15,12 @@ type TriggerPayoutRequest struct {
 	BookingIDs []string `json:"booking_ids"`
 }
 
+type PayoutStats struct {
+	TotalCount  int64   `gorm:"column:total_count"`
+	TotalAmount float64 `gorm:"column:total_amount"`
+	NetPayout   float64 `gorm:"column:net_payout"`
+}
+
 func getOrgItems(organizerID string) ([]string, []string, []string) {
 	var eventIDs, playIDs, diningIDs []string
 
@@ -44,6 +50,16 @@ func GetPayoutsList(c *fiber.Ctx) error {
 	filterType := c.Query("filter", "all")
 	categoryFilter := c.Query("category", "all")
 	itemID := c.Query("item_id", "")
+
+	limit := c.QueryInt("limit", 50)
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	page := c.QueryInt("page", 1)
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
 
 	eventIDs, playIDs, diningIDs := getOrgItems(authOrgID)
 
@@ -108,7 +124,7 @@ func GetPayoutsList(c *fiber.Ctx) error {
 		}
 
 		q := tx.Where(idField+" IN ?", matchIDs).
-			Where("status IN ?", []string{"booked", "confirmed", "cancelled"})
+			Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"})
 
 		if dateFilterQuery != "" {
 			q = q.Where(dateFilterQuery, dateFilterArgs...)
@@ -120,7 +136,7 @@ func GetPayoutsList(c *fiber.Ctx) error {
 
 	if (categoryFilter == "all" || categoryFilter == "event") && len(eventIDs) > 0 {
 		var eb []models.Booking
-		buildQuery(config.DB, "event_id", eventIDs).Find(&eb)
+		buildQuery(config.DB, "event_id", eventIDs).Limit(limit).Offset(offset).Find(&eb)
 		for _, b := range eb {
 			allBookings = append(allBookings, structToMap(b, "event"))
 		}
@@ -128,7 +144,7 @@ func GetPayoutsList(c *fiber.Ctx) error {
 
 	if (categoryFilter == "all" || categoryFilter == "play") && len(playIDs) > 0 {
 		var pb []models.PlayBooking
-		buildQuery(config.DB, "play_id", playIDs).Find(&pb)
+		buildQuery(config.DB, "play_id", playIDs).Limit(limit).Offset(offset).Find(&pb)
 		for _, b := range pb {
 			allBookings = append(allBookings, structToMap(b, "play"))
 		}
@@ -136,7 +152,7 @@ func GetPayoutsList(c *fiber.Ctx) error {
 
 	if (categoryFilter == "all" || categoryFilter == "dining") && len(diningIDs) > 0 {
 		var db []models.DiningBooking
-		buildQuery(config.DB, "dining_id", diningIDs).Find(&db)
+		buildQuery(config.DB, "dining_id", diningIDs).Limit(limit).Offset(offset).Find(&db)
 		for _, b := range db {
 			allBookings = append(allBookings, structToMap(b, "dining"))
 		}
@@ -176,102 +192,114 @@ func TriggerPayout(c *fiber.Ctx) error {
 		totalAmount = 0
 		netPayout = 0
 
+		// 1. Bulk Update Events Payout Status
 		if len(eventIDs) > 0 {
-			var bookings []models.Booking
-			q := tx.Where("id IN ?", req.BookingIDs).Where("event_id IN ?", eventIDs).
-				Where("status IN ?", []string{"booked", "confirmed", "cancelled"}).
+			var stats PayoutStats
+			qStats := tx.Model(&models.Booking{}).
+				Select("COUNT(*) as total_count, COALESCE(SUM(grand_total), 0) as total_amount, COALESCE(SUM(grand_total * ?), 0) as net_payout", 1-commissionRate).
+				Where("id IN ?", req.BookingIDs).Where("event_id IN ?", eventIDs).
+				Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
 				Where("payout_processed = ? OR payout_processed IS NULL", false).
-				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"})
+				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+				Where("grand_total > 0")
 
-			if err := q.Find(&bookings).Error; err != nil {
+			if err := qStats.Scan(&stats).Error; err != nil {
 				return err
 			}
 
-			for i := range bookings {
-				gt := bookings[i].GrandTotal
-				if gt <= 0 {
-					continue
-				}
-				net := gt * (1 - commissionRate)
-				totalAmount += gt
-				netPayout += net
-				totalUpdated++
-
-				err := tx.Model(&bookings[i]).Updates(map[string]interface{}{
-					"payout_status":       "pending_approval",
-					"payout_requested_at": now,
-					"commission_rate":     commissionRate,
-					"net_payout":          net,
-				}).Error
+			if stats.TotalCount > 0 {
+				err := tx.Model(&models.Booking{}).
+					Where("id IN ?", req.BookingIDs).Where("event_id IN ?", eventIDs).
+					Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
+					Where("payout_processed = ? OR payout_processed IS NULL", false).
+					Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+					Where("grand_total > 0").
+					Updates(map[string]interface{}{
+						"payout_status":       "pending_approval",
+						"payout_requested_at": now,
+						"commission_rate":     commissionRate,
+						"net_payout":          gorm.Expr("grand_total * ?", 1-commissionRate),
+					}).Error
 				if err != nil {
 					return err
 				}
+				totalAmount += stats.TotalAmount
+				netPayout += stats.NetPayout
+				totalUpdated += stats.TotalCount
 			}
 		}
 
+		// 2. Bulk Update Play Bookings Payout Status
 		if len(playIDs) > 0 {
-			var bookings []models.PlayBooking
-			q := tx.Where("id IN ?", req.BookingIDs).Where("play_id IN ?", playIDs).
-				Where("status IN ?", []string{"booked", "confirmed", "cancelled"}).
+			var stats PayoutStats
+			qStats := tx.Model(&models.PlayBooking{}).
+				Select("COUNT(*) as total_count, COALESCE(SUM(grand_total), 0) as total_amount, COALESCE(SUM(grand_total * ?), 0) as net_payout", 1-commissionRate).
+				Where("id IN ?", req.BookingIDs).Where("play_id IN ?", playIDs).
+				Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
 				Where("payout_processed = ? OR payout_processed IS NULL", false).
-				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"})
+				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+				Where("grand_total > 0")
 
-			if err := q.Find(&bookings).Error; err != nil {
+			if err := qStats.Scan(&stats).Error; err != nil {
 				return err
 			}
 
-			for i := range bookings {
-				gt := bookings[i].GrandTotal
-				if gt <= 0 {
-					continue
-				}
-				net := gt * (1 - commissionRate)
-				totalAmount += gt
-				netPayout += net
-				totalUpdated++
-
-				err := tx.Model(&bookings[i]).Updates(map[string]interface{}{
-					"payout_status":       "pending_approval",
-					"payout_requested_at": now,
-					"commission_rate":     commissionRate,
-					"net_payout":          net,
-				}).Error
+			if stats.TotalCount > 0 {
+				err := tx.Model(&models.PlayBooking{}).
+					Where("id IN ?", req.BookingIDs).Where("play_id IN ?", playIDs).
+					Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
+					Where("payout_processed = ? OR payout_processed IS NULL", false).
+					Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+					Where("grand_total > 0").
+					Updates(map[string]interface{}{
+						"payout_status":       "pending_approval",
+						"payout_requested_at": now,
+						"commission_rate":     commissionRate,
+						"net_payout":          gorm.Expr("grand_total * ?", 1-commissionRate),
+					}).Error
 				if err != nil {
 					return err
 				}
+				totalAmount += stats.TotalAmount
+				netPayout += stats.NetPayout
+				totalUpdated += stats.TotalCount
 			}
 		}
 
+		// 3. Bulk Update Dining Bookings Payout Status
 		if len(diningIDs) > 0 {
-			var bookings []models.DiningBooking
-			q := tx.Where("id IN ?", req.BookingIDs).Where("dining_id IN ?", diningIDs).
-				Where("status IN ?", []string{"booked", "confirmed", "cancelled"}).
+			var stats PayoutStats
+			qStats := tx.Model(&models.DiningBooking{}).
+				Select("COUNT(*) as total_count, COALESCE(SUM(grand_total), 0) as total_amount, COALESCE(SUM(grand_total * ?), 0) as net_payout", 1-commissionRate).
+				Where("id IN ?", req.BookingIDs).Where("dining_id IN ?", diningIDs).
+				Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
 				Where("payout_processed = ? OR payout_processed IS NULL", false).
-				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"})
+				Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+				Where("grand_total > 0")
 
-			if err := q.Find(&bookings).Error; err != nil {
+			if err := qStats.Scan(&stats).Error; err != nil {
 				return err
 			}
 
-			for i := range bookings {
-				gt := bookings[i].GrandTotal
-				if gt <= 0 {
-					continue
-				}
-				net := gt * (1 - commissionRate)
-				totalAmount += gt
-				netPayout += net
-				totalUpdated++
-
-				err := tx.Model(&bookings[i]).Updates(map[string]interface{}{
-					"payout_status":       "pending_approval",
-					"payout_requested_at": now,
-					"commission_rate":     commissionRate,
-					"net_payout":          net,
-				}).Error
+			if stats.TotalCount > 0 {
+				err := tx.Model(&models.DiningBooking{}).
+					Where("id IN ?", req.BookingIDs).Where("dining_id IN ?", diningIDs).
+					Where("status IN ?", []string{"booked", "confirmed", "cancelled", "checked_in", "refunded"}).
+					Where("payout_processed = ? OR payout_processed IS NULL", false).
+					Where("payout_status NOT IN ?", []string{"pending_approval", "approved"}).
+					Where("grand_total > 0").
+					Updates(map[string]interface{}{
+						"payout_status":       "pending_approval",
+						"payout_requested_at": now,
+						"commission_rate":     commissionRate,
+						"net_payout":          gorm.Expr("grand_total * ?", 1-commissionRate),
+					}).Error
 				if err != nil {
 					return err
 				}
+				totalAmount += stats.TotalAmount
+				netPayout += stats.NetPayout
+				totalUpdated += stats.TotalCount
 			}
 		}
 

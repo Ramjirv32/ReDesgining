@@ -5,7 +5,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	"ticpin-backend/services/organizer"
+	"ticpin-backend/services/organizers"
 
 	"github.com/gofiber/fiber/v2"
 )

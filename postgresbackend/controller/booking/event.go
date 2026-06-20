@@ -7,7 +7,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/booking"
+	bookingsvc "ticpin-backend/services/bookings"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
@@ -189,17 +189,154 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	var grandTotal float64
 	var ticpassApplied bool
 
+	// 1. Fetch event to verify prices (outside txn)
+	var event models.Event
+	if err := config.DB.Where("id = ?", req.EventID).First(&event).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+
+	// Reconstruct ticket categories from layout if layout-based
+	ticketCategories := event.TicketCategories
+	if event.IsLayoutBased && event.LayoutJSON != "" {
+		var layout struct {
+			Elements []struct {
+				Type        string  `json:"type"`
+				SectionType string  `json:"sectionType"`
+				Name        string  `json:"name"`
+				Price       float64 `json:"price"`
+				Capacity    int     `json:"capacity"`
+			} `json:"elements"`
+		}
+		if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
+			var extractedCategories []models.TicketCategory
+			for _, el := range layout.Elements {
+				if el.Type == "section" && el.SectionType == "class" {
+					name := el.Name
+					if name == "" {
+						name = "Unnamed Section"
+					}
+					extractedCategories = append(extractedCategories, models.TicketCategory{
+						Name:     name,
+						Price:    el.Price,
+						Capacity: el.Capacity,
+					})
+				}
+			}
+			if len(extractedCategories) > 0 {
+				ticketCategories = extractedCategories
+			}
+		}
+	}
+
+	// Verify subtotal (OrderAmount) against database prices
+	var expectedSubtotal float64
+	for _, reqTicket := range req.Tickets {
+		found := false
+		for _, tc := range ticketCategories {
+			if tc.Name == reqTicket.Category {
+				expectedSubtotal += tc.Price * float64(reqTicket.Quantity)
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("invalid ticket category: %s", reqTicket.Category)})
+		}
+	}
+
+	// Compare with tolerance for floating point
+	if req.OrderAmount < expectedSubtotal-1 || req.OrderAmount > expectedSubtotal+1 {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid order amount"})
+	}
+
+	// Verify booking fee (6% standard)
+	expectedFee := float64(int(expectedSubtotal * 0.06))
+	if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
+		req.BookingFee = expectedFee
+	}
+
+	var couponIDToIncrement string
+	var couponMaxUses int
+	var appliedCouponCode string
+	if req.CouponCode != "" {
+		result, err := couponsvc.Validate(req.CouponCode, "event", req.OrderAmount, req.UserID, req.UserEmail)
+		if err == nil {
+			discountAmount = result.DiscountAmount
+			appliedCouponCode = result.Coupon.Code
+			couponIDToIncrement = result.Coupon.ID
+			couponMaxUses = result.Coupon.MaxUses
+		}
+	}
+
+	var offerObjID string
+	if req.OfferID != "" {
+		offerResult, err := offersvc.ValidateOffer(req.OfferID, req.EventID, req.OrderAmount)
+		if err == nil {
+			offerObjID = offerResult.Offer.ID
+			discountAmount += offerResult.DiscountAmount
+		}
+	}
+
+	// Check if user wants to use Ticpass benefits
+	if req.UseTicpass && req.UserID != "" {
+		pass, err := passsvc.GetActiveByUserID(req.UserID)
+		if err == nil && pass != nil && pass.Benefits.EventsDiscountActive {
+			ticpassDiscount := req.OrderAmount * 0.10
+			discountAmount += ticpassDiscount
+			ticpassApplied = true
+		}
+	}
+
+	// Cap total discount to order subtotal
+	if discountAmount > req.OrderAmount {
+		discountAmount = req.OrderAmount
+	}
+
+	grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount + req.DonationAmount
+	if grandTotal < 0 {
+		grandTotal = 0
+	}
+
+	bookingStatus := req.Status
+	if bookingStatus == "" {
+		bookingStatus = "pending"
+	}
+
+	// SERVER-SIDE PAYMENT VERIFICATION (OUTSIDE ADVISORY LOCK TRANSACTION)
+	if (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0 {
+		if req.PaymentGateway == "razorpay" {
+			if req.PaymentID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required for booked status"})
+			}
+			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		} else if req.PaymentGateway == "cashfree" {
+			if req.OrderID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "order_id is required for booked status"})
+			}
+			ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
+			if err != nil || !ok {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
+			}
+			okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, grandTotal)
+			if err != nil || !okAmount {
+				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
+			}
+		}
+	}
+
 	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 		// Acquire exclusive advisory lock for the event
 		lockKeyStr := fmt.Sprintf("event_booking:%s", req.EventID)
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
 			return err
-		}
-
-		// Check event capacity to prevent overselling inside transaction
-		var event models.Event
-		if err := tx.Where("id = ?", req.EventID).First(&event).Error; err != nil {
-			return errors.New("event not found")
 		}
 
 		if req.ReservationID == "" {
@@ -255,39 +392,6 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			}
 		}
 
-		// Reconstruct ticket categories from layout if layout-based
-		ticketCategories := event.TicketCategories
-		if event.IsLayoutBased && event.LayoutJSON != "" {
-			var layout struct {
-				Elements []struct {
-					Type        string  `json:"type"`
-					SectionType string  `json:"sectionType"`
-					Name        string  `json:"name"`
-					Price       float64 `json:"price"`
-					Capacity    int     `json:"capacity"`
-				} `json:"elements"`
-			}
-			if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
-				var extractedCategories []models.TicketCategory
-				for _, el := range layout.Elements {
-					if el.Type == "section" && el.SectionType == "class" {
-						name := el.Name
-						if name == "" {
-							name = "Unnamed Section"
-						}
-						extractedCategories = append(extractedCategories, models.TicketCategory{
-							Name:     name,
-							Price:    el.Price,
-							Capacity: el.Capacity,
-						})
-					}
-				}
-				if len(extractedCategories) > 0 {
-					ticketCategories = extractedCategories
-				}
-			}
-		}
-
 		// Check capacity for each ticket category being booked
 		for _, requestedTicket := range req.Tickets {
 			var categoryCapacity int
@@ -310,111 +414,6 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			if currentBooked+requestedTicket.Quantity > categoryCapacity {
 				return fmt.Errorf("Only %d tickets available for %s category",
 					categoryCapacity-currentBooked, requestedTicket.Category)
-			}
-		}
-
-		// 2. Verify subtotal (OrderAmount) against database prices
-		var expectedSubtotal float64
-		for _, reqTicket := range req.Tickets {
-			found := false
-			for _, tc := range ticketCategories {
-				if tc.Name == reqTicket.Category {
-					expectedSubtotal += tc.Price * float64(reqTicket.Quantity)
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
-			}
-		}
-
-		// Compare with tolerance for floating point
-		if req.OrderAmount < expectedSubtotal-1 || req.OrderAmount > expectedSubtotal+1 {
-			return errors.New("invalid order amount")
-		}
-
-		// 3. Verify booking fee (6% standard)
-		expectedFee := float64(int(expectedSubtotal * 0.06))
-		if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
-			req.BookingFee = expectedFee
-		}
-
-		var couponIDToIncrement string
-		var couponMaxUses int
-		var appliedCouponCode string
-		if req.CouponCode != "" {
-			result, err := couponsvc.ValidateTx(tx, req.CouponCode, "event", req.OrderAmount, req.UserID, req.UserEmail)
-			if err == nil {
-				discountAmount = result.DiscountAmount
-				appliedCouponCode = result.Coupon.Code
-				couponIDToIncrement = result.Coupon.ID
-				couponMaxUses = result.Coupon.MaxUses
-			}
-		}
-
-		var offerObjID string
-		if req.OfferID != "" {
-			offerResult, err := offersvc.ValidateOfferTx(tx, req.OfferID, req.EventID, req.OrderAmount)
-			if err == nil {
-				offerObjID = offerResult.Offer.ID
-				discountAmount += offerResult.DiscountAmount
-			}
-		}
-
-		// Check if user wants to use Ticpass benefits
-		if req.UseTicpass && req.UserID != "" {
-			pass, err := passsvc.GetActiveByUserIDTx(tx, req.UserID)
-			if err == nil && pass != nil && pass.Benefits.EventsDiscountActive {
-				ticpassDiscount := req.OrderAmount * 0.10
-				discountAmount += ticpassDiscount
-				ticpassApplied = true
-			}
-		}
-
-		// Cap total discount to order subtotal
-		if discountAmount > req.OrderAmount {
-			discountAmount = req.OrderAmount
-		}
-
-		grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount + req.DonationAmount
-		if grandTotal < 0 {
-			grandTotal = 0
-		}
-
-		bookingStatus := req.Status
-		if bookingStatus == "" {
-			bookingStatus = "pending"
-		}
-
-		// SERVER-SIDE PAYMENT VERIFICATION
-		if (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0 {
-			if req.PaymentGateway == "razorpay" {
-				if req.PaymentID == "" {
-					return errors.New("payment_id is required for booked status")
-				}
-				ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
-				if err != nil || !ok {
-					return fmt.Errorf("payment verification failed: %v", err)
-				}
-				okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
-				if err != nil || !okAmount {
-					return fmt.Errorf("payment amount verification failed: %v", err)
-				}
-			} else if req.PaymentGateway == "cashfree" {
-				// BUG 2 Fix: Enforce Cashfree server-side payment verification
-				if req.OrderID == "" {
-					return errors.New("order_id is required for booked status")
-				}
-				ok, err := payment.VerifyPaymentWithCashfree(req.OrderID)
-				if err != nil || !ok {
-					return fmt.Errorf("payment verification failed: %v", err)
-				}
-				okAmount, err := payment.VerifyCashfreePaymentAmount(req.OrderID, grandTotal)
-				if err != nil || !okAmount {
-					return fmt.Errorf("payment amount verification failed: %v", err)
-				}
 			}
 		}
 

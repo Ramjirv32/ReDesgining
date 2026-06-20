@@ -33,7 +33,8 @@ func SendOTP(c *fiber.Ctx) error {
 		category = "play"
 	}
 
-	if err := otp.SendOTP(identifier, category); err != nil {
+	alreadySent, remaining, err := otp.SendOTP(identifier, category)
+	if err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
 			msg := strings.TrimPrefix(err.Error(), "cooldown:")
 			return c.Status(429).JSON(fiber.Map{"error": msg})
@@ -41,7 +42,11 @@ func SendOTP(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	return c.JSON(fiber.Map{"message": "otp sent successfully"})
+	return c.JSON(fiber.Map{
+		"message":            "otp sent successfully",
+		"already_sent":       alreadySent,
+		"remaining_cooldown": remaining,
+	})
 }
 
 func VerifyOTP(c *fiber.Ctx) error {

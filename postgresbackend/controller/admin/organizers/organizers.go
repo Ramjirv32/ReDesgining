@@ -3,12 +3,13 @@ package organizers
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	admin "ticpin-backend/services/admin"
-	organizersvc "ticpin-backend/services/organizer"
+	organizersvc "ticpin-backend/services/organizers"
 	verifysvc "ticpin-backend/services/verification"
 
 	"github.com/gofiber/fiber/v2"
@@ -92,6 +93,15 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 
 	var setups []models.OrganizerSetup
 	config.DB.Where("organizer_id = ?", id).Find(&setups)
+
+	for i := range setups {
+		if setups[i].AgreementPDFURL != "" && !strings.HasPrefix(setups[i].AgreementPDFURL, "http") {
+			signedURL, err := config.GenerateSignedAgreementURL(setups[i].AgreementPDFURL, 5)
+			if err == nil {
+				setups[i].AgreementPDFURL = signedURL
+			}
+		}
+	}
 
 	return c.JSON(fiber.Map{
 		"organizer": org,
@@ -193,9 +203,18 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
 	}
 
-	// If a Cloudinary URL is already stored, redirect to it
+	// If a Cloudinary URL or Public ID is already stored
 	if setup.AgreementPDFURL != "" {
-		return c.Redirect(setup.AgreementPDFURL, 302)
+		// Check if it is a full legacy URL
+		if strings.HasPrefix(setup.AgreementPDFURL, "http") && strings.Contains(setup.AgreementPDFURL, "/upload/") {
+			return c.Redirect(setup.AgreementPDFURL, 302)
+		}
+		// Otherwise, it is a secure authenticated Public ID. Generate a signed URL.
+		signedURL, err := config.GenerateSignedAgreementURL(setup.AgreementPDFURL, 5)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "Failed to generate signed URL: " + err.Error()})
+		}
+		return c.Redirect(signedURL, 302)
 	}
 
 	// Fallback: generate PDF on-the-fly from stored signature data
@@ -227,4 +246,66 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 	c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
 	return c.Send(pdfBytes)
 }
+
+// SecureLegacyAgreementPDF migrates a legacy public agreement PDF to authenticated storage
+func SecureLegacyAgreementPDF(c *fiber.Ctx) error {
+	organizerID := c.Params("id")
+	category := c.Params("category")
+
+	role := c.Locals("role").(string)
+	if role != "admin" {
+		return c.Status(403).JSON(fiber.Map{"error": "Access denied. Admin only."})
+	}
+
+	var setup models.OrganizerSetup
+	err := config.DB.Where("organizer_id = ? AND category = ?", organizerID, category).First(&setup).Error
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "Agreement setup not found"})
+	}
+
+	if setup.AgreementPDFURL == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "No agreement PDF to secure"})
+	}
+
+	// If it's already secured (not a full public URL), do nothing
+	if !strings.HasPrefix(setup.AgreementPDFURL, "http") {
+		return c.JSON(fiber.Map{
+			"message":   "Agreement is already secured",
+			"public_id": setup.AgreementPDFURL,
+		})
+	}
+
+	// Otherwise, it is a legacy public URL. We can secure it.
+	if setup.Signature == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Agreement signature data missing, cannot secure"})
+	}
+
+	pdfBytes, err := verifysvc.GenerateAgreementPDF(
+		setup.SignatoryEmail,
+		setup.SignedAt,
+		setup.SignedIP,
+		setup.Signature,
+	)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to generate agreement PDF: " + err.Error()})
+	}
+
+	// Upload to secure authenticated location
+	publicID, err := config.UploadAgreementPDF(pdfBytes, organizerID, category)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to upload secure agreement: " + err.Error()})
+	}
+
+	// Update DB with the secure PublicID
+	err = config.DB.Model(&setup).Update("agreement_pdf_url", publicID).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to update database record: " + err.Error()})
+	}
+
+	return c.JSON(fiber.Map{
+		"message":   "Agreement PDF secured successfully",
+		"public_id": publicID,
+	})
+}
+
 

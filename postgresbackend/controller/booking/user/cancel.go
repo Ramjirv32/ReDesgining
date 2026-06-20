@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/booking"
+	bookingsvc "ticpin-backend/services/bookings"
 	passsvc "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
 	"time"
@@ -223,8 +223,6 @@ func CancelBooking(c *fiber.Ctx) error {
 	fmt.Printf("DEBUG: Refund Calculation - Total: %.2f, Refund: %.2f, Penalty: %.2f, TimeLeft: %v\n",
 		grandTotal, refundAmount, penaltyAmount, timeLeft)
 
-	refundID := ""
-
 	if grandTotal == 0 {
 		fmt.Printf("INFO: Free booking %s cancelled, skipping Razorpay refund.\n", bookingIDStr)
 		refundAmount = 0
@@ -235,36 +233,10 @@ func CancelBooking(c *fiber.Ctx) error {
 		}
 	}
 
-	if paymentID != "" && grandTotal > 0 && refundAmount > 0 {
-		if refundAmount < 1.0 {
-			fmt.Printf("INFO: Refund skipped for booking %s because amount %.2f is less than Razorpay minimum of ₹1.00\n", bookingIDStr, refundAmount)
-		} else {
-			refundNotes := map[string]string{
-				"booking_id":   bookingIDStr,
-				"booking_type": category,
-				"reason":       "booking_cancelled",
-				"penalty":      fmt.Sprintf("%.2f", penaltyAmount),
-				"cancelled_at": time.Now().Format(time.RFC3339),
-			}
-
-			rid, err := paymentsvc.CreateRefund(paymentID, refundAmount, refundNotes)
-			if err != nil {
-				fmt.Printf("ERROR: Refund failed for booking %s: %v\n", bookingIDStr, err)
-				return c.Status(500).JSON(fiber.Map{
-					"error": "refund failed: " + err.Error(),
-				})
-			}
-
-			refundID = rid
-			fmt.Printf("SUCCESS: Refund created: %s\n", refundID)
-		}
-	}
-
 	updateTime := time.Now()
 	updateFields := map[string]interface{}{
-		"status":          "cancelled",
+		"status":          "pending_refund",
 		"cancelled_at":    updateTime,
-		"refund_id":       refundID,
 		"refund_amount":   refundAmount,
 		"donation_amount": donationAmount,
 		"penalty_amount":  penaltyAmount,
@@ -278,11 +250,11 @@ func CancelBooking(c *fiber.Ctx) error {
 		var res *gorm.DB
 		switch category {
 		case "events":
-			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
 		case "play":
-			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
 		case "dining":
-			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded"}).Updates(updateFields)
+			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
 		}
 
 		if res.Error != nil {
@@ -321,6 +293,55 @@ func CancelBooking(c *fiber.Ctx) error {
 
 	if txErr != nil {
 		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
+	}
+
+	refundID := ""
+	var refundErr error
+	if paymentID != "" && grandTotal > 0 && refundAmount > 0 {
+		if refundAmount >= 1.0 {
+			refundNotes := map[string]string{
+				"booking_id":   bookingIDStr,
+				"booking_type": category,
+				"reason":       "booking_cancelled",
+				"penalty":      fmt.Sprintf("%.2f", penaltyAmount),
+				"cancelled_at": time.Now().Format(time.RFC3339),
+			}
+
+			refundID, refundErr = paymentsvc.CreateRefund(paymentID, refundAmount, refundNotes)
+		} else {
+			fmt.Printf("INFO: Refund skipped for booking %s because amount %.2f is less than Razorpay minimum of ₹1.00\n", bookingIDStr, refundAmount)
+		}
+	}
+
+	finalStatus := "cancelled"
+	if refundErr != nil {
+		finalStatus = "refund_failed"
+		fmt.Printf("ERROR: Refund failed for booking %s: %v\n", bookingIDStr, refundErr)
+	}
+
+	finalUpdateFields := map[string]interface{}{
+		"status":    finalStatus,
+		"refund_id": refundID,
+	}
+
+	var updateRes *gorm.DB
+	switch category {
+	case "events":
+		updateRes = config.DB.Model(&models.Booking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+	case "play":
+		updateRes = config.DB.Model(&models.PlayBooking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+	case "dining":
+		updateRes = config.DB.Model(&models.DiningBooking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+	}
+
+	if updateRes.Error != nil {
+		fmt.Printf("ERROR: Failed to update final booking status for booking %s: %v\n", bookingIDStr, updateRes.Error)
+	}
+
+	if refundErr != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"error": "booking cancelled but refund failed: " + refundErr.Error(),
+		})
 	}
 
 	if category == "play" || category == "dining" {

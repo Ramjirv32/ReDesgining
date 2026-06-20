@@ -42,9 +42,12 @@ func GetActiveByUserID(userID string) (*models.TicpinPass, error) {
 
 	for _, ph := range phonesToTry {
 		fmt.Printf("DEBUG: GetActiveByUserID fallback - trying phone: %s\n", ph)
-		err = config.DB.Where("phone = ? AND status = ? AND end_date > ?", ph, "active", now).First(&p).Error
-		if err == nil {
-			return &p, nil
+		var user models.User
+		if err = config.DB.Select("id").Where("phone = ?", ph).First(&user).Error; err == nil {
+			err = config.DB.Where("user_id = ? AND status = ? AND end_date > ?", user.ID, "active", now).First(&p).Error
+			if err == nil {
+				return &p, nil
+			}
 		}
 	}
 
@@ -69,9 +72,12 @@ func GetLatestByUserID(userID string) (*models.TicpinPass, error) {
 	}
 
 	for _, ph := range phonesToTry {
-		err = config.DB.Where("phone = ?", ph).Order("end_date DESC").First(&p).Error
-		if err == nil {
-			return &p, nil
+		var user models.User
+		if err = config.DB.Select("id").Where("phone = ?", ph).First(&user).Error; err == nil {
+			err = config.DB.Where("user_id = ?", user.ID).Order("end_date DESC").First(&p).Error
+			if err == nil {
+				return &p, nil
+			}
 		}
 	}
 
@@ -348,9 +354,12 @@ func GetActiveByUserIDTx(tx *gorm.DB, userID string) (*models.TicpinPass, error)
 	}
 
 	for _, ph := range phonesToTry {
-		err = tx.Where("phone = ? AND status = ? AND end_date > ?", ph, "active", now).First(&p).Error
-		if err == nil {
-			return &p, nil
+		var user models.User
+		if err = tx.Select("id").Where("phone = ?", ph).First(&user).Error; err == nil {
+			err = tx.Where("user_id = ? AND status = ? AND end_date > ?", user.ID, "active", now).First(&p).Error
+			if err == nil {
+				return &p, nil
+			}
 		}
 	}
 

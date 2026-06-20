@@ -2,7 +2,7 @@ package auth
 
 import (
 	"ticpin-backend/config"
-	organizersvc "ticpin-backend/services/organizer"
+	adminsvc "ticpin-backend/services/admin"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -31,13 +31,12 @@ func AdminLogin(c *fiber.Ctx) error {
 		return c.Status(403).JSON(fiber.Map{"error": "This account is not authorized as an administrator."})
 	}
 
-	// For admin, we use the same OTP logic as organizers
-	_, err := organizersvc.GetOrCreateByIdentifier(identifier)
+	_, err := adminsvc.GetOrCreateByIdentifier(identifier)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	if err := organizersvc.SendOTP(identifier, "email"); err != nil {
+	if err := adminsvc.SendOTP(identifier); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to send otp"})
 	}
 
@@ -60,25 +59,19 @@ func VerifyAdminOTP(c *fiber.Ctx) error {
 		return c.Status(403).JSON(fiber.Map{"error": "Unauthorized access"})
 	}
 
-	org, err := organizersvc.VerifyOTP(req.Identifier, req.OTP, "admin")
+	adminUser, err := adminsvc.VerifyOTP(req.Identifier, req.OTP)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	isAdmin := organizersvc.IsAdmin(*org)
-	if !isAdmin && org.Email != config.GetAdminEmail() {
-		// If they aren't marked as admin yet, check if they are the designated admin email
-		return c.Status(403).JSON(fiber.Map{"error": "not authorized as admin"})
-	}
-
-	if err := config.SetAuthCookies(c, org.ID, req.Identifier, "admin", "admin", true, org.CategoryStatus); err != nil {
+	if err := config.SetAuthCookies(c, adminUser.ID, req.Identifier, "admin", "admin", true, nil); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "session error"})
 	}
 
 	return c.JSON(fiber.Map{
-		"id":             org.ID,
+		"id":             adminUser.ID,
 		"email":          req.Identifier,
 		"isAdmin":        true,
-		"categoryStatus": org.CategoryStatus,
+		"categoryStatus": nil,
 	})
 }

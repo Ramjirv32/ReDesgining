@@ -193,8 +193,8 @@ func ListAllPlay(c *fiber.Ctx) error {
 func GetPlayByID(c *fiber.Ctx) error {
 	id := c.Params("id")
 
-	var play models.Play
-	if err := config.DB.Where("id = ?", id).First(&play).Error; err != nil {
+	play, err := playservice.GetByID(id, true)
+	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
 	}
 

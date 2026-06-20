@@ -6,5 +6,13 @@
     "id": 2,
     "play_id": "",
     "user_id": "e26e71a3-3ce5-4c2e-9d77-80827b4b950e"
+  },
+  {
+    "created_at": "2026-06-20T10:30:54Z",
+    "dining_id": "",
+    "event_id": "95c4f2e0-a24e-41c7-8d9b-f196d6432161",
+    "id": 21,
+    "play_id": "",
+    "user_id": "e26e71a3-3ce5-4c2e-9d77-80827b4b950e"
   }
 ]

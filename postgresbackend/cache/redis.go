@@ -2,19 +2,23 @@ package cache
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
 var (
-	redisClient       *redis.Client
+	redisClient       redis.UniversalClient
 	isRedisConnected  bool
 	redisTimeout      time.Duration
 	redisHealthTicker *time.Ticker
+	initOnce          sync.Once
 )
 
 func init() {
@@ -29,44 +33,70 @@ func init() {
 
 // InitRedis attempts to connect to Redis. If it fails, caching falls back to in-memory.
 func InitRedis() {
-	redisURL := os.Getenv("REDIS_URL")
-	if redisURL == "" {
-		redisHost := os.Getenv("REDIS_HOST")
-		if redisHost == "" {
-			redisHost = "localhost"
-		}
-		redisPort := os.Getenv("REDIS_PORT")
-		if redisPort == "" {
-			redisPort = "6379"
-		}
-		redisPassword := os.Getenv("REDIS_PASSWORD")
-		redisURL = fmt.Sprintf("redis://:%s@%s:%s/0", redisPassword, redisHost, redisPort)
-		if redisPassword == "" {
-			redisURL = fmt.Sprintf("redis://%s:%s/0", redisHost, redisPort)
-		}
-	}
+	initOnce.Do(func() {
+		redisURL := os.Getenv("REDIS_URL")
+		if redisURL == "" {
+			redisHost := os.Getenv("REDIS_HOST")
+			if redisHost == "" {
+				redisHost = "localhost"
+			}
+			redisPort := os.Getenv("REDIS_PORT")
+			if redisPort == "" {
+				redisPort = "6379"
+			}
+			if strings.Contains(redisHost, ":") {
+				parts := strings.Split(redisHost, ":")
+				redisHost = parts[0]
+				if len(parts) > 1 && parts[1] != "" {
+					redisPort = parts[1]
+				}
+			}
+			redisPassword := os.Getenv("REDIS_PASSWORD")
 
-	opt, err := redis.ParseURL(redisURL)
-	if err != nil {
-		fmt.Printf("Failed to parse Redis URL: %v. Falling back to memory cache.\n", err)
-		isRedisConnected = false
-		return
-	}
+			scheme := "redis"
+			if strings.Contains(redisHost, "redis.azure.net") || redisPort == "6380" || redisPort == "10000" {
+				scheme = "rediss"
+			}
+			redisURL = fmt.Sprintf("%s://:%s@%s:%s/0", scheme, redisPassword, redisHost, redisPort)
+			if redisPassword == "" {
+				redisURL = fmt.Sprintf("%s://%s:%s/0", scheme, redisHost, redisPort)
+			}
+		}
 
-	redisClient = redis.NewClient(opt)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
+		opt, err := redis.ParseURL(redisURL)
+		if err != nil {
+			fmt.Printf("Failed to parse Redis URL: %v. Falling back to memory cache.\n", err)
+			isRedisConnected = false
+			return
+		}
 
-	_, err = redisClient.Ping(ctx).Result()
-	if err != nil {
-		fmt.Printf("Redis connection failed: %v. Falling back to memory cache.\n", err)
-		isRedisConnected = false
-	} else {
-		fmt.Println("Connected to Redis successfully.")
-		isRedisConnected = true
-		// Start health check loop after successful connection
-		go startRedisHealthCheck()
-	}
+		isCluster := strings.Contains(opt.Addr, "redis.azure.net") || strings.HasSuffix(opt.Addr, ":10000") || strings.HasSuffix(opt.Addr, ":6380")
+		if isCluster {
+			redisClient = redis.NewClusterClient(&redis.ClusterOptions{
+				Addrs:    []string{opt.Addr},
+				Password: opt.Password,
+				TLSConfig: &tls.Config{
+					InsecureSkipVerify: true,
+				},
+			})
+		} else {
+			redisClient = redis.NewClient(opt)
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		_, err = redisClient.Ping(ctx).Result()
+		if err != nil {
+			fmt.Printf("Redis connection failed: %v. Falling back to memory cache.\n", err)
+			isRedisConnected = false
+		} else {
+			fmt.Println("Connected to Redis successfully.")
+			isRedisConnected = true
+			// Start health check loop after successful connection
+			go startRedisHealthCheck()
+		}
+	})
 }
 
 // startRedisHealthCheck periodically verifies Redis connectivity
@@ -125,4 +155,9 @@ func CheckAndFlushOnDBChange(dbURI string) {
 	} else {
 		fmt.Println("[Cache-Sync] Database URI matches sys:last_db_uri. Serving cache normally.")
 	}
+}
+
+// GetRedisClient returns the underlying Redis UniversalClient.
+func GetRedisClient() redis.UniversalClient {
+	return redisClient
 }

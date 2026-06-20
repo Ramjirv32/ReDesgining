@@ -1,0 +1,1361 @@
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Admin struct {
+	ID        string         `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Email     string         `gorm:"uniqueIndex;type:varchar(255);not null" json:"email"`
+	Phone     string         `gorm:"uniqueIndex;type:varchar(20)" json:"phone"`
+	Name      string         `gorm:"type:varchar(255);not null" json:"name"`
+	IsSuper   bool           `gorm:"type:boolean;default:false;not null" json:"isSuper"`
+	OTP       string         `gorm:"type:varchar(20)" json:"-"`
+	OTPExpiry time.Time      `json:"-"`
+	OTPSentAt time.Time      `json:"-"`
+	CreatedAt time.Time      `gorm:"autoCreateTime" json:"createdAt"`
+	UpdatedAt time.Time      `gorm:"autoUpdateTime" json:"updatedAt"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+)
+
+type AuditLog struct {
+	ID        string      `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Timestamp time.Time   `gorm:"index;not null" json:"timestamp"`
+	EventType string      `gorm:"type:varchar(100);index;not null" json:"event_type"`
+	UserID    string      `gorm:"index;type:varchar(36)" json:"user_id,omitempty"`
+	Email     string      `gorm:"type:varchar(255)" json:"email,omitempty"`
+	IP        string      `gorm:"type:varchar(50)" json:"ip"`
+	Method    string      `gorm:"type:varchar(20)" json:"method"`
+	Path      string      `gorm:"type:varchar(255)" json:"path"`
+	Status    int         `json:"status"`
+	Error     string      `gorm:"type:text" json:"error,omitempty"`
+	Details   interface{} `gorm:"serializer:json;type:jsonb" json:"details,omitempty"`
+}
+
+type MediaLog struct {
+	ID          string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizer_id"`
+	URL         string    `gorm:"type:text;not null" json:"url"`
+	Type        string    `gorm:"type:varchar(100)" json:"type"`
+	Filename    string    `gorm:"type:varchar(255)" json:"filename"`
+	MimeType    string    `gorm:"type:varchar(100)" json:"mime_type"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type BookingTicket struct {
+	ID        string  `gorm:"primaryKey;type:varchar(36);default:gen_random_uuid()" json:"-"`
+	BookingID string  `gorm:"index;type:varchar(36);not null"                       json:"-"`
+	Category  string  `gorm:"type:varchar(100);not null"                            json:"category"`
+	Price     float64 `gorm:"type:numeric(10,2);not null"                           json:"price"`
+	Quantity  int     `gorm:"type:integer;not null;check:quantity > 0"              json:"quantity"`
+}
+
+type PlayBookingTicket struct {
+	ID            string  `gorm:"primaryKey;type:varchar(36);default:gen_random_uuid()" json:"-"`
+	PlayBookingID string  `gorm:"index;type:varchar(36);not null"                       json:"-"`
+	Category      string  `gorm:"type:varchar(100);not null"                            json:"category"`
+	Price         float64 `gorm:"type:numeric(10,2);not null"                           json:"price"`
+	Quantity      int     `gorm:"type:integer;not null;check:quantity > 0"              json:"quantity"`
+}
+
+type Booking struct {
+	ID             string          `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	BookingID      string          `gorm:"uniqueIndex;type:varchar(50);not null" json:"booking_id"`
+	UserEmail      string          `gorm:"type:varchar(255);not null" json:"user_email"`
+	UserName       string          `gorm:"type:varchar(255);not null" json:"user_name"`
+	UserPhone      string          `gorm:"type:varchar(20);not null" json:"user_phone"`
+	UserID         string          `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	Address        string          `gorm:"type:text" json:"address,omitempty"`
+	City           string          `gorm:"type:varchar(100)" json:"city,omitempty"`
+	State          string          `gorm:"type:varchar(100)" json:"state,omitempty"`
+	Pincode        string          `gorm:"type:varchar(20)" json:"pincode,omitempty"`
+	Nationality    string          `gorm:"type:varchar(100)" json:"nationality,omitempty"`
+	EventID        string          `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"event_id"`
+	OrganizerID    string          `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	EventName      string          `gorm:"type:varchar(255);not null" json:"event_name"`
+	Tickets        []BookingTicket `gorm:"foreignKey:BookingID;constraint:OnDelete:CASCADE" json:"tickets"`
+	OrderAmount    float64         `gorm:"type:numeric(10,2);not null" json:"order_amount"`
+	BookingFee     float64         `gorm:"type:numeric(10,2);not null" json:"booking_fee"`
+	DiscountAmount float64         `gorm:"type:numeric(10,2);not null" json:"discount_amount"`
+	CouponCode     string          `gorm:"type:varchar(50)" json:"coupon_code"`
+	OfferID        string          `gorm:"index;type:varchar(36)" json:"offer_id,omitempty"`
+	OrderID        string          `gorm:"index;type:varchar(100)" json:"order_id,omitempty"`
+	GrandTotal     float64         `gorm:"type:numeric(10,2);not null" json:"grand_total"`
+	RefundAmount   float64         `gorm:"type:numeric(10,2)" json:"refund_amount,omitempty"`
+	PaymentID      string          `gorm:"index;type:varchar(100)" json:"payment_id,omitempty"`
+	PaymentGateway string          `gorm:"type:varchar(100)" json:"payment_gateway,omitempty"`
+	Status         string          `gorm:"type:varchar(50);not null;default:'pending'" json:"status"`
+	BookedAt       time.Time       `gorm:"autoCreateTime" json:"booked_at"`
+	TicpassApplied bool            `json:"ticpass_applied,omitempty"`
+
+	// Account & Tax fields
+	TicketPrice    float64         `gorm:"type:numeric(10,2);not null" json:"ticket_price"`
+	PlatformFee    float64         `gorm:"type:numeric(10,2);not null" json:"platform_fee"`
+	CGST           float64         `gorm:"type:numeric(10,2);not null" json:"cgst"`
+	SGST           float64         `gorm:"type:numeric(10,2);not null" json:"sgst"`
+	IGST           float64         `gorm:"type:numeric(10,2);not null" json:"igst"`
+	TotalGST       float64         `gorm:"type:numeric(10,2);not null" json:"total_gst"`
+	TotalPayable   float64         `gorm:"type:numeric(10,2);not null" json:"total_payable"`
+	OrganizerState string          `gorm:"type:varchar(100);not null" json:"organizer_state"`
+	TransactionID  string          `gorm:"type:varchar(100)" json:"transaction_id,omitempty"`
+	PaymentStatus             string          `gorm:"type:varchar(50)" json:"payment_status,omitempty"`
+	ReceiptVerificationStatus string          `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
+
+	// Cancellation details
+	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
+	RefundID       string     `gorm:"type:varchar(100)" json:"refund_id,omitempty"`
+	DonationAmount float64    `gorm:"type:numeric(10,2)" json:"donation_amount,omitempty"`
+	PenaltyAmount  float64    `gorm:"type:numeric(10,2)" json:"penalty_amount,omitempty"`
+	RefundDate     *time.Time `json:"refund_date,omitempty"`
+	CancelReason   string     `gorm:"type:text" json:"cancel_reason,omitempty"`
+
+	// Payout details
+	PayoutStatus      string     `gorm:"type:varchar(50);default:'none';not null" json:"payout_status,omitempty"`
+	CommissionRate    float64    `gorm:"type:numeric(10,2)" json:"commission_rate,omitempty"`
+	NetPayout         float64    `gorm:"type:numeric(10,2)" json:"net_payout,omitempty"`
+	PayoutRequestedAt *time.Time `json:"payout_requested_at,omitempty"`
+	PayoutReason      string     `gorm:"type:text" json:"payout_reason,omitempty"`
+	PayoutProcessed   bool       `json:"payout_processed,omitempty"`
+	PayoutDate        *time.Time `json:"payout_date,omitempty"`
+	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
+	ManualPayout      bool       `json:"manual_payout,omitempty"`
+
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+func (b *Booking) AfterFind(tx *gorm.DB) (err error) {
+	return tx.Model(b).Association("Tickets").Find(&b.Tickets)
+}
+
+type PlayBooking struct {
+	ID             string              `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	BookingID      string              `gorm:"uniqueIndex;type:varchar(50);not null" json:"booking_id"`
+	UserEmail      string              `gorm:"type:varchar(255);not null" json:"user_email"`
+	UserName       string              `gorm:"type:varchar(255);not null" json:"user_name"`
+	UserPhone      string              `gorm:"type:varchar(20);not null" json:"user_phone"`
+	UserID         string              `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	Address        string              `gorm:"type:text" json:"address,omitempty"`
+	City           string              `gorm:"type:varchar(100)" json:"city,omitempty"`
+	State          string              `gorm:"type:varchar(100)" json:"state,omitempty"`
+	Pincode        string              `gorm:"type:varchar(20)" json:"pincode,omitempty"`
+	Nationality    string              `gorm:"type:varchar(100)" json:"nationality,omitempty"`
+	PlayID         string              `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"play_id"`
+	OrganizerID    string              `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	VenueName      string              `gorm:"type:varchar(255);not null" json:"venue_name"`
+	Date           string              `gorm:"type:varchar(20);not null" json:"date"`
+	Slot           string              `gorm:"type:varchar(50);not null" json:"slot"`
+	Duration       int                 `gorm:"type:integer;not null" json:"duration"`
+	Tickets        []PlayBookingTicket `gorm:"foreignKey:PlayBookingID;constraint:OnDelete:CASCADE" json:"tickets"`
+	OrderAmount    float64             `gorm:"type:numeric(10,2);not null" json:"order_amount"`
+	BookingFee     float64             `gorm:"type:numeric(10,2);not null" json:"booking_fee"`
+	DiscountAmount float64             `gorm:"type:numeric(10,2);not null" json:"discount_amount"`
+	CouponCode     string              `gorm:"type:varchar(50)" json:"coupon_code"`
+	OfferID        string              `gorm:"index;type:varchar(36)" json:"offer_id,omitempty"`
+	OrderID        string              `gorm:"index;type:varchar(100)" json:"order_id,omitempty"`
+	GrandTotal     float64             `gorm:"type:numeric(10,2);not null" json:"grand_total"`
+	RefundAmount   float64             `gorm:"type:numeric(10,2)" json:"refund_amount,omitempty"`
+	PaymentID      string              `gorm:"index;type:varchar(100)" json:"payment_id,omitempty"`
+	PaymentGateway string              `gorm:"type:varchar(100)" json:"payment_gateway,omitempty"`
+	Status         string              `gorm:"type:varchar(50);not null;default:'pending'" json:"status"`
+	BookedAt       time.Time           `gorm:"autoCreateTime" json:"booked_at"`
+	TicpassApplied bool                `json:"ticpass_applied,omitempty"`
+	LockKey        string              `gorm:"type:varchar(100)" json:"lock_key,omitempty"`
+
+	// Account & Tax fields
+	CGST                      float64 `gorm:"type:numeric(10,2);not null" json:"cgst"`
+	SGST                      float64 `gorm:"type:numeric(10,2);not null" json:"sgst"`
+	IGST                      float64 `gorm:"type:numeric(10,2);not null" json:"igst"`
+	TotalGST                  float64 `gorm:"type:numeric(10,2);not null" json:"total_gst"`
+	TotalPayable              float64 `gorm:"type:numeric(10,2);not null" json:"total_payable"`
+	OrganizerState            string  `gorm:"type:varchar(100);not null" json:"organizer_state"`
+	ReceiptVerificationStatus string  `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
+
+	// Cancellation details
+	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
+	RefundID       string     `gorm:"type:varchar(100)" json:"refund_id,omitempty"`
+	DonationAmount float64    `gorm:"type:numeric(10,2)" json:"donation_amount,omitempty"`
+	PenaltyAmount  float64    `gorm:"type:numeric(10,2)" json:"penalty_amount,omitempty"`
+	RefundDate     *time.Time `json:"refund_date,omitempty"`
+	CancelReason   string     `gorm:"type:text" json:"cancel_reason,omitempty"`
+
+	// Payout details
+	PayoutStatus      string     `gorm:"type:varchar(50);default:'none';not null" json:"payout_status,omitempty"`
+	CommissionRate    float64    `gorm:"type:numeric(10,2)" json:"commission_rate,omitempty"`
+	NetPayout         float64    `gorm:"type:numeric(10,2)" json:"net_payout,omitempty"`
+	PayoutRequestedAt *time.Time `json:"payout_requested_at,omitempty"`
+	PayoutReason      string     `gorm:"type:text" json:"payout_reason,omitempty"`
+	PayoutProcessed   bool       `json:"payout_processed,omitempty"`
+	PayoutDate        *time.Time `json:"payout_date,omitempty"`
+	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
+	ManualPayout      bool       `json:"manual_payout,omitempty"`
+
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+func (pb *PlayBooking) AfterFind(tx *gorm.DB) (err error) {
+	return tx.Model(pb).Association("Tickets").Find(&pb.Tickets)
+}
+
+type DiningBooking struct {
+	ID             string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	BookingID      string    `gorm:"uniqueIndex;type:varchar(50);not null" json:"booking_id"`
+	UserEmail      string    `gorm:"type:varchar(255);not null" json:"user_email"`
+	UserName       string    `gorm:"type:varchar(255);not null" json:"user_name"`
+	UserPhone      string    `gorm:"type:varchar(20);not null" json:"user_phone"`
+	UserID         string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	Address        string    `gorm:"type:text" json:"address,omitempty"`
+	City           string    `gorm:"type:varchar(100)" json:"city,omitempty"`
+	State          string    `gorm:"type:varchar(100)" json:"state,omitempty"`
+	Pincode        string    `gorm:"type:varchar(20)" json:"pincode,omitempty"`
+	Nationality    string    `gorm:"type:varchar(100)" json:"nationality,omitempty"`
+	DiningID       string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"dining_id"`
+	OrganizerID    string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	VenueName      string    `gorm:"type:varchar(255);not null" json:"venue_name"`
+	Date           string    `gorm:"type:varchar(20);not null" json:"date"`
+	TimeSlot       string    `gorm:"type:varchar(50);not null" json:"time_slot"`
+	Guests         int       `gorm:"type:integer;not null" json:"guests"`
+	OrderAmount    float64   `gorm:"type:numeric(10,2);not null" json:"order_amount"`
+	BookingFee     float64   `gorm:"type:numeric(10,2);not null" json:"booking_fee"`
+	DiscountAmount float64   `gorm:"type:numeric(10,2);not null" json:"discount_amount"`
+	CouponCode     string    `gorm:"type:varchar(50)" json:"coupon_code"`
+	OfferID        string    `gorm:"index;type:varchar(36)" json:"offer_id,omitempty"`
+	OrderID        string    `gorm:"index;type:varchar(100)" json:"order_id,omitempty"`
+	GrandTotal     float64   `gorm:"type:numeric(10,2);not null" json:"grand_total"`
+	RefundAmount   float64   `gorm:"type:numeric(10,2)" json:"refund_amount,omitempty"`
+	PaymentID      string    `gorm:"index;type:varchar(100)" json:"payment_id,omitempty"`
+	PaymentGateway string    `gorm:"type:varchar(100)" json:"payment_gateway,omitempty"`
+	Status         string    `gorm:"type:varchar(50);not null;default:'pending'" json:"status"`
+	BookedAt       time.Time `gorm:"autoCreateTime" json:"booked_at"`
+	TicpassApplied bool      `json:"ticpass_applied,omitempty"`
+
+	// Account & Tax fields
+	CGST                      float64 `gorm:"type:numeric(10,2);not null" json:"cgst"`
+	SGST                      float64 `gorm:"type:numeric(10,2);not null" json:"sgst"`
+	IGST                      float64 `gorm:"type:numeric(10,2);not null" json:"igst"`
+	TotalGST                  float64 `gorm:"type:numeric(10,2);not null" json:"total_gst"`
+	TotalPayable              float64 `gorm:"type:numeric(10,2);not null" json:"total_payable"`
+	OrganizerState            string  `gorm:"type:varchar(100);not null" json:"organizer_state"`
+	ReceiptVerificationStatus string  `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
+
+	// Cancellation details
+	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
+	RefundID       string     `gorm:"type:varchar(100)" json:"refund_id,omitempty"`
+	DonationAmount float64    `gorm:"type:numeric(10,2)" json:"donation_amount,omitempty"`
+	PenaltyAmount  float64    `gorm:"type:numeric(10,2)" json:"penalty_amount,omitempty"`
+	RefundDate     *time.Time `json:"refund_date,omitempty"`
+	CancelReason   string     `gorm:"type:text" json:"cancel_reason,omitempty"`
+
+	// Payout details
+	PayoutStatus      string     `gorm:"type:varchar(50);default:'none';not null" json:"payout_status,omitempty"`
+	CommissionRate    float64    `gorm:"type:numeric(10,2)" json:"commission_rate,omitempty"`
+	NetPayout         float64    `gorm:"type:numeric(10,2)" json:"net_payout,omitempty"`
+	PayoutRequestedAt *time.Time `json:"payout_requested_at,omitempty"`
+	PayoutReason      string     `gorm:"type:text" json:"payout_reason,omitempty"`
+	PayoutProcessed   bool       `json:"payout_processed,omitempty"`
+	PayoutDate        *time.Time `json:"payout_date,omitempty"`
+	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
+	ManualPayout      bool       `json:"manual_payout,omitempty"`
+
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+)
+
+type ChatMessage struct {
+	ID        string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	SessionID string    `gorm:"index;type:varchar(100);not null" json:"sessionId"`
+	UserID    string    `gorm:"index;type:varchar(36)" json:"userId,omitempty"`
+	UserEmail string    `gorm:"type:varchar(255)" json:"userEmail,omitempty"`
+	UserType  string    `gorm:"type:varchar(50)" json:"userType"`
+	Category  string    `gorm:"type:varchar(100)" json:"category"`
+	Message   string    `gorm:"type:text" json:"message"`
+	Sender    string    `gorm:"type:varchar(100)" json:"sender"`
+	FileUrl   string    `gorm:"type:text" json:"fileUrl,omitempty"`
+	FileType  string    `gorm:"type:varchar(100)" json:"fileType,omitempty"`
+	IsRead    bool      `gorm:"default:false" json:"isRead"`
+	CreatedAt time.Time `gorm:"autoCreateTime;index" json:"createdAt"`
+}
+
+type ChatSession struct {
+	ID          string     `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	SessionID   string     `gorm:"uniqueIndex;type:varchar(100);not null" json:"sessionId"`
+	UserID      string     `gorm:"index;type:varchar(36)" json:"userId,omitempty"`
+	UserEmail   string     `gorm:"type:varchar(255)" json:"userEmail"`
+	UserName    string     `gorm:"type:varchar(255)" json:"userName,omitempty"`
+	UserType    string     `gorm:"type:varchar(50)" json:"userType"`
+	Category    string     `gorm:"type:varchar(100)" json:"category"`
+	Status      string     `gorm:"type:varchar(50);default:'OPEN';index" json:"status"`
+	LastMessage string     `gorm:"type:text" json:"lastMessage"`
+	CreatedAt   time.Time  `gorm:"autoCreateTime" json:"createdAt"`
+	UpdatedAt   time.Time  `gorm:"autoUpdateTime" json:"updatedAt"`
+	ClosedAt    *time.Time `json:"closedAt,omitempty"`
+}
+
+type ChatQuestion struct {
+	ID       string `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Category string `gorm:"type:varchar(100)" json:"category"`
+	Question string `gorm:"type:text" json:"question"`
+	Answer   string `gorm:"type:text" json:"answer"`
+	Order    int    `json:"order"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type CouponUsage struct {
+	ID        uint      `gorm:"primaryKey" json:"-"`
+	CouponID  string    `gorm:"type:varchar(36);index;not null" json:"-"`
+	UserID    string    `gorm:"type:varchar(36);index;not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	UserEmail string    `gorm:"type:varchar(255)" json:"user_email"`
+	UsedAt    time.Time `gorm:"autoCreateTime" json:"used_at"`
+	BookingID string    `gorm:"type:varchar(36);index;not null" json:"booking_id"`
+	Amount    float64   `gorm:"type:numeric(10,2);not null" json:"amount"`
+}
+
+type Coupon struct {
+	ID            string         `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Code          string         `gorm:"uniqueIndex;type:varchar(50);not null" json:"code" validate:"required"`
+	Description   string         `gorm:"type:text" json:"description,omitempty"`
+	Category      string         `gorm:"type:varchar(50);not null" json:"category" validate:"required,oneof=event play dining"`
+	DiscountType  string         `gorm:"type:varchar(50);not null" json:"discount_type" validate:"required,oneof=percent flat"`
+	DiscountValue float64        `gorm:"type:numeric(10,2);not null" json:"discount_value" validate:"required,gt=0"`
+	UserIDs       []string       `gorm:"serializer:json;type:jsonb" json:"user_ids,omitempty"`
+	IsPublic      bool           `gorm:"type:boolean;default:true" json:"is_public"`
+	UsedByUsers   []CouponUsage  `gorm:"foreignKey:CouponID" json:"used_by_users,omitempty"`
+	ValidFrom     time.Time      `json:"valid_from"`
+	ValidUntil    time.Time      `json:"valid_until"`
+	MaxUses       int            `gorm:"type:integer;default:0" json:"max_uses"`
+	UsedCount     int            `gorm:"type:integer;default:0" json:"used_count"`
+	IsActive      bool           `gorm:"type:boolean;default:true" json:"is_active"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+)
+
+type OrganizerMobileChangeLog struct {
+	ID          string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizer_id"`
+	OldMobile   string    `gorm:"type:varchar(20)" json:"old_mobile"`
+	NewMobile   string    `gorm:"type:varchar(20)" json:"new_mobile"`
+	Status      string    `gorm:"type:varchar(50)" json:"status"`
+	CreatedAt   time.Time `gorm:"autoCreateTime;index" json:"created_at"`
+}
+
+type OrganizerEmailChangeLog struct {
+	ID          string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizer_id"`
+	OldEmail    string    `gorm:"type:varchar(255)" json:"old_email"`
+	NewEmail    string    `gorm:"type:varchar(255)" json:"new_email"`
+	Status      string    `gorm:"type:varchar(50)" json:"status"`
+	CreatedAt   time.Time `gorm:"autoCreateTime;index" json:"created_at"`
+}
+
+type MobileChangeVerification struct {
+	OrganizerID string    `gorm:"primaryKey;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizer_id"`
+	OTP         string    `gorm:"type:varchar(20)" json:"otp"`
+	NewMobile   string    `gorm:"type:varchar(20)" json:"new_mobile"`
+	Expiry      time.Time `json:"expiry"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type DiningOffer struct {
+	Discount string `json:"discount"`
+	Code     string `json:"code"`
+}
+
+type DiningGuide struct {
+	ID                     uint           `gorm:"primaryKey" json:"-"`
+	DiningID               string         `gorm:"type:varchar(36);uniqueIndex;not null" json:"-"`
+	Languages              []string       `gorm:"serializer:json;type:jsonb" json:"languages"`
+	MinAge                 int            `json:"min_age"`
+	TicketRequiredAboveAge int            `json:"ticket_required_above_age"`
+	VenueType              string         `gorm:"type:varchar(100)" json:"venue_type"`
+	AudienceType           string         `gorm:"type:varchar(100)" json:"audience_type"`
+	IsKidFriendly          bool           `json:"is_kid_friendly"`
+	IsPetFriendly          bool           `json:"is_pet_friendly"`
+	Facilities             []string       `gorm:"serializer:json;type:jsonb" json:"facilities"`
+	GatesOpenBefore        bool           `json:"gates_open_before"`
+	GatesOpenBeforeValue   int            `json:"gates_open_before_value"`
+	GatesOpenBeforeUnit    string         `gorm:"type:varchar(50)" json:"gates_open_before_unit"`
+	DeletedAt              gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type DiningFAQ struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	DiningID  string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Question  string         `gorm:"type:text" json:"question"`
+	Answer    string         `gorm:"type:text" json:"answer"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type DiningPaymentDetails struct {
+	ID            uint           `gorm:"primaryKey" json:"-"`
+	DiningID      string         `gorm:"type:varchar(36);uniqueIndex;not null" json:"-"`
+	OrganizerName string         `gorm:"type:varchar(255)" json:"organizer_name"`
+	GSTIN         string         `gorm:"type:varchar(100)" json:"gstin"`
+	AccountNumber string         `gorm:"type:varchar(100)" json:"account_number"`
+	IFSC          string         `gorm:"type:varchar(100)" json:"ifsc"`
+	AccountType   string         `gorm:"type:varchar(100)" json:"account_type"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type DiningContactPerson struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	DiningID  string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Name      string         `gorm:"type:varchar(255)" json:"name"`
+	Email     string         `gorm:"type:varchar(255)" json:"email"`
+	Mobile    string         `gorm:"type:varchar(50)" json:"mobile"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type DiningSalesContact struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	DiningID  string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Email     string         `gorm:"type:varchar(255)" json:"email"`
+	Mobile    string         `gorm:"type:varchar(50)" json:"mobile"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type Dining struct {
+	ID                 string                 `gorm:"primaryKey;type:varchar(36)" json:"id"`
+	OrganizerID        string                 `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	Name               string                 `gorm:"type:varchar(255);not null" json:"name"`
+	Description        string                 `gorm:"type:text" json:"description"`
+	Category           string                 `gorm:"type:varchar(100)" json:"category"`
+	SubCategory        string                 `gorm:"type:varchar(100)" json:"sub_category"`
+	Date               time.Time              `json:"date"`
+	Time               string                 `gorm:"type:varchar(50)" json:"time"`
+	Duration           string                 `gorm:"type:varchar(50)" json:"duration"`
+	City               string                 `gorm:"type:varchar(100)" json:"city"`
+	VenueName          string                 `gorm:"type:varchar(255)" json:"venue_name"`
+	VenueAddress       string                 `gorm:"type:text" json:"venue_address"`
+	InstagramLink      string                 `gorm:"type:text" json:"instagram_link"`
+	GoogleMapLink      string                 `gorm:"type:text" json:"google_map_link"`
+	GoogleBusinessLink string                 `gorm:"type:text" json:"google_business_link"`
+	PortraitImageURL   string                 `gorm:"type:text" json:"portrait_image_url"`
+	LandscapeImageURL  string                 `gorm:"type:text" json:"landscape_image_url"`
+	CardVideoURL       string                 `gorm:"type:text" json:"card_video_url"`
+	GalleryURLs        []string               `gorm:"serializer:json;type:jsonb" json:"gallery_urls"`
+	MenuURLs           []string               `gorm:"serializer:json;type:jsonb" json:"menu_urls"`
+	Guide              DiningGuide            `gorm:"foreignKey:DiningID" json:"guide"`
+	EventInstructions  string                 `gorm:"type:text" json:"event_instructions"`
+	YoutubeVideoURL    string                 `gorm:"type:text" json:"youtube_video_url"`
+	ProhibitedItems    []string               `gorm:"serializer:json;type:jsonb" json:"prohibited_items"`
+	FAQs               []DiningFAQ            `gorm:"foreignKey:DiningID" json:"faqs"`
+	PriceStartsFrom    float64                `gorm:"type:numeric(10,2);not null" json:"price_starts_from"`
+	Terms              string                 `gorm:"type:text" json:"terms"`
+	Payment            DiningPaymentDetails   `gorm:"foreignKey:DiningID" json:"payment"`
+	PointsOfContact    []DiningContactPerson  `gorm:"foreignKey:DiningID" json:"points_of_contact"`
+	SalesNotifications []DiningSalesContact   `gorm:"foreignKey:DiningID" json:"sales_notifications"`
+	Status             string                 `gorm:"type:varchar(50)" json:"status"`
+	CreatedAt          time.Time              `json:"createdAt"`
+	UpdatedAt          time.Time              `json:"updatedAt"`
+	DeletedAt          gorm.DeletedAt         `gorm:"index" json:"-"`
+}
+
+func (d *Dining) AfterFind(tx *gorm.DB) (err error) {
+	_ = tx.Model(d).Association("Guide").Find(&d.Guide)
+	_ = tx.Model(d).Association("FAQs").Find(&d.FAQs)
+	_ = tx.Model(d).Association("Payment").Find(&d.Payment)
+	_ = tx.Model(d).Association("PointsOfContact").Find(&d.PointsOfContact)
+	_ = tx.Model(d).Association("SalesNotifications").Find(&d.SalesNotifications)
+	return nil
+}
+package models
+
+import (
+	"time"
+)
+
+type Donation struct {
+	ID             string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	UserID         string    `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"userId"`
+	UserName       string    `gorm:"type:varchar(255)" json:"userName"`
+	UserEmail      string    `gorm:"type:varchar(255)" json:"userEmail"`
+	UserPhone      string    `gorm:"type:varchar(20)" json:"userPhone"`
+	BookingID      string    `gorm:"index;type:varchar(50);not null" json:"bookingId"`
+	BookingType    string    `gorm:"type:varchar(50)" json:"bookingType"` // "play", "dining", "event"
+	Type           string    `gorm:"type:varchar(50)" json:"type"`        // alias for bookingType
+	OrgID          string    `gorm:"index;type:varchar(36);constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"orgId,omitempty"`
+	EventID        string    `gorm:"index;type:varchar(36)" json:"eventId,omitempty"`
+	EventName      string    `gorm:"type:varchar(255)" json:"eventName,omitempty"`
+	OriginalAmount float64   `gorm:"type:numeric(10,2);not null" json:"originalAmount"`
+	DonationAmount float64   `gorm:"type:numeric(10,2);not null" json:"donationAmount"`
+	RefundAmount   float64   `gorm:"type:numeric(10,2);not null" json:"refundAmount"`
+	CancelReason   string    `gorm:"type:text" json:"cancelReason"`
+	CreatedAt      time.Time `gorm:"autoCreateTime;index" json:"createdAt"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type FAQ struct {
+	ID       uint   `gorm:"primaryKey" json:"-"`
+	EventID  string `gorm:"type:varchar(36);index;constraint:OnDelete:CASCADE" json:"-"`
+	Question string `gorm:"type:text" json:"question"`
+	Answer   string `gorm:"type:text" json:"answer"`
+}
+
+type ContactPerson struct {
+	ID      uint   `gorm:"primaryKey" json:"-"`
+	EventID string `gorm:"type:varchar(36);index;constraint:OnDelete:CASCADE" json:"-"`
+	Name    string `gorm:"type:varchar(255)" json:"name"`
+	Email   string `gorm:"type:varchar(255)" json:"email"`
+	Mobile  string `gorm:"type:varchar(50)" json:"mobile"`
+}
+
+type SalesContact struct {
+	ID      uint   `gorm:"primaryKey" json:"-"`
+	EventID string `gorm:"type:varchar(36);index;constraint:OnDelete:CASCADE" json:"-"`
+	Email   string `gorm:"type:varchar(255)" json:"email"`
+	Mobile  string `gorm:"type:varchar(50)" json:"mobile"`
+}
+
+type EventGuide struct {
+	ID                     uint     `gorm:"primaryKey" json:"-"`
+	EventID                string   `gorm:"type:varchar(36);uniqueIndex;constraint:OnDelete:CASCADE" json:"-"`
+	Languages              []string `gorm:"serializer:json;type:jsonb" json:"languages"`
+	MinAge                 int      `json:"min_age"`
+	TicketRequiredAboveAge int      `json:"ticket_required_above_age"`
+	VenueType              string   `gorm:"type:varchar(100)" json:"venue_type"`
+	AudienceType           string   `gorm:"type:varchar(100)" json:"audience_type"`
+	IsKidFriendly          bool     `json:"is_kid_friendly"`
+	IsPetFriendly          bool     `json:"is_pet_friendly"`
+	Facilities             []string `gorm:"serializer:json;type:jsonb" json:"facilities"`
+	GatesOpenBefore        bool     `json:"gates_open_before"`
+	GatesOpenBeforeValue   int      `json:"gates_open_before_value"`
+	GatesOpenBeforeUnit    string   `gorm:"type:varchar(50)" json:"gates_open_before_unit"`
+}
+
+type Artist struct {
+	ID          uint   `gorm:"primaryKey" json:"-"`
+	EventID     string `gorm:"type:varchar(36);index;constraint:OnDelete:CASCADE" json:"-"`
+	Name        string `gorm:"type:varchar(255)" json:"name"`
+	ImageURL    string `gorm:"type:text" json:"image_url"`
+	Description string `gorm:"type:text" json:"description"`
+}
+
+type TicketCategory struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	EventID   string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Name      string         `gorm:"type:varchar(255);not null" json:"name"`
+	Price     float64        `gorm:"type:numeric(10,2);not null" json:"price"`
+	Capacity  int            `gorm:"type:integer;not null;check:capacity >= 0" json:"capacity"`
+	ImageURL  string         `gorm:"type:text" json:"image_url"`
+	HasImage  bool           `json:"has_image"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PaymentDetails struct {
+	ID            uint   `gorm:"primaryKey" json:"-"`
+	EventID       string `gorm:"type:varchar(36);uniqueIndex;constraint:OnDelete:CASCADE" json:"-"`
+	OrganizerName string `gorm:"type:varchar(255)" json:"organizer_name"`
+	GSTIN         string `gorm:"type:varchar(100)" json:"gstin"`
+	AccountNumber string `gorm:"type:varchar(100)" json:"account_number"`
+	IFSC          string `gorm:"type:varchar(100)" json:"ifsc"`
+	AccountType   string `gorm:"type:varchar(100)" json:"account_type"`
+}
+
+type Event struct {
+	ID                 string           `gorm:"primaryKey;type:varchar(36)" json:"id"`
+	OrganizerID        string           `gorm:"index;type:varchar(36)" json:"organizer_id"`
+	Name               string           `gorm:"type:varchar(255)" json:"name" validate:"required"`
+	Description        string           `gorm:"type:text" json:"description" validate:"required"`
+	Category           string           `gorm:"type:varchar(100)" json:"category" validate:"required"`
+	SubCategory        string           `gorm:"type:varchar(100)" json:"sub_category"`
+	Date               time.Time        `json:"date" validate:"required"`
+	Time               string           `gorm:"type:varchar(50)" json:"time" validate:"required"`
+	Duration           string           `gorm:"type:varchar(50)" json:"duration"`
+	City               string           `gorm:"type:varchar(100)" json:"city" validate:"required"`
+	VenueName          string           `gorm:"type:varchar(255)" json:"venue_name" validate:"required"`
+	VenueAddress       string           `gorm:"type:text" json:"venue_address"`
+	GoogleMapLink      string           `gorm:"type:text" json:"google_map_link"`
+	InstagramLink      string           `gorm:"type:text" json:"instagram_link"`
+	PortraitImageURL   string           `gorm:"type:text" json:"portrait_image_url"`
+	LandscapeImageURL  string           `gorm:"type:text" json:"landscape_image_url"`
+	CardVideoURL       string           `gorm:"type:text" json:"card_video_url"`
+	GalleryURLs        []string         `gorm:"serializer:json;type:jsonb" json:"gallery_urls"`
+	Guide              EventGuide       `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"guide"`
+	EventInstructions  string           `gorm:"type:text" json:"event_instructions"`
+	YoutubeVideoURL    string           `gorm:"type:text" json:"youtube_video_url"`
+	ProhibitedItems    []string         `gorm:"serializer:json;type:jsonb" json:"prohibited_items"`
+	FAQs               []FAQ            `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"faqs"`
+	ArtistName         string           `gorm:"type:varchar(255)" json:"artist_name"`
+	ArtistImageURL     string           `gorm:"type:text" json:"artist_image_url"`
+	Artists            []Artist         `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"artists"`
+	TicketCategories   []TicketCategory `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"ticket_categories"`
+	TicketsNeededFor   string           `gorm:"type:varchar(100)" json:"tickets_needed_for"`
+	PriceStartsFrom    float64          `json:"price_starts_from"`
+	Terms              string           `gorm:"type:text" json:"terms"`
+	Payment            PaymentDetails   `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"payment"`
+	PointsOfContact    []ContactPerson  `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"points_of_contact"`
+	SalesNotifications []SalesContact   `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"sales_notifications"`
+	Status             string           `gorm:"type:varchar(50)" json:"status"`
+	TicketOpenDate     *time.Time       `gorm:"type:timestamp" json:"ticket_open_date"`
+	TicketCloseDate    *time.Time       `gorm:"type:timestamp" json:"ticket_close_date"`
+	EventEndDate       *time.Time       `gorm:"type:timestamp" json:"event_end_date"`
+	Timezone           string           `gorm:"type:varchar(50);default:'Asia/Kolkata'" json:"timezone"`
+	TotalTicketsAvailable int           `gorm:"type:integer;default:0;check:total_tickets_available >= 0" json:"total_tickets_available"`
+	IsSalesPaused      bool             `gorm:"type:boolean;default:false" json:"is_sales_paused"`
+	IsCanceled         bool             `gorm:"type:boolean;default:false" json:"is_canceled"`
+	IsLayoutBased      bool             `gorm:"type:boolean;default:false" json:"is_layout_based"`
+	LayoutJSON         string           `gorm:"type:text" json:"layout_json"`
+	CreatedAt          time.Time        `json:"createdAt"`
+	UpdatedAt          time.Time        `json:"updatedAt"`
+	DeletedAt          gorm.DeletedAt   `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+)
+
+type EventReservation struct {
+	ID               string              `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	EventID          string              `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"event_id"`
+	UserID           string              `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	ExpiresAt        time.Time           `gorm:"index;not null" json:"expires_at"`
+	CreatedAt        time.Time           `gorm:"autoCreateTime" json:"created_at"`
+	BookingID        string              `gorm:"index;type:varchar(36)" json:"booking_id,omitempty"`
+	Tickets          []ReservationTicket `gorm:"foreignKey:ReservationID;constraint:OnDelete:CASCADE" json:"tickets"`
+	Status           string              `gorm:"type:varchar(50);default:'PENDING';index;not null" json:"status"`
+	PaymentStartedAt *time.Time          `json:"payment_started_at,omitempty"`
+	PaymentExpiresAt *time.Time          `json:"payment_expires_at,omitempty"`
+}
+
+type ReservationTicket struct {
+	ID            string `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	ReservationID string `gorm:"index;type:varchar(36);not null" json:"reservation_id"`
+	Category      string `gorm:"type:varchar(100);not null" json:"category"`
+	Quantity      int    `gorm:"type:integer;not null;check:quantity > 0" json:"quantity"`
+}
+package models
+
+import (
+	"time"
+)
+
+type SlotLock struct {
+	ID          string    `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	LockKey     string    `gorm:"index;type:varchar(100);not null" json:"lock_key"` 
+	Type        string    `gorm:"type:varchar(50);not null" json:"type"`
+	ReferenceID string    `gorm:"index;type:varchar(36);not null" json:"reference_id"`
+	
+	PlayID      string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(36)" json:"play_id,omitempty"`
+	Date        string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(20);not null" json:"date"`
+	Slot        string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(50);not null" json:"slot"`
+	CourtName   string    `gorm:"uniqueIndex:idx_slot_lock;type:varchar(255)" json:"court_name,omitempty"`
+	
+	BookingID   string    `gorm:"index;type:varchar(36)" json:"booking_id,omitempty"`
+	ExpiresAt   time.Time `gorm:"index;not null" json:"expires_at"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+
+type LockRequest struct {
+	LockKey     string `json:"lock_key" validate:"required"`
+	Type        string `json:"type" validate:"required"`
+	ReferenceID string `json:"reference_id" validate:"required"`
+	Date        string `json:"date" validate:"required"`
+	Slot        string `json:"slot" validate:"required"`
+	CourtName   string `json:"court_name" validate:"omitempty"`
+}
+
+type UnlockRequest struct {
+	LockKey     string `json:"lock_key" validate:"required"`
+	Type        string `json:"type" validate:"required"`
+	ReferenceID string `json:"reference_id" validate:"required"`
+	Date        string `json:"date" validate:"required"`
+	Slot        string `json:"slot" validate:"required"`
+	CourtName   string `json:"court_name" validate:"omitempty"`
+}
+package models
+
+import (
+	"time"
+)
+
+type Notification struct {
+	ID               string                   `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Title            string                   `gorm:"type:varchar(255);not null" json:"title"`
+	Description      string                   `gorm:"type:text" json:"description"`
+	ImageURL         string                   `gorm:"type:text" json:"image_url"`
+	TargetType       string                   `gorm:"type:varchar(100)" json:"target_type"`
+	RecipientIDs     []string                 `gorm:"serializer:json;type:jsonb" json:"recipient_ids,omitempty"`
+	RecipientDetails []map[string]interface{} `gorm:"serializer:json;type:jsonb" json:"recipient_details,omitempty"`
+	CreatedAt        time.Time                `gorm:"autoCreateTime" json:"created_at"`
+}
+
+type UserNotification struct {
+	ID             uint       `gorm:"primaryKey" json:"id"`
+	UserID         string     `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"user_id"`
+	NotificationID string     `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"notification_id"`
+	IsRead         bool       `gorm:"default:false;index" json:"is_read"`
+	ReadAt         *time.Time `json:"read_at,omitempty"`
+	CreatedAt      time.Time  `gorm:"autoCreateTime" json:"created_at"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type EventOffer struct {
+	ID            string         `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Title         string         `gorm:"type:varchar(255);not null" json:"title" validate:"required"`
+	Description   string         `gorm:"type:text;not null" json:"description" validate:"required"`
+	Image         string         `gorm:"type:text" json:"image"`
+	DiscountType  string         `gorm:"type:varchar(50);not null" json:"discount_type" validate:"required,oneof=percent flat"`
+	DiscountValue float64        `gorm:"type:numeric(10,2);not null" json:"discount_value" validate:"required,gt=0"`
+	AppliesTo     string         `gorm:"type:varchar(50);not null" json:"applies_to"`
+	EntityIDs     []string       `gorm:"serializer:json;type:jsonb" json:"entity_ids"`
+	ValidUntil    time.Time      `json:"valid_until"`
+	IsActive      bool           `gorm:"type:boolean;default:true" json:"is_active"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Organizer struct {
+	ID                string               `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Name              string               `gorm:"type:varchar(255);not null" json:"name"`
+	Email             string               `gorm:"uniqueIndex;type:varchar(255);not null" json:"email"`
+	Phone             string               `gorm:"uniqueIndex;type:varchar(20);not null" json:"phone"`
+	Role              string               `gorm:"type:varchar(50);not null" json:"role"`
+	OrganizerCategory []string             `gorm:"serializer:json;type:jsonb" json:"organizerCategory"`
+	CategoryStatus    map[string]string    `gorm:"serializer:json;type:jsonb" json:"categoryStatus"`
+	OTP               string               `gorm:"type:varchar(20)" json:"-"`
+	OTPExpiry         time.Time            `json:"-"`
+	OTPSentAt         time.Time            `json:"-"`
+	OTPContext        map[string]string    `gorm:"serializer:json;type:jsonb" json:"-"`
+	OTPExpiryContext  map[string]time.Time `gorm:"serializer:json;type:jsonb" json:"-"`
+	OTPContextSentAt  map[string]time.Time `gorm:"serializer:json;type:jsonb" json:"-"`
+	BackupOTP         string               `gorm:"type:varchar(20)" json:"-"`
+	BackupOTPExpiry   time.Time            `json:"-"`
+	BackupIdentifier  string               `gorm:"type:varchar(255)" json:"-"`
+	BackupType        string               `gorm:"type:varchar(50)" json:"-"`
+	IsVerified        bool                 `json:"isVerified"`
+	PANCardPublicID   string               `gorm:"type:varchar(255)" json:"pan_card_public_id"`
+	PANCardUploadedAt *time.Time           `json:"pan_card_uploaded_at"`
+	PANCardStatus     string               `gorm:"type:varchar(50)" json:"pan_card_status"`
+	CreatedAt         time.Time            `json:"createdAt"`
+	UpdatedAt         time.Time            `json:"updatedAt"`
+	PANCardURL        string               `gorm:"type:text" json:"panCardUrl"`
+	DeletedAt         gorm.DeletedAt       `gorm:"index" json:"-"`
+}
+
+type OrganizerSetup struct {
+	ID            string         `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID   string         `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizerId"`
+	Category      string         `gorm:"type:varchar(255)" json:"category"`
+	OrgType       string         `gorm:"type:varchar(255)" json:"orgType"`
+	Phone         string         `gorm:"type:varchar(20)" json:"phone"`
+	BankAccountNo string         `gorm:"type:varchar(50)" json:"bankAccountNo"`
+	BankIfsc      string         `gorm:"type:varchar(20)" json:"bankIfsc"`
+	BankName      string         `gorm:"type:varchar(255)" json:"bankName"`
+	AccountHolder string         `gorm:"type:varchar(255)" json:"accountHolder"`
+	GSTNumber     string         `gorm:"type:varchar(50)" json:"gstNumber"`
+	PAN           string         `gorm:"type:varchar(20)" json:"pan"`
+	PANName       string         `gorm:"type:varchar(255)" json:"panName"`
+	PANCardURL    string         `gorm:"type:text" json:"panCardUrl"`
+	BackupEmail   string         `gorm:"type:varchar(255)" json:"backupEmail"`
+	BackupPhone   string         `gorm:"type:varchar(20)" json:"backupPhone"`
+	PANVerified   bool           `json:"panVerified"`
+	VerifiedName  string         `gorm:"type:varchar(255)" json:"verifiedName"`
+	GSTList        []string       `gorm:"serializer:json;type:jsonb" json:"gstList"`
+	GSTFetched     bool           `json:"gstFetched"`
+	FetchedGSTs    []GSTAccount   `gorm:"serializer:json;type:jsonb" json:"fetchedGsts"`
+	Signature        string         `gorm:"type:text" json:"signature"`
+	SignatoryEmail   string         `gorm:"type:varchar(255)" json:"signatoryEmail"`
+	SignedAt         string         `gorm:"type:varchar(255)" json:"signedAt"`
+	SignedIP         string         `gorm:"type:varchar(255)" json:"signedIP"`
+	AgreementPDFURL  string         `gorm:"type:text" json:"agreementPdfUrl"`
+	CreatedAt        time.Time      `json:"createdAt"`
+	UpdatedAt        time.Time      `json:"updatedAt"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type OrganizerProfile struct {
+	ID                      string                  `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID             string                  `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizerId"`
+	Name                    string                  `gorm:"type:varchar(255);not null" json:"name"`
+	OrganizerCategory       []string                `gorm:"serializer:json;type:jsonb" json:"organizerCategory"`
+	Address                 string                  `gorm:"type:text" json:"address"`
+	Street                  string                  `gorm:"type:varchar(255)" json:"street"`
+	City                    string                  `gorm:"type:varchar(255)" json:"city"`
+	District                string                  `gorm:"type:varchar(255)" json:"district"`
+	State                   string                  `gorm:"type:varchar(255)" json:"state"`
+	Country                 string                  `gorm:"type:varchar(255)" json:"country"`
+	Latitude                float64                 `gorm:"index;type:numeric(10,8)" json:"latitude"`
+	Longitude               float64                 `gorm:"index;type:numeric(11,8)" json:"longitude"`
+	ProfilePhoto            string                  `gorm:"type:text" json:"profilePhoto"`
+	DOB                     string                  `gorm:"type:varchar(20)" json:"dob"`
+	Gender                  string                  `gorm:"type:varchar(50)" json:"gender"`
+	NotificationPreferences NotificationPreferences `gorm:"serializer:json;type:jsonb" json:"notificationPreferences"`
+	PreferredLanguage       string                  `gorm:"type:varchar(50)" json:"preferredLanguage"`
+	CreatedAt               time.Time               `json:"createdAt"`
+	UpdatedAt               time.Time               `json:"updatedAt"`
+	DeletedAt               gorm.DeletedAt          `gorm:"index" json:"-"`
+
+	// Keep for JSON compatibility with client APIs
+	Email string `gorm:"-" json:"email"`
+	Phone string `gorm:"-" json:"phone"`
+	GPS   GPS    `gorm:"-" json:"gps"`
+}
+
+func (op *OrganizerProfile) BeforeSave(tx *gorm.DB) (err error) {
+	if op.GPS.Lat != 0 {
+		op.Latitude = op.GPS.Lat
+	}
+	if op.GPS.Lng != 0 {
+		op.Longitude = op.GPS.Lng
+	}
+	return nil
+}
+
+func (op *OrganizerProfile) AfterFind(tx *gorm.DB) (err error) {
+	op.GPS = GPS{
+		Lat: op.Latitude,
+		Lng: op.Longitude,
+	}
+	var parent Organizer
+	if err := tx.Select("email", "phone").Where("id = ?", op.OrganizerID).First(&parent).Error; err == nil {
+		op.Email = parent.Email
+		op.Phone = parent.Phone
+	}
+	return nil
+}
+package models
+
+import (
+	"time"
+)
+
+type OTPRecord struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Email     string    `gorm:"index;type:varchar(255)" json:"email"` // Acts as identifier (Email or Phone)
+	OTP       string    `gorm:"type:varchar(10)" json:"otp"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	SentAt    time.Time `json:"sentAt"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type BenefitCounter struct {
+	Total     int `json:"total"`
+	Used      int `json:"used"`
+	Remaining int `json:"remaining"`
+}
+
+type DiningVoucherBenefit struct {
+	Total     int     `json:"total"`
+	Used      int     `json:"used"`
+	Remaining int     `json:"remaining"`
+	ValueEach float64 `json:"value_each"`
+}
+
+type PassBenefits struct {
+	TurfBookings         BenefitCounter       `json:"turf_bookings"`
+	DiningVouchers       DiningVoucherBenefit `json:"dining_vouchers"`
+	EventsDiscountActive bool                 `json:"events_discount_active"`
+}
+
+type RenewalRecord struct {
+	RenewedAt time.Time `json:"renewed_at"`
+	StartDate time.Time `json:"start_date"`
+	EndDate   time.Time `json:"end_date"`
+	PaymentID string    `json:"payment_id"`
+	Price     float64   `json:"price"`
+}
+
+type PassBenefit struct {
+	ID           uint   `gorm:"primaryKey" json:"-"`
+	TicpinPassID string `gorm:"type:varchar(36);index;not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"pass_id"`
+	BenefitType  string `gorm:"type:varchar(50);not null" json:"benefit_type"` // e.g., "turf", "dining", "events"
+	Total        int    `gorm:"type:integer;not null" json:"total"`
+	Used         int    `gorm:"type:integer;not null;default:0" json:"used"`
+}
+
+type TicpinPass struct {
+	ID        string          `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	UserID    string          `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"user_id"`
+	PaymentID string          `gorm:"type:varchar(100)" json:"payment_id"`
+	OrderID   string          `gorm:"type:varchar(100)" json:"order_id"`
+	QRToken   string          `gorm:"uniqueIndex;type:varchar(255);not null" json:"qr_token"`
+	Price     float64         `gorm:"type:numeric(10,2);not null" json:"price"`
+	Status    string          `gorm:"type:varchar(50);not null;default:'active'" json:"status"`
+	StartDate time.Time       `json:"start_date"`
+	EndDate   time.Time       `json:"end_date"`
+	Renewals  []RenewalRecord `gorm:"serializer:json;type:jsonb" json:"renewals"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+	DeletedAt gorm.DeletedAt  `gorm:"index" json:"-"`
+
+	// Keep for JSON compatibility with client APIs & services
+	Phone    string       `gorm:"-" json:"phone"`
+	Benefits PassBenefits `gorm:"-" json:"benefits"`
+}
+
+func (tp *TicpinPass) AfterFind(tx *gorm.DB) (err error) {
+	// 1. Fetch user phone from database to populate virtual Phone field
+	var user User
+	if err := tx.Select("phone").Where("id = ?", tp.UserID).First(&user).Error; err == nil {
+		tp.Phone = user.Phone
+	}
+
+	// 2. Fetch relational benefits
+	var list []PassBenefit
+	if err := tx.Where("ticpin_pass_id = ?", tp.ID).Find(&list).Error; err == nil {
+		// Populate virtual Benefits struct
+		for _, b := range list {
+			switch b.BenefitType {
+			case "turf":
+				tp.Benefits.TurfBookings = BenefitCounter{
+					Total:     b.Total,
+					Used:      b.Used,
+					Remaining: b.Total - b.Used,
+				}
+			case "dining":
+				tp.Benefits.DiningVouchers = DiningVoucherBenefit{
+					Total:     b.Total,
+					Used:      b.Used,
+					Remaining: b.Total - b.Used,
+					ValueEach: 250.0, // Default value each
+				}
+			case "events":
+				tp.Benefits.EventsDiscountActive = b.Used == 0
+			}
+		}
+	}
+	return nil
+}
+
+func (tp *TicpinPass) AfterSave(tx *gorm.DB) (err error) {
+	// Upsert benefits list into the relational PassBenefit table
+	benefitsList := []PassBenefit{
+		{
+			TicpinPassID: tp.ID,
+			BenefitType:  "turf",
+			Total:        tp.Benefits.TurfBookings.Total,
+			Used:         tp.Benefits.TurfBookings.Used,
+		},
+		{
+			TicpinPassID: tp.ID,
+			BenefitType:  "dining",
+			Total:        tp.Benefits.DiningVouchers.Total,
+			Used:         tp.Benefits.DiningVouchers.Used,
+		},
+		{
+			TicpinPassID: tp.ID,
+			BenefitType:  "events",
+			Total:        1,
+			Used:         func() int { if tp.Benefits.EventsDiscountActive { return 0 }; return 1 }(),
+		},
+	}
+
+	for _, b := range benefitsList {
+		var existing PassBenefit
+		if err := tx.Where("ticpin_pass_id = ? AND benefit_type = ?", tp.ID, b.BenefitType).First(&existing).Error; err == nil {
+			existing.Total = b.Total
+			existing.Used = b.Used
+			if err := tx.Save(&existing).Error; err != nil {
+				return err
+			}
+		} else {
+			if err := tx.Create(&b).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Court struct {
+	ID        string         `gorm:"primaryKey;type:varchar(36)" json:"id"`
+	PlayID    string         `gorm:"type:varchar(36);index;not null" json:"play_id"`
+	Name      string         `gorm:"type:varchar(255);not null" json:"name"`
+	Type      string         `gorm:"type:varchar(100)" json:"type"`
+	Price     float64        `gorm:"type:numeric(10,2);not null" json:"price"`
+	ImageURL  string         `gorm:"type:text" json:"image_url"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayGuide struct {
+	ID                        uint           `gorm:"primaryKey" json:"-"`
+	PlayID                    string         `gorm:"type:varchar(36);uniqueIndex;not null" json:"-"`
+	Facilities                []string       `gorm:"serializer:json;type:jsonb" json:"facilities"`
+	IsPetFriendly             bool           `json:"is_pet_friendly"`
+	OutsideFoodAllowed        bool           `json:"outside_food_allowed"`
+	VenueLocationType         string         `gorm:"type:varchar(100)" json:"venue_location_type"`
+	SurfaceType               string         `gorm:"type:varchar(100)" json:"surface_type"`
+	CancellationsAllowed      bool           `json:"cancellations_allowed"`
+	ChangingRoomsAvailable    bool           `json:"changing_rooms_available"`
+	EquipmentRentalsAvailable bool           `json:"equipment_rentals_available"`
+	MaxDuration               string         `gorm:"type:varchar(50)" json:"max_duration"`
+	DeletedAt                 gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayPricingPlan struct {
+	ID                uint           `gorm:"primaryKey" json:"-"`
+	PlayID            string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	StartTime         string         `gorm:"type:time;not null" json:"start_time"`
+	EndTime           string         `gorm:"type:time;not null" json:"end_time"`
+	MinDuration       string         `gorm:"type:varchar(50)" json:"min_duration"`
+	Price             float64        `gorm:"type:numeric(10,2);not null" json:"price"`
+	WeekendPrice      float64        `gorm:"type:numeric(10,2);not null" json:"weekend_price"`
+	UseWeekendPricing bool           `json:"use_weekend_pricing"`
+	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayCustomAvailability struct {
+	ID            uint           `gorm:"primaryKey" json:"-"`
+	PlayID        string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Day           string         `gorm:"type:varchar(50)" json:"day"`
+	Date          string         `gorm:"type:varchar(50)" json:"date"`
+	OpeningTime   string         `gorm:"type:time;not null" json:"opening_time"`
+	ClosingTime   string         `gorm:"type:time;not null" json:"closing_time"`
+	Price         float64        `gorm:"type:numeric(10,2);not null" json:"price"`
+	OpeningPeriod string         `gorm:"type:varchar(50)" json:"opening_period"`
+	ClosingPeriod string         `gorm:"type:varchar(50)" json:"closing_period"`
+	MinDuration   string         `gorm:"type:varchar(50)" json:"min_duration"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayFAQ struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	PlayID    string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Question  string         `gorm:"type:text" json:"question"`
+	Answer    string         `gorm:"type:text" json:"answer"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayPaymentDetails struct {
+	ID            uint           `gorm:"primaryKey" json:"-"`
+	PlayID        string         `gorm:"type:varchar(36);uniqueIndex;not null" json:"-"`
+	OrganizerName string         `gorm:"type:varchar(255)" json:"organizer_name"`
+	GSTIN         string         `gorm:"type:varchar(100)" json:"gstin"`
+	AccountNumber string         `gorm:"type:varchar(100)" json:"account_number"`
+	IFSC          string         `gorm:"type:varchar(100)" json:"ifsc"`
+	AccountType   string         `gorm:"type:varchar(100)" json:"account_type"`
+	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlayContactPerson struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	PlayID    string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Name      string         `gorm:"type:varchar(255)" json:"name"`
+	Email     string         `gorm:"type:varchar(255)" json:"email"`
+	Mobile    string         `gorm:"type:varchar(50)" json:"mobile"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type PlaySalesContact struct {
+	ID        uint           `gorm:"primaryKey" json:"-"`
+	PlayID    string         `gorm:"type:varchar(36);index;not null" json:"-"`
+	Email     string         `gorm:"type:varchar(255)" json:"email"`
+	Mobile    string         `gorm:"type:varchar(50)" json:"mobile"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+type Play struct {
+	ID                   string                   `gorm:"primaryKey;type:varchar(36)" json:"id"`
+	OrganizerID          string                   `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	Name                 string                   `gorm:"type:varchar(255)" json:"name" validate:"required"`
+	Description          string                   `gorm:"type:text" json:"description" validate:"required"`
+	Category             string                   `gorm:"type:varchar(100)" json:"category" validate:"required"`
+	SubCategory          string                   `gorm:"type:varchar(100)" json:"sub_category"`
+	Date                 time.Time                `json:"date" validate:"required"`
+	Time                 string                   `gorm:"type:varchar(50)" json:"time" validate:"required"`
+	Duration             string                   `gorm:"type:varchar(50)" json:"duration"`
+	Courts               []Court                  `gorm:"foreignKey:PlayID" json:"courts" validate:"required,min=1"`
+	City                 string                   `gorm:"type:varchar(100)" json:"city" validate:"required"`
+	VenueName            string                   `gorm:"type:varchar(255)" json:"venue_name" validate:"required"`
+	VenueAddress         string                   `gorm:"type:text" json:"venue_address" validate:"required"`
+	GoogleMapLink        string                   `gorm:"type:text" json:"google_map_link"`
+	InstagramLink        string                   `gorm:"type:text" json:"instagram_link"`
+	PortraitImageURL     string                   `gorm:"type:text" json:"portrait_image_url"`
+	LandscapeImageURL    string                   `gorm:"type:text" json:"landscape_image_url"`
+	SecondaryBannerURL   string                   `gorm:"type:text" json:"secondary_banner_url"`
+	CardVideoURL         string                   `gorm:"type:text" json:"card_video_url"`
+	GalleryURLs          []string                 `gorm:"serializer:json;type:jsonb" json:"gallery_urls"`
+	Guide                PlayGuide                `gorm:"foreignKey:PlayID" json:"guide"`
+	PricingFormat        string                   `gorm:"type:varchar(50)" json:"pricing_format"`
+	MinDuration          string                   `gorm:"type:varchar(50)" json:"min_duration"`
+	PricePerSlot         float64                  `gorm:"type:numeric(10,2);not null" json:"price_per_slot"`
+	WeekendPrice         float64                  `gorm:"type:numeric(10,2);not null" json:"weekend_price"`
+	UseWeekendPricing    bool                     `json:"use_weekend_pricing"`
+	PricingPlans         []PlayPricingPlan        `gorm:"foreignKey:PlayID" json:"pricing_plans"`
+	CustomAvailabilities []PlayCustomAvailability `gorm:"foreignKey:PlayID" json:"custom_availabilities"`
+	EventInstructions    string                   `gorm:"type:text" json:"event_instructions"`
+	YoutubeVideoURL      string                   `gorm:"type:text" json:"youtube_video_url"`
+	ProhibitedItems      []string                 `gorm:"serializer:json;type:jsonb" json:"prohibited_items"`
+	FAQs                 []PlayFAQ                `gorm:"foreignKey:PlayID" json:"faqs"`
+	ArtistName           string                   `gorm:"type:varchar(255)" json:"artist_name"`
+	ArtistImageURL       string                   `gorm:"type:text" json:"artist_image_url"`
+	TicketsNeededFor     string                   `gorm:"type:varchar(100)" json:"tickets_needed_for"`
+	PriceStartsFrom      float64                  `gorm:"type:numeric(10,2);not null" json:"price_starts_from"`
+	Terms                string                   `gorm:"type:text" json:"terms"`
+	Payment              PlayPaymentDetails       `gorm:"foreignKey:PlayID" json:"payment"`
+	PointsOfContact      []PlayContactPerson      `gorm:"foreignKey:PlayID" json:"points_of_contact"`
+	SalesNotifications   []PlaySalesContact       `gorm:"foreignKey:PlayID" json:"sales_notifications"`
+	Status               string                   `gorm:"type:varchar(50)" json:"status"`
+	CreatedAt            time.Time                `json:"createdAt"`
+	UpdatedAt            time.Time                `json:"updatedAt"`
+	DeletedAt            gorm.DeletedAt           `gorm:"index" json:"-"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type GPS struct {
+	Lat float64 `json:"lat"`
+	Lng float64 `json:"lng"`
+}
+
+type NotificationPreferences struct {
+	Email bool `json:"email"`
+	Push  bool `json:"push"`
+	SMS   bool `json:"sms"`
+}
+
+type Profile struct {
+	ID                      string                  `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	UserID                  string                  `gorm:"uniqueIndex;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"userId"`
+	Phone                   string                  `gorm:"-" json:"phone"`
+	Email                   string                  `gorm:"-" json:"email"`
+	Name                    string                  `gorm:"type:varchar(255)" json:"name"`
+	Address                 string                  `gorm:"type:text" json:"address"`
+	Street                  string                  `gorm:"type:varchar(255)" json:"street"`
+	City                    string                  `gorm:"type:varchar(255)" json:"city"`
+	District                string                  `gorm:"type:varchar(255)" json:"district"`
+	State                   string                  `gorm:"type:varchar(255)" json:"state"`
+	Country                 string                  `gorm:"type:varchar(255)" json:"country"`
+	Pincode                 string                  `gorm:"type:varchar(20)" json:"pincode"`
+	Lat                     float64                 `gorm:"type:numeric(10,8);index" json:"lat"`
+	Lng                     float64                 `gorm:"type:numeric(11,8);index" json:"lng"`
+	GPS                     GPS                     `gorm:"-" json:"gps"`
+	ProfilePhoto            string                  `gorm:"type:text" json:"profilePhoto"`
+	DOB                     string                  `gorm:"type:varchar(20)" json:"dob"`
+	Gender                  string                  `gorm:"type:varchar(50)" json:"gender"`
+	NotificationPreferences NotificationPreferences `gorm:"serializer:json;type:jsonb" json:"notificationPreferences"`
+	PreferredLanguage       string                  `gorm:"type:varchar(50)" json:"preferredLanguage"`
+	DeletedAt               gorm.DeletedAt          `gorm:"index" json:"-"`
+	ActivePass              string                  `gorm:"type:varchar(36)" json:"activePass,omitempty"`
+	CreatedAt               time.Time               `json:"createdAt"`
+	UpdatedAt               time.Time               `json:"updatedAt"`
+}
+
+func (p *Profile) AfterFind(tx *gorm.DB) (err error) {
+	p.GPS.Lat = p.Lat
+	p.GPS.Lng = p.Lng
+
+	var u User
+	if err := tx.Table("users").Select("phone, name").Where("id = ?", p.UserID).First(&u).Error; err == nil {
+		p.Phone = u.Phone
+		p.Name = u.Name
+	}
+	return nil
+}
+
+func (p *Profile) BeforeSave(tx *gorm.DB) (err error) {
+	p.Lat = p.GPS.Lat
+	p.Lng = p.GPS.Lng
+	return nil
+}
+package models
+
+import "time"
+
+type TicketQRToken struct {
+	Token     string     `gorm:"primaryKey;type:varchar(64);not null"`
+	BookingID string     `gorm:"index;type:varchar(50);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	EventID   string     `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
+	UsedAt    *time.Time `gorm:"index" json:"used_at,omitempty"`
+	CreatedAt time.Time  `gorm:"autoCreateTime" json:"created_at"`
+}
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type User struct {
+	ID        string         `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	Name      string         `gorm:"type:varchar(255);not null"            json:"name"`
+	Phone     string         `gorm:"uniqueIndex;type:varchar(20);not null" json:"phone"`
+	CreatedAt time.Time      `gorm:"autoCreateTime"                        json:"createdAt"`
+	UpdatedAt time.Time      `gorm:"autoUpdateTime"                        json:"updatedAt"`
+	DeletedAt gorm.DeletedAt `gorm:"index"                                 json:"-"` // soft-delete, hidden from API responses
+}
+package models
+
+import "time"
+
+type UserLike struct {
+	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    string    `gorm:"uniqueIndex:idx_user_event;uniqueIndex:idx_user_dining;uniqueIndex:idx_user_play;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"userId"`
+	EventID   string    `gorm:"uniqueIndex:idx_user_event;type:varchar(36);constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"eventId,omitempty"`
+	DiningID  string    `gorm:"uniqueIndex:idx_user_dining;type:varchar(36);constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"diningId,omitempty"`
+	PlayID    string    `gorm:"uniqueIndex:idx_user_play;type:varchar(36);constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"playId,omitempty"`
+	CreatedAt time.Time `gorm:"autoCreateTime" json:"createdAt"`
+}
+package models
+
+import (
+	"time"
+)
+
+type EmailChangeVerification struct {
+	OrganizerID string    `gorm:"primaryKey;type:varchar(36)" json:"organizer_id"`
+	OTP         string    `gorm:"type:varchar(20)" json:"otp"`
+	Expiry      time.Time `json:"expiry"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type RoleStatus struct {
+	Status           string `json:"status"`
+	ProfileCompleted bool   `json:"profile_completed"`
+}
+
+type RoleVerifications struct {
+	Event  RoleStatus `json:"event"`
+	Play   RoleStatus `json:"play"`
+	Dining RoleStatus `json:"dining"`
+}
+
+type GSTAccount struct {
+	BrandName    string `json:"brand_name"`
+	Address      string `json:"address"`
+	GSTIN        string `json:"gstin"`
+	TaxpayerType string `json:"taxpayer_type"`
+	GSTStatus    string `json:"gst_status"`
+	State        string `json:"state"`
+	Status       string `json:"status"`
+}
+
+type BankDetails struct {
+	AccountName     string `json:"account_name"`
+	AccountNumber   string `json:"account_number"`
+	IFSC            string `json:"ifsc"`
+	FinancePOCName  string `json:"finance_poc_name"`
+	FinancePOCPhone string `json:"finance_poc_phone"`
+	City            string `json:"city"`
+}
+
+type OrganizerVerification struct {
+	ID              string            `gorm:"primaryKey;type:varchar(36);not null" json:"id"`
+	OrganizerID     string            `gorm:"uniqueIndex;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"organizer_id"`
+	OrgType         string            `gorm:"type:varchar(255)" json:"org_type"`
+	PanNumber       string            `gorm:"type:varchar(20)" json:"pan_number"`
+	PanName         string            `gorm:"type:varchar(255)" json:"pan_name"`
+	PanCardURL      string            `gorm:"type:text" json:"pan_card_url"`
+	GSTAccounts     []GSTAccount      `gorm:"serializer:json;type:jsonb" json:"gst_accounts"`
+	Bank            BankDetails       `gorm:"serializer:json;type:jsonb" json:"bank_details"`
+	BackupEmail     string            `gorm:"type:varchar(255)" json:"backup_email"`
+	AgreementSigned bool              `gorm:"type:boolean;default:false" json:"agreement_signed"`
+	Status          string            `gorm:"type:varchar(50);default:'pending'" json:"status"`
+	PanVerified     bool              `gorm:"type:boolean;default:false" json:"pan_verified"`
+	Roles           RoleVerifications `gorm:"serializer:json;type:jsonb" json:"roles"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
+}
+
+type PlayVerification = OrganizerVerification
+type EventVerification = OrganizerVerification
+type DiningVerification = OrganizerVerification
+package models
+
+import (
+	"time"
+)
+
+type Verifier struct {
+	Phone       string    `gorm:"primaryKey;type:varchar(20);not null" json:"phone"`
+	OrganizerID string    `gorm:"type:varchar(36);index;not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizerId"`
+	Gate        string    `gorm:"type:varchar(100)" json:"gate"`
+	Password    string    `gorm:"type:varchar(255);not null" json:"-"`
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"createdAt"`
+}
+
+type VerifiedBooking struct {
+	ID            uint       `gorm:"primaryKey;autoIncrement" json:"id"`
+	BookingID     string     `gorm:"type:varchar(50);index;not null;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT" json:"bookingId"`
+	EventID       string     `gorm:"type:varchar(50)" json:"eventId"`
+	EventName     string     `gorm:"type:varchar(255)" json:"eventName"`
+	OrganizerID   string     `gorm:"type:varchar(50)" json:"organizerId"`
+	OrganizerName string     `gorm:"type:varchar(255)" json:"organizerName"`
+	UserName      string     `gorm:"type:varchar(255)" json:"userName"`
+	UserPhone     string     `gorm:"type:varchar(20)" json:"userPhone"`
+	VerifiedBy    string     `gorm:"type:varchar(255)" json:"verifiedBy"`
+	VerifiedAt    time.Time  `json:"verifiedAt"`
+	Status        string     `gorm:"type:varchar(50);default:'checked_in'" json:"status"` // "checked_in" or "checked_out"
+	CheckInTime   *time.Time `json:"checkInTime"`
+	CheckOutTime  *time.Time `json:"checkOutTime"`
+	CheckInTimeStr  string    `gorm:"type:varchar(20)" json:"checkInTimeStr"`
+	CheckOutTimeStr string    `gorm:"type:varchar(20)" json:"checkOutTimeStr"`
+	Gate          string     `gorm:"type:varchar(100)" json:"gate"`
+	Day           string     `gorm:"type:varchar(50)" json:"day"`
+}
