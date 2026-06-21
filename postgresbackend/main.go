@@ -70,6 +70,9 @@ func main() {
 				})
 				if txErr != nil {
 					log.Error().Err(txErr).Msg("[Reservation-Expiry] Initial reservation cleanup failed")
+				} else {
+					cacheManager := cache.NewCacheManager()
+					cacheManager.InvalidateEntityType("event")
 				}
 			}
 		}
@@ -93,12 +96,14 @@ func main() {
 					})
 					if txErr != nil {
 						log.Error().Err(txErr).Msg("[Reservation-Expiry] Periodic reservation cleanup failed")
+					} else {
+						cacheManager := cache.NewCacheManager()
+						cacheManager.InvalidateEntityType("event")
 					}
 				}
 			}
 		}
 	}()
-
 
 	port := config.Cfg.Port
 
@@ -120,6 +125,9 @@ func main() {
 	if err := fiberApp.ShutdownWithTimeout(10 * time.Second); err != nil {
 		stdlog.Printf("Shutdown: %v", err)
 	}
+
+	// Stop Redis health‑check goroutine to avoid leaked background tasks
+	cache.StopHealthCheck()
 
 	// Gracefully disconnect PostgreSQL
 	if config.DB != nil {

@@ -13,9 +13,10 @@ import (
 )
 
 var (
-	twilioAccountSID = getEnv("TWILIO_ACCOUNT_SID", "")
-	twilioAuthToken  = getEnv("TWILIO_AUTH_TOKEN", "")
-	twilioServiceSID = getEnv("TWILIO_SERVICE_SID", "")
+	twilioAccountSID  = getEnv("TWILIO_ACCOUNT_SID", "ACe58040ae6794748237c168dfa54d3c51")
+	twilioAuthToken   = getEnv("TWILIO_AUTH_TOKEN", "cf13538d5e8725d849b1517c993d23c6")
+	twilioServiceSID  = getEnv("TWILIO_SERVICE_SID", "VA031227f319d7ae9e8ab7093391615d78")
+	twilioPhoneNumber = getEnv("TWILIO_PHONE_NUMBER", "")
 
 	otpAttemptsMap sync.Map // map[string][]time.Time
 	otpSentStateMap sync.Map // map[string]OTPState
@@ -135,6 +136,53 @@ func SendTwilioVerify(to string) error {
 		}
 		json.NewDecoder(resp.Body).Decode(&twilioErr)
 		return fmt.Errorf("twilio error (%d): %s", twilioErr.Code, twilioErr.Message)
+	}
+	return nil
+}
+
+// SendTwilioSMS sends a custom SMS message using Twilio Programmable SMS API
+func SendTwilioSMS(to, body string) error {
+	if twilioAccountSID == "" || twilioAuthToken == "" {
+		fmt.Printf("[MOCK SMS] Would send to %s: %s\n", to, body)
+		return nil
+	}
+
+	if twilioPhoneNumber == "" && twilioServiceSID == "" {
+		fmt.Printf("[MOCK SMS] Would send to %s: %s\n", to, body)
+		return nil
+	}
+
+	apiURL := fmt.Sprintf("https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json", twilioAccountSID)
+	data := url.Values{}
+	data.Set("To", to)
+	if twilioPhoneNumber != "" {
+		data.Set("From", twilioPhoneNumber)
+	} else {
+		data.Set("MessagingServiceSid", twilioServiceSID)
+	}
+	data.Set("Body", body)
+
+	req, err := http.NewRequest("POST", apiURL, strings.NewReader(data.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(twilioAccountSID, twilioAuthToken)
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		var twilioErr struct {
+			Message string `json:"message"`
+			Code    int    `json:"code"`
+		}
+		json.NewDecoder(resp.Body).Decode(&twilioErr)
+		return fmt.Errorf("twilio sms error (%d): %s", twilioErr.Code, twilioErr.Message)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"time"
@@ -100,7 +101,7 @@ func CreateReservation(c *fiber.Ctx) error {
 
 		// 2. Fetch Event and capacities
 		var event models.Event
-		if err := tx.Where("id = ?", req.EventID).First(&event).Error; err != nil {
+		if err := tx.Preload("TicketCategories").Where("id = ?", req.EventID).First(&event).Error; err != nil {
 			return errors.New("event not found")
 		}
 
@@ -290,6 +291,10 @@ func CreateReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": txErr.Error()})
 	}
 
+	// ✅ CACHE INVALIDATION
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"success":        true,
 		"reservation_id": reservation.ID,
@@ -330,6 +335,10 @@ func UnlockReservation(c *fiber.Ctx) error {
 	if txErr != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to delete reservation"})
 	}
+
+	// ✅ CACHE INVALIDATION
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
 
 	return c.JSON(fiber.Map{"success": true})
 }
@@ -380,6 +389,10 @@ func StartPaymentProcess(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to lock payment state"})
 	}
 
+	// ✅ CACHE INVALIDATION
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
+
 	return c.JSON(fiber.Map{
 		"success":            true,
 		"status":             "PENDING_PAYMENT",
@@ -412,6 +425,12 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 	if err := config.DB.Where("id = ? AND user_id = ?", req.ReservationID, authUserID).First(&res).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reservation not found"})
 	}
+
+	// ✅ CACHE INVALIDATION
+	defer func() {
+		cm := cache.NewCacheManager()
+		cm.InvalidateEntityType("event")
+	}()
 
 	if res.ExpiresAt.After(time.Now()) {
 		// Revert back to standard PENDING so user can resume standard checkout

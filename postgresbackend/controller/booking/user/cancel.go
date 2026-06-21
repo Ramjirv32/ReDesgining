@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/bookings"
+	bookingsvc "ticpin-backend/services/booking"
 	passsvc "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
 	"time"

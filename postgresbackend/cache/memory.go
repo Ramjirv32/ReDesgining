@@ -214,8 +214,10 @@ func (c *TTLCache) DeleteByPrefix(prefix string) {
 				break
 			}
 			if len(keys) > 0 {
-				if err := redisClient.Del(ctx, keys...).Err(); err != nil {
-					fmt.Printf("Redis Del error for scanned keys: %v\n", err)
+				for _, k := range keys {
+					if err := redisClient.Del(ctx, k).Err(); err != nil {
+						fmt.Printf("Redis Del error for key %s: %v\n", k, err)
+					}
 				}
 			}
 			cursor = nextCursor

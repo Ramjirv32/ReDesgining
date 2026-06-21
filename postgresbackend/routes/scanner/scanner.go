@@ -16,6 +16,10 @@ func ScannerRoutes(app *fiber.App) {
 	app.Delete("/api/scanner/verifiers/:phone", scannerctrl.DeleteVerifier)
 	app.Put("/api/scanner/verifiers/:phone", scannerctrl.UpdateVerifier)
 
+	app.Post("/api/scanner/gates", scannerctrl.CreateGate)
+	app.Get("/api/scanner/gates", scannerctrl.ListGates)
+	app.Delete("/api/scanner/gates/:id", scannerctrl.DeleteGate)
+
 	app.Get("/api/scanner/active-event", scannerctrl.GetActiveEventAPI)
 
 	app.Post("/api/bookings/public/:id/checkin", scannerctrl.PublicCheckIn)

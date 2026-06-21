@@ -2,10 +2,11 @@ package auth
 
 import (
 	"fmt"
+	// "strconv"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	"ticpin-backend/services/organizers"
+	organizer "ticpin-backend/services/organizer"
 
 	"github.com/gofiber/fiber/v2"
 )

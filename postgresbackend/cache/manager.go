@@ -50,6 +50,12 @@ func (cm *CacheManager) DeleteList(entityType string) {
 func (cm *CacheManager) InvalidateEntityType(entityType string) {
 	cm.cache.DeleteByPrefix(entityType + ":")
 	cm.cache.DeleteByPrefix("list:" + entityType)
+
+	// Invalidate organizer overview, bookings, verifiers, gates, and attendees caches when entities change
+	if entityType == "event" || entityType == "play" || entityType == "dining" {
+		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
+		cm.cache.DeleteByPrefix("org:")
+	}
 }
 
 func GenerateKey(prefix string, params ...interface{}) string {

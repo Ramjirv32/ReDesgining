@@ -1,148 +1,175 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  ResponsiveContainer, 
-  LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  PieChart, 
-  Pie, 
-  Cell, 
-  BarChart, 
-  Bar, 
-  AreaChart, 
-  Area 
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell
 } from 'recharts';
-import { 
-  Ticket, 
-  BarChart2, 
-  Eye, 
-  Gem,
-  RefreshCw
-} from 'lucide-react';
-import { OverviewData } from './types';
+import { Ticket, BarChart2, Eye, Gem, RefreshCw, AlertCircle } from 'lucide-react';
 
 interface OverviewTabProps {
-  stats: OverviewData;
-  fetchBookings: () => void;
+  eventId: string;
   listingName?: string;
 }
 
 // Chart Colors defined in target design
 const COLORS = {
   navy: '#1c1525',
-  purple: '#7c5cf0',
-  purpleDark: '#5b3fd4',
-  orange: '#f5821f',
-  orangeLight: '#fdecd9',
-  green: '#16c995',
-  greenLight: '#e3f9f1',
+  purple: '#5331EA',
+  purpleDark: '#4223ca',
+  orange: '#D97706',
+  orangeLight: 'rgba(217,119,6,0.15)',
+  green: '#0AC655',
+  greenLight: 'rgba(10,198,85,0.15)',
   teal: '#22c1d6',
   bg: '#f4f5fa',
   card: '#ffffff',
   text: '#1c1525',
   muted: '#8a8a9a',
-  border: '#edeef4'
+  border: '#AEAEAE'
 };
 
-// 1. Exact Line Chart data matching HTML (Ticket Sales and Revenue)
-const lineChartData = [
-  { date: '09 Jan', sales: 120, revenue: 100 },
-  { date: '12 Jan', sales: 160, revenue: 140 },
-  { date: '14 Jan', sales: 180, revenue: 160 },
-  { date: '18 Jan', sales: 150, revenue: 130 },
-  { date: '21 Jan', sales: 200, revenue: 180 },
-  { date: '19 Oct', sales: 260, revenue: 230 },
-  { date: '21 Oct', sales: 520, revenue: 470 },
-  { date: '23 Oct', sales: 480, revenue: 430 },
-  { date: '16 Dec', sales: 300, revenue: 270 },
-  { date: '16 Dec', sales: 260, revenue: 230 },
-  { date: '17 Dec', sales: 240, revenue: 210 },
-  { date: '22 Dec', sales: 300, revenue: 270 },
-  { date: '26 Dec', sales: 260, revenue: 230 },
-  { date: '27 Dec', sales: 180, revenue: 160 },
-  { date: '29 Dec', sales: 160, revenue: 140 }
-];
+interface DashboardData {
+  eventName: string;
+  stats: {
+    totalTicketsSold: number;
+    overallCapacity: number;
+    pageViews: number;
+    totalRevenue: number;
+  };
+  dailySales: Array<{ date: string; sales: number; revenue: number }>;
+  details: {
+    duration: string;
+    location: string;
+    approvalStatus: string;
+    verifierStaff: number;
+    platformFeeRate: string;
+    payoutAction: string;
+  };
+  demographics: Array<{ category: string; booked: number; checkedIn: number }>;
+  conversion: {
+    bookedTickets: number;
+    onlyViewed: number;
+  };
+  locations: Array<{ city: string; count: number }>;
+  earnings: Array<{
+    category: string;
+    price: number;
+    basePrice: number;
+    ticketGst: number;
+    qty: number;
+    gross: number;
+    platformFee: number;
+    platformGst: number;
+    orgRevenue: number;
+  }>;
+}
 
-// 2. Booking Source Distribution Pie Data
-const pieData = [
-  { name: 'Direct Site', value: 40, color: COLORS.purpleDark },
-  { name: 'Partner Sites', value: 28, color: COLORS.orange },
-  { name: 'Social Media', value: 22, color: COLORS.green },
-  { name: 'Manual', value: 10, color: '#d8d6e8' }
-];
+export default function OverviewTab({ eventId, listingName }: OverviewTabProps) {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-// 3. Top Booking Locations horizontal bar chart
-const locationData = [
-  { city: 'Balmoria', count: 240, color: COLORS.orange },
-  { city: 'Hanchester City', count: 150, color: COLORS.orange },
-  { city: 'Palsand', count: 90, color: COLORS.orange },
-  { city: 'Michbarra', count: 60, color: COLORS.orange }
-];
-
-// 4. Sales Velocity Rank List
-const salesVelocityList = [
-  { rank: 1, tier: 'VIP Pass', sub: '- High Demand', rate: '45 Tickets/Day' },
-  { rank: 2, tier: 'VIP Pass', sub: '- High Demand', rate: '40 Tickets/Day' },
-  { rank: 3, tier: 'VIP Pass', sub: '- High Demand', rate: '22 Tickets/Day' },
-  { rank: 4, tier: 'Special Access', sub: '- High Demand', rate: '15 Tickets/Day' },
-  { rank: 5, tier: 'Staff Tier', sub: '- High Demand', rate: '10 Tickets/Day' },
-  { rank: 6, tier: 'Staff Tier', sub: '- High Demand', rate: '8 Tickets/Day' },
-  { rank: 7, tier: 'Partner Tier', sub: '- High Demand', rate: '7 Tickets/Day' },
-  { rank: 8, tier: 'Partner Tier', sub: '- High Demand', rate: '6 Tickets/Day' }
-];
-
-// 5. Hourly Booking Sales Frequency vertical bar chart
-const hourlyData = [
-  { name: 'Morning', A: 90, B: 70 },
-  { name: 'Afternoon', A: 150, B: 170 },
-  { name: 'Evening', A: 230, B: 210 },
-  { name: 'Night', A: 140, B: 90 }
-];
-
-// 6. Attendee Demographics Trend area stacked chart
-const demographicsData = [
-  { date: '18 Jul', '18-24': 60, '25-34': 40, '35-44': 30, '45+': 20 },
-  { date: '5 Jan', '18-24': 90, '25-34': 70, '35-44': 50, '45+': 30 },
-  { date: '18 Dec', '18-24': 140, '25-34': 110, '35-44': 80, '45+': 40 },
-  { date: '15 Dec', '18-24': 160, '25-34': 150, '35-44': 100, '45+': 60 },
-  { date: '22 Dec', '18-24': 120, '25-34': 180, '35-44': 130, '45+': 80 },
-  { date: '29 Dec', '18-24': 90, '25-34': 140, '35-44': 160, '45+': 100 },
-  { date: '45+', '18-24': 70, '25-34': 100, '35-44': 150, '45+': 120 }
-];
-
-export default function OverviewTab({ stats, fetchBookings, listingName }: OverviewTabProps) {
-  const [mounted, setMounted] = useState(false);
+  const fetchDashboardData = async (bypassCache = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const url = `/backend/api/organizer/overview/dashboard?eventId=${encodeURIComponent(eventId)}${bypassCache ? '&bypassCache=true' : ''}`;
+      const res = await fetch(url, {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        throw new Error('Failed to fetch dashboard statistics from server');
+      }
+      const json = await res.json();
+      if (json && json.success) {
+        setData(json.data);
+      } else {
+        throw new Error(json?.error || 'Failed to retrieve overview statistics');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Something went wrong while connecting to backend');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (eventId) {
+      fetchDashboardData();
+    }
+  }, [eventId]);
 
-  if (!mounted) {
+  if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[250px]">
+      <div className="flex flex-col items-center justify-center min-h-[400px]">
         <RefreshCw className="animate-spin text-zinc-400 mb-2" size={28} />
-        <p className="text-zinc-600 font-semibold text-xs">Loading Dashboard...</p>
+        <p className="text-zinc-600 font-semibold text-xs animate-pulse">Loading Live Event Metrics...</p>
       </div>
     );
   }
 
+  if (error || !data) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] border border-dashed border-red-200 rounded-[15px] bg-red-50/20 p-6 text-center">
+        <AlertCircle className="text-red-500 mb-2" size={32} />
+        <h3 className="font-bold text-sm text-red-800">Connection Failed</h3>
+        <p className="text-red-600/80 text-xs max-w-sm mt-1 mb-4">{error || 'Unable to fetch dynamic event stats'}</p>
+        <button
+          onClick={() => fetchDashboardData(true)}
+          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors"
+        >
+          <RefreshCw size={12} />
+          Retry Connection
+        </button>
+      </div>
+    );
+  }
+
+  const { stats, details, conversion } = data;
+  const earnings = data.earnings || [];
+  const demographics = data.demographics || [];
+  const locations = data.locations || [];
+  const dailySales = data.dailySales || [];
+
+  // Calculate dynamic totals for the earnings table
+  const totalGross = earnings.reduce((sum, item) => sum + item.gross, 0);
+  const totalPlatformFee = earnings.reduce((sum, item) => sum + item.platformFee, 0);
+  const totalPlatformGst = earnings.reduce((sum, item) => sum + item.platformGst, 0);
+  const totalOrgRevenue = earnings.reduce((sum, item) => sum + item.orgRevenue, 0);
+  const totalQtySold = earnings.reduce((sum, item) => sum + item.qty, 0);
+
+  // Conversion chart format
+  const conversionPieData = [
+    { name: 'Booked Tickets', value: conversion.bookedTickets, color: '#5331EA' },
+    { name: 'Only Viewed', value: conversion.onlyViewed, color: '#D3CBF5' }
+  ];
+
+  const totalInteractions = conversion.bookedTickets + conversion.onlyViewed;
+  const bookedPercent = totalInteractions > 0 ? ((conversion.bookedTickets / totalInteractions) * 100).toFixed(1) : '0.0';
+  const onlyViewedPercent = totalInteractions > 0 ? ((conversion.onlyViewed / totalInteractions) * 100).toFixed(1) : '0.0';
+
   return (
     <div className="space-y-[12px] animate-fadeIn text-[#1c1525] font-sans pb-2">
-      
       {/* Header Info */}
       <div className="relative">
         <h1 className="text-[18px] font-bold text-[#1c1525] text-center">Overview</h1>
         <p className="text-center text-[#8a8a9a] text-[12px] mt-[1px] mb-[12px]">
-          {listingName || 'TechNova Summit 2026'}
+          {data.eventName || listingName || 'Active Listing'}
         </p>
-        <button 
-          onClick={fetchBookings}
-          className="absolute right-0 top-0 p-1 border border-zinc-200 bg-white rounded-md hover:bg-zinc-50 transition-colors shadow-sm"
+        <button
+          onClick={() => fetchDashboardData(true)}
+          className="absolute right-0 top-0 p-1 border border-[#AEAEAE] bg-white rounded-md hover:bg-zinc-50 transition-colors"
           title="Refresh statistics"
         >
           <RefreshCw size={12} className="text-[#8a8a9a]" />
@@ -152,263 +179,266 @@ export default function OverviewTab({ stats, fetchBookings, listingName }: Overv
       {/* Stat cards row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[12px]">
         {/* Card 1: Total Tickets Sold */}
-        <div className="bg-white rounded-[12px] p-[12px_14px] flex items-center gap-[10px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#eae6fd] text-[#7c5cf0] flex items-center justify-center text-[16px] shrink-0">
+        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
+          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D3CBF5]/30 text-[#5331EA] flex items-center justify-center text-[16px] shrink-0">
             <Ticket size={16} />
           </div>
           <div>
             <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Total Tickets Sold</div>
-            <div className="text-[17px] font-bold text-[#1c1525] leading-none">4,285</div>
+            <div className="text-[17px] font-bold text-[#1c1525] leading-none">{stats.totalTicketsSold.toLocaleString()}</div>
           </div>
         </div>
 
         {/* Card 2: Overall Capacity */}
-        <div className="bg-white rounded-[12px] p-[12px_14px] flex items-center gap-[10px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#fdecd9] text-[#f5821f] flex items-center justify-center text-[16px] shrink-0">
+        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
+          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D97706]/10 text-[#D97706] flex items-center justify-center text-[16px] shrink-0">
             <BarChart2 size={16} />
           </div>
           <div>
             <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Overall Capacity</div>
-            <div className="text-[17px] font-bold text-[#f5821f] leading-none">85.7%</div>
+            <div className="text-[17px] font-bold text-[#D97706] leading-none">{stats.overallCapacity}%</div>
           </div>
         </div>
 
         {/* Card 3: Page Views */}
-        <div className="bg-white rounded-[12px] p-[12px_14px] flex items-center gap-[10px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#ece6fb] text-[#8a4fe0] flex items-center justify-center text-[16px] shrink-0">
+        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
+          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D3CBF5]/30 text-[#5331EA] flex items-center justify-center text-[16px] shrink-0">
             <Eye size={16} />
           </div>
           <div>
             <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Page Views</div>
-            <div className="text-[17px] font-bold text-[#1c1525] leading-none">14,997</div>
+            <div className="text-[17px] font-bold text-[#1c1525] leading-none">{stats.pageViews.toLocaleString()}</div>
           </div>
         </div>
 
         {/* Card 4: Total Revenue */}
-        <div className="bg-white rounded-[12px] p-[12px_14px] flex items-center gap-[10px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#e3f9f1] text-[#16c995] flex items-center justify-center text-[16px] shrink-0">
+        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
+          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#0AC655]/10 text-[#0AC655] flex items-center justify-center text-[16px] shrink-0">
             <Gem size={16} />
           </div>
           <div>
             <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Total Revenue</div>
-            <div className="text-[17px] font-bold text-[#1c1525] leading-none">₹8,54,000</div>
+            <div className="text-[17px] font-bold text-[#1c1525] leading-none">₹{stats.totalRevenue.toLocaleString()}</div>
           </div>
         </div>
       </div>
 
-      {/* Row 2: line chart + revenue table */}
+      {/* Row 2: Daily ticket sales (LineChart) + Event Summary Details */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-[12px]">
         {/* Daily Ticket Sales Line Chart */}
-        <div className="lg:col-span-2 bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60 flex flex-col justify-between">
+        <div className="lg:col-span-2 bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
           <div className="text-[13px] font-bold mb-[10px] flex items-center justify-between">
             <span>Daily ticket sales and revenue — last 30 days</span>
             <div className="flex gap-[12px] text-[10px] text-[#8a8a9a] font-medium">
               <span className="flex items-center">
-                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#7c5cf0' }}></span>
+                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#5331EA' }}></span>
                 Ticket Sales
               </span>
               <span className="flex items-center">
-                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#16c995' }}></span>
+                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#0AC655' }}></span>
                 Revenue
               </span>
             </div>
           </div>
-          <div className="h-[180px] w-full">
+          <div className="h-[200px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={lineChartData} margin={{ left: -25, right: 10, top: 10, bottom: 5 }}>
+              <LineChart data={dailySales} margin={{ left: -25, right: 10, top: 10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={true} stroke="#f0effa" />
                 <XAxis dataKey="date" stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <YAxis stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <Tooltip />
-                <Line 
-                  type="monotone" 
-                  dataKey="sales" 
-                  stroke="#7c5cf0" 
-                  strokeWidth={2} 
-                  dot={false}
-                  fill="rgba(124,92,240,0.08)"
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="revenue" 
-                  stroke="#16c995" 
-                  strokeWidth={2} 
-                  dot={false}
-                  fill="rgba(22,201,149,0.06)"
-                />
+                <Line type="monotone" dataKey="sales" stroke="#5331EA" strokeWidth={2} dot={false} fill="rgba(83,49,234,0.08)" />
+                <Line type="monotone" dataKey="revenue" stroke="#0AC655" strokeWidth={2} dot={false} fill="rgba(10,198,85,0.06)" />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Revenue Breakdown by Tier */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60 flex flex-col justify-between">
-          <div className="text-[13px] font-bold mb-[10px]">Revenue Breakdown by Tier</div>
-          <div className="flex-1">
-            <table className="w-full text-[11.5px] border-collapse">
-              <thead>
-                <tr className="bg-[#f8f9fb] border-b border-[#edeef4] text-[#8a8a9a] font-semibold text-[10px]">
-                  <th className="py-[6px] px-[8px] text-left rounded-l-[4px]">Category</th>
-                  <th className="py-[6px] px-[8px] text-left">Price</th>
-                  <th className="py-[6px] px-[8px] text-left">Sold</th>
-                  <th className="py-[6px] px-[8px] text-left">Contribution</th>
-                  <th className="py-[6px] px-[8px] text-right rounded-r-[4px]">Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edeef4] text-[#1c1525]">
-                <tr>
-                  <td className="py-[8px] px-[8px]">General Admission</td>
-                  <td className="py-[8px] px-[8px]">₹150</td>
-                  <td className="py-[8px] px-[8px]">2,800</td>
-                  <td className="py-[8px] px-[8px]">
-                    <span className="w-[50px] h-[5px] rounded-[3px] bg-[#f0effa] inline-block overflow-hidden mr-[4px] align-middle">
-                      <i className="block h-full rounded-[3px]" style={{ width: '28%', background: '#7c5cf0' }}></i>
-                    </span>
-                    28%
-                  </td>
-                  <td className="py-[8px] px-[8px] text-right">₹4,20,000</td>
-                </tr>
-                <tr>
-                  <td className="py-[8px] px-[8px]">Early Bird</td>
-                  <td className="py-[8px] px-[8px]">₹100</td>
-                  <td className="py-[8px] px-[8px]">1,000</td>
-                  <td className="py-[8px] px-[8px]">
-                    <span className="w-[50px] h-[5px] rounded-[3px] bg-[#f0effa] inline-block overflow-hidden mr-[4px] align-middle">
-                      <i className="block h-full rounded-[3px]" style={{ width: '10%', background: '#7c5cf0' }}></i>
-                    </span>
-                    10%
-                  </td>
-                  <td className="py-[8px] px-[8px] text-right">₹3,15,000</td>
-                </tr>
-                <tr className="font-bold bg-[#f8f9fb] border-t border-[#edeef4]">
-                  <td className="py-[8px] px-[8px] rounded-l-[4px]">Total</td>
-                  <td className="py-[8px] px-[8px]"></td>
-                  <td className="py-[8px] px-[8px]">4,250</td>
-                  <td className="py-[8px] px-[8px]"></td>
-                  <td className="py-[8px] px-[8px] text-right rounded-r-[4px]">₹8,35,000</td>
-                </tr>
-              </tbody>
-            </table>
+        {/* Event Key Information / Other Details */}
+        <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
+          <div>
+            <div className="text-[13px] font-bold mb-[12px]">Event Details & Settings</div>
+            <div className="space-y-3.5 text-xs text-slate-800">
+              <div className="flex justify-between items-center pb-2 border-b border-[#AEAEAE]/20">
+                <span className="text-[#8a8a9a]">Event Duration</span>
+                <span className="font-semibold">{details.duration}</span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-[#AEAEAE]/20">
+                <span className="text-[#8a8a9a]">Location</span>
+                <span className="font-semibold truncate max-w-[140px] text-right">{details.location}</span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-[#AEAEAE]/20">
+                <span className="text-[#8a8a9a]">Approval Status</span>
+                <span className="inline-block px-2 py-0.5 rounded-[5px] bg-[#0AC655]/10 text-[#0AC655] font-bold text-[10px]">
+                  {details.approvalStatus}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-[#AEAEAE]/20">
+                <span className="text-[#8a8a9a]">Verifier Staff</span>
+                <span className="font-semibold">{details.verifierStaff} Scanners Active</span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-[#AEAEAE]/20">
+                <span className="text-[#8a8a9a]">Platform Fee Rate</span>
+                <span className="font-semibold text-[#5331EA]">{details.platformFeeRate}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-[#8a8a9a]">Payout Action</span>
+                <span className="inline-block px-2 py-0.5 rounded-[5px] bg-[#5331EA]/10 text-[#5331EA] font-bold text-[10px]">
+                  {details.payoutAction}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Row 3: donut + bar + sales velocity */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[12px]">
-        {/* Booking Source Distribution */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60 flex flex-col justify-between">
-          <div className="text-[13px] font-bold mb-[10px]">Booking Source Distribution</div>
+      {/* Row 3: Demographics Table + Donut Chart + Top Booking Locations Column Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-[12px]">
+        {/* Attendees Demographics Table View */}
+        <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
+          <div>
+            <div className="text-[13px] font-bold mb-[12px]">Attendees Demographic Breakdown</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#f8f9fb] border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase">
+                    <th className="py-2.5 px-3 rounded-l-md">Category</th>
+                    <th className="py-2.5 px-2 text-center">Booked</th>
+                    <th className="py-2.5 px-2 text-center">Attended</th>
+                    <th className="py-2.5 px-2 text-center">Remaining</th>
+                    <th className="py-2.5 px-3 text-right rounded-r-md">Rate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
+                  {demographics.map((row, idx) => {
+                    const remaining = row.booked - row.checkedIn;
+                    const rate = row.booked > 0 ? ((row.checkedIn / row.booked) * 100).toFixed(1) : '0.0';
+                    return (
+                      <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-2.5 px-3 font-semibold">{row.category}</td>
+                        <td className="py-2.5 px-2 text-center">{row.booked.toLocaleString()}</td>
+                        <td className="py-2.5 px-2 text-center">{row.checkedIn.toLocaleString()}</td>
+                        <td className="py-2.5 px-2 text-center font-bold text-[#ED4D1B]">{remaining.toLocaleString()}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          <span className="inline-block px-1.5 py-0.5 rounded-[4px] bg-[#0AC655]/10 text-[#0AC655] font-bold text-[10px]">
+                            {rate}%
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Total Viewers Conversion Analysis (PieChart) */}
+        <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
+          <div className="text-[13px] font-bold mb-[10px]">Visitor Conversion Analysis</div>
           <div className="h-[140px] w-full flex items-center justify-center shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={pieData}
+                  data={conversionPieData}
                   cx="50%"
                   cy="50%"
                   innerRadius={38}
-                  outerRadius={62}
-                  paddingAngle={0}
+                  outerRadius={58}
+                  paddingAngle={2}
                   dataKey="value"
                 >
-                  {pieData.map((entry, index) => (
+                  {conversionPieData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
+                <Tooltip />
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex flex-row justify-between gap-[4px] mt-[10px] text-[11px] text-[#8a8a9a] px-2">
-            {pieData.map((src, i) => (
-              <span key={i} className="flex items-center shrink-0">
-                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: src.color }}></span>
-                {src.name}
+          <div className="flex flex-col gap-1.5 mt-2 text-[11px] text-slate-800 px-2 font-medium">
+            <div className="flex justify-between items-center">
+              <span className="flex items-center">
+                <span className="inline-block w-[8px] h-[8px] rounded-full mr-[6px]" style={{ background: '#5331EA' }}></span>
+                Booked Tickets
               </span>
-            ))}
+              <span className="font-bold text-[#5331EA]">{conversion.bookedTickets.toLocaleString()} ({bookedPercent}%)</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="flex items-center">
+                <span className="inline-block w-[8px] h-[8px] rounded-full mr-[6px]" style={{ background: '#D3CBF5' }}></span>
+                Only Viewed
+              </span>
+              <span className="font-bold text-slate-500">{conversion.onlyViewed.toLocaleString()} ({onlyViewedPercent}%)</span>
+            </div>
           </div>
         </div>
 
-        {/* Top Booking Locations */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60 flex flex-col justify-between">
+        {/* Top Booking Locations (Vertical Columns BarChart) */}
+        <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
           <div className="text-[13px] font-bold mb-[10px]">Top Booking Locations</div>
-          <div className="h-[175px] w-full">
+          <div className="h-[200px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={locationData}
-                layout="vertical"
-                margin={{ left: -25, right: 10, top: 0, bottom: 0 }}
-              >
-                <XAxis type="number" stroke="#8a8a9a" fontSize={10} tickLine={false} />
-                <YAxis dataKey="city" type="category" stroke="#8a8a9a" fontSize={10} tickLine={false} width={80} />
-                <Tooltip />
-                <Bar dataKey="count" fill={COLORS.orange} radius={4} barSize={18} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Sales Velocity */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60 flex flex-col">
-          <div className="text-[13px] font-bold mb-[10px]">Sales Velocity</div>
-          <div className="flex justify-between items-center py-[6px] px-[8px] bg-[#f8f9fb] text-[10px] text-[#8a8a9a] font-bold uppercase tracking-wider rounded-t-[4px] border-b border-[#edeef4]">
-            <span># Ticket Tier</span>
-            <span>Current Sales Rate</span>
-          </div>
-          <div className="divide-y divide-[#edeef4] max-h-[140px] overflow-y-auto pr-1">
-            {salesVelocityList.map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between py-[6px] px-[8px] text-[11.5px] border-b border-[#edeef4] last:border-b-0">
-                <div className="flex items-center">
-                  <span className="inline-flex items-center justify-center w-[16px] h-[16px] rounded-full bg-[#eee9fc] text-[#7c5cf0] font-bold text-[9.5px] mr-[6px]">
-                    {item.rank}
-                  </span>
-                  <span className="font-semibold text-[#1c1525]">{item.tier}</span>
-                  <span className="text-[#8a8a9a] text-[10px] ml-[3px]">{item.sub}</span>
-                </div>
-                <div className="font-bold text-[#1c1525] text-right">{item.rate}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Row 4: hourly bar + area chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-[12px]">
-        {/* Hourly Booking Sales Frequency */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="text-[13px] font-bold mb-[10px]">Hourly Booking Sales Frequency</div>
-          <div className="h-[170px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={hourlyData} margin={{ left: -25, right: 10, top: 10, bottom: 5 }}>
+              <BarChart data={locations} margin={{ left: -25, right: 10, top: 10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={true} stroke="#f0effa" />
-                <XAxis dataKey="name" stroke="#8a8a9a" fontSize={10} tickLine={false} />
+                <XAxis dataKey="city" stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <YAxis stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <Tooltip />
-                <Bar dataKey="A" fill="#7c5cf0" radius={3} barSize={22} />
-                <Bar dataKey="B" fill="#16c995" radius={3} barSize={22} />
+                <Bar dataKey="count" fill={COLORS.purple} radius={4} barSize={22} />
               </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Demographics stacked area chart */}
-        <div className="bg-white rounded-[12px] p-[14px_16px] shadow-[0_1px_5px_rgba(20,20,50,0.03)] border border-gray-100/60">
-          <div className="text-[13px] font-bold mb-[10px]">Attendee Demographics Trend (Area Stacked)</div>
-          <div className="h-[170px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={demographicsData} margin={{ left: -25, right: 10, top: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={true} stroke="#f0effa" />
-                <XAxis dataKey="date" stroke="#8a8a9a" fontSize={10} tickLine={false} />
-                <YAxis stroke="#8a8a9a" fontSize={10} tickLine={false} />
-                <Tooltip />
-                <Area type="monotone" dataKey="18-24" stackId="1" stroke="#7c5cf0" fill="rgba(124,92,240,0.35)" />
-                <Area type="monotone" dataKey="25-34" stackId="1" stroke="#f5821f" fill="rgba(245,130,31,0.3)" />
-                <Area type="monotone" dataKey="35-44" stackId="1" stroke="#16c995" fill="rgba(22,201,149,0.3)" />
-                <Area type="monotone" dataKey="45+" stackId="1" stroke="#22c1d6" fill="rgba(34,193,214,0.25)" />
-              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
       </div>
 
+      {/* Row 4: Ticket Category Earnings & Organizer net share */}
+      <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col">
+        <div className="text-[13px] font-bold mb-[12px]">Ticket Earnings Breakdown & Net Organizer Revenue</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="bg-[#f8f9fb] border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase">
+                <th className="py-3 px-3 rounded-l-md">Category</th>
+                <th className="py-3 px-2 text-right">Price (₹)</th>
+                <th className="py-3 px-2 text-right">Base Price (₹)</th>
+                <th className="py-3 px-2 text-right">Ticket GST (18%)</th>
+                <th className="py-3 px-2 text-center">Qty Sold</th>
+                <th className="py-3 px-2 text-right">Gross Revenue (₹)</th>
+                <th className="py-3 px-2 text-right">Platform Fee (6%)</th>
+                <th className="py-3 px-2 text-right">Platform GST (18%)</th>
+                <th className="py-3 px-3 text-right rounded-r-md">Org. Net Share (₹)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
+              {earnings.map((row, idx) => (
+                <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
+                  <td className="py-3 px-3 font-semibold">{row.category}</td>
+                  <td className="py-3 px-2 text-right">₹{row.price.toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right">₹{row.basePrice.toFixed(2)}</td>
+                  <td className="py-3 px-2 text-right text-slate-500">₹{row.ticketGst.toFixed(2)}</td>
+                  <td className="py-3 px-2 text-center font-medium">{row.qty.toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right font-semibold text-slate-900">₹{row.gross.toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right text-slate-500">₹{row.platformFee.toFixed(2)}</td>
+                  <td className="py-3 px-2 text-right text-slate-500">₹{row.platformGst.toFixed(2)}</td>
+                  <td className="py-3 px-3 text-right font-bold text-[#5331EA]">
+                    ₹{row.orgRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                </tr>
+              ))}
+              <tr className="font-bold bg-[#f8f9fb] border-t border-[#AEAEAE]">
+                <td className="py-3 px-3 rounded-l-md" colSpan={4}>Total Earnings Summary</td>
+                <td className="py-3 px-2 text-center">{totalQtySold.toLocaleString()}</td>
+                <td className="py-3 px-2 text-right text-slate-900">₹{totalGross.toLocaleString()}</td>
+                <td className="py-3 px-2 text-right text-slate-700">₹{totalPlatformFee.toFixed(2)}</td>
+                <td className="py-3 px-2 text-right text-slate-700">₹{totalPlatformGst.toFixed(2)}</td>
+                <td className="py-3 px-3 text-right text-[#5331EA] rounded-r-md text-sm font-extrabold">
+                  ₹{totalOrgRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

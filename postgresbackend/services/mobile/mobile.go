@@ -3,7 +3,7 @@ package mobile
 import (
 	"errors"
 	"strings"
-	bookingservice "ticpin-backend/services/bookings"
+	bookingservice "ticpin-backend/services/booking"
 	diningservice "ticpin-backend/services/dining"
 	eventservice "ticpin-backend/services/event"
 	offerservice "ticpin-backend/services/offer"

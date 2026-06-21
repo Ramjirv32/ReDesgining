@@ -19,6 +19,10 @@ import (
 	mobileroutes "ticpin-backend/routes/mobile"
 	"ticpin-backend/routes/organizer"
 	organizerdining "ticpin-backend/routes/organizer/dining"
+	organizerOverview "ticpin-backend/routes/organizer/overview"
+	organizerMyEvents "ticpin-backend/routes/organizer/myevents"
+	organizerAttendees "ticpin-backend/routes/organizer/attendes"
+	organizerGateControl "ticpin-backend/routes/organizer/gatecontrol"
 	organizerEvents "ticpin-backend/routes/organizer/events"
 	organizerplay "ticpin-backend/routes/organizer/play"
 	passroutes "ticpin-backend/routes/pass"
@@ -70,7 +74,7 @@ func InitApp() *fiber.App {
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
 		if os.Getenv("SKIP_MIGRATIONS") != "true" {
-			if err := config.DB.AutoMigrate(&models.Verifier{}, &models.VerifiedBooking{}); err != nil {
+			if err := config.DB.AutoMigrate(&models.Gate{}, &models.Verifier{}, &models.VerifiedBooking{}, &models.GateControlLog{}); err != nil {
 				stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
 			} else {
 				stdlog.Println("✓ Scanner database schema migrated successfully")
@@ -189,6 +193,7 @@ func InitApp() *fiber.App {
 			&models.UserNotification{},
 			&models.Verifier{},
 			&models.VerifiedBooking{},
+			&models.GateControlLog{},
 		); err != nil {
 			stdlog.Printf("[WARN] Normalization tables migration error: %v", err)
 		} else {
@@ -314,6 +319,10 @@ func InitApp() *fiber.App {
 	app.Static("/uploads", "./uploads")
 
 	organizer.OrganizerRoutes(app)
+	organizerOverview.OverviewRoutes(app)
+	organizerMyEvents.MyEventsRoutes(app)
+	organizerAttendees.AttendeesRoutes(app)
+	organizerGateControl.GateControlRoutes(app)
 	organizerplay.PlayRoutes(app)
 	organizerEvents.EventsRoutes(app)
 	organizerdining.DiningRoutes(app)

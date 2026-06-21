@@ -5,7 +5,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/bookings"
+	bookingService "ticpin-backend/services/booking"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
@@ -340,7 +340,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to reserve time slot"})
 	}
 
-	if err := bookingsvc.CreateDining(booking); err != nil {
+	if err := bookingService.CreateDining(booking); err != nil {
 		// Clean up the lock if booking fails
 		config.DB.Where("booking_id = ?", booking.ID).Delete(&models.SlotLock{})
 		if ticpassDecremented {
@@ -380,7 +380,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
-			_ = bookingsvc.SendConfirmationEmail(id, "dining")
+			_ = bookingService.SendConfirmationEmail(id, "dining")
 		}(booking.ID)
 	}
 

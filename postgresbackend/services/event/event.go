@@ -3,6 +3,7 @@ package event
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -22,6 +23,111 @@ func calculateMinPrice(categories []models.TicketCategory) float64 {
 		}
 	}
 	return min
+}
+
+func normalizeEventKey(parts ...string) string {
+	normalized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		normalized = append(normalized, strings.ToLower(strings.TrimSpace(part)))
+	}
+	return strings.Join(normalized, "|")
+}
+
+func dedupeContactPeople(contacts []models.ContactPerson) []models.ContactPerson {
+	if len(contacts) == 0 {
+		return contacts
+	}
+
+	seen := map[string]int{}
+	result := make([]models.ContactPerson, 0, len(contacts))
+	for _, contact := range contacts {
+		contact.Name = strings.TrimSpace(contact.Name)
+		contact.Email = strings.TrimSpace(contact.Email)
+		contact.Mobile = strings.TrimSpace(contact.Mobile)
+		if contact.Email == "" && contact.Mobile == "" {
+			continue
+		}
+		key := normalizeEventKey(contact.Email, contact.Mobile)
+		if existingIndex, ok := seen[key]; ok {
+			if result[existingIndex].Name == "" && contact.Name != "" {
+				result[existingIndex].Name = contact.Name
+			}
+			continue
+		}
+		seen[key] = len(result)
+		result = append(result, contact)
+	}
+	return result
+}
+
+func dedupeSalesContacts(contacts []models.SalesContact) []models.SalesContact {
+	if len(contacts) == 0 {
+		return contacts
+	}
+
+	seen := map[string]bool{}
+	result := make([]models.SalesContact, 0, len(contacts))
+	for _, contact := range contacts {
+		contact.Email = strings.TrimSpace(contact.Email)
+		contact.Mobile = strings.TrimSpace(contact.Mobile)
+		if contact.Email == "" && contact.Mobile == "" {
+			continue
+		}
+		key := normalizeEventKey(contact.Email, contact.Mobile)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, contact)
+	}
+	return result
+}
+
+func dedupeArtists(artists []models.Artist) []models.Artist {
+	if len(artists) == 0 {
+		return artists
+	}
+
+	seen := map[string]bool{}
+	result := make([]models.Artist, 0, len(artists))
+	for _, artist := range artists {
+		artist.Name = strings.TrimSpace(artist.Name)
+		artist.ImageURL = strings.TrimSpace(artist.ImageURL)
+		artist.Description = strings.TrimSpace(artist.Description)
+		if artist.Name == "" {
+			continue
+		}
+		key := normalizeEventKey(artist.Name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, artist)
+	}
+	return result
+}
+
+func dedupeTicketCategories(categories []models.TicketCategory) []models.TicketCategory {
+	if len(categories) == 0 {
+		return categories
+	}
+
+	seen := map[string]bool{}
+	result := make([]models.TicketCategory, 0, len(categories))
+	for _, category := range categories {
+		category.Name = strings.TrimSpace(category.Name)
+		category.ImageURL = strings.TrimSpace(category.ImageURL)
+		if category.Name == "" {
+			continue
+		}
+		key := normalizeEventKey(category.Name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, category)
+	}
+	return result
 }
 
 func getLocalAvailability(eventID string) (map[string]int, error) {
@@ -150,6 +256,11 @@ func Create(e *models.Event) error {
 		return err
 	}
 
+	e.Artists = dedupeArtists(e.Artists)
+	e.TicketCategories = dedupeTicketCategories(e.TicketCategories)
+	e.PointsOfContact = dedupeContactPeople(e.PointsOfContact)
+	e.SalesNotifications = dedupeSalesContacts(e.SalesNotifications)
+
 	if len(e.TicketCategories) > 0 {
 		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
 	}
@@ -215,7 +326,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	}
 
 	if len(events) > 0 {
-		cacheManager.SetList("event", cacheParams, events, 10 * time.Second)
+		cacheManager.SetList("event", cacheParams, events, 10*time.Second)
 	}
 
 	return events, nextCursor, nil
@@ -268,7 +379,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &e, 10 * time.Second)
+	cache.GlobalCache.Set(cacheKey, &e, 10*time.Second)
 
 	UpdateDynamicPriceStartsFrom(&e)
 	return &e, nil
@@ -305,8 +416,19 @@ func GetByOrganizer(organizerID string) ([]models.Event, error) {
 }
 
 func Update(id string, organizerID string, update *models.Event) error {
+	tx := config.DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			tx.Rollback()
+		}
+	}()
+
 	var original models.Event
-	if err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
+	if err := tx.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("event not found or not owned by this organizer")
 	}
 
@@ -476,15 +598,46 @@ func Update(id string, organizerID string, update *models.Event) error {
 	if len(update.ProhibitedItems) > 0 {
 		original.ProhibitedItems = update.ProhibitedItems
 	}
-	if len(update.FAQs) > 0 {
-		config.DB.Model(&original).Association("FAQs").Replace(update.FAQs)
+	if update.FAQs != nil {
+		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.FAQ{}).Error; err != nil {
+			return err
+		}
+		original.FAQs = nil
+		if len(update.FAQs) > 0 {
+			if err := tx.Model(&original).Association("FAQs").Append(update.FAQs); err != nil {
+				return err
+			}
+		}
 	}
-	if len(update.Artists) > 0 {
-		config.DB.Model(&original).Association("Artists").Replace(update.Artists)
+	if update.Artists != nil {
+		cleanArtists := dedupeArtists(update.Artists)
+		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.Artist{}).Error; err != nil {
+			return err
+		}
+		original.Artists = nil
+		if len(cleanArtists) > 0 {
+			if err := tx.Model(&original).Association("Artists").Append(cleanArtists); err != nil {
+				return err
+			}
+		}
 	}
-	if len(update.TicketCategories) > 0 {
-		config.DB.Model(&original).Association("TicketCategories").Replace(update.TicketCategories)
-		original.PriceStartsFrom = calculateMinPrice(update.TicketCategories)
+	if update.TicketCategories != nil {
+		cleanCategories := dedupeTicketCategories(update.TicketCategories)
+		// Explicitly hard-delete old categories since frontend strips IDs resulting in duplicates
+		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.TicketCategory{}).Error; err != nil {
+			return err
+		}
+
+		// Insert the new ones
+		original.TicketCategories = nil
+		if len(cleanCategories) > 0 {
+			if err := tx.Model(&original).Association("TicketCategories").Append(cleanCategories); err != nil {
+				return err
+			}
+			original.PriceStartsFrom = calculateMinPrice(cleanCategories)
+		} else {
+			original.PriceStartsFrom = 0
+		}
 	}
 	if update.Payment.OrganizerName != "" {
 		original.Payment.OrganizerName = update.Payment.OrganizerName
@@ -501,11 +654,29 @@ func Update(id string, organizerID string, update *models.Event) error {
 	if update.Payment.AccountType != "" {
 		original.Payment.AccountType = update.Payment.AccountType
 	}
-	if len(update.PointsOfContact) > 0 {
-		config.DB.Model(&original).Association("PointsOfContact").Replace(update.PointsOfContact)
+	if update.PointsOfContact != nil {
+		cleanContacts := dedupeContactPeople(update.PointsOfContact)
+		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.ContactPerson{}).Error; err != nil {
+			return err
+		}
+		original.PointsOfContact = nil
+		if len(cleanContacts) > 0 {
+			if err := tx.Model(&original).Association("PointsOfContact").Append(cleanContacts); err != nil {
+				return err
+			}
+		}
 	}
-	if len(update.SalesNotifications) > 0 {
-		config.DB.Model(&original).Association("SalesNotifications").Replace(update.SalesNotifications)
+	if update.SalesNotifications != nil {
+		cleanSalesContacts := dedupeSalesContacts(update.SalesNotifications)
+		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.SalesContact{}).Error; err != nil {
+			return err
+		}
+		original.SalesNotifications = nil
+		if len(cleanSalesContacts) > 0 {
+			if err := tx.Model(&original).Association("SalesNotifications").Append(cleanSalesContacts); err != nil {
+				return err
+			}
+		}
 	}
 	// Guide fields updates
 	if update.Guide.MinAge > 0 {
@@ -542,10 +713,24 @@ func Update(id string, organizerID string, update *models.Event) error {
 	original.UpdatedAt = time.Now()
 	original.Status = "pending"
 
-	err := config.DB.Save(&original).Error
+	// Use GORM's Select("*") with Updates to explicitly persist all fields (including zero-value pointers).
+	// This ensures JSONB serializers run correctly for slices like GalleryURLs.
+	err := tx.Model(&original).Select("*").Omit(
+		"id", "organizer_id", "created_at", "deleted_at",
+		"Guide", "Payment", "FAQs", "Artists", "TicketCategories", "PointsOfContact", "SalesNotifications",
+	).Updates(original).Error
 	if err == nil {
-		config.DB.Save(&original.Payment)
-		config.DB.Save(&original.Guide)
+		// Save related entities separately
+		if err := tx.Save(&original.Payment).Error; err != nil {
+			return err
+		}
+		if err := tx.Save(&original.Guide).Error; err != nil {
+			return err
+		}
+		if err := tx.Commit().Error; err != nil {
+			return err
+		}
+		committed = true
 
 		cacheManager := cache.NewCacheManager()
 		cacheManager.InvalidateEntityType("event")

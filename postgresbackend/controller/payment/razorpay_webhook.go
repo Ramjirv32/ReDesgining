@@ -8,7 +8,7 @@ import (
 	"os"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingservice "ticpin-backend/services/bookings"
+	bookingservice "ticpin-backend/services/booking"
 	paymentsvc "ticpin-backend/services/payment"
 	passservice "ticpin-backend/services/pass"
 	profileservice "ticpin-backend/services/profile"

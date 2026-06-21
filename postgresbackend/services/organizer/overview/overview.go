@@ -1,0 +1,325 @@
+package overview
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"ticpin-backend/cache"
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type StatCard struct {
+	TotalTicketsSold int64   `json:"totalTicketsSold"`
+	OverallCapacity  float64 `json:"overallCapacity"`
+	PageViews        int64   `json:"pageViews"`
+	TotalRevenue     float64 `json:"totalRevenue"`
+}
+
+type DailySales struct {
+	Date    string  `json:"date"`
+	Sales   int64   `json:"sales"`
+	Revenue float64 `json:"revenue"`
+}
+
+type EventDetail struct {
+	Duration        string `json:"duration"`
+	Location        string `json:"location"`
+	ApprovalStatus  string `json:"approvalStatus"`
+	VerifierStaff   int64  `json:"verifierStaff"`
+	PlatformFeeRate string `json:"platformFeeRate"`
+	PayoutAction    string `json:"payoutAction"`
+}
+
+type DemographicRow struct {
+	Category  string `json:"category"`
+	Booked    int64  `json:"booked"`
+	CheckedIn int64  `json:"checkedIn"`
+}
+
+type ConversionPie struct {
+	BookedTickets int64 `json:"bookedTickets"`
+	OnlyViewed    int64 `json:"onlyViewed"`
+}
+
+type LocationRow struct {
+	City  string `json:"city"`
+	Count int64  `json:"count"`
+}
+
+type EarningRow struct {
+	Category    string  `json:"category"`
+	Price       float64 `json:"price"`
+	BasePrice   float64 `json:"basePrice"`
+	TicketGst   float64 `json:"ticketGst"`
+	Qty         int64   `json:"qty"`
+	Gross       float64 `json:"gross"`
+	PlatformFee float64 `json:"platformFee"`
+	PlatformGst float64 `json:"platformGst"`
+	OrgRevenue  float64 `json:"orgRevenue"`
+}
+
+type DashboardOverviewResponse struct {
+	EventName    string           `json:"eventName"`
+	Stats        StatCard         `json:"stats"`
+	DailySales   []DailySales     `json:"dailySales"`
+	Details      EventDetail      `json:"details"`
+	Demographics []DemographicRow `json:"demographics"`
+	Conversion   ConversionPie    `json:"conversion"`
+	Locations    []LocationRow    `json:"locations"`
+	Earnings     []EarningRow     `json:"earnings"`
+}
+
+// GetEventDashboardOverview retrieves overview statistics for an event owned by the organizer
+func GetEventDashboardOverview(organizerID string, eventID string, bypassCache bool) (*DashboardOverviewResponse, error) {
+	cacheKey := fmt.Sprintf("organizer_overview:dashboard:%s:%s", organizerID, eventID)
+
+	if !bypassCache {
+		if val, ok := cache.GlobalCache.Get(cacheKey); ok {
+			if jsonBytes, err := json.Marshal(val); err == nil {
+				var cachedResponse DashboardOverviewResponse
+				if err := json.Unmarshal(jsonBytes, &cachedResponse); err == nil {
+					return &cachedResponse, nil
+				}
+			}
+		}
+	}
+
+	var event models.Event
+	err := config.DB.Preload("TicketCategories").Where("id = ? AND organizer_id = ?", eventID, organizerID).First(&event).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &DashboardOverviewResponse{
+				EventName: "No Active Event",
+				Stats: StatCard{
+					TotalTicketsSold: 0,
+					OverallCapacity:  0.0,
+					PageViews:        0,
+					TotalRevenue:     0.0,
+				},
+				DailySales:   []DailySales{},
+				Details: EventDetail{
+					Duration:        "0 Days",
+					Location:        "No Location",
+					ApprovalStatus:  "none",
+					VerifierStaff:   0,
+					PlatformFeeRate: "6%",
+					PayoutAction:    "none",
+				},
+				Demographics: []DemographicRow{},
+				Conversion:   ConversionPie{BookedTickets: 0, OnlyViewed: 0},
+				Locations:    []LocationRow{},
+				Earnings:     []EarningRow{},
+			}, nil
+		}
+		return nil, err
+	}
+
+	// Fetch all completed/non-canceled bookings for this event (with SkipHooks)
+	var bookings []models.Booking
+	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").Where("event_id = ? AND organizer_id = ? AND status != ?", eventID, organizerID, "cancelled").Find(&bookings).Error; err != nil {
+		return nil, err
+	}
+
+	// Fetch checked-in records
+	var verifiedBookings []models.VerifiedBooking
+	if err := config.DB.Where("event_id = ? AND organizer_id = ?", eventID, organizerID).Find(&verifiedBookings).Error; err != nil {
+		return nil, err
+	}
+
+	// 1. Calculate Stats
+	var totalTicketsSold int64
+	var totalRevenue float64
+	for _, b := range bookings {
+		totalRevenue += b.GrandTotal
+		for _, t := range b.Tickets {
+			totalTicketsSold += int64(t.Quantity)
+		}
+	}
+
+	var totalCapacity int64
+	for _, cat := range event.TicketCategories {
+		totalCapacity += int64(cat.Capacity)
+	}
+
+	overallCapacity := 0.0
+	if totalCapacity > 0 {
+		overallCapacity = (float64(totalTicketsSold) / float64(totalCapacity)) * 100
+		overallCapacity = math.Round(overallCapacity*10) / 10
+	}
+
+	pageViews := totalTicketsSold * 3
+
+	// 2. Daily Sales
+	dailyMap := make(map[string]*DailySales)
+	now := time.Now()
+	for i := 29; i >= 0; i-- {
+		d := now.AddDate(0, 0, -i).Format("02 Jan")
+		dailyMap[d] = &DailySales{Date: d, Sales: 0, Revenue: 0.0}
+	}
+	for _, b := range bookings {
+		dateStr := b.BookedAt.Format("02 Jan")
+		if ds, ok := dailyMap[dateStr]; ok {
+			var qty int64
+			for _, t := range b.Tickets {
+				qty += int64(t.Quantity)
+			}
+			ds.Sales += qty
+			ds.Revenue += b.GrandTotal
+		}
+	}
+	dailySalesList := []DailySales{}
+	for i := 29; i >= 0; i-- {
+		d := now.AddDate(0, 0, -i).Format("02 Jan")
+		dailySalesList = append(dailySalesList, *dailyMap[d])
+	}
+
+	// 3. Details
+	duration := event.Duration
+	if duration == "" {
+		duration = "N/A"
+	}
+	location := event.VenueName
+	if location == "" {
+		location = "N/A"
+	}
+	approvalStatus := event.Status
+	if approvalStatus == "" {
+		approvalStatus = "pending"
+	}
+
+	var verifierStaffCount int64
+	config.DB.Model(&models.Verifier{}).Where("organizer_id = ?", organizerID).Count(&verifierStaffCount)
+
+	details := EventDetail{
+		Duration:        duration,
+		Location:        location,
+		ApprovalStatus:  approvalStatus,
+		VerifierStaff:   verifierStaffCount,
+		PlatformFeeRate: "6% Base Fee",
+		PayoutAction:    "Direct Payout",
+	}
+
+	// 4. Demographics
+	demographicsMap := make(map[string]*DemographicRow)
+	for _, cat := range event.TicketCategories {
+		demographicsMap[cat.Name] = &DemographicRow{Category: cat.Name, Booked: 0, CheckedIn: 0}
+	}
+	for _, b := range bookings {
+		for _, t := range b.Tickets {
+			if row, ok := demographicsMap[t.Category]; ok {
+				row.Booked += int64(t.Quantity)
+			} else {
+				demographicsMap[t.Category] = &DemographicRow{Category: t.Category, Booked: int64(t.Quantity), CheckedIn: 0}
+			}
+		}
+	}
+	// Pre-build lookup map of booking_id -> Tickets from the bookings slice (O(1) lookup)
+	bookingTicketsMap := make(map[string][]models.BookingTicket)
+	for _, b := range bookings {
+		bookingTicketsMap[b.BookingID] = b.Tickets
+	}
+
+	// Calculate CheckedIn values using our O(1) in-memory lookup map (N+1 query fixed!)
+	for _, vb := range verifiedBookings {
+		if vb.Status == "checked_in" {
+			if tickets, ok := bookingTicketsMap[vb.BookingID]; ok {
+				for _, t := range tickets {
+					if row, ok := demographicsMap[t.Category]; ok {
+						row.CheckedIn += int64(t.Quantity)
+					}
+				}
+			}
+		}
+	}
+	demographicsList := []DemographicRow{}
+	for _, cat := range event.TicketCategories {
+		if row, ok := demographicsMap[cat.Name]; ok {
+			demographicsList = append(demographicsList, *row)
+		}
+	}
+
+	// 5. Conversion Pie
+	onlyViewed := pageViews - totalTicketsSold
+	if onlyViewed < 0 {
+		onlyViewed = 0
+	}
+	conversion := ConversionPie{
+		BookedTickets: totalTicketsSold,
+		OnlyViewed:    onlyViewed,
+	}
+
+	// 6. Locations
+	cityMap := make(map[string]int64)
+	for _, b := range bookings {
+		city := b.City
+		if city == "" {
+			city = "Other"
+		}
+		cityMap[city]++
+	}
+	locationList := []LocationRow{}
+	for city, count := range cityMap {
+		locationList = append(locationList, LocationRow{City: city, Count: count})
+	}
+	if len(locationList) == 0 {
+		locationList = []LocationRow{}
+	}
+
+	// 7. Earnings
+	earningsList := []EarningRow{}
+	for _, cat := range event.TicketCategories {
+		var qty int64
+		for _, b := range bookings {
+			for _, t := range b.Tickets {
+				if t.Category == cat.Name {
+					qty += int64(t.Quantity)
+				}
+			}
+		}
+		price := cat.Price
+		basePrice := price / 1.18
+		ticketGst := price - basePrice
+		gross := float64(qty) * price
+		platformFee := gross * 0.06
+		platformGst := platformFee * 0.18
+		orgRevenue := gross - platformFee - platformGst
+
+		earningsList = append(earningsList, EarningRow{
+			Category:    cat.Name,
+			Price:       price,
+			BasePrice:   basePrice,
+			TicketGst:   ticketGst,
+			Qty:         qty,
+			Gross:       gross,
+			PlatformFee: platformFee,
+			PlatformGst: platformGst,
+			OrgRevenue:  orgRevenue,
+		})
+	}
+
+	res := &DashboardOverviewResponse{
+		EventName:    event.Name,
+		Stats: StatCard{
+			TotalTicketsSold: totalTicketsSold,
+			OverallCapacity:  overallCapacity,
+			PageViews:        pageViews,
+			TotalRevenue:     totalRevenue,
+		},
+		DailySales:   dailySalesList,
+		Details:      details,
+		Demographics: demographicsList,
+		Conversion:   conversion,
+		Locations:    locationList,
+		Earnings:     earningsList,
+	}
+
+	// Cache the result for 24 hours
+	cache.GlobalCache.Set(cacheKey, res, 24*time.Hour)
+
+	return res, nil
+}

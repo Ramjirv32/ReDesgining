@@ -53,17 +53,17 @@ type Booking struct {
 	TicpassApplied bool            `json:"ticpass_applied,omitempty"`
 
 	// Account & Tax fields
-	TicketPrice    float64         `gorm:"type:numeric(10,2);not null" json:"ticket_price"`
-	PlatformFee    float64         `gorm:"type:numeric(10,2);not null" json:"platform_fee"`
-	CGST           float64         `gorm:"type:numeric(10,2);not null" json:"cgst"`
-	SGST           float64         `gorm:"type:numeric(10,2);not null" json:"sgst"`
-	IGST           float64         `gorm:"type:numeric(10,2);not null" json:"igst"`
-	TotalGST       float64         `gorm:"type:numeric(10,2);not null" json:"total_gst"`
-	TotalPayable   float64         `gorm:"type:numeric(10,2);not null" json:"total_payable"`
-	OrganizerState string          `gorm:"type:varchar(100);not null" json:"organizer_state"`
-	TransactionID  string          `gorm:"type:varchar(100)" json:"transaction_id,omitempty"`
-	PaymentStatus             string          `gorm:"type:varchar(50)" json:"payment_status,omitempty"`
-	ReceiptVerificationStatus string          `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
+	TicketPrice               float64 `gorm:"type:numeric(10,2);not null" json:"ticket_price"`
+	PlatformFee               float64 `gorm:"type:numeric(10,2);not null" json:"platform_fee"`
+	CGST                      float64 `gorm:"type:numeric(10,2);not null" json:"cgst"`
+	SGST                      float64 `gorm:"type:numeric(10,2);not null" json:"sgst"`
+	IGST                      float64 `gorm:"type:numeric(10,2);not null" json:"igst"`
+	TotalGST                  float64 `gorm:"type:numeric(10,2);not null" json:"total_gst"`
+	TotalPayable              float64 `gorm:"type:numeric(10,2);not null" json:"total_payable"`
+	OrganizerState            string  `gorm:"type:varchar(100);not null" json:"organizer_state"`
+	TransactionID             string  `gorm:"type:varchar(100)" json:"transaction_id,omitempty"`
+	PaymentStatus             string  `gorm:"type:varchar(50)" json:"payment_status,omitempty"`
+	ReceiptVerificationStatus string  `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
 
 	// Cancellation details
 	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
@@ -83,6 +83,8 @@ type Booking struct {
 	PayoutDate        *time.Time `json:"payout_date,omitempty"`
 	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
+	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
+	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
 
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
@@ -152,6 +154,8 @@ type PlayBooking struct {
 	PayoutDate        *time.Time `json:"payout_date,omitempty"`
 	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
+	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
+	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
 
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
@@ -219,6 +223,8 @@ type DiningBooking struct {
 	PayoutDate        *time.Time `json:"payout_date,omitempty"`
 	PayoutApprovedAt  *time.Time `json:"payout_approved_at,omitempty"`
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
+	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
+	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
 
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }

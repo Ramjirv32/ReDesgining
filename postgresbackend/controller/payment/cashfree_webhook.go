@@ -9,7 +9,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingservice "ticpin-backend/services/bookings"
+	bookingservice "ticpin-backend/services/booking"
 	passservice "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
 	"time"

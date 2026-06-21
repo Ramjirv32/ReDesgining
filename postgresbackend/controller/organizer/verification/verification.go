@@ -5,7 +5,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizers"
+	organizersvc "ticpin-backend/services/organizer"
 	"ticpin-backend/services/verification"
 	"time"
 

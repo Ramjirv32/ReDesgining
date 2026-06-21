@@ -1,0 +1,16 @@
+package overview
+
+import (
+	dbctrl "ticpin-backend/controller/organizer/overview/dashboard"
+	"ticpin-backend/middleware"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+func OverviewRoutes(app *fiber.App) {
+	overview := app.Group("/api/organizer/overview", middleware.RequireAuth)
+
+	// Dashboard tab overview
+	overview.Get("/dashboard", dbctrl.GetDashboardOverviewHandler)
+}
+

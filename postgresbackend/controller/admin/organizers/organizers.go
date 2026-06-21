@@ -9,7 +9,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	admin "ticpin-backend/services/admin"
-	organizersvc "ticpin-backend/services/organizers"
+	organizersvc "ticpin-backend/services/organizer"
 	verifysvc "ticpin-backend/services/verification"
 
 	"github.com/gofiber/fiber/v2"

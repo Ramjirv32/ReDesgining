@@ -9,19 +9,23 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizers"
+	organizersvc "ticpin-backend/services/organizer"
+	"ticpin-backend/services/organizer/attendes"
+	"ticpin-backend/services/organizer/gatecontrol"
 	otpService "ticpin-backend/services/otp"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type ScannerClaims struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	ID          string `json:"id"`
+	OrganizerID string `json:"organizerId"`
+	Email       string `json:"email"`
+	Role        string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -69,11 +73,20 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 		return nil, errors.New("unauthorized: invalid or expired token")
 	}
 
-	if claims.Role == "admin" {
-		var org models.Organizer
-		if err := config.DB.Where("id = ?", claims.ID).First(&org).Error; err != nil {
-			return nil, errors.New("unauthorized: admin record not found")
+	if claims.Role == "admin" || claims.Role == "organizer" {
+		userID := claims.ID
+		if userID == "" {
+			userID = claims.OrganizerID
 		}
+
+		var org models.Organizer
+		if err := config.DB.Where("id = ?", userID).First(&org).Error; err != nil {
+			return nil, errors.New("unauthorized: admin/organizer record not found")
+		}
+
+		// Update claims.ID so downstream functions work interchangeably
+		claims.ID = userID
+
 		activeEvent, errEv := GetActiveEvent()
 		if errEv == nil && activeEvent.ID != "E-1001" {
 			if org.ID != activeEvent.OrganizerID {
@@ -214,7 +227,6 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 
 		return c.JSON(fiber.Map{
 			"message": "logged in successfully as admin",
-			"token":   token,
 			"role":    "admin",
 			"email":   org.Email,
 			"id":      org.ID,
@@ -271,7 +283,6 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 
 		return c.JSON(fiber.Map{
 			"message": "logged in successfully as verifier",
-			"token":   token,
 			"role":    "verifier",
 			"phone":   normalized,
 			"id":      normalized,
@@ -288,11 +299,12 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	if claims.Role != "admin" {
+	if claims.Role != "admin" && claims.Role != "organizer" {
 		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can manage verifiers"})
 	}
 
 	var req struct {
+		Name  string `json:"name"`
 		Phone string `json:"phone"`
 		Gate  string `json:"gate"`
 	}
@@ -303,6 +315,11 @@ func CreateVerifier(c *fiber.Ctx) error {
 	phone := strings.TrimSpace(req.Phone)
 	if phone == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "phone number is required"})
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "name is required"})
 	}
 
 	gate := strings.TrimSpace(req.Gate)
@@ -317,17 +334,22 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "verifier mobile number is already registered"})
 	}
 
-	// Generate a random 6-digit password
-	var password string
-	num, errRand := rand.Int(rand.Reader, big.NewInt(900000))
-	if errRand != nil {
-		password = "123456" // fallback
-	} else {
-		password = fmt.Sprintf("%06d", num.Int64()+100000)
+	// Generate a secure 6-character alphanumeric password
+	charset := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // Excluded visually similar characters (I, O, 1, 0)
+	passwordBytes := make([]byte, 6)
+	for i := 0; i < 6; i++ {
+		num, errRand := rand.Int(rand.Reader, big.NewInt(int64(len(charset))))
+		if errRand != nil {
+			passwordBytes[i] = charset[i%len(charset)] // Safe fallback
+		} else {
+			passwordBytes[i] = charset[num.Int64()]
+		}
 	}
+	password := string(passwordBytes)
 
 	newVerifier := models.Verifier{
 		Phone:       normalized,
+		Name:        name,
 		OrganizerID: claims.ID,
 		Gate:        gate,
 		Password:    password,
@@ -338,9 +360,12 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to save verifier"})
 	}
 
+
+
 	return c.JSON(fiber.Map{
 		"message":  "verifier registered successfully",
 		"verifier": newVerifier,
+		"password": password,
 	})
 }
 
@@ -351,7 +376,7 @@ func ListVerifiers(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	if claims.Role != "admin" {
+	if claims.Role != "admin" && claims.Role != "organizer" {
 		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can view verifiers list"})
 	}
 
@@ -360,7 +385,28 @@ func ListVerifiers(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to list verifiers"})
 	}
 
-	return c.JSON(verifiers)
+	type VerifierResponse struct {
+		Phone       string    `json:"phone"`
+		OrganizerID string    `json:"organizerId"`
+		Name        string    `json:"name"`
+		Gate        string    `json:"gate"`
+		Password    string    `json:"password"`
+		CreatedAt   time.Time `json:"createdAt"`
+	}
+
+	resp := make([]VerifierResponse, len(verifiers))
+	for i, v := range verifiers {
+		resp[i] = VerifierResponse{
+			Phone:       v.Phone,
+			OrganizerID: v.OrganizerID,
+			Name:        v.Name,
+			Gate:        v.Gate,
+			Password:    v.Password,
+			CreatedAt:   v.CreatedAt,
+		}
+	}
+
+	return c.JSON(resp)
 }
 
 // GetActiveEvent retrieves the active event configuration for the scanner portal
@@ -372,20 +418,63 @@ func GetActiveEvent() (*models.Event, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// Fallback placeholder event matching frontend stats
 			mockEvent := models.Event{
-				ID:           "E-1001",
-				Name:         "The Ocean Symphony",
-				VenueName:    "Nesco Center, Hall 4, Mumbai",
-				VenueAddress: "Nesco Center, Hall 4, Mumbai",
-				City:         "Mumbai",
-				Time:         "08:30 PM",
+				ID:           "none",
+				Name:         "No Active Event",
+				VenueName:    "No Venue",
+				VenueAddress: "No Venue Address",
+				City:         "No City",
+				Time:         "00:00 AM",
 				Date:         time.Now(),
-				Status:       "live",
+				Status:       "none",
 			}
 			return &mockEvent, nil
 		}
 		return nil, err
 	}
 	return &event, nil
+}
+
+// Helpers to fetch verifier info
+func getVerifierName(phone string, role string, email string) string {
+	if role == "verifier" {
+		var v models.Verifier
+		if err := config.DB.Where("phone = ?", phone).First(&v).Error; err == nil {
+			return v.Name
+		}
+		return "Gate Officer"
+	}
+	return "Admin (" + email + ")"
+}
+
+func getVerifierGate(phone string, role string) string {
+	if role == "verifier" {
+		var v models.Verifier
+		if err := config.DB.Where("phone = ?", phone).First(&v).Error; err == nil {
+			return v.Gate
+		}
+	}
+	return "Main Gate"
+}
+
+func logGateControlAction(organizerID, eventID, eventName, bookingID, userName, userPhone, verifierPhone, verifierName, gateName, status, detail string) {
+	logEntry := models.GateControlLog{
+		ID:                 uuid.New().String(),
+		OrganizerID:        organizerID,
+		EventID:            eventID,
+		EventName:          eventName,
+		BookingID:          bookingID,
+		UserName:           userName,
+		UserPhone:          userPhone,
+		VerifierPhone:      verifierPhone,
+		VerifierName:       verifierName,
+		GateName:           gateName,
+		Status:             status,
+		VerificationDetail: detail,
+		ScannedAt:          time.Now(),
+	}
+	if err := config.DB.Create(&logEntry).Error; err != nil {
+		fmt.Printf("Error creating gate control log: %v\n", err)
+	}
 }
 
 // PublicCheckIn verifies and records event ticket check-ins
@@ -405,25 +494,38 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event context"})
 	}
 
+	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
+	vGate := getVerifierGate(claims.ID, claims.Role)
+
 	// 1. Fetch booking
 	var booking models.Booking
 	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
+		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
+		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found in ticket database"})
 	}
 
 	// 2. Validate booking belongs to the active event
 	if booking.EventID != activeEvent.ID && activeEvent.ID != "E-1001" {
+		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
 	}
 
 	// 3. Verify booking status
 	if booking.Status == "checked_in" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Duplicate", "Already Checked In")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket has already been checked in"})
 	}
 	if booking.Status == "cancelled" || booking.Status == "refunded" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Canceled", "Canceled / Refunded")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 		return c.Status(400).JSON(fiber.Map{"error": "cannot check-in: booking is cancelled or refunded"})
 	}
-	if booking.Status != "confirmed" && booking.Status != "booked" {
+	if booking.Status != "confirmed" && booking.Status != "booked" && booking.Status != "completed" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Not Confirmed", "Status: "+booking.Status)
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is not confirmed"})
 	}
 
@@ -489,6 +591,12 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		}
 	}
 
+	// Log successful verification in GateControlLog
+	logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, gateName, "Verified", "OK")
+
+	attendes.InvalidateAttendeesCache(booking.OrganizerID, booking.EventID)
+	gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
+
 	return c.JSON(fiber.Map{
 		"message":  "check-in approved and logged successfully",
 		"booking":  booking,
@@ -528,6 +636,9 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	formattedTime := now.Format("03:04 PM")
 	formattedDay := now.Format("Mon, Jan _2, 2006")
 
+	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
+	vGate := getVerifierGate(claims.ID, claims.Role)
+
 	if errLog := config.DB.Where("booking_id = ?", bookingID).First(&verifiedLog).Error; errLog == nil {
 		verifiedLog.Status = "checked_out"
 		verifiedLog.CheckOutTime = &now
@@ -539,7 +650,7 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	} else {
 		var org models.Organizer
 		_ = config.DB.Where("id = ?", booking.OrganizerID).First(&org)
-		
+
 		verifiedLog = models.VerifiedBooking{
 			BookingID:       booking.BookingID,
 			EventID:         booking.EventID,
@@ -553,18 +664,20 @@ func PublicCheckOut(c *fiber.Ctx) error {
 			Status:          "checked_out",
 			CheckOutTime:    &now,
 			CheckOutTimeStr: formattedTime,
-			Gate:            "Main Gate",
+			Gate:            vGate,
 			Day:             formattedDay,
 		}
 		if claims.Role == "verifier" {
 			verifiedLog.VerifiedBy = claims.ID
-			var v models.Verifier
-			if errV := config.DB.Where("phone = ?", claims.ID).First(&v).Error; errV == nil {
-				verifiedLog.Gate = v.Gate
-			}
 		}
 		config.DB.Create(&verifiedLog)
 	}
+
+	// Log successful checkout in GateControlLog
+	logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, verifiedLog.Gate, "Checked Out", "OK")
+
+	attendes.InvalidateAttendeesCache(booking.OrganizerID, booking.EventID)
+	gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 
 	return c.JSON(fiber.Map{
 		"message":  "check-out processed successfully",
@@ -625,7 +738,7 @@ func DeleteVerifier(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	if claims.Role != "admin" {
+	if claims.Role != "admin" && claims.Role != "organizer" {
 		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can manage verifiers"})
 	}
 
@@ -661,7 +774,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	if claims.Role != "admin" {
+	if claims.Role != "admin" && claims.Role != "organizer" {
 		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can manage verifiers"})
 	}
 
@@ -676,6 +789,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 	normalizedOld := otpService.NormalizePhone(oldPhone)
 
 	var req struct {
+		Name     string `json:"name"`
 		Phone    string `json:"phone"`
 		Gate     string `json:"gate"`
 		Password string `json:"password"`
@@ -684,6 +798,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
 	}
 
+	newName := strings.TrimSpace(req.Name)
 	newPhone := strings.TrimSpace(req.Phone)
 	gate := strings.TrimSpace(req.Gate)
 	password := strings.TrimSpace(req.Password)
@@ -708,6 +823,9 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		"phone": normalizedNew,
 		"gate":  gate,
 	}
+	if newName != "" {
+		updates["name"] = newName
+	}
 	if password != "" {
 		updates["password"] = password
 	}
@@ -722,13 +840,96 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		valPassword = password
 	}
 
+	maskedPassword := "••••••"
+	if len(valPassword) >= 2 {
+		maskedPassword = valPassword[:2] + "****"
+	}
+
 	return c.JSON(fiber.Map{
 		"message": "verifier updated successfully",
 		"verifier": fiber.Map{
+			"name":     newName,
 			"phone":    normalizedNew,
 			"gate":     gate,
-			"password": valPassword,
+			"password": maskedPassword,
 		},
 	})
 }
 
+// CreateGate creates a new gate
+func CreateGate(c *fiber.Ctx) error {
+	claims, err := AuthenticateScanner(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if claims.Role != "admin" && claims.Role != "organizer" {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can manage gates"})
+	}
+
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "gate name is required"})
+	}
+
+	gate := models.Gate{
+		ID:          uuid.New().String(),
+		OrganizerID: claims.ID,
+		Name:        name,
+		CreatedAt:   time.Now(),
+	}
+
+	if err := config.DB.Create(&gate).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to create gate"})
+	}
+
+	return c.JSON(fiber.Map{
+		"message": "gate created successfully",
+		"gate":    gate,
+	})
+}
+
+// ListGates lists all gates for the organizer
+func ListGates(c *fiber.Ctx) error {
+	claims, err := AuthenticateScanner(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	var gates []models.Gate
+	if err := config.DB.Where("organizer_id = ?", claims.ID).Order("created_at desc").Find(&gates).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to list gates"})
+	}
+
+	return c.JSON(gates)
+}
+
+// DeleteGate deletes a gate
+func DeleteGate(c *fiber.Ctx) error {
+	claims, err := AuthenticateScanner(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	if claims.Role != "admin" && claims.Role != "organizer" {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can manage gates"})
+	}
+
+	id := c.Params("id")
+	if id == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "gate id required"})
+	}
+
+	if err := config.DB.Where("id = ? AND organizer_id = ?", id, claims.ID).Delete(&models.Gate{}).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to delete gate"})
+	}
+
+	return c.JSON(fiber.Map{"message": "gate deleted successfully"})
+}

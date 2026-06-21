@@ -47,6 +47,7 @@ type BookingEmailData struct {
 	PartySize         int
 	PassName          string
 	PurchaseID        string
+	QRPayload         string
 }
 
 type CancellationEmailData struct {

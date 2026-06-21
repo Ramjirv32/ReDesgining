@@ -1,6 +1,7 @@
 package bookinguser
 
 import (
+	"strconv"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 
@@ -20,11 +21,31 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
+	// Pagination parameters (optional)
+	limitParam := c.Query("limit")
+	offsetParam := c.Query("offset")
+	var limit int = 0 // 0 means no limit
+	var offset int = 0
+	if limitParam != "" {
+		if v, err := strconv.Atoi(limitParam); err == nil && v > 0 {
+			limit = v
+		}
+	}
+	if offsetParam != "" {
+		if v, err := strconv.Atoi(offsetParam); err == nil && v >= 0 {
+			offset = v
+		}
+	}
+
 	var allBookings []fiber.Map
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
+	query := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
+	}
+	err := query.Find(&events).Error
 	if err == nil && len(events) > 0 {
 		eventIDs := make([]string, 0, len(events))
 		for _, b := range events {
@@ -85,7 +106,11 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&dinings).Error
+	query = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
+	}
+	err = query.Find(&dinings).Error
 	if err == nil && len(dinings) > 0 {
 		diningIDs := make([]string, 0, len(dinings))
 		for _, b := range dinings {
@@ -147,7 +172,11 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&plays).Error
+	query = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
+	}
+	err = query.Find(&plays).Error
 	if err == nil && len(plays) > 0 {
 		playIDs := make([]string, 0, len(plays))
 		for _, b := range plays {

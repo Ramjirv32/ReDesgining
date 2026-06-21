@@ -6,7 +6,7 @@ import (
 	"ticpin-backend/config"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizers"
+	organizersvc "ticpin-backend/services/organizer"
 	verifysvc "ticpin-backend/services/verification"
 
 	"github.com/gofiber/fiber/v2"

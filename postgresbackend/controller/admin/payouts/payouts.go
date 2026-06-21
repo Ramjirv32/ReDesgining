@@ -2,11 +2,13 @@ package payouts
 
 import (
 	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -151,9 +153,13 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 // ProcessPayoutRequest approves or rejects a payout for an organizer
 func ProcessPayoutRequest(c *fiber.Ctx) error {
 	var req struct {
-		OrganizerID string `json:"organizer_id"`
-		Action      string `json:"action"` // approve, reject
-		Reason      string `json:"reason"`
+		OrganizerID        string   `json:"organizer_id"`
+		ItemID             string   `json:"item_id"`
+		Category           string   `json:"category"`
+		SelectedBookingIDs []string `json:"selected_booking_ids"`
+		Action             string   `json:"action"` // approve, reject
+		Reason             string   `json:"reason"`
+		UTRNumber          string   `json:"utr_number"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
@@ -168,31 +174,107 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			"payout_status": "rejected",
 			"payout_reason": req.Reason,
 		}
-		config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
-		config.DB.Model(&models.PlayBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
-		config.DB.Model(&models.DiningBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
+		if req.Category == "event" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("event_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Updates(updateFields)
+		}
+		if req.Category == "play" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.PlayBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("play_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Updates(updateFields)
+		}
+		if req.Category == "dining" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.DiningBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("dining_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Updates(updateFields)
+		}
 		return c.JSON(fiber.Map{"message": "payout rejected"})
 	}
 
 	if req.Action == "approve" {
+		if req.UTRNumber == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "utr_number is required to approve payout"})
+		}
+
+		settlementID := "SETL-" + strings.ToUpper(uuid.NewString()[:8])
 		var netPayoutSum float64
 
-		var bE []models.Booking
-		config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Find(&bE)
-		for _, b := range bE {
-			netPayoutSum += b.NetPayout
+		if req.Category == "event" || req.Category == "all" || req.Category == "" {
+			var bE []models.Booking
+			q := config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("event_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Find(&bE)
+			for _, b := range bE {
+				netPayoutSum += b.NetPayout
+			}
 		}
 
-		var bP []models.PlayBooking
-		config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Find(&bP)
-		for _, b := range bP {
-			netPayoutSum += b.NetPayout
+		if req.Category == "play" || req.Category == "all" || req.Category == "" {
+			var bP []models.PlayBooking
+			q := config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("play_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Find(&bP)
+			for _, b := range bP {
+				netPayoutSum += b.NetPayout
+			}
 		}
 
-		var bD []models.DiningBooking
-		config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Find(&bD)
-		for _, b := range bD {
-			netPayoutSum += b.NetPayout
+		if req.Category == "dining" || req.Category == "all" || req.Category == "" {
+			var bD []models.DiningBooking
+			q := config.DB.Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("dining_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			q.Find(&bD)
+			for _, b := range bD {
+				netPayoutSum += b.NetPayout
+			}
+		}
+
+		// Create PayoutSettlement record
+		settlement := models.PayoutSettlement{
+			SettlementID: settlementID,
+			OrganizerID:  req.OrganizerID,
+			ItemID:       req.ItemID,
+			Category:     req.Category,
+			Amount:       netPayoutSum,
+			UTRNumber:    req.UTRNumber,
+			Status:       "approved",
+		}
+		if req.Category == "" {
+			settlement.Category = "all"
+		}
+		if err := config.DB.Create(&settlement).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "failed to create settlement record: " + err.Error()})
 		}
 
 		updateFields := map[string]interface{}{
@@ -201,15 +283,51 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			"payout_date":        time.Now(),
 			"payout_approved_at": time.Now(),
 			"manual_payout":      true,
+			"settlement_id":      settlementID,
 		}
 
-		config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
-		config.DB.Model(&models.PlayBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
-		config.DB.Model(&models.DiningBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval").Updates(updateFields)
+		if req.Category == "event" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("event_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			if err := q.Updates(updateFields).Error; err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": "failed to update event bookings: " + err.Error()})
+			}
+		}
+		if req.Category == "play" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.PlayBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("play_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			if err := q.Updates(updateFields).Error; err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": "failed to update play bookings: " + err.Error()})
+			}
+		}
+		if req.Category == "dining" || req.Category == "all" || req.Category == "" {
+			q := config.DB.Model(&models.DiningBooking{}).Where("organizer_id = ? AND payout_status = ?", req.OrganizerID, "pending_approval")
+			if req.ItemID != "" {
+				q = q.Where("dining_id = ?", req.ItemID)
+			}
+			if len(req.SelectedBookingIDs) > 0 {
+				q = q.Where("id IN ?", req.SelectedBookingIDs)
+			}
+			if err := q.Updates(updateFields).Error; err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": "failed to update dining bookings: " + err.Error()})
+			}
+		}
 
 		return c.JSON(fiber.Map{
-			"message": "payout approved (mark for manual settlement)",
-			"amount":  netPayoutSum,
+			"message":       "payout approved",
+			"amount":        netPayoutSum,
+			"settlement_id": settlementID,
+			"utr_number":    req.UTRNumber,
 		})
 	}
 
@@ -232,7 +350,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 
 	// 1. Event Bookings
 	var bE []models.Booking
-	queryE := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved"})
+	queryE := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved", "rejected"})
 	if itemID != "" {
 		queryE = queryE.Where("event_id = ?", itemID)
 	}
@@ -244,7 +362,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 				"booking_id":       b.BookingID,
 				"booking_category": "event",
 				"grand_total":      b.GrandTotal,
-				"net_payout":        b.NetPayout,
+				"net_payout":       b.NetPayout,
 				"status":           b.Status,
 				"booked_at":        b.BookedAt,
 				"user_name":        b.UserName,
@@ -256,7 +374,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 
 	// 2. Play Bookings
 	var bP []models.PlayBooking
-	queryP := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved"})
+	queryP := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved", "rejected"})
 	if itemID != "" {
 		queryP = queryP.Where("play_id = ?", itemID)
 	}
@@ -268,7 +386,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 				"booking_id":       b.BookingID,
 				"booking_category": "play",
 				"grand_total":      b.GrandTotal,
-				"net_payout":        b.NetPayout,
+				"net_payout":       b.NetPayout,
 				"status":           b.Status,
 				"booked_at":        b.BookedAt,
 				"user_name":        b.UserName,
@@ -280,7 +398,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 
 	// 3. Dining Bookings
 	var bD []models.DiningBooking
-	queryD := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved"})
+	queryD := config.DB.Where("organizer_id = ? AND payout_status IN ?", orgID, []string{"pending_approval", "approved", "rejected"})
 	if itemID != "" {
 		queryD = queryD.Where("dining_id = ?", itemID)
 	}
@@ -292,7 +410,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 				"booking_id":       b.BookingID,
 				"booking_category": "dining",
 				"grand_total":      b.GrandTotal,
-				"net_payout":        b.NetPayout,
+				"net_payout":       b.NetPayout,
 				"status":           b.Status,
 				"booked_at":        b.BookedAt,
 				"user_name":        b.UserName,
@@ -314,9 +432,11 @@ func GetOrganizersList(c *fiber.Ctx) error {
 	var orgs []models.Organizer
 	query := config.DB.Model(&models.Organizer{})
 	if vertical != "" {
+		plural := vertical + "s"
 		query = query.Where(
-			"organizer_category @> ? OR category_status ->> ? = ?",
-			fmt.Sprintf(`["%s"]`, vertical), vertical, "approved",
+			"(organizer_category @> ? OR category_status ->> ? = 'approved') OR (organizer_category @> ? OR category_status ->> ? = 'approved')",
+			fmt.Sprintf(`["%s"]`, vertical), vertical,
+			fmt.Sprintf(`["%s"]`, plural), plural,
 		)
 	}
 

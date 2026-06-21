@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	organizersvc "ticpin-backend/services/organizers"
+	organizersvc "ticpin-backend/services/organizer"
 	"time"
 
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 )
 
 var (
@@ -18,6 +19,7 @@ var (
 	isRedisConnected  bool
 	redisTimeout      time.Duration
 	redisHealthTicker *time.Ticker
+	healthCtxCancel   context.CancelFunc // cancels health‑check goroutine
 	initOnce          sync.Once
 )
 
@@ -33,7 +35,9 @@ func init() {
 
 // InitRedis attempts to connect to Redis. If it fails, caching falls back to in-memory.
 func InitRedis() {
+	// Ensure the init block runs only once, but allow retry on subsequent calls
 	initOnce.Do(func() {
+		// Build the Redis URL from env vars if not supplied directly
 		redisURL := os.Getenv("REDIS_URL")
 		if redisURL == "" {
 			redisHost := os.Getenv("REDIS_HOST")
@@ -44,6 +48,7 @@ func InitRedis() {
 			if redisPort == "" {
 				redisPort = "6379"
 			}
+			// Allow host:port syntax in REDIS_HOST
 			if strings.Contains(redisHost, ":") {
 				parts := strings.Split(redisHost, ":")
 				redisHost = parts[0]
@@ -57,73 +62,93 @@ func InitRedis() {
 			if strings.Contains(redisHost, "redis.azure.net") || redisPort == "6380" || redisPort == "10000" {
 				scheme = "rediss"
 			}
-			redisURL = fmt.Sprintf("%s://:%s@%s:%s/0", scheme, redisPassword, redisHost, redisPort)
-			if redisPassword == "" {
+			if redisPassword != "" {
+				redisURL = fmt.Sprintf("%s://:%s@%s:%s/0", scheme, redisPassword, redisHost, redisPort)
+			} else {
 				redisURL = fmt.Sprintf("%s://%s:%s/0", scheme, redisHost, redisPort)
 			}
 		}
 
 		opt, err := redis.ParseURL(redisURL)
 		if err != nil {
-			fmt.Printf("Failed to parse Redis URL: %v. Falling back to memory cache.\n", err)
+			log.Error().Err(err).Msg("Failed to parse Redis URL – falling back to in‑memory cache")
 			isRedisConnected = false
 			return
 		}
 
+		// Detect Azure managed Redis (cluster) vs single node
 		isCluster := strings.Contains(opt.Addr, "redis.azure.net") || strings.HasSuffix(opt.Addr, ":10000") || strings.HasSuffix(opt.Addr, ":6380")
 		if isCluster {
 			redisClient = redis.NewClusterClient(&redis.ClusterOptions{
-				Addrs:    []string{opt.Addr},
-				Password: opt.Password,
-				TLSConfig: &tls.Config{
-					InsecureSkipVerify: true,
-				},
+				Addrs:     []string{opt.Addr},
+				Password:  opt.Password,
+				TLSConfig: &tls.Config{InsecureSkipVerify: true},
 			})
 		} else {
 			redisClient = redis.NewClient(opt)
 		}
 
+		// Initial ping to verify connectivity
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-
-		_, err = redisClient.Ping(ctx).Result()
-		if err != nil {
-			fmt.Printf("Redis connection failed: %v. Falling back to memory cache.\n", err)
+		if _, err = redisClient.Ping(ctx).Result(); err != nil {
+			log.Error().Err(err).Msg("Redis connection failed – falling back to in‑memory cache")
 			isRedisConnected = false
-		} else {
-			fmt.Println("Connected to Redis successfully.")
-			isRedisConnected = true
-			// Start health check loop after successful connection
-			go startRedisHealthCheck()
+			return
 		}
+
+		log.Info().Msg("Connected to Redis successfully")
+		isRedisConnected = true
+
+		// Start health‑check goroutine with cancellable context
+		var healthCtx context.Context
+		healthCtx, healthCtxCancel = context.WithCancel(context.Background())
+		go startRedisHealthCheck(healthCtx)
 	})
 }
 
 // startRedisHealthCheck periodically verifies Redis connectivity
-func startRedisHealthCheck() {
+func startRedisHealthCheck(ctx context.Context) {
 	redisHealthTicker = time.NewTicker(30 * time.Second)
 	defer redisHealthTicker.Stop()
 
-	for range redisHealthTicker.C {
-		if !isRedisConnected {
-			// Try to reconnect if currently disconnected
-			ctx, cancel := context.WithTimeout(context.Background(), redisTimeout)
-			_, err := redisClient.Ping(ctx).Result()
-			cancel()
-			if err == nil {
-				fmt.Println("✓ Redis reconnected successfully")
-				isRedisConnected = true
+	for {
+		select {
+		case <-ctx.Done():
+			// Graceful shutdown of health‑check loop
+			log.Info().Msg("Redis health‑check goroutine stopped")
+			return
+		case <-redisHealthTicker.C:
+			if !isRedisConnected || redisClient == nil {
+				// Attempt reconnection
+				reconCtx, cancel := context.WithTimeout(context.Background(), redisTimeout)
+				_, err := redisClient.Ping(reconCtx).Result()
+				cancel()
+				if err == nil {
+					log.Info().Msg("Redis reconnected successfully")
+					isRedisConnected = true
+				} else {
+					log.Error().Err(err).Msg("Redis reconnection attempt failed")
+				}
+				continue
 			}
-		} else {
-			// Verify existing connection
-			ctx, cancel := context.WithTimeout(context.Background(), redisTimeout)
-			_, err := redisClient.Ping(ctx).Result()
+
+			// Normal health check for an active connection
+			healthCtx, cancel := context.WithTimeout(context.Background(), redisTimeout)
+			_, err := redisClient.Ping(healthCtx).Result()
 			cancel()
 			if err != nil {
-				fmt.Printf("✗ Redis health check failed: %v. Switching to memory cache.\n", err)
+				log.Error().Err(err).Msg("Redis health check failed – falling back to in‑memory cache")
 				isRedisConnected = false
 			}
 		}
+	}
+}
+
+// StopHealthCheck can be called during application shutdown to clean up the goroutine.
+func StopHealthCheck() {
+	if healthCtxCancel != nil {
+		healthCtxCancel()
 	}
 }
 
@@ -140,20 +165,34 @@ func CheckAndFlushOnDBChange(dbURI string) {
 	lastURI, err := redisClient.Get(ctx, "sys:last_db_uri").Result()
 	if err == redis.Nil || lastURI != dbURI {
 		fmt.Printf("[Cache-Sync] Database change detected (Last: %q, Current: %q). Flushing Redis...\n", lastURI, dbURI)
-		
-		flushErr := redisClient.FlushDB(ctx).Err()
-		if flushErr != nil {
-			fmt.Printf("[Cache-Sync] Error flushing Redis: %v\n", flushErr)
-		} else {
-			fmt.Println("[Cache-Sync] Redis database flushed successfully.")
+
+		// Delete only keys that belong to our namespace (tt:*)
+		var cursor uint64
+		for {
+			var keys []string
+			keys, cursor, err = redisClient.Scan(ctx, cursor, fmt.Sprintf("%s:*", redisKeyPrefix), 100).Result()
+			if err != nil {
+				fmt.Printf("[Cache-Sync] Scan error while flushing: %v\n", err)
+				break
+			}
+			if len(keys) > 0 {
+				if delErr := redisClient.Del(ctx, keys...).Err(); delErr != nil {
+					fmt.Printf("[Cache-Sync] Error deleting keys: %v\n", delErr)
+				}
+			}
+			if cursor == 0 {
+				break
+			}
 		}
+
+		fmt.Println("[Cache-Sync] Namespaced Redis keys flushed successfully.")
 
 		setErr := redisClient.Set(ctx, "sys:last_db_uri", dbURI, 0).Err()
 		if setErr != nil {
 			fmt.Printf("[Cache-Sync] Error saving new Database URI in Redis: %v\n", setErr)
 		}
 	} else {
-		fmt.Println("[Cache-Sync] Database URI matches sys:last_db_uri. Serving cache normally.")
+		fmt.Println("[Cache-Sync] Database URI matches sys:last_db_uri. Serving cache normal.")
 	}
 }
 

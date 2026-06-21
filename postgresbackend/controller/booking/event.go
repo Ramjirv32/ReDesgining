@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingsvc "ticpin-backend/services/bookings"
+	bookingsvc "ticpin-backend/services/booking"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
 	"ticpin-backend/services/payment"
-	"ticpin-backend/worker"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -97,7 +97,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 						if err != nil || !ok {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
 						}
-						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
+						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(math.Round(existing.GrandTotal*100)))
 						if err != nil || !okAmount {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
@@ -191,7 +191,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 	// 1. Fetch event to verify prices (outside txn)
 	var event models.Event
-	if err := config.DB.Where("id = ?", req.EventID).First(&event).Error; err != nil {
+	if err := config.DB.Preload("TicketCategories").Where("id = ?", req.EventID).First(&event).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
 	}
 
@@ -313,7 +313,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			if err != nil || !ok {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
 			}
-			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
+			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(math.Round(grandTotal*100)))
 			if err != nil || !okAmount {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 			}
@@ -378,18 +378,24 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			}
 		}
 
-		// Calculate current total tickets booked for this event inside transaction
-		var bookings []models.Booking
-		err := tx.Where("event_id = ? AND status IN ?", req.EventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+		// Calculate current total tickets booked for this event inside transaction via direct group query
+		type CategorySum struct {
+			Category string
+			Total    int
+		}
+		var sums []CategorySum
+		err := tx.Model(&models.BookingTicket{}).
+			Select("category, sum(quantity) as total").
+			Group("category").
+			Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", req.EventID, []string{"booked", "confirmed"}).
+			Scan(&sums).Error
 		if err != nil {
 			return errors.New("failed to check availability")
 		}
 
 		categoryBookings := make(map[string]int)
-		for _, b := range bookings {
-			for _, t := range b.Tickets {
-				categoryBookings[t.Category] += t.Quantity
-			}
+		for _, s := range sums {
+			categoryBookings[s.Category] = s.Total
 		}
 
 		// Check capacity for each ticket category being booked
@@ -464,40 +470,6 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	}
 
 	bookingSuccess = true
-
-	worker.Submit(func() {
-		var ev models.Event
-		if err := config.DB.Where("id = ?", req.EventID).First(&ev).Error; err == nil {
-			if ev.SalesNotifications != nil {
-				// Map tickets for sale notification data
-				ticketsList := make([]config.SaleTicketDetail, len(booking.Tickets))
-				for i, t := range booking.Tickets {
-					ticketsList[i] = config.SaleTicketDetail{
-						Category: t.Category,
-						Price:    t.Price,
-						Quantity: t.Quantity,
-					}
-				}
-
-				saleData := config.SaleNotificationData{
-					EventName:     booking.EventName,
-					CustomerName:  booking.UserName,
-					CustomerEmail: booking.UserEmail,
-					CustomerPhone: booking.UserPhone,
-					BookingID:     booking.BookingID,
-					AmountPaid:    booking.GrandTotal,
-					BookedAt:      booking.BookedAt.Format("02 Jan 2006, 03:04 PM"),
-					Tickets:       ticketsList,
-				}
-
-				for _, sc := range ev.SalesNotifications {
-					if sc.Email != "" {
-						_ = config.SendSaleNotification(sc.Email, saleData)
-					}
-				}
-			}
-		}
-	})
 
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {

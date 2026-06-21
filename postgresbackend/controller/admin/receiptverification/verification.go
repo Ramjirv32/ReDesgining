@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
-	bookingService "ticpin-backend/services/bookings"
+	bookingService "ticpin-backend/services/booking"
 
 	"github.com/gofiber/fiber/v2"
 )

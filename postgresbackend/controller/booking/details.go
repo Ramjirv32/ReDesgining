@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func GetBookingDetails(c *fiber.Ctx) error {
@@ -80,6 +81,36 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	}
 
 	response := buildBookingResponse(booking, bookingType)
+	
+	if bookingType == "event" {
+		var tokenRow models.TicketQRToken
+		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
+		if lookupErr != nil {
+			tokenRow.Token = generateShortToken()
+			tokenRow.BookingID = bookingID
+			tokenRow.EventID = eventBooking.EventID
+			tokenRow.CreatedAt = time.Now()
+			config.DB.Create(&tokenRow)
+		}
+
+		if strings.TrimSpace(tokenRow.Token) != "" {
+			claims := jwt.MapClaims{
+				"bookingId": bookingID,
+				"eventId":   eventBooking.EventID,
+				"token":     tokenRow.Token,
+				"iat":       time.Now().Unix(),
+			}
+			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
+
+			response["qr_token"] = tokenRow.Token
+			response["qr_payload"] = signedPayload
+		} else {
+			response["qr_token"] = ""
+			response["qr_payload"] = ""
+		}
+	}
+
 	fmt.Printf("DEBUG: Returning booking details response\n")
 	return c.JSON(response)
 }
@@ -101,6 +132,28 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 
 	if bookingID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "booking ID is required"})
+	}
+
+	// Intercept and decrypt JWT payload if provided
+	if strings.HasPrefix(bookingID, "eyJ") {
+		token, err := jwt.Parse(bookingID, func(token *jwt.Token) (interface{}, error) {
+			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("unexpected signing method")
+			}
+			return config.JWTSecret(), nil
+		})
+
+		if err == nil && token.Valid {
+			if claims, ok := token.Claims.(jwt.MapClaims); ok {
+				if parsedBookingID, ok := claims["bookingId"].(string); ok {
+					bookingID = parsedBookingID
+					fmt.Printf("DEBUG: Successfully decoded JWT to booking ID: %s\n", bookingID)
+				}
+			}
+		} else {
+			fmt.Printf("DEBUG: Failed to decode JWT or invalid token: %v\n", err)
+			return c.Status(400).JSON(fiber.Map{"error": "invalid secure QR code payload"})
+		}
 	}
 
 	var booking interface{}
@@ -154,8 +207,17 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
+			claims := jwt.MapClaims{
+				"bookingId": bookingID,
+				"eventId":   eventBooking.EventID,
+				"token":     tokenRow.Token,
+				"iat":       time.Now().Unix(),
+			}
+			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
+
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = "TICPIN:" + tokenRow.Token
+			response["qr_payload"] = signedPayload
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
@@ -179,6 +241,27 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		response["verified_day"] = ""
 		response["verified_by"] = ""
 		response["verified_at"] = time.Time{}
+	}
+
+	// Mask phone number and email in public scanner endpoint to protect PII
+	if email, ok := response["user_email"].(string); ok && email != "" {
+		parts := strings.Split(email, "@")
+		if len(parts) == 2 {
+			name := parts[0]
+			domain := parts[1]
+			if len(name) > 2 {
+				response["user_email"] = name[:2] + "****@" + domain
+			} else {
+				response["user_email"] = "**@" + domain
+			}
+		}
+	}
+	if phone, ok := response["user_phone"].(string); ok && phone != "" {
+		if len(phone) > 4 {
+			response["user_phone"] = phone[:3] + "****" + phone[len(phone)-2:]
+		} else {
+			response["user_phone"] = "****"
+		}
 	}
 
 	fmt.Printf("DEBUG: Returning public booking details response\n")

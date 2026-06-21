@@ -6,7 +6,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"ticpin-backend/models"
-	bookingService "ticpin-backend/services/bookings"
+	bookingService "ticpin-backend/services/booking"
 )
 
 // CreateSlotLock generates a temporary lock for a given slot.

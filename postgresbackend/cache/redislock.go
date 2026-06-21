@@ -16,17 +16,22 @@ const (
 
 // slotRedisKey returns a namespaced Redis key for a booking slot lock.
 // Format: "slot_lock:<type>:<referenceID>:<date>:<slot>[:<courtName>]"
+// redisKeyPrefix is a global namespace for all application keys in Redis.
+const redisKeyPrefix = "tt"
+
 func slotRedisKey(lockType, referenceID, date, slot, courtName string) string {
+	// All keys are prefixed to avoid collisions with other apps.
 	if courtName != "" {
-		return fmt.Sprintf("slot_lock:%s:%s:%s:%s:%s", lockType, referenceID, date, slot, courtName)
+		return fmt.Sprintf("%s:slot_lock:%s:%s:%s:%s:%s", redisKeyPrefix, lockType, referenceID, date, slot, courtName)
 	}
-	return fmt.Sprintf("slot_lock:%s:%s:%s:%s", lockType, referenceID, date, slot)
+	return fmt.Sprintf("%s:slot_lock:%s:%s:%s:%s", redisKeyPrefix, lockType, referenceID, date, slot)
 }
 
 // userLockSetKey returns the Redis key for tracking all slot locks owned by a user session.
 // Format: "user_locks:<lockKey>:<type>"
 func userLockSetKey(lockKey, lockType string) string {
-	return fmt.Sprintf("user_locks:%s:%s", lockKey, lockType)
+	// Prefix the set key as well.
+	return fmt.Sprintf("%s:user_locks:%s:%s", redisKeyPrefix, lockKey, lockType)
 }
 
 // AcquireSlotLock atomically acquires a Redis-based slot lock using SET NX (atomic)

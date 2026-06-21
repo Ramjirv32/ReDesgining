@@ -1,7 +1,6 @@
 package organizer
 
 import (
-	morganalytics "ticpin-backend/controller/organizer/analytics"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	orgmedia "ticpin-backend/controller/organizer/media"
 	morgpayouts "ticpin-backend/controller/organizer/payouts"
@@ -51,9 +50,11 @@ func OrganizerRoutes(app *fiber.App) {
 	app.Post("/api/organizer/verify-backup-otp", middleware.RequireAuth, orgver.VerifyBackupOTPHandler)
 	app.Post("/api/organizer/logout", orgauth.Logout)
 
-	// Analytics & Payouts
-	app.Get("/api/organizer/analytics", middleware.RequireAuth, morganalytics.GetOrganizerAnalytics)
-	app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, morganalytics.GetOrganizerTicketsOverview)
+	// Analytics
+	// app.Get("/api/organizer/analytics", middleware.RequireAuth, morganalytics.GetOrganizerAnalytics)
+	// app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, morganalytics.GetOrganizerTicketsOverview)
+	
+	// Payouts
 	app.Get("/api/organizer/payouts", middleware.RequireAuth, morgpayouts.GetPayoutsList)
 	app.Post("/api/organizer/payouts/trigger", middleware.RequireAuth, morgpayouts.TriggerPayout)
 }

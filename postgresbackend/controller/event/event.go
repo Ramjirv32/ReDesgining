@@ -3,7 +3,7 @@ package event
 import (
 	"net/url"
 	"ticpin-backend/cache"
-	bookingsvc "ticpin-backend/services/bookings"
+	bookingsvc "ticpin-backend/services/booking"
 	eventservice "ticpin-backend/services/event"
 
 	"github.com/gofiber/fiber/v2"
