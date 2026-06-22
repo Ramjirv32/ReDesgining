@@ -30,11 +30,16 @@ type AppConfig struct {
 var Cfg *AppConfig
 
 func InitConfig() {
+	port := getEnv("WEBSITES_PORT", "")
+	if port == "" {
+		port = getEnv("PORT", "9000")
+	}
+
 	Cfg = &AppConfig{
 		AdminEmail:             getEnv("ADMIN_ACC_EMAIL", "admin@ticpin.com"),
 		AdminPhone:             getEnv("ADMIN_PHONE", "6383667872"),
 		Env:                    getEnv("ENV", "development"),
-		Port:                   getEnv("PORT", "9000"),
+		Port:                   port,
 		PostgresDSN:            getEnv("DATABASE_URL", "host=localhost user=postgres password=postgres dbname=ticpin port=5432 sslmode=disable"),
 		JWTSecret:              getEnv("JWT_SECRET", ""),
 		PlayEmail:              getEnv("PLAY_EMAIL", ""),

@@ -3,6 +3,7 @@ package app
 import (
 	stdlog "log"
 	"os"
+	"strings"
 	"time"
 
 	cacheUtil "ticpin-backend/cache"
@@ -262,10 +263,46 @@ func InitApp() *fiber.App {
 	}
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     corsOrigins,
-		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Ticpin-Internal",
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
 		AllowCredentials: true,
 	}))
+
+	// STRICT ACCESS ENFORCEMENT MIDDLEWARE
+	app.Use(func(c *fiber.Ctx) error {
+		// Allow health checks to pass without Origin
+		if c.Path() == "/health" || c.Path() == "/api/health" {
+			return c.Next()
+		}
+
+		origin := c.Get("Origin")
+		referer := c.Get("Referer")
+		internalKey := c.Get("X-Ticpin-Internal")
+
+		// If it's a direct backend-to-backend Next.js request, we inject this header
+		if internalKey == "ticpin-ssr-secret" {
+			return c.Next()
+		}
+
+		// Require Origin or Referer to precisely match allowed domains
+		allowedOrigins := []string{"https://ticpin.in", "https://www.ticpin.in", "http://localhost:3000", "http://localhost:3001", "https://re-desgining-fxox.vercel.app"}
+		isValid := false
+
+		for _, domain := range allowedOrigins {
+			if origin == domain || referer == domain || (referer != "" && strings.HasPrefix(referer, domain+"/")) {
+				isValid = true
+				break
+			}
+		}
+
+		if !isValid {
+			return c.Status(403).JSON(fiber.Map{
+				"error": "Forbidden: Direct API access is strictly restricted to authorized Ticpin clients.",
+			})
+		}
+
+		return c.Next()
+	})
 
 	// Logging Middleware
 	app.Use(func(c *fiber.Ctx) error {
