@@ -27,6 +27,7 @@ export default function HomePage() {
   const router = useRouter();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState<"admin" | "verifier" | null>(null);
+  const [userName, setUserName] = useState("Organizer");
   const [activeEvent, setActiveEvent] = useState<ActiveEvent | null>(null);
   const [stats, setStats] = useState({
     totalCheckedIn: 0,
@@ -38,11 +39,13 @@ export default function HomePage() {
   useEffect(() => {
     const role = localStorage.getItem("scanner_role");
     const token = localStorage.getItem("scanner_token");
+    const name = localStorage.getItem("scanner_name");
     if (!token) {
       router.push("/");
     } else {
       setIsLoggedIn(true);
       setUserRole(role as "admin" | "verifier");
+      setUserName(name || (role === "admin" ? "Organizer" : "Verifier"));
       fetchActiveEvent();
     }
   }, [router]);
@@ -129,7 +132,7 @@ export default function HomePage() {
           <div className="w-full h-full flex flex-col px-6 py-5 overflow-y-auto no-scrollbar font-[family-name:var(--font-anek-latin)] bg-transparent">
             {/* Greetings */}
             <div className="mt-2.5 mb-5 space-y-1">
-              <h2 className="text-[22px] font-semibold text-black leading-tight">Good Evening, Organizer</h2>
+              <h2 className="text-[22px] font-semibold text-black leading-tight">Good Evening, {userName}</h2>
               <p className="text-[12px] font-medium text-[#686868] leading-tight font-semibold uppercase tracking-wider text-[#5331EA]">
                 Active Portal Session
               </p>

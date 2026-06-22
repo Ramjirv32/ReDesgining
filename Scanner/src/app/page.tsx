@@ -418,6 +418,7 @@ export default function TicketScannerPage() {
         localStorage.setItem("scanner_token", data.token || "session_active");
         localStorage.setItem("scanner_role", data.role);
         localStorage.setItem("scanner_id", data.role === "admin" ? data.email : data.phone);
+        localStorage.setItem("scanner_name", data.name || (data.role === "admin" ? "Organizer" : "Verifier"));
 
         setIsLoggedIn(true);
         setUserRole(data.role);

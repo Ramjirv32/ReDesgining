@@ -230,6 +230,7 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			"role":    "admin",
 			"email":   org.Email,
 			"id":      org.ID,
+			"name":    org.Name,
 		})
 	} else if req.Type == "verifier" {
 		phone := strings.TrimSpace(req.Phone)
@@ -286,6 +287,7 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			"role":    "verifier",
 			"phone":   normalized,
 			"id":      normalized,
+			"name":    verifier.Name,
 		})
 	}
 
