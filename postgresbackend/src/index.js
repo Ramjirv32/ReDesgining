@@ -11,7 +11,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path !== "/health" && path !== "/api/health" && path !== "/db-test" && request.method !== "OPTIONS") {
+    if (path !== "/health" && path !== "/api/health" && path !== "/db-test" && request.method !== "OPTIONS" && request.headers.get("X-Ticpin-Internal") !== "ticpin-ssr-secret") {
       const origin = request.headers.get("Origin");
       const referer = request.headers.get("Referer");
 
@@ -22,7 +22,7 @@ export default {
           const host = parsed.hostname;
           return host === "ticpin.in" || host === "www.ticpin.in" || host.endsWith(".ticpin.in") ||
                  host === "ticpin.io" || host === "www.ticpin.io" || host.endsWith(".ticpin.io") ||
-                 host === "localhost" || host === "127.0.0.1";
+                 host === "localhost" || host === "127.0.0.1" || host === "re-desgining.vercel.app";
         } catch (e) {
           return false;
         }
