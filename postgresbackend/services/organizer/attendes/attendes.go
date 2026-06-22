@@ -284,6 +284,9 @@ func VerifyAttendee(organizerID, bookingID, gateName, verifiedBy string) error {
 	if booking.Status == "checked_in" {
 		return fmt.Errorf("ticket is already checked-in")
 	}
+	if booking.Status == "checked_out" {
+		return fmt.Errorf("ticket has already been checked out and cannot be used again")
+	}
 	if booking.Status == "cancelled" || booking.Status == "refunded" {
 		return fmt.Errorf("cannot check-in: booking is cancelled or refunded")
 	}
