@@ -43,7 +43,7 @@ interface ScannedTicket {
   time: string;
   category: string;
   quantity: number;
-  status: "booked" | "confirmed" | "checked_in" | "cancelled" | "refunded";
+  status: "booked" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "refunded";
   checkInTime?: string;
   price?: number;
   verified_status?: string;
@@ -177,7 +177,7 @@ export default function TicketScannerPage() {
   const [verifying, setVerifying] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [scannedTicket, setScannedTicket] = useState<ScannedTicket | null>(null);
-  const [sheetStatus, setSheetStatus] = useState<"valid" | "already_checked_in" | "cancelled" | "success">("valid");
+  const [sheetStatus, setSheetStatus] = useState<"valid" | "already_checked_in" | "already_checked_out" | "cancelled" | "success">("valid");
   const [isRescanning, setIsRescanning] = useState(false);
 
   // Session stats state (Home Tab)
@@ -802,10 +802,10 @@ export default function TicketScannerPage() {
 
     if (ticket.status === "cancelled" || ticket.status === "refunded") {
       setSheetStatus("cancelled");
-      playSound("error");
+    } else if (ticket.status === "checked_out" || ticket.verified_status === "checked_out") {
+      setSheetStatus("already_checked_out");
     } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
       setSheetStatus("already_checked_in");
-      playSound("error");
     } else {
       setSheetStatus("valid");
       playSound("success");
@@ -1414,35 +1414,47 @@ export default function TicketScannerPage() {
                         </div>
 
                         {/* Actions Area */}
-                        <div className="w-full max-w-[352px] mx-auto space-y-3 pb-2 shrink-0">
-                          {/* Rectangle 562: CHECK IN Button */}
-                          <button
-                            onClick={confirmCheckIn}
-                            disabled={checkingIn || sheetStatus === "cancelled" || sheetStatus === "already_checked_in"}
-                            className={`w-full h-11 text-white font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:cursor-not-allowed shadow-none ${sheetStatus === "cancelled"
-                              ? "bg-red-500"
-                              : sheetStatus === "already_checked_in"
-                                ? "bg-amber-500"
-                                : "bg-[#AC9BF7] hover:bg-[#907ef0]"
-                              }`}
-                          >
-                            {checkingIn
-                              ? "PROCESSING..."
-                              : sheetStatus === "cancelled"
-                                ? "TICKET CANCELLED"
-                                : sheetStatus === "already_checked_in"
-                                  ? "ALREADY CHECKED IN"
-                                  : "CHECK IN"}
-                          </button>
+                        <div className="w-full max-w-[352px] mx-auto space-y-3 pb-2 shrink-0 text-center">
+                          {sheetStatus === "already_checked_out" && (
+                            <div className="flex flex-col gap-2 items-center text-sm font-medium text-gray-700 bg-gray-100 p-3 rounded-lg">
+                              <div>Check-In: <span className="text-black">{scannedTicket.verified_day} {scannedTicket.check_in_time_str}</span></div>
+                              <div>Check-Out: <span className="text-black">{scannedTicket.verified_day} {scannedTicket.check_out_time_str}</span></div>
+                            </div>
+                          )}
+                          
+                          {sheetStatus === "already_checked_in" && (
+                            <>
+                              <div className="text-sm font-medium text-gray-700 bg-emerald-50 text-emerald-700 p-3 rounded-lg mb-2">
+                                Checked-In: <span className="font-bold">{scannedTicket.verified_day} {scannedTicket.check_in_time_str}</span>
+                              </div>
+                              <button
+                                onClick={confirmCheckOut}
+                                disabled={checkingIn}
+                                className="w-[254px] h-11 bg-[#CECECE] hover:bg-[#b5b5b5] text-[#ED4D1B] font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none mx-auto block"
+                              >
+                                {checkingIn ? "PROCESSING..." : "CHECK OUT"}
+                              </button>
+                            </>
+                          )}
 
-                          {/* Rectangle 563: CHECK OUT Button */}
-                          <button
-                            onClick={confirmCheckOut}
-                            disabled={checkingIn}
-                            className="w-[254px] h-11 bg-[#CECECE] hover:bg-[#b5b5b5] text-[#ED4D1B] font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none mx-auto block"
-                          >
-                            CHECK OUT
-                          </button>
+                          {sheetStatus === "cancelled" && (
+                            <button
+                              disabled
+                              className="w-full h-11 text-white bg-red-500 font-medium rounded-[10px] flex items-center justify-center text-[20px] cursor-not-allowed shadow-none"
+                            >
+                              TICKET CANCELLED
+                            </button>
+                          )}
+
+                          {sheetStatus === "valid" && (
+                            <button
+                              onClick={confirmCheckIn}
+                              disabled={checkingIn}
+                              className="w-full h-11 text-white bg-[#AC9BF7] hover:bg-[#907ef0] font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
+                            >
+                              {checkingIn ? "PROCESSING..." : "CHECK IN"}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )
