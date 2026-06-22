@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"os"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	organizersvc "ticpin-backend/services/organizer"
 	"ticpin-backend/services/organizer/attendes"
 	"ticpin-backend/services/organizer/gatecontrol"
@@ -31,6 +33,10 @@ type ScannerClaims struct {
 
 func jwtSecret() []byte {
 	return config.JWTSecret()
+}
+
+func scannerEventBypassEnabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_SCANNER_EVENT_BYPASS")), "true")
 }
 
 // GenerateScannerToken generates JWT for scanner admin or verifier
@@ -88,7 +94,7 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 		claims.ID = userID
 
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			if org.ID != activeEvent.OrganizerID {
 				return nil, errors.New("unauthorized: you are not the creator of the active event")
 			}
@@ -99,7 +105,7 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 			return nil, errors.New("unauthorized: verifier phone not registered")
 		}
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			if verifier.OrganizerID != activeEvent.OrganizerID {
 				return nil, errors.New("unauthorized: verifier is not authorized for the active event")
 			}
@@ -129,7 +135,7 @@ func SendScannerOTP(c *fiber.Ctx) error {
 		}
 
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			var eventOrg models.Organizer
 			if errOrg := config.DB.Where("id = ?", activeEvent.OrganizerID).First(&eventOrg).Error; errOrg == nil {
 				if email != strings.ToLower(eventOrg.Email) {
@@ -163,7 +169,7 @@ func SendScannerOTP(c *fiber.Ctx) error {
 		}
 
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			if verifier.OrganizerID != activeEvent.OrganizerID {
 				return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
 			}
@@ -195,7 +201,7 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 		}
 
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			var eventOrg models.Organizer
 			if errOrg := config.DB.Where("id = ?", activeEvent.OrganizerID).First(&eventOrg).Error; errOrg == nil {
 				if email != strings.ToLower(eventOrg.Email) {
@@ -256,7 +262,7 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 		}
 
 		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && activeEvent.ID != "E-1001" {
+		if errEv == nil && !scannerEventBypassEnabled() {
 			if verifier.OrganizerID != activeEvent.OrganizerID {
 				return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
 			}
@@ -362,8 +368,6 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to save verifier"})
 	}
 
-
-
 	return c.JSON(fiber.Map{
 		"message":  "verifier registered successfully",
 		"verifier": newVerifier,
@@ -414,26 +418,46 @@ func ListVerifiers(c *fiber.Ctx) error {
 // GetActiveEvent retrieves the active event configuration for the scanner portal
 func GetActiveEvent() (*models.Event, error) {
 	var event models.Event
-	// Try to fetch the first event from DB
-	err := config.DB.Order("created_at desc").First(&event).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// Fallback placeholder event matching frontend stats
-			mockEvent := models.Event{
-				ID:           "none",
-				Name:         "No Active Event",
-				VenueName:    "No Venue",
-				VenueAddress: "No Venue Address",
-				City:         "No City",
-				Time:         "00:00 AM",
-				Date:         time.Now(),
-				Status:       "none",
-			}
-			return &mockEvent, nil
-		}
+	location, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(location)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
+
+	err := config.DB.
+		Where("status = ? AND is_canceled = ?", "approved", false).
+		Where("((event_end_date IS NOT NULL AND event_end_date >= ?) OR (event_end_date IS NULL AND date >= ?))", now, todayStart).
+		Order("date ASC").
+		Order("created_at ASC").
+		First(&event).Error
+	if err == nil {
+		return &event, nil
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	return &event, nil
+
+	err = config.DB.
+		Where("status = ? AND is_canceled = ?", "approved", false).
+		Order("date ASC").
+		Order("created_at ASC").
+		First(&event).Error
+	if err == nil {
+		return &event, nil
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	mockEvent := models.Event{
+		ID:           "none",
+		Name:         "No Active Event",
+		VenueName:    "No Venue",
+		VenueAddress: "No Venue Address",
+		City:         "No City",
+		Time:         "00:00 AM",
+		Date:         now,
+		Status:       "none",
+	}
+	return &mockEvent, nil
 }
 
 // Helpers to fetch verifier info
@@ -508,7 +532,7 @@ func PublicCheckIn(c *fiber.Ctx) error {
 	}
 
 	// 2. Validate booking belongs to the active event
-	if booking.EventID != activeEvent.ID && activeEvent.ID != "E-1001" {
+	if booking.EventID != activeEvent.ID && !scannerEventBypassEnabled() {
 		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
@@ -624,15 +648,35 @@ func PublicCheckOut(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "booking ID is required"})
 	}
 
+	activeEvent, err := GetActiveEvent()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event context"})
+	}
+
+	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
+	vGate := getVerifierGate(claims.ID, claims.Role)
+
 	var booking models.Booking
 	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
+		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
+		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 	}
 
+	if booking.EventID != activeEvent.ID && !scannerEventBypassEnabled() {
+		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
+	}
+
 	if booking.Status == "checked_out" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Checked Out", "Already Checked Out")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket has already been checked out and cannot be used again"})
 	}
 	if booking.Status != "checked_in" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Not Checked In", "Checkout Before Checkin")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
 		return c.Status(400).JSON(fiber.Map{"error": "ticket is not currently checked-in"})
 	}
 
@@ -647,9 +691,6 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	now := time.Now().In(location)
 	formattedTime := now.Format("03:04 PM")
 	formattedDay := now.Format("Mon, Jan _2, 2006")
-
-	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
-	vGate := getVerifierGate(claims.ID, claims.Role)
 
 	if errLog := config.DB.Where("booking_id = ?", bookingID).First(&verifiedLog).Error; errLog == nil {
 		verifiedLog.Status = "checked_out"
@@ -720,9 +761,9 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 	var totalCheckedIn int64
 	var cancelledTickets int64
 
-	config.DB.Model(&models.Booking{}).Where("event_id = ?", event.ID).Count(&totalBooked)
+	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status IN ?", event.ID, bookingstatus.SaleStatuses()).Count(&totalBooked)
 	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status = 'checked_in'", event.ID).Count(&totalCheckedIn)
-	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status IN ('cancelled', 'refunded')", event.ID).Count(&cancelledTickets)
+	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status IN ?", event.ID, bookingstatus.InactiveStatuses()).Count(&cancelledTickets)
 
 	var verifierGate string
 	if claims.Role == "verifier" {

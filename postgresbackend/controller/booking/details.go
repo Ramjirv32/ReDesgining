@@ -81,7 +81,7 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	}
 
 	response := buildBookingResponse(booking, bookingType)
-	
+
 	if bookingType == "event" {
 		var tokenRow models.TicketQRToken
 		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
@@ -156,38 +156,14 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		}
 	}
 
-	var booking interface{}
-	var bookingType string
-
 	var eventBooking models.Booking
 	err := config.DB.Where("booking_id = ?", bookingID).First(&eventBooking).Error
-	if err == nil {
-		booking = &eventBooking
-		bookingType = "event"
-	}
-
-	if booking == nil {
-		var playBooking models.PlayBooking
-		err = config.DB.Where("booking_id = ?", bookingID).First(&playBooking).Error
-		if err == nil {
-			booking = &playBooking
-			bookingType = "play"
-		}
-	}
-
-	if booking == nil {
-		var diningBooking models.DiningBooking
-		err = config.DB.Where("booking_id = ?", bookingID).First(&diningBooking).Error
-		if err == nil {
-			booking = &diningBooking
-			bookingType = "dining"
-		}
-	}
-
-	if booking == nil {
+	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 	}
 
+	booking := interface{}(&eventBooking)
+	bookingType := "event"
 	response := buildBookingResponse(booking, bookingType)
 
 	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.

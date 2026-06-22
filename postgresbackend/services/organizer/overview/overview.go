@@ -8,6 +8,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	"time"
 
 	"gorm.io/gorm"
@@ -101,7 +102,7 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 					PageViews:        0,
 					TotalRevenue:     0.0,
 				},
-				DailySales:   []DailySales{},
+				DailySales: []DailySales{},
 				Details: EventDetail{
 					Duration:        "0 Days",
 					Location:        "No Location",
@@ -119,9 +120,11 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 		return nil, err
 	}
 
-	// Fetch all completed/non-canceled bookings for this event (with SkipHooks)
+	// Only count real sold bookings; cancelled and refund-related rows should not inflate metrics.
 	var bookings []models.Booking
-	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").Where("event_id = ? AND organizer_id = ? AND status != ?", eventID, organizerID, "cancelled").Find(&bookings).Error; err != nil {
+	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").
+		Where("event_id = ? AND organizer_id = ? AND status IN ?", eventID, organizerID, bookingstatus.SaleStatuses()).
+		Find(&bookings).Error; err != nil {
 		return nil, err
 	}
 
@@ -303,7 +306,7 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	}
 
 	res := &DashboardOverviewResponse{
-		EventName:    event.Name,
+		EventName: event.Name,
 		Stats: StatCard{
 			TotalTicketsSold: totalTicketsSold,
 			OverallCapacity:  overallCapacity,

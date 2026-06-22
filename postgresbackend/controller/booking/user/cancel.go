@@ -6,6 +6,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
+	attendessvc "ticpin-backend/services/organizer/attendes"
 	passsvc "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
 	"time"
@@ -142,8 +143,13 @@ func CancelBooking(c *fiber.Ctx) error {
 		return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
 	}
 
-	if bookingStatus == "cancelled" {
+	switch bookingStatus {
+	case "cancelled":
 		return c.Status(400).JSON(fiber.Map{"error": "booking already cancelled"})
+	case "refunded", "pending_refund", "refund_failed":
+		return c.Status(400).JSON(fiber.Map{"error": "booking is already in refund processing or completed"})
+	case "checked_in", "checked_out":
+		return c.Status(400).JSON(fiber.Map{"error": "used tickets cannot be cancelled"})
 	}
 
 	var bookingDateStr string
@@ -181,7 +187,7 @@ func CancelBooking(c *fiber.Ctx) error {
 	nowLocal := time.Now()
 	todayLocal := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, nowLocal.Location())
 	bTimeLocal := time.Date(bTime.Year(), bTime.Month(), bTime.Day(), 0, 0, 0, 0, bTime.Location())
-	
+
 	if bTimeLocal.Before(todayLocal) {
 		return c.Status(400).JSON(fiber.Map{"error": "cannot cancel an expired booking"})
 	}
@@ -207,19 +213,19 @@ func CancelBooking(c *fiber.Ctx) error {
 
 	donationAmount := 0.0
 	/*
-	donationAmount := requestBody.DonationAmount
-	if donationAmount < 0 {
-		return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot be negative"})
-	}
-	if donationAmount > 0 {
-		if grandTotal < 2 {
-			return c.Status(400).JSON(fiber.Map{"error": "donation is not allowed for booking amount below ₹2"})
+		donationAmount := requestBody.DonationAmount
+		if donationAmount < 0 {
+			return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot be negative"})
 		}
-		if donationAmount > grandTotal {
-			return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot exceed booking amount"})
+		if donationAmount > 0 {
+			if grandTotal < 2 {
+				return c.Status(400).JSON(fiber.Map{"error": "donation is not allowed for booking amount below ₹2"})
+			}
+			if donationAmount > grandTotal {
+				return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot exceed booking amount"})
+			}
+			refundAmount = grandTotal - donationAmount
 		}
-		refundAmount = grandTotal - donationAmount
-	}
 	*/
 
 	fmt.Printf("DEBUG: Refund Calculation - Total: %.2f, Refund: %.2f, Penalty: %.2f, TimeLeft: %v\n",
@@ -252,11 +258,11 @@ func CancelBooking(c *fiber.Ctx) error {
 		var res *gorm.DB
 		switch category {
 		case "events":
-			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
+			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
 		case "play":
-			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
+			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
 		case "dining":
-			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund"}).Updates(updateFields)
+			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
 		}
 
 		if res.Error != nil {
@@ -356,7 +362,6 @@ func CancelBooking(c *fiber.Ctx) error {
 		}()
 	}
 
-
 	go func() {
 		var userEmail, venueName, dateStr, totalStr string
 		switch b := bookingFound.(type) {
@@ -392,65 +397,71 @@ func CancelBooking(c *fiber.Ctx) error {
 	}()
 
 	/*
-	if donationAmount > 0 {
-		go func() {
-			var userID, userName, userEmail, userPhone string
-			var orgID, eventID, eventName string
-			switch b := bookingFound.(type) {
-			case *models.Booking:
-				userID = b.UserID
-				userName = b.UserName
-				userEmail = b.UserEmail
-				userPhone = b.UserPhone
-				orgID = b.OrganizerID
-				eventID = b.EventID
-				eventName = b.EventName
-			case *models.PlayBooking:
-				userID = b.UserID
-				userName = b.UserName
-				userEmail = b.UserEmail
-				userPhone = b.UserPhone
-				orgID = b.OrganizerID
-				eventID = b.PlayID
-				eventName = b.VenueName
-			case *models.DiningBooking:
-				userID = b.UserID
-				userName = b.UserName
-				userEmail = b.UserEmail
-				userPhone = b.UserPhone
-				orgID = b.OrganizerID
-				eventID = b.DiningID
-				eventName = b.VenueName
-			}
+		if donationAmount > 0 {
+			go func() {
+				var userID, userName, userEmail, userPhone string
+				var orgID, eventID, eventName string
+				switch b := bookingFound.(type) {
+				case *models.Booking:
+					userID = b.UserID
+					userName = b.UserName
+					userEmail = b.UserEmail
+					userPhone = b.UserPhone
+					orgID = b.OrganizerID
+					eventID = b.EventID
+					eventName = b.EventName
+				case *models.PlayBooking:
+					userID = b.UserID
+					userName = b.UserName
+					userEmail = b.UserEmail
+					userPhone = b.UserPhone
+					orgID = b.OrganizerID
+					eventID = b.PlayID
+					eventName = b.VenueName
+				case *models.DiningBooking:
+					userID = b.UserID
+					userName = b.UserName
+					userEmail = b.UserEmail
+					userPhone = b.UserPhone
+					orgID = b.OrganizerID
+					eventID = b.DiningID
+					eventName = b.VenueName
+				}
 
-			donation := models.Donation{
-				ID:             uuid.New().String(),
-				UserID:         userID,
-				UserName:       userName,
-				UserEmail:      userEmail,
-				UserPhone:      userPhone,
-				BookingID:      bookingIDStr,
-				BookingType:    category,
-				Type:           category,
-				OrgID:          orgID,
-				EventID:        eventID,
-				EventName:      eventName,
-				OriginalAmount: grandTotal,
-				DonationAmount: donationAmount,
-				RefundAmount:   refundAmount,
-				CancelReason:   cancellationReason,
-				CreatedAt:      time.Now(),
-			}
+				donation := models.Donation{
+					ID:             uuid.New().String(),
+					UserID:         userID,
+					UserName:       userName,
+					UserEmail:      userEmail,
+					UserPhone:      userPhone,
+					BookingID:      bookingIDStr,
+					BookingType:    category,
+					Type:           category,
+					OrgID:          orgID,
+					EventID:        eventID,
+					EventName:      eventName,
+					OriginalAmount: grandTotal,
+					DonationAmount: donationAmount,
+					RefundAmount:   refundAmount,
+					CancelReason:   cancellationReason,
+					CreatedAt:      time.Now(),
+				}
 
-			err := config.DB.Create(&donation).Error
-			if err != nil {
-				fmt.Printf("ERROR: Failed to store donation for booking %s: %v\n", bookingIDStr, err)
-			} else {
-				fmt.Printf("SUCCESS: Donation of ₹%.2f recorded for booking %s by user %s\n", donationAmount, bookingIDStr, userEmail)
-			}
-		}()
-	}
+				err := config.DB.Create(&donation).Error
+				if err != nil {
+					fmt.Printf("ERROR: Failed to store donation for booking %s: %v\n", bookingIDStr, err)
+				} else {
+					fmt.Printf("SUCCESS: Donation of ₹%.2f recorded for booking %s by user %s\n", donationAmount, bookingIDStr, userEmail)
+				}
+			}()
+		}
 	*/
+
+	if category == "events" {
+		if b, ok := bookingFound.(*models.Booking); ok {
+			attendessvc.InvalidateOrganizerEventCaches(b.OrganizerID, b.EventID)
+		}
+	}
 
 	return c.JSON(fiber.Map{
 		"message":      "booking cancelled successfully",

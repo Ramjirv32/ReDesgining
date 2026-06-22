@@ -7,6 +7,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -162,7 +163,7 @@ func CreateReservation(c *fiber.Ctx) error {
 		// 4. Calculate total booked + active locked tickets per category
 		// Confirm Booked:
 		var confirmedBookings []models.Booking
-		if err := tx.Where("event_id = ? AND status IN ?", req.EventID, []string{"booked", "confirmed"}).Find(&confirmedBookings).Error; err != nil {
+		if err := tx.Where("event_id = ? AND status IN ?", req.EventID, bookingstatus.SaleStatuses()).Find(&confirmedBookings).Error; err != nil {
 			return err
 		}
 

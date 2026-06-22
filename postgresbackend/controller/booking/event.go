@@ -9,8 +9,10 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
+	"ticpin-backend/services/bookingstatus"
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
+	attendessvc "ticpin-backend/services/organizer/attendes"
 	passsvc "ticpin-backend/services/pass"
 	"ticpin-backend/services/payment"
 	"time"
@@ -387,7 +389,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		err := tx.Model(&models.BookingTicket{}).
 			Select("category, sum(quantity) as total").
 			Group("category").
-			Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", req.EventID, []string{"booked", "confirmed"}).
+			Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", req.EventID, bookingstatus.SaleStatuses()).
 			Scan(&sums).Error
 		if err != nil {
 			return errors.New("failed to check availability")
@@ -470,6 +472,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	}
 
 	bookingSuccess = true
+	attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {

@@ -10,12 +10,17 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
+	attendessvc "ticpin-backend/services/organizer/attendes"
 	passservice "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 )
+
+func cashfreeWebhookKey(eventName, orderID, paymentID, status string) string {
+	return fmt.Sprintf("%s|%s|%s|%s", eventName, orderID, paymentID, status)
+}
 
 func CashfreeWebhook(c *fiber.Ctx) error {
 	signature := c.Get("x-webhook-signature")
@@ -62,6 +67,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	orderID := payload.Data.Order.OrderID
 	paymentID := fmt.Sprintf("%v", payload.Data.Payment.CFPaymentID)
 	status := payload.Data.Payment.PaymentStatus
+	webhookKey := cashfreeWebhookKey(payload.EventName, orderID, paymentID, status)
 
 	fmt.Printf("DEBUG: Received Cashfree Webhook: %s for Order: %s (Status: %s)\n", payload.EventName, orderID, status)
 
@@ -70,11 +76,16 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	}
 
 	// Idempotency check: process exactly once
-	if paymentsvc.IsWebhookProcessed(orderID) {
+	if paymentsvc.IsWebhookProcessed(webhookKey) {
 		fmt.Printf("DEBUG: Duplicate Cashfree webhook detected and ignored for Order: %s\n", orderID)
 		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "duplicate webhook"})
 	}
-	paymentsvc.MarkWebhookProcessed(orderID)
+	processedSuccessfully := false
+	defer func() {
+		if processedSuccessfully {
+			paymentsvc.MarkWebhookProcessed(webhookKey)
+		}
+	}()
 
 	paidAmount := payload.Data.Payment.PaymentAmount
 	if paidAmount <= 0 {
@@ -89,6 +100,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 				userID := parts[1]
 				if paidAmount < passservice.PassPrice-0.01 || paidAmount > passservice.PassPrice+0.01 {
 					fmt.Printf("WARNING: Cashfree Pass price mismatch. Paid: %f, Expected: %f\n", paidAmount, passservice.PassPrice)
+					processedSuccessfully = true
 					return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "payment amount mismatch"})
 				}
 				_, err := passservice.Apply(userID, orderID, "", orderID, models.TicpinPass{
@@ -99,6 +111,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 					fmt.Printf("DEBUG: Error creating pass from cashfree webhook: %v\n", err)
 				} else {
 					fmt.Printf("DEBUG: Successfully created pass for User: %s via Cashfree\n", userID)
+					processedSuccessfully = true
 					return c.Status(200).JSON(fiber.Map{"status": "received", "message": "pass created"})
 				}
 			}
@@ -111,6 +124,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	} else if status == "FAILED" || status == "CANCELLED" {
 		newStatus = "failed"
 	} else {
+		processedSuccessfully = true
 		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "unhandled status"})
 	}
 
@@ -120,7 +134,9 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	updateFields := map[string]interface{}{
 		"status":     newStatus,
 		"payment_id": paymentID,
-		"paid_at":    now,
+	}
+	if newStatus == "booked" {
+		updateFields["paid_at"] = now
 	}
 
 	tables := []struct {
@@ -161,6 +177,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 				if paidAmount < expectedAmount-1.0 || paidAmount > expectedAmount+1.0 {
 					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
 					config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
+					processedSuccessfully = true
 					continue
 				}
 			}
@@ -175,10 +192,17 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			fieldsToUpdate["payment_status"] = newStatus
 		}
 		result := config.DB.Model(t.model).
-			Where("payment_id = ? OR order_id = ?", orderID, orderID).
+			Where("(payment_id = ? OR order_id = ?) AND status <> ?", orderID, orderID, newStatus).
 			Updates(fieldsToUpdate)
 		if result.Error == nil && result.RowsAffected > 0 {
 			fmt.Printf("DEBUG: Cashfree Webhook processed successfully for table: %s\n", t.category)
+			processedSuccessfully = true
+			if t.category == "events" && newStatus == "booked" {
+				var booking models.Booking
+				if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+					attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
+				}
+			}
 			if newStatus == "booked" {
 				go func(id string, cat string) {
 					err := bookingservice.SendConfirmationEmail(id, cat)
@@ -187,6 +211,8 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 					}
 				}(orderID, t.category)
 			}
+		} else if result.Error == nil {
+			processedSuccessfully = true
 		}
 	}
 

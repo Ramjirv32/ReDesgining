@@ -111,9 +111,19 @@ func InvalidateGateCache(organizerID, eventID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	pattern := fmt.Sprintf("org:%s:event:%s:gatecontrol:*", organizerID, eventID)
-	keys, err := rc.Keys(ctx, pattern).Result()
-	if err == nil && len(keys) > 0 {
-		rc.Del(ctx, keys...)
+	var cursor uint64
+	for {
+		keys, nextCursor, err := rc.Scan(ctx, cursor, pattern, 50).Result()
+		if err != nil {
+			break
+		}
+		if len(keys) > 0 {
+			rc.Del(ctx, keys...)
+		}
+		if nextCursor == 0 {
+			break
+		}
+		cursor = nextCursor
 	}
 }
 
@@ -122,9 +132,16 @@ func InvalidateGateCache(organizerID, eventID string) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // GetGateControlData fetches gate logs and flow issues, calculating stats.
-// Bypasses Redis cache to ensure the organizer's live gate log feed is always real-time.
 func GetGateControlData(organizerID, eventID, query, gate, status string, page, limit int) (*GateControlResponse, error) {
 	db := config.DB
+	cacheKey := gateCacheKey(organizerID, eventID, query, gate, status, page, limit)
+
+	if cached, ok := redisGet(cacheKey); ok {
+		var response GateControlResponse
+		if err := json.Unmarshal(cached, &response); err == nil {
+			return &response, nil
+		}
+	}
 
 	// Base query for logs
 	baseQuery := db.Model(&models.GateControlLog{}).Where("gate_control_logs.organizer_id = ? AND gate_control_logs.event_id = ?", organizerID, eventID)
@@ -179,16 +196,19 @@ func GetGateControlData(organizerID, eventID, query, gate, status string, page, 
 	db.Model(&models.GateControlLog{}).Where("organizer_id = ? AND event_id = ?", organizerID, eventID).Distinct("gate_name").Count(&totalGates)
 	db.Model(&models.Verifier{}).Where("organizer_id = ?", organizerID).Count(&activeStaff)
 
+	location, _ := time.LoadLocation("Asia/Kolkata")
+
 	// Map DB logs to Response logs
 	gateLogs := make([]GateLog, 0, len(logsDB))
 	imageBgs := []string{"bg-[#a78bfa]", "bg-[#f472b6]", "bg-[#fb7185]", "bg-[#60a5fa]"}
 	for i, l := range logsDB {
+		scannedAt := l.ScannedAt.In(location)
 		// Use predictable bg based on ID or index
 		bg := imageBgs[i%len(imageBgs)]
 		gateLogs = append(gateLogs, GateLog{
 			ID:              l.ID,
-			Time:            l.ScannedAt.Format("03:04:05 PM"),
-			Subtext:         l.ScannedAt.Format("Jan 02, 2006"),
+			Time:            scannedAt.Format("03:04:05 PM"),
+			Subtext:         scannedAt.Format("Jan 02, 2006"),
 			User:            l.UserName,
 			UserID:          l.BookingID,
 			Event:           l.EventName,
@@ -253,7 +273,7 @@ func GetGateControlData(organizerID, eventID, query, gate, status string, page, 
 		TotalIssues:  int64(len(flowIssues)),
 	}
 
-	// redisSet(cacheKey, response, gateCacheTTL)
+	redisSet(cacheKey, response, gateCacheTTL)
 	return &response, nil
 }
 
@@ -263,14 +283,14 @@ func EditGateLog(organizerID, eventID, logID, newGate string) error {
 	res := db.Model(&models.GateControlLog{}).
 		Where("id = ? AND organizer_id = ? AND event_id = ?", logID, organizerID, eventID).
 		Update("gate_name", newGate)
-	
+
 	if res.Error != nil {
 		return res.Error
 	}
 	if res.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
-	
+
 	InvalidateGateCache(organizerID, eventID)
 	return nil
 }
@@ -280,7 +300,7 @@ func DeleteGateLog(organizerID, eventID, logID string) error {
 	db := config.DB
 	res := db.Where("id = ? AND organizer_id = ? AND event_id = ?", logID, organizerID, eventID).
 		Delete(&models.GateControlLog{})
-		
+
 	if res.Error != nil {
 		return res.Error
 	}

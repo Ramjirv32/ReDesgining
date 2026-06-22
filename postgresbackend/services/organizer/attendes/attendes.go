@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	"ticpin-backend/services/organizer/gatecontrol"
 	"ticpin-backend/services/organizer/myevents"
 	"time"
@@ -111,6 +112,11 @@ func InvalidateAttendeesCache(organizerID, eventID string) {
 	gatecontrol.InvalidateGateCache(organizerID, eventID)
 }
 
+func InvalidateOrganizerEventCaches(organizerID, eventID string) {
+	InvalidateAttendeesCache(organizerID, eventID)
+	myevents.InvalidateMyEvents(organizerID)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Service Logic
 // ─────────────────────────────────────────────────────────────────────────────
@@ -132,7 +138,8 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 		}
 	}
 
-	now := time.Now()
+	location, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(location)
 	applyFilters := func(tx *gorm.DB) *gorm.DB {
 		if query != "" {
 			tx = tx.Where("verified_bookings.user_name ILIKE ? OR bookings.user_email ILIKE ? OR verified_bookings.booking_id ILIKE ?",
@@ -245,7 +252,7 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 		Select("bookings.booking_id, bookings.user_name, bookings.user_email, "+
 			"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, "+
 			"bookings.status").
-		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ('confirmed', 'completed', 'booked', 'checked_in')", eventID, organizerID).
+		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ?", eventID, organizerID, bookingstatus.PendingVerificationStatuses()).
 		Where("NOT EXISTS (SELECT 1 FROM verified_bookings vb WHERE vb.booking_id = bookings.booking_id AND vb.status = 'checked_in')").
 		Limit(100).
 		Scan(&unverifiedList)
@@ -299,7 +306,8 @@ func VerifyAttendee(organizerID, bookingID, gateName, verifiedBy string) error {
 	var org models.Organizer
 	_ = config.DB.Where("id = ?", organizerID).First(&org)
 
-	now := time.Now()
+	location, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(location)
 	formattedTime := now.Format("03:04 PM")
 	formattedDay := now.Format("Mon, Jan _2, 2006")
 

@@ -9,8 +9,9 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
-	paymentsvc "ticpin-backend/services/payment"
+	attendessvc "ticpin-backend/services/organizer/attendes"
 	passservice "ticpin-backend/services/pass"
+	paymentsvc "ticpin-backend/services/payment"
 	profileservice "ticpin-backend/services/profile"
 	"time"
 
@@ -74,9 +75,12 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		fmt.Printf("DEBUG: Duplicate webhook detected and ignored: %s\n", event.ID)
 		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "duplicate webhook"})
 	}
-
-	// Mark this webhook as processed
-	paymentsvc.MarkWebhookProcessed(event.ID)
+	processedSuccessfully := false
+	defer func() {
+		if processedSuccessfully {
+			paymentsvc.MarkWebhookProcessed(event.ID)
+		}
+	}()
 
 	fmt.Printf("DEBUG: Received Razorpay Webhook Event: %s (ID: %s)\n", event.Event, event.ID)
 
@@ -89,6 +93,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				orderPayload = paymentPayload
 			} else {
 				fmt.Println("DEBUG: Required payload entities missing")
+				processedSuccessfully = true
 				return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no order data"})
 			}
 		}
@@ -96,12 +101,14 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		entity, ok := orderPayload["entity"].(map[string]interface{})
 		if !ok {
 			fmt.Println("DEBUG: Could not parse order entity")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no entity"})
 		}
 
 		orderID, _ := entity["id"].(string)
 		if orderID == "" {
 			fmt.Println("DEBUG: No order ID found in webhook")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored"})
 		}
 
@@ -132,6 +139,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 
 			if paidAmount < passservice.PassPrice-0.01 || paidAmount > passservice.PassPrice+0.01 {
 				fmt.Printf("WARNING: Razorpay Pass price mismatch. Paid: %f, Expected: %f\n", paidAmount, passservice.PassPrice)
+				processedSuccessfully = true
 				return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "payment amount mismatch"})
 			}
 
@@ -155,22 +163,30 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 					}
 				}
 			}
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "received", "message": "pass processed"})
 
 		case "event":
 			var booking models.Booking
 			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
+					result := config.DB.Model(&booking).
+						Where("status <> ?", "booked").
+						Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
 					if result.Error == nil && result.RowsAffected > 0 {
 						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
+						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 						go func() {
 							bookingservice.SendConfirmationEmail(orderID, "events")
 						}()
 					}
+					if result.Error == nil {
+						processedSuccessfully = true
+					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Event Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
 					config.DB.Model(&booking).Update("status", "failed")
+					processedSuccessfully = true
 				}
 			}
 
@@ -178,16 +194,20 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			var booking models.PlayBooking
 			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+					result := config.DB.Model(&booking).Where("status <> ?", "booked").Updates(map[string]interface{}{"status": "booked", "paid_at": now})
 					if result.Error == nil && result.RowsAffected > 0 {
 						fmt.Printf("DEBUG: Successfully updated play booking for Order ID: %s\n", orderID)
 						go func() {
 							bookingservice.SendConfirmationEmail(orderID, "play")
 						}()
 					}
+					if result.Error == nil {
+						processedSuccessfully = true
+					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Play Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
 					config.DB.Model(&booking).Update("status", "failed")
+					processedSuccessfully = true
 				}
 			}
 
@@ -195,16 +215,20 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			var booking models.DiningBooking
 			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+					result := config.DB.Model(&booking).Where("status <> ?", "booked").Updates(map[string]interface{}{"status": "booked", "paid_at": now})
 					if result.Error == nil && result.RowsAffected > 0 {
 						fmt.Printf("DEBUG: Successfully updated dining booking for Order ID: %s\n", orderID)
 						go func() {
 							bookingservice.SendConfirmationEmail(orderID, "dining")
 						}()
 					}
+					if result.Error == nil {
+						processedSuccessfully = true
+					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Dining Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
 					config.DB.Model(&booking).Update("status", "failed")
+					processedSuccessfully = true
 				}
 			}
 
@@ -250,18 +274,29 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 							updates["payment_status"] = "booked"
 						}
 						result := config.DB.Model(t.model).
-							Where("payment_id = ? OR order_id = ?", orderID, orderID).
+							Where("(payment_id = ? OR order_id = ?) AND status <> ?", orderID, orderID, "booked").
 							Updates(updates)
 						if result.Error == nil && result.RowsAffected > 0 {
 							fmt.Printf("DEBUG: Successfully updated booking status for Order/Payment ID: %s in table: %s\n", orderID, t.category)
+							if t.category == "events" {
+								var eventBooking models.Booking
+								if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&eventBooking).Error; err == nil {
+									attendessvc.InvalidateOrganizerEventCaches(eventBooking.OrganizerID, eventBooking.EventID)
+								}
+							}
 							go func(id string, cat string) {
 								bookingservice.SendConfirmationEmail(id, cat)
 							}(orderID, t.category)
+							processedSuccessfully = true
 							break
+						}
+						if result.Error == nil {
+							processedSuccessfully = true
 						}
 					} else {
 						fmt.Printf("WARNING: Razorpay Payment amount mismatch for default %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
 						config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
+						processedSuccessfully = true
 					}
 				}
 			}
@@ -271,18 +306,21 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		paymentPayload, exists := event.Payload["payment"].(map[string]interface{})
 		if !exists {
 			fmt.Println("DEBUG: Required payment payload missing for payment.failed")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no payment data"})
 		}
 
 		entity, ok := paymentPayload["entity"].(map[string]interface{})
 		if !ok {
 			fmt.Println("DEBUG: Could not parse payment entity for payment.failed")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no payment entity"})
 		}
 
 		orderID, _ := entity["order_id"].(string)
 		if orderID == "" {
 			fmt.Println("DEBUG: No order ID found in payment.failed webhook")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored"})
 		}
 
@@ -298,32 +336,38 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				Updates(updateFields)
 			if result.Error == nil && result.RowsAffected > 0 {
 				fmt.Printf("DEBUG: Successfully updated booking status to 'failed' for Order ID: %s\n", orderID)
+				processedSuccessfully = true
 				break
 			}
 		}
 
 	case "payment.created":
 		fmt.Printf("DEBUG: Payment initiated - Order ID will be tracked\n")
+		processedSuccessfully = true
 
 	case "order.created":
 		fmt.Printf("DEBUG: Order created - tracking order lifecycle\n")
+		processedSuccessfully = true
 
 	case "refund.processed":
 		paymentPayload, exists := event.Payload["payment"].(map[string]interface{})
 		if !exists {
 			fmt.Println("DEBUG: Required payment payload missing for refund.processed")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no payment data"})
 		}
 
 		entity, ok := paymentPayload["entity"].(map[string]interface{})
 		if !ok {
 			fmt.Println("DEBUG: Could not parse payment entity for refund.processed")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no payment entity"})
 		}
 
 		orderID, _ := entity["order_id"].(string)
 		if orderID == "" {
 			fmt.Println("DEBUG: No order ID found in refund.processed webhook")
+			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored"})
 		}
 
@@ -331,6 +375,9 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 
 		now := time.Now()
 		refundFields := map[string]interface{}{"status": "refunded", "refunded_at": now}
+		var eventBooking models.Booking
+		eventBookingFound := config.DB.Where("(payment_id = ? OR order_id = ?) AND status != ? AND status != ?",
+			orderID, orderID, "refunded", "cancelled").First(&eventBooking).Error == nil
 
 		// Check play bookings for ticpass refund
 		var playBooking models.PlayBooking
@@ -376,11 +423,18 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			}
 		}
 
+		if eventBookingFound {
+			attendessvc.InvalidateOrganizerEventCaches(eventBooking.OrganizerID, eventBooking.EventID)
+		}
+		processedSuccessfully = true
+
 	case "settlement.completed":
 		fmt.Printf("DEBUG: Settlement completed - useful for accounting\n")
+		processedSuccessfully = true
 
 	default:
 		fmt.Printf("DEBUG: Unhandled Razorpay Webhook Event: %s\n", event.Event)
+		processedSuccessfully = true
 	}
 
 	return c.Status(200).JSON(fiber.Map{

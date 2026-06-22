@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	"time"
 
 	"gorm.io/gorm"
@@ -210,7 +211,7 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 	// Fetch bookings using SkipHooks to bypass model-level AfterFind queries
 	var allBookings []models.Booking
 	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").
-		Where("organizer_id = ? AND event_id IN ? AND status != ?", organizerID, eventIDs, "cancelled").
+		Where("organizer_id = ? AND event_id IN ? AND status IN ?", organizerID, eventIDs, bookingstatus.SaleStatuses()).
 		Find(&allBookings).Error; err != nil {
 		return nil, err
 	}
@@ -234,7 +235,7 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 			agg.soldByCategory[t.Category] += t.Quantity
 			agg.totalSold += t.Quantity
 		}
-		if b.Status == "completed" || b.Status == "confirmed" {
+		if bookingstatus.IsSaleStatus(b.Status) {
 			agg.totalRevenue += b.GrandTotal
 		}
 	}
@@ -368,7 +369,9 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 	if status != "" && status != "All" && status != "All Statuses" {
 		statusLower := strings.ToLower(status)
 		if statusLower == "confirmed" || statusLower == "paid" {
-			queryTx = queryTx.Where("status IN ?", []string{"completed", "confirmed", "booked", "checked_in"})
+			queryTx = queryTx.Where("status IN ?", bookingstatus.SaleStatuses())
+		} else if statusLower == "refunded" || statusLower == "refund" {
+			queryTx = queryTx.Where("status IN ?", []string{"pending_refund", "refund_failed", "refunded"})
 		} else {
 			queryTx = queryTx.Where("status = ?", statusLower)
 		}
@@ -431,7 +434,9 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 	if status != "" && status != "All" && status != "All Statuses" {
 		statusLower := strings.ToLower(status)
 		if statusLower == "confirmed" || statusLower == "paid" {
-			qtyQuery = qtyQuery.Where("bookings.status IN ?", []string{"completed", "confirmed", "booked", "checked_in"})
+			qtyQuery = qtyQuery.Where("bookings.status IN ?", bookingstatus.SaleStatuses())
+		} else if statusLower == "refunded" || statusLower == "refund" {
+			qtyQuery = qtyQuery.Where("bookings.status IN ?", []string{"pending_refund", "refund_failed", "refunded"})
 		} else {
 			qtyQuery = qtyQuery.Where("bookings.status = ?", statusLower)
 		}
@@ -492,10 +497,14 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		displayStatus := "Expired"
 		statusLower := strings.ToLower(b.Status)
 		switch statusLower {
-		case "completed", "confirmed", "booked", "checked_in":
+		case "completed", "confirmed", "booked", "checked_in", "checked_out":
 			displayStatus = "Confirmed"
 		case "cancelled":
 			displayStatus = "Cancelled"
+		case "pending_refund":
+			displayStatus = "Pending Refund"
+		case "refund_failed":
+			displayStatus = "Refund Failed"
 		case "refunded":
 			displayStatus = "Refunded"
 		case "pending":

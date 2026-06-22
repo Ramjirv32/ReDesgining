@@ -7,6 +7,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
 	"time"
 
 	"github.com/google/uuid"
@@ -131,17 +132,25 @@ func dedupeTicketCategories(categories []models.TicketCategory) []models.TicketC
 }
 
 func getLocalAvailability(eventID string) (map[string]int, error) {
-	var bookings []models.Booking
-	err := config.DB.Where("event_id = ? AND status IN ?", eventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+	result := map[string]int{}
+
+	type CatSum struct {
+		Category string
+		Total    int
+	}
+	var sums []CatSum
+	err := config.DB.Table("booking_tickets").
+		Select("booking_tickets.category, SUM(booking_tickets.quantity) as total").
+		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
+		Where("bookings.event_id = ? AND bookings.status IN ? AND bookings.deleted_at IS NULL", eventID, bookingstatus.SaleStatuses()).
+		Group("booking_tickets.category").
+		Scan(&sums).Error
 	if err != nil {
 		return nil, err
 	}
 
-	result := map[string]int{}
-	for _, bk := range bookings {
-		for _, tk := range bk.Tickets {
-			result[tk.Category] += tk.Quantity
-		}
+	for _, sum := range sums {
+		result[sum.Category] = sum.Total
 	}
 
 	var activeReservations []models.EventReservation
@@ -210,7 +219,7 @@ func ValidateEventDates(ticketOpen, ticketClose *time.Time, eventStart *time.Tim
 
 func NotifyEventScheduleChange(eventID string, eventName string, newStart time.Time, newEnd *time.Time) {
 	var bookings []models.Booking
-	err := config.DB.Select("DISTINCT user_email, user_name").Where("event_id = ? AND status IN ?", eventID, []string{"booked", "confirmed"}).Find(&bookings).Error
+	err := config.DB.Select("DISTINCT user_email, user_name").Where("event_id = ? AND status IN ?", eventID, bookingstatus.SaleStatuses()).Find(&bookings).Error
 	if err != nil {
 		return
 	}

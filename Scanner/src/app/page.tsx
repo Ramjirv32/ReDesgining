@@ -727,6 +727,7 @@ export default function TicketScannerPage() {
   const handleScannedCode = async (code: string) => {
     if (verifying || showBottomSheet) return;
     setVerifying(true);
+    setScannerError(null);
     stopCamera();
 
     // Check if code is a URL (extract ID from URL if so)
@@ -770,8 +771,14 @@ export default function TicketScannerPage() {
         triggerBottomSheet(ticket);
         return;
       }
+      const data = await response.json().catch(() => ({}));
+      setScannerError(cleanErrorMessage(data.error || "Ticket could not be verified"));
+      playSound("error");
+      setVerifying(false);
+      startCamera();
+      return;
     } catch (err) {
-      console.warn("Backend unavailable or API error, falling back to mock database.", err);
+      console.warn("Backend unavailable, falling back to mock database.", err);
     }
 
     // 2. Mock Database / Simulation Fallback
@@ -838,19 +845,39 @@ export default function TicketScannerPage() {
         credentials: "include"
       });
       if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const verified = data.verified || {};
+        const nextTicket: ScannedTicket = {
+          ...scannedTicket,
+          status: "checked_in",
+          verified_status: verified.status || "checked_in",
+          checkInTime: currentTimeString,
+          check_in_time_str: verified.checkInTimeStr || verified.check_in_time_str || currentTimeString,
+          verified_gate: verified.gate || scannedTicket.verified_gate || "",
+          verified_day: verified.day || scannedTicket.verified_day || ""
+        };
+        MOCK_DATABASE[scannedTicket.id] = nextTicket;
+        setScannedTicket(nextTicket);
         console.log("Database checked in successfully via backend");
         fetchActiveEvent();
+      } else {
+        const data = await response.json().catch(() => ({}));
+        setScannerError(cleanErrorMessage(data.error || "Check-in failed"));
+        playSound("error");
+        setCheckingIn(false);
+        return;
       }
     } catch (err) {
       console.warn("Backend check-in request failed, updating local state only.", err);
+      MOCK_DATABASE[scannedTicket.id] = {
+        ...scannedTicket,
+        status: "checked_in",
+        verified_status: "checked_in",
+        checkInTime: currentTimeString,
+        check_in_time_str: currentTimeString
+      };
+      setScannedTicket(MOCK_DATABASE[scannedTicket.id]);
     }
-
-    // 2. Update local mock database & stats
-    MOCK_DATABASE[scannedTicket.id] = {
-      ...scannedTicket,
-      status: "checked_in",
-      checkInTime: currentTimeString
-    };
 
     setStats(prev => ({
       ...prev,
@@ -891,18 +918,45 @@ export default function TicketScannerPage() {
         credentials: "include"
       });
       if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const verified = data.verified || {};
+        const nextTicket: ScannedTicket = {
+          ...scannedTicket,
+          status: "checked_out",
+          verified_status: verified.status || "checked_out",
+          check_out_time_str: verified.checkOutTimeStr || verified.check_out_time_str || new Date().toLocaleTimeString("en-IN", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true
+          }).toUpperCase(),
+          verified_gate: verified.gate || scannedTicket.verified_gate || "",
+          verified_day: verified.day || scannedTicket.verified_day || ""
+        };
+        MOCK_DATABASE[scannedTicket.id] = nextTicket;
+        setScannedTicket(nextTicket);
         console.log("Database checked out successfully via backend");
         fetchActiveEvent();
+      } else {
+        const data = await response.json().catch(() => ({}));
+        setScannerError(cleanErrorMessage(data.error || "Check-out failed"));
+        playSound("error");
+        setCheckingIn(false);
+        return;
       }
     } catch (err) {
       console.warn("Backend check-out request failed, updating local state only.", err);
+      MOCK_DATABASE[scannedTicket.id] = {
+        ...scannedTicket,
+        status: "checked_out",
+        verified_status: "checked_out",
+        check_out_time_str: new Date().toLocaleTimeString("en-IN", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true
+        }).toUpperCase()
+      };
+      setScannedTicket(MOCK_DATABASE[scannedTicket.id]);
     }
-
-    MOCK_DATABASE[scannedTicket.id] = {
-      ...scannedTicket,
-      status: "confirmed"
-    };
-    delete MOCK_DATABASE[scannedTicket.id].checkInTime;
 
     setStats(prev => ({
       ...prev,
@@ -911,7 +965,7 @@ export default function TicketScannerPage() {
 
     playSound("info");
     setCheckingIn(false);
-    dismissBottomSheet();
+    setSheetStatus("already_checked_out");
   };
 
   const dismissBottomSheet = () => {
@@ -1406,6 +1460,8 @@ export default function TicketScannerPage() {
                               <span className={`font-bold uppercase ${
                                 scannedTicket.status === 'checked_in'
                                   ? 'text-emerald-600'
+                                  : scannedTicket.status === 'checked_out'
+                                  ? 'text-gray-500'
                                   : scannedTicket.status === 'cancelled' || scannedTicket.status === 'refunded'
                                   ? 'text-red-500'
                                   : 'text-[#5331EA]'
@@ -1496,6 +1552,7 @@ export default function TicketScannerPage() {
                             <button
                               onClick={() => {
                                 if (manualCode.trim()) {
+                                  setManualEntryOpen(false);
                                   handleScannedCode(manualCode);
                                 }
                               }}
@@ -1522,6 +1579,13 @@ export default function TicketScannerPage() {
 
                         {/* Hidden canvas for jsQR capture */}
                         <canvas ref={canvasRef} className="hidden" />
+
+                        {/* Scan error banner */}
+                        {scannerError && (
+                          <div className="absolute top-5 left-5 right-5 z-30 rounded-2xl border border-red-300/60 bg-red-950/85 px-4 py-3 text-sm font-semibold text-white shadow-xl">
+                            {scannerError}
+                          </div>
+                        )}
 
                         {/* Camera Pending / Access Denied UI fallbacks */}
                         {cameraPermission !== "granted" || cameraDisabledManually ? (
