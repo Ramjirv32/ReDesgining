@@ -477,7 +477,7 @@ export default function TicketScannerPage() {
         setNewVerifierPhone("");
         fetchVerifiers();
         playSound("success");
-        setCreatedVerifier(data.verifier);
+        setCreatedVerifier({ ...data.verifier, password: data.password || data.verifier?.password });
       } else {
         alert(data.error || "Failed to add verifier");
         playSound("error");
