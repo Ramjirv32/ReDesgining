@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/backend/:path*",
-        destination: `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:9000"}/:path*`,
+        destination: `${process.env.NEXT_PUBLIC_BACKEND_URL || process.env.BACKEND_URL || "https://go-backend.itzrvm2337.workers.dev"}/:path*`,
       },
     ];
   },

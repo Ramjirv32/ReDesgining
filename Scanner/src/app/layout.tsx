@@ -21,6 +21,9 @@ const anekLatin = Anek_Latin({
 export const metadata: Metadata = {
   title: "Gate Entry Scanner | TICPIN",
   description: "Official ticket entry validation terminal for events.",
+  icons: {
+    icon: "/favicon.ico",
+  },
 };
 
 export const viewport: Viewport = {
