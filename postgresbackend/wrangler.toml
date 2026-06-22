@@ -15,6 +15,7 @@ tag = "v1"
 new_sqlite_classes = ["GoBackend"]
 
 [vars]
+TZ = "Asia/Kolkata"
 CLOUDINARY_URL = "cloudinary://874118331824771:nnmQdtsqEnbO9vFCgpqZBPuafEc@dk4oxsddy"
 DATABASE_URL = "postgresql://postgres.lhturytwhisvxekwbogt:Vikas%4023112005@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?sslmode=require&prefer_simple_protocol=true"
 PORT = "9000"

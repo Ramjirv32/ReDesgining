@@ -513,6 +513,11 @@ func PublicCheckIn(c *fiber.Ctx) error {
 	}
 
 	// 3. Verify booking status
+	if booking.Status == "checked_out" {
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Checked Out", "Already Checked Out")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
+		return c.Status(400).JSON(fiber.Map{"error": "ticket has already been checked out and cannot be used again"})
+	}
 	if booking.Status == "checked_in" {
 		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Duplicate", "Already Checked In")
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
@@ -550,7 +555,8 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		}
 	}
 
-	now := time.Now()
+	location, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(location)
 	formattedTime := now.Format("03:04 PM")
 	formattedDay := now.Format("Mon, Jan _2, 2006")
 
@@ -621,18 +627,22 @@ func PublicCheckOut(c *fiber.Ctx) error {
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 	}
 
+	if booking.Status == "checked_out" {
+		return c.Status(400).JSON(fiber.Map{"error": "ticket has already been checked out and cannot be used again"})
+	}
 	if booking.Status != "checked_in" {
 		return c.Status(400).JSON(fiber.Map{"error": "ticket is not currently checked-in"})
 	}
 
-	booking.Status = "confirmed"
+	booking.Status = "checked_out"
 	if err := config.DB.Save(&booking).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to update booking checkout status"})
 	}
 
 	// Update verification record log instead of deleting it
 	var verifiedLog models.VerifiedBooking
-	now := time.Now()
+	location, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(location)
 	formattedTime := now.Format("03:04 PM")
 	formattedDay := now.Format("Mon, Jan _2, 2006")
 
