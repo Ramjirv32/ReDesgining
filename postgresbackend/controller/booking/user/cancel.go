@@ -178,9 +178,11 @@ func CancelBooking(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid booking date format"})
 	}
 
-	todayUTC := time.Now().UTC().Truncate(24 * time.Hour)
-	bTimeUTC := bTime.UTC().Truncate(24 * time.Hour)
-	if bTimeUTC.Before(todayUTC) {
+	nowLocal := time.Now()
+	todayLocal := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, nowLocal.Location())
+	bTimeLocal := time.Date(bTime.Year(), bTime.Month(), bTime.Day(), 0, 0, 0, 0, bTime.Location())
+	
+	if bTimeLocal.Before(todayLocal) {
 		return c.Status(400).JSON(fiber.Map{"error": "cannot cancel an expired booking"})
 	}
 
