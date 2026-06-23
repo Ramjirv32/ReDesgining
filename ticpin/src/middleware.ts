@@ -15,8 +15,12 @@ const ADMIN_ROUTES = [
     '/admin'
 ];
 
-export function proxy(request: NextRequest) {
+export function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl;
+
+    if (pathname === '/') {
+        return NextResponse.redirect(new URL('/play', request.url));
+    }
     
     // User-agent mobile vs desktop routing redirection
     const userAgent = request.headers.get('user-agent') || '';
@@ -225,6 +229,7 @@ export function proxy(request: NextRequest) {
 export const config = {
     // Apply middleware to all relevant routes
     matcher: [
+        '/',
         '/profile/:path*',
         '/admin/:path*',
         '/pass/buy/:path*',

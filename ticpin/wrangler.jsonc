@@ -7,9 +7,17 @@
 		"nodejs_compat",
 		"global_fetch_strictly_public"
 	],
+	"vars": {
+		"BACKEND_URL": "https://go-backend.itzrvm2337.workers.dev",
+		"NEXT_PUBLIC_BACKEND_URL": "https://go-backend.itzrvm2337.workers.dev"
+	},
 	"assets": {
 		"directory": ".open-next/assets",
-		"binding": "ASSETS"
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"cache": {
+		"enabled": true
 	},
 	"services": [
 		{

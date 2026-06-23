@@ -5,6 +5,7 @@ compatibility_date = "2026-06-08"
 [[containers]]
 class_name = "GoBackend"
 image = "./Dockerfile"
+constraints = { regions = ["APAC"] }
 
 [[durable_objects.bindings]]
 name = "GO_BACKEND"
@@ -31,7 +32,7 @@ NEXT_PUBLIC_RAZORPAY_KEY_ID = "rzp_live_Sfoa7iPvGXuN0d"
 RAZORPAY_KEY_ID = "rzp_live_Sfoa7iPvGXuN0d"
 RAZORPAY_KEY_SECRET = "8V7WvezqdMYbAJy6xhXfKkrU"
 RAZORPAY_WEBHOOK_SECRET = "dharun"
-CORS_ORIGINS = "http://localhost:3000,https://re-desgining.vercel.app,https://ticpin.in"
+CORS_ORIGINS = "http://localhost:3000,https://re-desgining.vercel.app,https://ticpin.in,https://new.itzrvm2337.workers.dev"
 CASHFREE_CLIENT_ID = "CF1205067D886NCG141OC73AAR5P0"
 CASHFREE_CLIENT_SECRET = "cfsk_ma_prod_73f20c5b67cf30edc26a08467e5270fd_07488959"
 CASHFREE_VERIFICATION_USE_2FA = "false"

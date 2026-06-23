@@ -2,6 +2,7 @@ import { Container } from "@cloudflare/containers";
 
 export class GoBackend extends Container {
   defaultPort = 9000;
+  sleepAfter = "10h";
 }
 
 export default {
@@ -22,7 +23,8 @@ export default {
           const host = parsed.hostname;
           return host === "ticpin.in" || host === "www.ticpin.in" || host.endsWith(".ticpin.in") ||
             host === "ticpin.io" || host === "www.ticpin.io" || host.endsWith(".ticpin.io") ||
-            host === "localhost" || host === "127.0.0.1" || host === "re-desgining.vercel.app";
+            host === "localhost" || host === "127.0.0.1" || host === "re-desgining.vercel.app" ||
+            host === "new.itzrvm2337.workers.dev";
         } catch (e) {
           return false;
         }

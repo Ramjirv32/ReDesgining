@@ -285,7 +285,7 @@ func InitApp() *fiber.App {
 		}
 
 		// Require Origin or Referer to precisely match allowed domains
-		allowedOrigins := []string{"https://ticpin.in", "https://www.ticpin.in", "http://localhost:3000", "http://localhost:3001", "https://re-desgining.vercel.app"}
+		allowedOrigins := []string{"https://ticpin.in", "https://www.ticpin.in", "http://localhost:3000", "http://localhost:3001", "https://re-desgining.vercel.app", "https://new.itzrvm2337.workers.dev"}
 		isValid := false
 
 		for _, domain := range allowedOrigins {
