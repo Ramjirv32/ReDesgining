@@ -1,0 +1,50 @@
+{
+  "version": 3,
+  "middleware": {
+    "/": {
+      "files": [
+        "server/edge/chunks/1xkl_next_dist_esm_build_templates_edge-wrapper_02stw0n.js",
+        "server/edge/chunks/[root-of-the-server]__0wx8s0j._.js",
+        "server/edge/chunks/0k90_next_dist_esm_build_templates_edge-wrapper_0v84yws.js"
+      ],
+      "name": "middleware",
+      "page": "/",
+      "entrypoint": "server/edge/chunks/0k90_next_dist_esm_build_templates_edge-wrapper_0v84yws.js",
+      "matchers": [
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?(?:\\/(\\/?index|\\/?index\\.json|\\/?index(?:\\.rsc|\\.segments\\/.+\\.segment\\.rsc)))?[\\/#\\?]?$",
+          "originalSource": "/"
+        },
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?\\/organizer(?:\\/((?:[^\\/#\\?]+?)(?:\\/(?:[^\\/#\\?]+?))*))?(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/organizer/:path*"
+        },
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?\\/list-your-play(?:\\/((?:[^\\/#\\?]+?)(?:\\/(?:[^\\/#\\?]+?))*))?(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/list-your-play/:path*"
+        },
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?\\/play\\/create(?:\\/((?:[^\\/#\\?]+?)(?:\\/(?:[^\\/#\\?]+?))*))?(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/play/create/:path*"
+        },
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?\\/play\\/edit(?:\\/((?:[^\\/#\\?]+?)(?:\\/(?:[^\\/#\\?]+?))*))?(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/play/edit/:path*"
+        }
+      ],
+      "wasm": [],
+      "assets": [],
+      "env": {
+        "__NEXT_BUILD_ID": "_EKAMucig7vAUgm68iY8J",
+        "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY": "FD4cIR6c4CN12XIx6WPomppFCpQZfwIZkFXcVo9tzRg=",
+        "__NEXT_PREVIEW_MODE_ID": "52e202b5dfeffc04759ddbe55a62a082",
+        "__NEXT_PREVIEW_MODE_ENCRYPTION_KEY": "12595262b437fdfdd2045f0732b89fa99dee860a536e99bc0078028fbead8cfd",
+        "__NEXT_PREVIEW_MODE_SIGNING_KEY": "e364ec5576c27a589083a69db2db2110325e886c896775c028d03fac706a04f8"
+      }
+    }
+  },
+  "sortedMiddleware": [
+    "/"
+  ],
+  "functions": {}
+}

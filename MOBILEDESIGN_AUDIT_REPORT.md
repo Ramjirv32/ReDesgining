@@ -436,8 +436,6 @@ const handleLogout = async () => {
         keysToRemove.forEach(key => sessionStorage.removeItem(key));
 
         // FIX #14: Clear localStorage
-        localStorage.removeItem('ticpin_user_token');
-        localStorage.removeItem('ticpin_session');
         localStorage.removeItem('ticpin_lock_key');
 
         // FIX #15: Purge auth cookies

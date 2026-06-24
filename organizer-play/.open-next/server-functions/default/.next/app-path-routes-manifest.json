@@ -1,0 +1,22 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/list-your-play/Login/page": "/list-your-play/Login",
+  "/list-your-play/Signin/page": "/list-your-play/Signin",
+  "/list-your-play/otp/page": "/list-your-play/otp",
+  "/list-your-play/page": "/list-your-play",
+  "/list-your-play/setup/agreement/page": "/list-your-play/setup/agreement",
+  "/list-your-play/setup/backup/page": "/list-your-play/setup/backup",
+  "/list-your-play/setup/bank/page": "/list-your-play/setup/bank",
+  "/list-your-play/setup/gst/page": "/list-your-play/setup/gst",
+  "/list-your-play/setup/page": "/list-your-play/setup",
+  "/organizer/dashboard/page": "/organizer/dashboard",
+  "/organizer/overview/page": "/organizer/overview",
+  "/organizer/page": "/organizer",
+  "/organizer/profile/page": "/organizer/profile",
+  "/page": "/",
+  "/play/create/page": "/play/create",
+  "/play/edit/[id]/page": "/play/edit/[id]",
+  "/play/page": "/play",
+  "/profile/page": "/profile"
+}

@@ -1,0 +1,22 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/events/create/page": "/events/create",
+  "/events/edit/[id]/page": "/events/edit/[id]",
+  "/events/page": "/events",
+  "/list-your-events/Login/page": "/list-your-events/Login",
+  "/list-your-events/Signin/page": "/list-your-events/Signin",
+  "/list-your-events/otp/page": "/list-your-events/otp",
+  "/list-your-events/page": "/list-your-events",
+  "/list-your-events/setup/agreement/page": "/list-your-events/setup/agreement",
+  "/list-your-events/setup/backup/page": "/list-your-events/setup/backup",
+  "/list-your-events/setup/bank/page": "/list-your-events/setup/bank",
+  "/list-your-events/setup/gst/page": "/list-your-events/setup/gst",
+  "/list-your-events/setup/page": "/list-your-events/setup",
+  "/organizer/dashboard/page": "/organizer/dashboard",
+  "/organizer/overview/page": "/organizer/overview",
+  "/organizer/page": "/organizer",
+  "/organizer/profile/page": "/organizer/profile",
+  "/page": "/",
+  "/profile/page": "/profile"
+}

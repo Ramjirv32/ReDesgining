@@ -118,8 +118,9 @@ export function middleware(request: NextRequest) {
     const isOrganizerProtected = pathname.startsWith('/organizer');
 
     // Get the user/organizer session cookies
-    const userSession = request.cookies.get('ticpin_user_session');
-    const orgSession = request.cookies.get('ticpin_session');
+    const userSession = request.cookies.get('__Host-ticpin_user_session');
+    const orgSession = request.cookies.get('__Host-ticpin_session');
+    const orgSessionInfo = request.cookies.get('ticpin_session_info');
     
     // Redirect logged-in organizers away from login/register pages
     if (orgSession) {
@@ -180,15 +181,15 @@ export function middleware(request: NextRequest) {
         const loginUrl = new URL(`/admin/login?redirect=${encodeURIComponent(pathname)}`, request.url);
 
         // Check organizer session for admin role
-        if (orgSession) {
+        if (orgSessionInfo) {
             try {
-                const raw = orgSession.value;
+                const raw = orgSessionInfo.value;
                 
                 // Validate base64 format
                 if (!/^[A-Za-z0-9+/=]+$/.test(raw)) {
                     console.error('[Auth] Invalid base64 in orgSession cookie');
                     const response = NextResponse.redirect(loginUrl);
-                    response.cookies.delete('ticpin_session');
+                    response.cookies.delete('ticpin_session_info');
                     return response;
                 }
                 
@@ -199,7 +200,7 @@ export function middleware(request: NextRequest) {
                 if (!session.id || session.isAdmin === undefined) {
                     console.error('[Auth] Invalid session structure:', Object.keys(session));
                     const response = NextResponse.redirect(loginUrl);
-                    response.cookies.delete('ticpin_session');
+                    response.cookies.delete('ticpin_session_info');
                     return response;
                 }
                 
@@ -210,15 +211,15 @@ export function middleware(request: NextRequest) {
                 console.error('[Auth] Cookie parsing error:', error);
                 // Clear invalid cookie and redirect
                 const response = NextResponse.redirect(loginUrl);
-                response.cookies.delete('ticpin_session');
+                response.cookies.delete('ticpin_session_info');
                 return response;
             }
         }
 
         // If isAdmin check failed or orgSession not found, redirect to admin login
         const response = NextResponse.redirect(loginUrl);
-        if (orgSession) {
-            response.cookies.delete('ticpin_session');
+        if (orgSessionInfo) {
+            response.cookies.delete('ticpin_session_info');
         }
         return response;
     }

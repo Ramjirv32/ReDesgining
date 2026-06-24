@@ -1,0 +1,185 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/:path*\\.(avif|gif|ico|jpg|jpeg|png|svg|webp|pdf|txt|xlsx|ttf|otf|woff|woff2)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ],
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?\\.(avif|gif|ico|jpg|jpeg|png|svg|webp|pdf|txt|xlsx|ttf|otf|woff|woff2)(?:/)?$"
+    }
+  ],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [
+      {
+        "source": "/backend/:path*",
+        "destination": "https://go-backend.itzrvm2337.workers.dev/:path*",
+        "regex": "^/backend(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+      }
+    ],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/events/edit/[id]",
+      "regex": "^/events/edit/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/events/edit/(?<nxtPid>[^/]+?)(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/events",
+      "regex": "^/events(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/events(?:/)?$"
+    },
+    {
+      "page": "/events/create",
+      "regex": "^/events/create(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/events/create(?:/)?$"
+    },
+    {
+      "page": "/list-your-events",
+      "regex": "^/list\\-your\\-events(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/Login",
+      "regex": "^/list\\-your\\-events/Login(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/Login(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/otp",
+      "regex": "^/list\\-your\\-events/otp(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/otp(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/setup",
+      "regex": "^/list\\-your\\-events/setup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/setup(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/setup/agreement",
+      "regex": "^/list\\-your\\-events/setup/agreement(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/setup/agreement(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/setup/backup",
+      "regex": "^/list\\-your\\-events/setup/backup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/setup/backup(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/setup/bank",
+      "regex": "^/list\\-your\\-events/setup/bank(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/setup/bank(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/setup/gst",
+      "regex": "^/list\\-your\\-events/setup/gst(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/setup/gst(?:/)?$"
+    },
+    {
+      "page": "/list-your-events/Signin",
+      "regex": "^/list\\-your\\-events/Signin(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/list\\-your\\-events/Signin(?:/)?$"
+    },
+    {
+      "page": "/organizer",
+      "regex": "^/organizer(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer(?:/)?$"
+    },
+    {
+      "page": "/organizer/dashboard",
+      "regex": "^/organizer/dashboard(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer/dashboard(?:/)?$"
+    },
+    {
+      "page": "/organizer/overview",
+      "regex": "^/organizer/overview(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer/overview(?:/)?$"
+    },
+    {
+      "page": "/organizer/profile",
+      "regex": "^/organizer/profile(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer/profile(?:/)?$"
+    },
+    {
+      "page": "/profile",
+      "regex": "^/profile(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/profile(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	stdlog "log"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -19,12 +20,12 @@ import (
 	eventroutes "ticpin-backend/routes/event"
 	mobileroutes "ticpin-backend/routes/mobile"
 	"ticpin-backend/routes/organizer"
-	organizerdining "ticpin-backend/routes/organizer/dining"
-	organizerOverview "ticpin-backend/routes/organizer/overview"
-	organizerMyEvents "ticpin-backend/routes/organizer/myevents"
 	organizerAttendees "ticpin-backend/routes/organizer/attendes"
-	organizerGateControl "ticpin-backend/routes/organizer/gatecontrol"
+	organizerdining "ticpin-backend/routes/organizer/dining"
 	organizerEvents "ticpin-backend/routes/organizer/events"
+	organizerGateControl "ticpin-backend/routes/organizer/gatecontrol"
+	organizerMyEvents "ticpin-backend/routes/organizer/myevents"
+	organizerOverview "ticpin-backend/routes/organizer/overview"
 	organizerplay "ticpin-backend/routes/organizer/play"
 	passroutes "ticpin-backend/routes/pass"
 	paymentroutes "ticpin-backend/routes/payment"
@@ -81,161 +82,162 @@ func InitApp() *fiber.App {
 				stdlog.Println("✓ Scanner database schema migrated successfully")
 			}
 
-		// Targeted migration: add agreement_pdf_url to organizer_setups if missing
-		if err := config.DB.AutoMigrate(&models.OrganizerSetup{}); err != nil {
-			stdlog.Printf("[WARN] OrganizerSetup AutoMigrate error: %v", err)
-		} else {
-			stdlog.Println("✓ OrganizerSetup schema migrated (agreement_pdf_url)")
-		}
+			// Targeted migration: add agreement_pdf_url to organizer_setups if missing
+			if err := config.DB.AutoMigrate(&models.OrganizerSetup{}); err != nil {
+				stdlog.Printf("[WARN] OrganizerSetup AutoMigrate error: %v", err)
+			} else {
+				stdlog.Println("✓ OrganizerSetup schema migrated (agreement_pdf_url)")
+			}
 
-		// Relational event schemas migration
-		if err := config.DB.AutoMigrate(
-			&models.Event{},
-			&models.FAQ{},
-			&models.ContactPerson{},
-			&models.SalesContact{},
-			&models.EventGuide{},
-			&models.Artist{},
-			&models.TicketCategory{},
-			&models.PaymentDetails{},
-		); err != nil {
-			stdlog.Printf("[WARN] Event tables migration error: %v", err)
-		} else {
-			stdlog.Println("✓ Event relational tables migrated successfully")
-		}
-		// Relational play schemas migration
-		if err := config.DB.AutoMigrate(
-			&models.Play{},
-			&models.Court{},
-			&models.PlayGuide{},
-			&models.PlayPricingPlan{},
-			&models.PlayCustomAvailability{},
-			&models.PlayFAQ{},
-			&models.PlayPaymentDetails{},
-			&models.PlayContactPerson{},
-			&models.PlaySalesContact{},
-		); err != nil {
-			stdlog.Printf("[WARN] Play tables migration error: %v", err)
-		} else {
-			stdlog.Println("✓ Play relational tables migrated successfully")
-		}
+			// Relational event schemas migration
+			if err := config.DB.AutoMigrate(
+				&models.Event{},
+				&models.FAQ{},
+				&models.ContactPerson{},
+				&models.SalesContact{},
+				&models.EventGuide{},
+				&models.Artist{},
+				&models.TicketCategory{},
+				&models.PaymentDetails{},
+			); err != nil {
+				stdlog.Printf("[WARN] Event tables migration error: %v", err)
+			} else {
+				stdlog.Println("✓ Event relational tables migrated successfully")
+			}
+			// Relational play schemas migration
+			if err := config.DB.AutoMigrate(
+				&models.Play{},
+				&models.Court{},
+				&models.PlayGuide{},
+				&models.PlayPricingPlan{},
+				&models.PlayCustomAvailability{},
+				&models.PlayFAQ{},
+				&models.PlayPaymentDetails{},
+				&models.PlayContactPerson{},
+				&models.PlaySalesContact{},
+			); err != nil {
+				stdlog.Printf("[WARN] Play tables migration error: %v", err)
+			} else {
+				stdlog.Println("✓ Play relational tables migrated successfully")
+			}
 
-		// Relational dining schemas migration
-		if err := config.DB.AutoMigrate(
-			&models.Dining{},
-			&models.DiningGuide{},
-			&models.DiningFAQ{},
-			&models.DiningPaymentDetails{},
-			&models.DiningContactPerson{},
-			&models.DiningSalesContact{},
-		); err != nil {
-			stdlog.Printf("[WARN] Dining tables migration error: %v", err)
-		} else {
-			stdlog.Println("✓ Dining relational tables migrated successfully")
-		}
+			// Relational dining schemas migration
+			if err := config.DB.AutoMigrate(
+				&models.Dining{},
+				&models.DiningGuide{},
+				&models.DiningFAQ{},
+				&models.DiningPaymentDetails{},
+				&models.DiningContactPerson{},
+				&models.DiningSalesContact{},
+			); err != nil {
+				stdlog.Printf("[WARN] Dining tables migration error: %v", err)
+			} else {
+				stdlog.Println("✓ Dining relational tables migrated successfully")
+			}
 
-		// Relational coupon schemas migration
-		if err := config.DB.AutoMigrate(
-			&models.Coupon{},
-			&models.CouponUsage{},
-		); err != nil {
-			stdlog.Printf("[WARN] Coupon tables migration error: %v", err)
-		}
+			// Relational coupon schemas migration
+			if err := config.DB.AutoMigrate(
+				&models.Coupon{},
+				&models.CouponUsage{},
+			); err != nil {
+				stdlog.Printf("[WARN] Coupon tables migration error: %v", err)
+			}
 
-		// Relational booking and user normalization migration
-		if err := config.DB.AutoMigrate(
-			&models.User{},
-			&models.Admin{},
-			&models.Booking{},
-			&models.BookingTicket{},
-			&models.PlayBooking{},
-			&models.PlayBookingTicket{},
-			&models.DiningBooking{},
-			&models.TicpinPass{},
-			&models.PassBenefit{},
-			&models.Organizer{},
-			&models.OrganizerSetup{},
-			&models.OrganizerProfile{},
-			&models.Play{},
-			&models.Court{},
-			&models.PlayGuide{},
-			&models.PlayPricingPlan{},
-			&models.PlayCustomAvailability{},
-			&models.PlayFAQ{},
-			&models.PlayPaymentDetails{},
-			&models.PlayContactPerson{},
-			&models.PlaySalesContact{},
-			&models.Dining{},
-			&models.DiningGuide{},
-			&models.DiningFAQ{},
-			&models.DiningPaymentDetails{},
-			&models.DiningContactPerson{},
-			&models.DiningSalesContact{},
-			&models.Coupon{},
-			&models.CouponUsage{},
-			&models.EventOffer{},
-			&models.AuditLog{},
-			&models.MediaLog{},
-			&models.ChatMessage{},
-			&models.ChatSession{},
-			&models.ChatQuestion{},
-			&models.Donation{},
-			&models.EventReservation{},
-			&models.ReservationTicket{},
-			&models.TicketQRToken{},
-			&models.OrganizerVerification{},
-			&models.EmailChangeVerification{},
-			&models.OrganizerMobileChangeLog{},
-			&models.OrganizerEmailChangeLog{},
-			&models.MobileChangeVerification{},
-			&models.UserLike{},
-			&models.Profile{},
-			&models.Notification{},
-			&models.UserNotification{},
-			&models.Verifier{},
-			&models.VerifiedBooking{},
-			&models.GateControlLog{},
-		); err != nil {
-			stdlog.Printf("[WARN] Normalization tables migration error: %v", err)
-		} else {
-			stdlog.Println("✓ Normalized tables migrated successfully")
-		}
+			// Relational booking and user normalization migration
+			if err := config.DB.AutoMigrate(
+				&models.User{},
+				&models.Admin{},
+				&models.Booking{},
+				&models.BookingTicket{},
+				&models.PlayBooking{},
+				&models.PlayBookingTicket{},
+				&models.DiningBooking{},
+				&models.TicpinPass{},
+				&models.PassBenefit{},
+				&models.Organizer{},
+				&models.OrganizerSetup{},
+				&models.OrganizerProfile{},
+				&models.Play{},
+				&models.Court{},
+				&models.PlayGuide{},
+				&models.PlayPricingPlan{},
+				&models.PlayCustomAvailability{},
+				&models.PlayFAQ{},
+				&models.PlayPaymentDetails{},
+				&models.PlayContactPerson{},
+				&models.PlaySalesContact{},
+				&models.Dining{},
+				&models.DiningGuide{},
+				&models.DiningFAQ{},
+				&models.DiningPaymentDetails{},
+				&models.DiningContactPerson{},
+				&models.DiningSalesContact{},
+				&models.Coupon{},
+				&models.CouponUsage{},
+				&models.EventOffer{},
+				&models.AuditLog{},
+				&models.MediaLog{},
+				&models.ChatMessage{},
+				&models.ChatSession{},
+				&models.ChatQuestion{},
+				&models.Donation{},
+				&models.EventReservation{},
+				&models.ReservationTicket{},
+				&models.TicketQRToken{},
+				&models.OrganizerVerification{},
+				&models.EmailChangeVerification{},
+				&models.OrganizerMobileChangeLog{},
+				&models.OrganizerEmailChangeLog{},
+				&models.MobileChangeVerification{},
+				&models.UserLike{},
+				&models.Profile{},
+				&models.Notification{},
+				&models.UserNotification{},
+				&models.Verifier{},
+				&models.VerifiedBooking{},
+				&models.GateControlLog{},
+				&models.RefreshToken{},
+			); err != nil {
+				stdlog.Printf("[WARN] Normalization tables migration error: %v", err)
+			} else {
+				stdlog.Println("✓ Normalized tables migrated successfully")
+			}
 		}
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
 		// If you need to run migrations, do so manually with a migration tool
 		/*
-		if err := config.DB.AutoMigrate(
-			&models.User{},
-			&models.Profile{},
-			&models.Event{},
-			&models.EventReservation{},
-			&models.ReservationTicket{},
-			&models.Booking{},
-			&models.PlayBooking{},
-			&models.DiningBooking{},
-			&models.TicpinPass{},
-			&models.Organizer{},
-			&models.OrganizerProfile{},
-			&models.OrganizerSetup{},
-			&models.UserLike{},
-			&models.Coupon{},
-			&models.EventOffer{},
-			&models.OTPRecord{},
-			&models.Notification{},
-			&models.ChatSession{},
-			&models.ChatMessage{},
-			&models.ChatQuestion{},
-			&models.AuditLog{},
-			&models.Admin{},
-			&models.OrganizerMobileChangeLog{},
-			&models.OrganizerEmailChangeLog{},
-			&models.MobileChangeVerification{},
-		); err != nil {
-			stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
-		} else {
-			stdlog.Println("✓ Database schema migrated successfully")
-		}
+			if err := config.DB.AutoMigrate(
+				&models.User{},
+				&models.Profile{},
+				&models.Event{},
+				&models.EventReservation{},
+				&models.ReservationTicket{},
+				&models.Booking{},
+				&models.PlayBooking{},
+				&models.DiningBooking{},
+				&models.TicpinPass{},
+				&models.Organizer{},
+				&models.OrganizerProfile{},
+				&models.OrganizerSetup{},
+				&models.UserLike{},
+				&models.Coupon{},
+				&models.EventOffer{},
+				&models.OTPRecord{},
+				&models.Notification{},
+				&models.ChatSession{},
+				&models.ChatMessage{},
+				&models.ChatQuestion{},
+				&models.AuditLog{},
+				&models.Admin{},
+				&models.OrganizerMobileChangeLog{},
+				&models.OrganizerEmailChangeLog{},
+				&models.MobileChangeVerification{},
+			); err != nil {
+				stdlog.Printf("[WARN] GORM AutoMigrate error: %v", err)
+			} else {
+				stdlog.Println("✓ Database schema migrated successfully")
+			}
 		*/
 		stdlog.Println("✓ PostgreSQL database connected (migrations disabled)")
 
@@ -261,6 +263,10 @@ func InitApp() *fiber.App {
 	if corsOrigins == "" {
 		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,https://re-desgining-fxox.vercel.app"
 	}
+	allowedOriginList := strings.Split(corsOrigins, ",")
+	for i, origin := range allowedOriginList {
+		allowedOriginList[i] = strings.TrimSpace(origin)
+	}
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     corsOrigins,
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Ticpin-Internal",
@@ -284,12 +290,13 @@ func InitApp() *fiber.App {
 			return c.Next()
 		}
 
-		// Require Origin or Referer to precisely match allowed domains
-		allowedOrigins := []string{"https://ticpin.in", "https://www.ticpin.in", "http://localhost:3000", "http://localhost:3001", "https://re-desgining.vercel.app", "https://new.itzrvm2337.workers.dev"}
 		isValid := false
 
-		for _, domain := range allowedOrigins {
-			if origin == domain || referer == domain || (referer != "" && strings.HasPrefix(referer, domain+"/")) {
+		for _, domain := range allowedOriginList {
+			if domain == "" {
+				continue
+			}
+			if matchesAllowedOrigin(origin, domain) || matchesAllowedOrigin(referer, domain) {
 				isValid = true
 				break
 			}
@@ -409,4 +416,34 @@ func InitApp() *fiber.App {
 	})
 
 	return app
+}
+
+func matchesAllowedOrigin(candidate, allowed string) bool {
+	if candidate == "" || allowed == "" {
+		return false
+	}
+
+	if candidate == allowed || strings.HasPrefix(candidate, allowed+"/") {
+		return true
+	}
+
+	allowedURL, err := url.Parse(allowed)
+	if err != nil || allowedURL.Host == "" {
+		return false
+	}
+
+	candidateURL, err := url.Parse(candidate)
+	if err != nil || candidateURL.Host == "" {
+		return false
+	}
+
+	if candidateURL.Scheme != allowedURL.Scheme {
+		return false
+	}
+
+	if candidateURL.Host == allowedURL.Host || strings.HasSuffix(candidateURL.Host, "."+allowedURL.Host) {
+		return true
+	}
+
+	return false
 }

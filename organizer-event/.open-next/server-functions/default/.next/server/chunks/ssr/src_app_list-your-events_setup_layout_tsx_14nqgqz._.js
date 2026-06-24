@@ -1,0 +1,3 @@
+module.exports=[47582,a=>{"use strict";var b=a.i(34659),c=a.i(89795),d=a.i(58758),e=a.i(19467);a.s(["default",0,function({children:a}){let f=(0,d.useRouter)(),[g,h]=(0,c.useState)(!1),[i,j]=(0,c.useState)(!1);return((0,c.useEffect)(()=>{j(!0)},[]),(0,c.useEffect)(()=>{i&&((0,e.getOrganizerSession)()?h(!0):f.replace("/list-your-events/Login"))},[i,f]),g&&i)?(0,b.jsx)(b.Fragment,{children:a}):(0,b.jsx)("div",{className:"h-[calc(100vh-80px)] w-full bg-zinc-50 animate-pulse"})}])}];
+
+//# sourceMappingURL=src_app_list-your-events_setup_layout_tsx_14nqgqz._.js.map

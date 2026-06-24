@@ -1,0 +1,178 @@
+{
+  "app": {
+    "[project]/src/app/_not-found/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/Login/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/Signin/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/otp/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/setup/agreement/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/setup/backup/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/setup/bank/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/setup/gst/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/list-your-play/setup/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/organizer/dashboard/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/organizer/overview/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/organizer/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/organizer/profile/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/play/create/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/play/edit/[id]/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/play/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ],
+    "[project]/src/app/profile/page": [
+      "static/media/caa3a2e1cccd8315-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c57421e1d9255fc5-s.p.1pv4tz9e8k6lo.woff2",
+      "static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2",
+      "static/media/cd92bc513a3a84c5-s.p.24n1yy0zqaq9v.woff2",
+      "static/media/c9e973d16c7bd6c8-s.p.3vdmcs-ahmn09.woff2",
+      "static/media/AnekTamil_Condensed_Medium-s.p.1gt_ij8nw90-5.ttf",
+      "static/media/AnekTamil_Condensed_Bold-s.p.2vb9485uvt13z.ttf"
+    ]
+  },
+  "appUsingSizeAdjust": true,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}
