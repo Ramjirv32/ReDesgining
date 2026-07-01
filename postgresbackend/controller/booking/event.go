@@ -262,7 +262,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	var couponMaxUses int
 	var appliedCouponCode string
 	if req.CouponCode != "" {
-		result, err := couponsvc.Validate(req.CouponCode, "event", req.OrderAmount, req.UserID, req.UserEmail)
+		result, err := couponsvc.Validate(req.CouponCode, "event", req.OrderAmount, req.UserID, req.UserEmail, req.EventID)
 		if err == nil {
 			discountAmount = result.DiscountAmount
 			appliedCouponCode = result.Coupon.Code

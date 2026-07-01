@@ -87,6 +87,20 @@ type SessionInfo struct {
 	CategoryStatus map[string]string `json:"categoryStatus"`
 }
 
+func AdminAccessCookieName() string {
+	if IsProduction() {
+		return "__Host-ticpin-admin-access"
+	}
+	return "ticpin_admin_access"
+}
+
+func AdminSessionCookieName() string {
+	if IsProduction() {
+		return "__Host-ticpin-admin-session"
+	}
+	return "ticpin_admin_session"
+}
+
 func GenerateOrganizerToken(organizerID, email, role string, isAdmin bool, categoryStatus map[string]string) (string, error) {
 
 	if role == "" {
@@ -166,6 +180,52 @@ func ClearAuthCookies(c *fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{Name: "ticpin_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Lax", Path: "/"})
 	c.Cookie(&fiber.Cookie{Name: "ticpin_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
 	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
+}
+
+func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categoryStatus map[string]string) error {
+	token, err := GenerateOrganizerToken(organizerID, email, "admin", true, categoryStatus)
+	if err != nil {
+		return err
+	}
+	if categoryStatus == nil {
+		categoryStatus = map[string]string{}
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     AdminAccessCookieName(),
+		Value:    token,
+		HTTPOnly: true,
+		Secure:   IsProduction(),
+		SameSite: "Strict",
+		Path:     "/",
+		MaxAge:   12 * 60 * 60,
+	})
+
+	info := SessionInfo{
+		ID:             organizerID,
+		Email:          email,
+		Vertical:       "admin",
+		IsAdmin:        true,
+		CategoryStatus: categoryStatus,
+	}
+	raw, _ := json.Marshal(info)
+	encoded := base64.StdEncoding.EncodeToString(raw)
+	c.Cookie(&fiber.Cookie{
+		Name:     AdminSessionCookieName(),
+		Value:    encoded,
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: "Strict",
+		Path:     "/",
+		MaxAge:   12 * 60 * 60,
+	})
+
+	return nil
+}
+
+func ClearNewAdminAuthCookies(c *fiber.Ctx) {
+	c.Cookie(&fiber.Cookie{Name: AdminAccessCookieName(), Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Strict", Path: "/"})
+	c.Cookie(&fiber.Cookie{Name: AdminSessionCookieName(), Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Strict", Path: "/"})
 }
 
 type UserClaims struct {

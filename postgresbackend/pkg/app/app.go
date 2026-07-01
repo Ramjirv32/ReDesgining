@@ -19,6 +19,7 @@ import (
 	diningroutes "ticpin-backend/routes/dining"
 	eventroutes "ticpin-backend/routes/event"
 	mobileroutes "ticpin-backend/routes/mobile"
+	newadminroutes "ticpin-backend/routes/newadmin"
 	"ticpin-backend/routes/organizer"
 	organizerAttendees "ticpin-backend/routes/organizer/attendes"
 	organizerdining "ticpin-backend/routes/organizer/dining"
@@ -261,7 +262,7 @@ func InitApp() *fiber.App {
 	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
 	corsOrigins := os.Getenv("CORS_ORIGINS")
 	if corsOrigins == "" {
-		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,https://re-desgining-fxox.vercel.app"
+		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app"
 	}
 	allowedOriginList := strings.Split(corsOrigins, ",")
 	for i, origin := range allowedOriginList {
@@ -381,6 +382,7 @@ func InitApp() *fiber.App {
 	passroutes.PassRoutes(app)
 	mobileroutes.RegisterMobileRoutes(app)
 
+	newadminroutes.NewAdminRoutes(app)
 	adminroutes.AdminRoutes(app)
 	bookingroutes.BookingRoutes(app)
 	paymentroutes.PaymentRoutes(app)

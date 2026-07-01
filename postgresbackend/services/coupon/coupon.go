@@ -83,12 +83,27 @@ func GetByCategory(category string, userID string) ([]models.Coupon, error) {
 	return result, nil
 }
 
+func couponAppliesToEntity(c models.Coupon, entityID string) bool {
+	if len(c.EntityIDs) == 0 {
+		return true
+	}
+	if entityID == "" {
+		return false
+	}
+	for _, allowedID := range c.EntityIDs {
+		if allowedID == entityID {
+			return true
+		}
+	}
+	return false
+}
+
 type ValidateResult struct {
 	Coupon         *models.Coupon
 	DiscountAmount float64
 }
 
-func Validate(code string, category string, orderAmount float64, userID string, userEmail string) (*ValidateResult, error) {
+func Validate(code string, category string, orderAmount float64, userID string, userEmail string, entityID string) (*ValidateResult, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {
 		return nil, errors.New("coupon code is required")
@@ -135,6 +150,10 @@ func Validate(code string, category string, orderAmount float64, userID string, 
 		if !found {
 			return nil, errors.New("coupon is not valid for this user")
 		}
+	}
+
+	if !couponAppliesToEntity(c, entityID) {
+		return nil, errors.New("coupon is not valid for this listing")
 	}
 
 	var discount float64
@@ -210,6 +229,7 @@ func Update(id string, c *models.Coupon) error {
 		"discount_type":  c.DiscountType,
 		"discount_value": c.DiscountValue,
 		"user_ids":       c.UserIDs,
+		"entity_ids":     c.EntityIDs,
 		"is_public":      c.IsPublic,
 		"valid_from":     c.ValidFrom,
 		"valid_until":    c.ValidUntil,
@@ -222,7 +242,7 @@ func Delete(id string) error {
 	return config.DB.Where("id = ?", id).Delete(&models.Coupon{}).Error
 }
 
-func ValidateTx(tx *gorm.DB, code string, category string, orderAmount float64, userID string, userEmail string) (*ValidateResult, error) {
+func ValidateTx(tx *gorm.DB, code string, category string, orderAmount float64, userID string, userEmail string, entityID string) (*ValidateResult, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {
 		return nil, errors.New("coupon code is required")
@@ -269,6 +289,10 @@ func ValidateTx(tx *gorm.DB, code string, category string, orderAmount float64, 
 		if !found {
 			return nil, errors.New("coupon is not valid for this user")
 		}
+	}
+
+	if !couponAppliesToEntity(c, entityID) {
+		return nil, errors.New("coupon is not valid for this listing")
 	}
 
 	var discount float64

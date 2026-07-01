@@ -24,6 +24,7 @@ type Coupon struct {
 	DiscountType  string         `gorm:"type:varchar(50);not null" json:"discount_type" validate:"required,oneof=percent flat"`
 	DiscountValue float64        `gorm:"type:numeric(10,2);not null" json:"discount_value" validate:"required,gt=0"`
 	UserIDs       []string       `gorm:"serializer:json;type:jsonb" json:"user_ids,omitempty"`
+	EntityIDs     []string       `gorm:"serializer:json;type:jsonb" json:"entity_ids,omitempty"`
 	IsPublic      bool           `gorm:"type:boolean;default:true" json:"is_public"`
 	UsedByUsers   []CouponUsage  `gorm:"foreignKey:CouponID" json:"used_by_users,omitempty"`
 	ValidFrom     time.Time      `json:"valid_from"`

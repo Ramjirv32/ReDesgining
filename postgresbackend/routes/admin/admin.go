@@ -9,12 +9,11 @@ import (
 	panctrl "ticpin-backend/controller/admin/pan"
 	adminpass "ticpin-backend/controller/admin/pass"
 	adminpayouts "ticpin-backend/controller/admin/payouts"
+	receiptverification "ticpin-backend/controller/admin/receiptverification"
 	adminstats "ticpin-backend/controller/admin/stats"
 	adminusers "ticpin-backend/controller/admin/users"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	orgmedia "ticpin-backend/controller/organizer/media"
-	receiptverification "ticpin-backend/controller/admin/receiptverification"
-	newadmin "ticpin-backend/controller/newadmin"
 	"ticpin-backend/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -24,7 +23,7 @@ func AdminRoutes(app *fiber.App) {
 	app.Post("/api/admin/login", orgauth.Login)
 	app.Post("/api/admin/verify-otp", orgauth.VerifyOTP)
 
-	admin := app.Group("/api/admin", middleware.RequireAuth, middleware.RequireAdmin)
+	admin := app.Group("/api/admin", middleware.RequireLegacyOrAdminPanelAuth, middleware.RequireAdmin)
 
 	admin.Get("/stats", adminstats.GetStats)
 
@@ -103,30 +102,4 @@ func AdminRoutes(app *fiber.App) {
 	admin.Get("/receipt-verification/invoice/:category/:bookingId", receiptverification.ViewInvoice)
 	admin.Post("/receipt-verification/approve", receiptverification.Approve)
 
-	// Modular New Admin Dashboard Super CRUD
-	newadminCtrl := app.Group("/api/admin/newadmin", middleware.RequireAuth, middleware.RequireAdmin)
-	
-	newadminCtrl.Get("/events", newadmin.ListEvents)
-	newadminCtrl.Get("/events/:id", newadmin.GetEvent)
-	newadminCtrl.Post("/events", newadmin.CreateEvent)
-	newadminCtrl.Put("/events/:id", newadmin.UpdateEvent)
-	newadminCtrl.Delete("/events/:id", newadmin.DeleteEvent)
-
-	newadminCtrl.Get("/play", newadmin.ListPlays)
-	newadminCtrl.Get("/play/:id", newadmin.GetPlay)
-	newadminCtrl.Post("/play", newadmin.CreatePlay)
-	newadminCtrl.Put("/play/:id", newadmin.UpdatePlay)
-	newadminCtrl.Delete("/play/:id", newadmin.DeletePlay)
-
-	newadminCtrl.Get("/dining", newadmin.ListDinings)
-	newadminCtrl.Get("/dining/:id", newadmin.GetDining)
-	newadminCtrl.Post("/dining", newadmin.CreateDining)
-	newadminCtrl.Put("/dining/:id", newadmin.UpdateDining)
-	newadminCtrl.Delete("/dining/:id", newadmin.DeleteDining)
-
-	newadminCtrl.Get("/users", newadmin.ListUsers)
-	newadminCtrl.Get("/users/:id", newadmin.GetUser)
-	newadminCtrl.Post("/users", newadmin.CreateUser)
-	newadminCtrl.Put("/users/:id", newadmin.UpdateUser)
-	newadminCtrl.Delete("/users/:id", newadmin.DeleteUser)
 }

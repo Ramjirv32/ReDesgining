@@ -385,6 +385,38 @@ func DeleteDining(c *fiber.Ctx) error {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 🧑‍💼 ORGANIZERS DIRECTORY
+// ─────────────────────────────────────────────────────────────────────────────
+
+func ListOrganizers(c *fiber.Ctx) error {
+	page := c.QueryInt("page", 1)
+	limit := c.QueryInt("limit", 20)
+	search := c.Query("search")
+	offset := (page - 1) * limit
+
+	var organizers []models.Organizer
+	var total int64
+
+	db := config.DB.Model(&models.Organizer{})
+	if search != "" {
+		query := "%" + search + "%"
+		db = db.Where("name ILIKE ? OR email ILIKE ? OR phone ILIKE ?", query, query, query)
+	}
+
+	db.Count(&total)
+	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&organizers).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(fiber.Map{
+		"data":  organizers,
+		"total": total,
+		"page":  page,
+		"limit": limit,
+	})
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 👥 SYSTEM USERS CRUD
 // ─────────────────────────────────────────────────────────────────────────────
 

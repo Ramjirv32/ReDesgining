@@ -1,9 +1,13 @@
 package organizers
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
@@ -12,6 +16,8 @@ import (
 	organizersvc "ticpin-backend/services/organizer"
 	verifysvc "ticpin-backend/services/verification"
 
+	cldapi "github.com/cloudinary/cloudinary-go/v2/api"
+	cldadmin "github.com/cloudinary/cloudinary-go/v2/api/admin"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -70,6 +76,17 @@ func GetOrganizerByID(c *fiber.Ctx) error {
 		organizer.PANCardStatus = "uploaded"
 	}
 
+	// Automatically secure legacy PAN card on-the-fly
+	securePANCardInDB(&organizer)
+
+	// Sign PAN Card URL if it is a raw Cloudinary public ID
+	if organizer.PANCardURL != "" && !strings.HasPrefix(organizer.PANCardURL, "http") {
+		signedURL, err := config.GenerateSignedPANURL(organizer.PANCardURL, 5)
+		if err == nil {
+			organizer.PANCardURL = signedURL
+		}
+	}
+
 	return c.JSON(organizer)
 }
 
@@ -91,14 +108,35 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 		org.PANCardStatus = "uploaded"
 	}
 
+	// Automatically secure legacy PAN card on-the-fly
+	securePANCardInDB(&org)
+
+	// Sign PAN Card URL if it is a raw Cloudinary public ID
+	if org.PANCardURL != "" && !strings.HasPrefix(org.PANCardURL, "http") {
+		signedURL, err := config.GenerateSignedPANURL(org.PANCardURL, 5)
+		if err == nil {
+			org.PANCardURL = signedURL
+		}
+	}
+
 	var setups []models.OrganizerSetup
 	config.DB.Where("organizer_id = ?", id).Find(&setups)
 
 	for i := range setups {
+		// Automatically secure legacy URLs on-the-fly
+		secureSetupPANCardInDB(&setups[i])
+		secureAgreementInDB(&setups[i])
+
 		if setups[i].AgreementPDFURL != "" && !strings.HasPrefix(setups[i].AgreementPDFURL, "http") {
 			signedURL, err := config.GenerateSignedAgreementURL(setups[i].AgreementPDFURL, 5)
 			if err == nil {
 				setups[i].AgreementPDFURL = signedURL
+			}
+		}
+		if setups[i].PANCardURL != "" && !strings.HasPrefix(setups[i].PANCardURL, "http") {
+			signedURL, err := config.GenerateSignedPANURL(setups[i].PANCardURL, 5)
+			if err == nil {
+				setups[i].PANCardURL = signedURL
 			}
 		}
 	}
@@ -203,9 +241,12 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
 	}
 
+	// Automatically secure legacy Agreement PDF on-the-fly
+	secureAgreementInDB(&setup)
+
 	// If a Cloudinary URL or Public ID is already stored
 	if setup.AgreementPDFURL != "" {
-		// Check if it is a full legacy URL
+		// Check if it is a full legacy URL (in case securing failed)
 		if strings.HasPrefix(setup.AgreementPDFURL, "http") && strings.Contains(setup.AgreementPDFURL, "/upload/") {
 			return c.Redirect(setup.AgreementPDFURL, 302)
 		}
@@ -301,11 +342,182 @@ func SecureLegacyAgreementPDF(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to update database record: " + err.Error()})
 	}
-
 	return c.JSON(fiber.Map{
 		"message":   "Agreement PDF secured successfully",
 		"public_id": publicID,
 	})
+}
+
+// Automatically secure legacy public PAN card URLs on the fly
+func securePANCardInDB(org *models.Organizer) {
+	if org.PANCardURL == "" || !strings.HasPrefix(org.PANCardURL, "http") || !strings.Contains(org.PANCardURL, "/upload/") {
+		return
+	}
+
+	result, err := config.UploadPANCard(org.PANCardURL, org.ID)
+	if err != nil {
+		fmt.Printf("[Auto-Secure PAN] upload failed for organizer %s: %v\n", org.ID, err)
+		return
+	}
+
+	oldPublicID := ""
+	urlParts := strings.Split(org.PANCardURL, "/upload/")
+	if len(urlParts) > 1 {
+		path := urlParts[1]
+		if strings.HasPrefix(path, "v") {
+			if firstSlash := strings.Index(path, "/"); firstSlash != -1 {
+				path = path[firstSlash+1:]
+			}
+		}
+		if lastDot := strings.LastIndex(path, "."); lastDot != -1 {
+			oldPublicID = path[:lastDot]
+		} else {
+			oldPublicID = path
+		}
+	}
+
+	if oldPublicID != "" {
+		_ = config.DeletePANCard(oldPublicID)
+	}
+
+	updateTime := time.Now()
+	org.PANCardPublicID = result.PublicID
+	org.PANCardStatus = "uploaded"
+	org.PANCardURL = result.PublicID
+
+	config.DB.Model(org).Updates(map[string]interface{}{
+		"pan_card_public_id":   result.PublicID,
+		"pan_card_uploaded_at": &updateTime,
+		"pan_card_status":      "uploaded",
+		"pan_card_url":         result.PublicID,
+		"updated_at":           updateTime,
+	})
+
+	config.DB.Model(&models.OrganizerSetup{}).Where("organizer_id = ?", org.ID).Update("pan_card_url", result.PublicID)
+}
+
+// Automatically secure legacy setup PAN card URLs on the fly
+func secureSetupPANCardInDB(setup *models.OrganizerSetup) {
+	if setup.PANCardURL == "" || !strings.HasPrefix(setup.PANCardURL, "http") || !strings.Contains(setup.PANCardURL, "/upload/") {
+		return
+	}
+
+	// Try checking if parent organizer already has a secured public ID
+	var org models.Organizer
+	if err := config.DB.Select("pan_card_public_id").Where("id = ?", setup.OrganizerID).First(&org).Error; err == nil {
+		if org.PANCardPublicID != "" {
+			setup.PANCardURL = org.PANCardPublicID
+			config.DB.Model(setup).Update("pan_card_url", org.PANCardPublicID)
+			return
+		}
+	}
+
+	result, err := config.UploadPANCard(setup.PANCardURL, setup.OrganizerID)
+	if err != nil {
+		fmt.Printf("[Auto-Secure Setup PAN] upload failed: %v\n", err)
+		return
+	}
+
+	oldPublicID := ""
+	urlParts := strings.Split(setup.PANCardURL, "/upload/")
+	if len(urlParts) > 1 {
+		path := urlParts[1]
+		if strings.HasPrefix(path, "v") {
+			if firstSlash := strings.Index(path, "/"); firstSlash != -1 {
+				path = path[firstSlash+1:]
+			}
+		}
+		if lastDot := strings.LastIndex(path, "."); lastDot != -1 {
+			oldPublicID = path[:lastDot]
+		} else {
+			oldPublicID = path
+		}
+	}
+
+	if oldPublicID != "" {
+		_ = config.DeletePANCard(oldPublicID)
+	}
+
+	updateTime := time.Now()
+	setup.PANCardURL = result.PublicID
+	config.DB.Model(setup).Update("pan_card_url", result.PublicID)
+
+	config.DB.Model(&models.Organizer{}).Where("id = ?", setup.OrganizerID).Updates(map[string]interface{}{
+		"pan_card_public_id":   result.PublicID,
+		"pan_card_uploaded_at": &updateTime,
+		"pan_card_status":      "uploaded",
+		"pan_card_url":         result.PublicID,
+		"updated_at":           updateTime,
+	})
+}
+
+// Automatically secure legacy public agreement PDF URLs on the fly
+func secureAgreementInDB(setup *models.OrganizerSetup) {
+	if setup.AgreementPDFURL == "" || !strings.HasPrefix(setup.AgreementPDFURL, "http") || !strings.Contains(setup.AgreementPDFURL, "/upload/") {
+		return
+	}
+
+	var pdfBytes []byte
+	var err error
+	if setup.Signature != "" {
+		pdfBytes, err = verifysvc.GenerateAgreementPDF(
+			setup.SignatoryEmail,
+			setup.SignedAt,
+			setup.SignedIP,
+			setup.Signature,
+		)
+	}
+
+	if err != nil || len(pdfBytes) == 0 {
+		resp, getErr := http.Get(setup.AgreementPDFURL)
+		if getErr == nil && resp.StatusCode == 200 {
+			defer resp.Body.Close()
+			buf := new(bytes.Buffer)
+			_, _ = buf.ReadFrom(resp.Body)
+			pdfBytes = buf.Bytes()
+		}
+	}
+
+	if len(pdfBytes) == 0 {
+		fmt.Printf("[Auto-Secure Agreement] failed to get PDF content for organizer %s\n", setup.OrganizerID)
+		return
+	}
+
+	publicID, err := config.UploadAgreementPDF(pdfBytes, setup.OrganizerID, setup.Category)
+	if err != nil {
+		fmt.Printf("[Auto-Secure Agreement] upload failed: %v\n", err)
+		return
+	}
+
+	oldPublicID := ""
+	urlParts := strings.Split(setup.AgreementPDFURL, "/upload/")
+	if len(urlParts) > 1 {
+		path := urlParts[1]
+		if strings.HasPrefix(path, "v") {
+			if firstSlash := strings.Index(path, "/"); firstSlash != -1 {
+				path = path[firstSlash+1:]
+			}
+		}
+		if lastDot := strings.LastIndex(path, "."); lastDot != -1 {
+			oldPublicID = path[:lastDot]
+		} else {
+			oldPublicID = path
+		}
+	}
+
+	if oldPublicID != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		invalidate := true
+		_, _ = config.GetCloudinary().Admin.DeleteAssets(ctx, cldadmin.DeleteAssetsParams{
+			PublicIDs:  []string{oldPublicID},
+			AssetType:  cldapi.AssetType("raw"),
+			Invalidate: &invalidate,
+		})
+		cancel()
+	}
+
+	setup.AgreementPDFURL = publicID
+	config.DB.Model(setup).Update("agreement_pdf_url", publicID)
 }
 
 

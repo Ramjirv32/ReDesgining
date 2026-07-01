@@ -38,7 +38,7 @@ func ValidateOffer(offerID string, entityID string, orderAmount float64) (*Valid
 		return nil, errors.New("offer has expired")
 	}
 
-	applies := false
+	applies := len(offer.EntityIDs) == 0
 	if offer.EntityIDs != nil {
 		for _, id := range offer.EntityIDs {
 			if id == entityID {
@@ -80,8 +80,10 @@ func GetForEntity(entityType string, entityID string) ([]models.EventOffer, erro
 	now := time.Now()
 
 	// Query JSONB containment: entity_ids contains entityID
-	err := config.DB.Where("applies_to = ? AND is_active = ? AND valid_until > ? AND entity_ids::jsonb @> ?",
-		entityType, true, now, fmt.Sprintf("[%q]", entityID)).Find(&offers).Error
+	err := config.DB.Where(
+		"applies_to = ? AND is_active = ? AND valid_until > ? AND (entity_ids IS NULL OR entity_ids::jsonb = '[]'::jsonb OR entity_ids::jsonb @> ?)",
+		entityType, true, now, fmt.Sprintf("[%q]", entityID),
+	).Find(&offers).Error
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +140,7 @@ func ValidateOfferTx(tx *gorm.DB, offerID string, entityID string, orderAmount f
 		return nil, errors.New("offer has expired")
 	}
 
-	applies := false
+	applies := len(offer.EntityIDs) == 0
 	if offer.EntityIDs != nil {
 		for _, id := range offer.EntityIDs {
 			if id == entityID {
@@ -168,4 +170,3 @@ func ValidateOfferTx(tx *gorm.DB, offerID string, entityID string, orderAmount f
 		DiscountAmount: discountAmount,
 	}, nil
 }
-

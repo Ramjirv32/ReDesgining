@@ -10,69 +10,33 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
-func Send(n *models.Notification) error {
+func Send(n *models.Notification, audienceReq AudienceRequest) error {
+	recipients, err := ResolveAudience(audienceReq)
+	if err != nil {
+		return err
+	}
+
 	n.ID = uuid.New().String()
 	n.CreatedAt = time.Now()
+	if len(n.RecipientDetails) == 0 {
+		n.RecipientDetails = []map[string]interface{}{audienceSummary(audienceReq, len(recipients))}
+	}
 
-	err := config.DB.Create(n).Error
-	if err != nil {
+	if err := config.DB.Create(n).Error; err != nil {
 		return err
 	}
 
 	worker.Submit(func() {
 		emails := make(map[string]bool)
 		userIds := make(map[string]bool)
-
-		if n.TargetType == "all_users" || n.TargetType == "both" {
-			var profiles []models.Profile
-			config.DB.Select("user_id, email").FindInBatches(&profiles, 1000, func(tx *gorm.DB, batch int) error {
-				for _, p := range profiles {
-					if p.Email != "" {
-						emails[p.Email] = true
-					}
-					userIds[p.UserID] = true
-				}
-				return nil
-			})
-		}
-
-		if n.TargetType == "all_organizers" || n.TargetType == "both" {
-			var orgs []models.Organizer
-			config.DB.Select("id, email").FindInBatches(&orgs, 1000, func(tx *gorm.DB, batch int) error {
-				for _, o := range orgs {
-					if o.Email != "" {
-						emails[o.Email] = true
-					}
-				}
-				return nil
-			})
-		}
-
-		if n.TargetType == "selected_users" {
-			if len(n.RecipientIDs) > 0 {
-				var profiles []models.Profile
-				config.DB.Select("user_id, email").Where("user_id IN ?", n.RecipientIDs).Find(&profiles)
-				for _, p := range profiles {
-					if p.Email != "" {
-						emails[p.Email] = true
-					}
-					userIds[p.UserID] = true
-				}
+		for _, recipient := range recipients {
+			if recipient.Email != "" {
+				emails[recipient.Email] = true
 			}
-		}
-
-		if n.TargetType == "selected_organizers" {
-			if len(n.RecipientIDs) > 0 {
-				var orgs []models.Organizer
-				config.DB.Select("email").Where("id IN ?", n.RecipientIDs).Find(&orgs)
-				for _, o := range orgs {
-					if o.Email != "" {
-						emails[o.Email] = true
-					}
-				}
+			if recipient.Type == "user" && recipient.ID != "" {
+				userIds[recipient.ID] = true
 			}
 		}
 
@@ -124,6 +88,10 @@ func GetAll() ([]models.Notification, error) {
 	}
 
 	for i := range list {
+		if len(list[i].RecipientDetails) > 0 {
+			continue
+		}
+
 		recipientDetails := []map[string]interface{}{}
 
 		if list[i].TargetType == "all_users" || list[i].TargetType == "both" {

@@ -47,9 +47,6 @@ func CreateOffer(c *fiber.Ctx) error {
 	if appliesTo == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "applies_to is required (event, play, dining)"})
 	}
-	if len(entityIDs) == 0 {
-		return c.Status(400).JSON(fiber.Map{"error": "entity_ids is required: select at least one listing"})
-	}
 	if validUntil == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "valid_until is required"})
 	}

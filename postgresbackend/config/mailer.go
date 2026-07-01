@@ -290,6 +290,15 @@ func SendUnifiedOTP(toEmail, otp string, category string) error {
 	if err != nil {
 		body = fmt.Sprintf("<h2>Your Ticpin OTP: <b>%s</b></h2><p>Valid for 5 minutes.</p>", otp)
 	}
+
+	if Cfg != nil && Cfg.Env != "production" {
+		fmt.Printf("\n🔑 [DEV] GENERATED OTP FOR %s: %s (Bypass code: 999999)\n\n", toEmail, otp)
+		go func() {
+			_ = sendOTP(from, pass, toEmail, "Ticpin OTP Verification", body)
+		}()
+		return nil
+	}
+
 	return sendOTP(from, pass, toEmail, "Ticpin OTP Verification", body)
 }
 

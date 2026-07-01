@@ -180,7 +180,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	var couponIDToIncrement string
 	var couponMaxUses int
 	if req.CouponCode != "" {
-		result, err := couponsvc.Validate(req.CouponCode, "dining", req.OrderAmount, req.UserID, req.UserEmail)
+		result, err := couponsvc.Validate(req.CouponCode, "dining", req.OrderAmount, req.UserID, req.UserEmail, req.DiningID)
 		if err == nil {
 			discountAmount = result.DiscountAmount
 			appliedCouponCode = result.Coupon.Code

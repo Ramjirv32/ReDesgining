@@ -12,8 +12,8 @@ func jwtSecret() []byte {
 	return config.JWTSecret()
 }
 
-func RequireAuth(c *fiber.Ctx) error {
-	tokenStr := c.Cookies("ticpin_token")
+func requireOrganizerClaims(c *fiber.Ctx, cookieName string) error {
+	tokenStr := c.Cookies(cookieName)
 	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing token"})
 	}
@@ -36,6 +36,22 @@ func RequireAuth(c *fiber.Ctx) error {
 	c.Locals("approvals", claims.CategoryStatus)
 
 	return c.Next()
+}
+
+func RequireAuth(c *fiber.Ctx) error {
+	return requireOrganizerClaims(c, "ticpin_token")
+}
+
+func RequireAdminPanelAuth(c *fiber.Ctx) error {
+	return requireOrganizerClaims(c, config.AdminAccessCookieName())
+}
+
+func RequireLegacyOrAdminPanelAuth(c *fiber.Ctx) error {
+	adminCookieName := config.AdminAccessCookieName()
+	if c.Cookies(adminCookieName) != "" {
+		return requireOrganizerClaims(c, adminCookieName)
+	}
+	return requireOrganizerClaims(c, "ticpin_token")
 }
 
 func RequireAdmin(c *fiber.Ctx) error {

@@ -20,6 +20,7 @@ func CreateCoupon(c *fiber.Ctx) error {
 		DiscountType  string   `json:"discount_type" validate:"required,oneof=percent flat"`
 		DiscountValue float64  `json:"discount_value" validate:"required,gt=0"`
 		UserIDs       []string `json:"user_ids"`
+		EntityIDs     []string `json:"entity_ids"`
 		IsPublic      bool     `json:"is_public"`
 		ValidFrom     string   `json:"valid_from"`
 		ValidUntil    string   `json:"valid_until"`
@@ -60,6 +61,7 @@ func CreateCoupon(c *fiber.Ctx) error {
 		DiscountType:  input.DiscountType,
 		DiscountValue: input.DiscountValue,
 		UserIDs:       userIDs,
+		EntityIDs:     input.EntityIDs,
 		IsPublic:      input.IsPublic,
 		ValidFrom:     validFrom,
 		ValidUntil:    validUntil,
@@ -119,11 +121,12 @@ func ValidateCoupon(c *fiber.Ctx) error {
 		OrderAmount float64 `json:"order_amount"`
 		UserID      string  `json:"user_id"`
 		UserEmail   string  `json:"user_email"`
+		EntityID    string  `json:"entity_id"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
 	}
-	result, err := couponsvc.Validate(req.Code, req.Category, req.OrderAmount, req.UserID, req.UserEmail)
+	result, err := couponsvc.Validate(req.Code, req.Category, req.OrderAmount, req.UserID, req.UserEmail, req.EntityID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -143,6 +146,7 @@ func UpdateCoupon(c *fiber.Ctx) error {
 		DiscountType  string   `json:"discount_type"`
 		DiscountValue float64  `json:"discount_value"`
 		UserIDs       []string `json:"user_ids"`
+		EntityIDs     []string `json:"entity_ids"`
 		IsPublic      bool     `json:"is_public"`
 		ValidFrom     string   `json:"valid_from"`
 		ValidUntil    string   `json:"valid_until"`
@@ -176,6 +180,7 @@ func UpdateCoupon(c *fiber.Ctx) error {
 		DiscountType:  input.DiscountType,
 		DiscountValue: input.DiscountValue,
 		UserIDs:       userIDs,
+		EntityIDs:     input.EntityIDs,
 		IsPublic:      input.IsPublic,
 		ValidFrom:     validFrom,
 		ValidUntil:    validUntil,
