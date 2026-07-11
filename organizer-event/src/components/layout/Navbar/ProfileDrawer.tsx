@@ -5,15 +5,9 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
     ChevronRight,
-    ClipboardList,
-    MessageCircle,
-    FileText,
-    ShieldCheck,
     LogOut,
     ArrowLeft,
     ChevronLeft,
-    Pencil,
-    PlayCircle
 } from 'lucide-react';
 
 interface ProfileDrawerProps {
@@ -237,41 +231,8 @@ const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                                 </button>
                             </div>
                         ) : activeRole === 'organizer' ? (
-                            /* Organizer View: Dashboard, Chat with us, View Profile, Logout */
+                            /* Organizer View: Only Logout */
                             <div className="space-y-4 pt-4">
-                                <button
-                                    onClick={() => navigateTo(`/?category=${session?.vertical || 'events'}`)}
-                                    className="w-full flex items-center gap-4 p-4 bg-white border border-zinc-200 rounded-2xl transition-all"
-                                >
-                                    <div className="p-2.5 bg-zinc-50 rounded-xl text-zinc-600">
-                                        <ClipboardList size={20} />
-                                    </div>
-                                    <span className="flex-1 text-left font-semibold text-zinc-800">Dashboard</span>
-                                    <ChevronRight size={18} className="text-zinc-400" />
-                                </button>
-
-                                <button
-                                    onClick={() => navigateTo('/chat-support')}
-                                    className="w-full flex items-center gap-4 p-4 bg-white border border-zinc-200 rounded-[20px] transition-all"
-                                >
-                                    <div className="p-2.5 bg-zinc-50 rounded-xl text-zinc-600">
-                                        <MessageCircle size={20} />
-                                    </div>
-                                    <span className="flex-1 text-left font-semibold text-zinc-800">Chat with us</span>
-                                    <ChevronRight size={18} className="text-zinc-400" />
-                                </button>
-
-                                <button
-                                    onClick={() => navigateTo('/organizer/profile')}
-                                    className="w-full flex items-center gap-4 p-4 bg-white border border-zinc-200 rounded-2xl transition-all"
-                                >
-                                    <div className="p-2.5 bg-zinc-50 rounded-xl text-zinc-600">
-                                        <FileText size={20} />
-                                    </div>
-                                    <span className="flex-1 text-left font-semibold text-zinc-800">View Profile</span>
-                                    <ChevronRight size={18} className="text-zinc-400" />
-                                </button>
-
                                 <button
                                     onClick={handleLogout}
                                     className="w-full flex items-center gap-4 p-4 bg-white border border-zinc-200 rounded-[20px] transition-all group"
@@ -417,40 +378,8 @@ const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
 
 
                 {activeRole === 'organizer' ? (
-                    /* Mobile Organizer View */
+                    /* Mobile Organizer View - Only Logout */
                     <div className="space-y-[15px]">
-                        <div className="bg-white rounded-[22px] border border-[#D0D0D0] overflow-hidden">
-                            <button onClick={() => navigateTo(`/?category=${session?.vertical || 'events'}`)} className="w-full flex items-center justify-between px-5 h-[57px] active:bg-zinc-50 transition-colors">
-                                <div className="flex items-center gap-[21px]">
-                                    <ClipboardList size={22} className="text-[#686868]" />
-                                    <span className="text-[15px] font-medium text-black">
-                                        Dashboard
-                                    </span>
-                                </div>
-                                <ChevronRight size={18} className="text-black" />
-                            </button>
-                            <div className="mx-5 border-b border-[#686868] opacity-50" />
-                            <button onClick={() => navigateTo('/chat-support')} className="w-full flex items-center justify-between px-5 h-[57px] active:bg-zinc-50 transition-colors">
-                                <div className="flex items-center gap-[21px]">
-                                    <img src="/mobile_icons/profile_page/chat.svg" alt="chat" className="w-6 h-6 object-contain" />
-                                    <span className="text-[15px] font-medium text-black">
-                                        Chat with us
-                                    </span>
-                                </div>
-                                <ChevronRight size={18} className="text-black" />
-                            </button>
-                            <div className="mx-5 border-b border-[#686868] opacity-50" />
-                            <button onClick={() => navigateTo('/organizer/profile')} className="w-full flex items-center justify-between px-5 h-[57px] active:bg-zinc-50 transition-colors">
-                                <div className="flex items-center gap-[21px]">
-                                    <FileText size={22} className="text-[#686868]" />
-                                    <span className="text-[15px] font-medium text-black">
-                                        View Profile
-                                    </span>
-                                </div>
-                                <ChevronRight size={18} className="text-black" />
-                            </button>
-                        </div>
-
                         <div className="bg-white rounded-[22px] border border-[#D0D0D0] overflow-hidden">
                             <button onClick={handleLogout} className="w-full flex items-center justify-between px-5 h-[57px] active:bg-zinc-50 transition-colors">
                                 <div className="flex items-center gap-[21px]">

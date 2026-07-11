@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { 
-  DollarSign, ShieldAlert, CheckCircle2, ChevronRight, ChevronLeft, 
-  Search, Calendar, ArrowRight, Building2, MapPin, Inbox, RefreshCw, 
-  Gamepad2, Music, Utensils, Award, CreditCard, Clock, Filter 
+import {
+  DollarSign, ChevronRight, ChevronLeft,
+  Search, ArrowRight, Building2, MapPin, Inbox, RefreshCw,
+  Gamepad2, Music, Utensils
 } from 'lucide-react';
-import { BACKEND_API_BASE } from '@/lib/backend';
+import { newAdminApi } from '@/lib/api/admin';
 
 type Step = 'categories' | 'organizers' | 'items' | 'detail';
 type Vertical = 'play' | 'event' | 'dining';
@@ -84,11 +84,7 @@ export default function PayoutSettlementsPanel() {
   const fetchOrganizers = useCallback(async (category = selectedCategory) => {
     setLoading(true);
     try {
-      const res = await fetch(`${BACKEND_API_BASE}/admin/payouts/organizers?vertical=${category}`, {
-        credentials: 'include'
-      });
-      if (!res.ok) throw new Error('Could not fetch organizers');
-      const data = await res.json();
+      const data = await newAdminApi.payoutGetOrganizers(category);
       setOrganizers(data.organizers || []);
     } catch (err) {
       console.error(err);
@@ -103,11 +99,7 @@ export default function PayoutSettlementsPanel() {
     setLoading(true);
     setSelectedOrg(org);
     try {
-      const res = await fetch(`${BACKEND_API_BASE}/admin/payouts/items?organizer_id=${getID(org.id)}&category=${category}`, {
-        credentials: 'include'
-      });
-      if (!res.ok) throw new Error('Could not fetch items');
-      const data = await res.json();
+      const data = await newAdminApi.payoutGetItems(getID(org.id), category);
       setItems(data.items || []);
       setStep('items');
       updateUrlParams({
@@ -130,21 +122,14 @@ export default function PayoutSettlementsPanel() {
     setLoading(true);
     setSelectedItem(item);
     try {
-      const params = new URLSearchParams();
-      params.append('organizer_id', getID(org.id));
-      if (item) params.append('item_id', item.id);
-      params.append('category', category);
-      params.append('date_filter', dateFilter);
-      if (dateFilter === 'custom' && startDate && endDate) {
-        params.append('start_date', startDate);
-        params.append('end_date', endDate);
-      }
-
-      const res = await fetch(`${BACKEND_API_BASE}/admin/payouts/breakdown?${params.toString()}`, {
-        credentials: 'include'
+      const data = await newAdminApi.payoutGetBreakdown({
+        organizer_id: getID(org.id),
+        category,
+        item_id: item ? item.id : undefined,
+        date_filter: dateFilter,
+        start_date: dateFilter === 'custom' && startDate ? startDate : undefined,
+        end_date: dateFilter === 'custom' && endDate ? endDate : undefined,
       });
-      if (!res.ok) throw new Error('Could not fetch booking breakdown details');
-      const data = await res.json();
       const bookingsList = data.bookings || [];
       setOrgBookings(bookingsList);
 
@@ -207,68 +192,52 @@ export default function PayoutSettlementsPanel() {
       if (qStep === 'organizers' || qStep === 'items' || qStep === 'detail') {
         setLoading(true);
         try {
-          const res = await fetch(`${BACKEND_API_BASE}/admin/payouts/organizers?vertical=${qVertical || 'play'}`, {
-            credentials: 'include'
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const list = data.organizers || [];
-            setOrganizers(list);
+          const orgData = await newAdminApi.payoutGetOrganizers(qVertical || 'play');
+          const list = orgData.organizers || [];
+          setOrganizers(list);
 
-            if (qOrgId) {
-              const matchedOrg = list.find((o: any) => getID(o.id) === qOrgId);
-              if (matchedOrg) {
-                setSelectedOrg(matchedOrg);
+          if (qOrgId) {
+            const matchedOrg = list.find((o: any) => getID(o.id) === qOrgId);
+            if (matchedOrg) {
+              setSelectedOrg(matchedOrg);
 
-                const itemsRes = await fetch(`${BACKEND_API_BASE}/admin/payouts/items?organizer_id=${qOrgId}&category=${qVertical || 'play'}`, {
-                  credentials: 'include'
-                });
-                if (itemsRes.ok) {
-                  const itemsData = await itemsRes.json();
-                  const itemsList = itemsData.items || [];
-                  setItems(itemsList);
+              const itemsData = await newAdminApi.payoutGetItems(qOrgId, qVertical || 'play');
+              const itemsList = itemsData.items || [];
+              setItems(itemsList);
 
-                  if (qItemId) {
-                    const matchedItem = itemsList.find((i: any) => i.id === qItemId);
-                    const selectedItemObj = matchedItem || null;
-                    setSelectedItem(selectedItemObj);
+              if (qItemId) {
+                const matchedItem = itemsList.find((i: any) => i.id === qItemId);
+                const selectedItemObj = matchedItem || null;
+                setSelectedItem(selectedItemObj);
 
-                    if (qStep === 'detail') {
-                      const bParams = new URLSearchParams();
-                      bParams.append('organizer_id', qOrgId);
-                      if (matchedItem) bParams.append('item_id', matchedItem.id);
-                      bParams.append('category', qVertical || 'play');
-                      bParams.append('date_filter', dateFilter);
+                if (qStep === 'detail') {
+                  const bData = await newAdminApi.payoutGetBreakdown({
+                    organizer_id: qOrgId,
+                    category: qVertical || 'play',
+                    item_id: matchedItem ? matchedItem.id : undefined,
+                    date_filter: dateFilter,
+                  });
+                  const bookingsList = bData.bookings || [];
+                  setOrgBookings(bookingsList);
 
-                      const bRes = await fetch(`${BACKEND_API_BASE}/admin/payouts/breakdown?${bParams.toString()}`, {
-                        credentials: 'include'
-                      });
-                      if (bRes.ok) {
-                        const bData = await bRes.json();
-                        const bookingsList = bData.bookings || [];
-                        setOrgBookings(bookingsList);
+                  const grossTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.grand_total || 0), 0);
+                  const netTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.net_payout || 0), 0);
+                  
+                  setPayoutSummary({
+                    organizer_id: qOrgId,
+                    organizer_name: matchedOrg.name,
+                    organizer_email: matchedOrg.email,
+                    status: bookingsList.length > 0 ? (bookingsList[0].payout_status || 'pending_approval') : 'none',
+                    totalAmount: grossTotal,
+                    netPayout: netTotal,
+                    booking_count: bookingsList.length,
+                    requested_at: ''
+                  });
 
-                        const grossTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.grand_total || 0), 0);
-                        const netTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.net_payout || 0), 0);
-                        
-                        setPayoutSummary({
-                          organizer_id: qOrgId,
-                          organizer_name: matchedOrg.name,
-                          organizer_email: matchedOrg.email,
-                          status: bookingsList.length > 0 ? (bookingsList[0].payout_status || 'pending_approval') : 'none',
-                          totalAmount: grossTotal,
-                          netPayout: netTotal,
-                          booking_count: bookingsList.length,
-                          requested_at: ''
-                        });
-
-                        const pendingIds = bookingsList
-                          .filter((b: any) => b.payout_status === 'pending_approval' || !b.payout_status)
-                          .map((b: any) => b.id);
-                        setSelectedBookings(pendingIds);
-                      }
-                    }
-                  }
+                  const pendingIds = bookingsList
+                    .filter((b: any) => b.payout_status === 'pending_approval' || !b.payout_status)
+                    .map((b: any) => b.id);
+                  setSelectedBookings(pendingIds);
                 }
               }
             }
@@ -296,25 +265,15 @@ export default function PayoutSettlementsPanel() {
     if (!selectedOrg) return;
     setProcessing(true);
     try {
-      const res = await fetch(`${BACKEND_API_BASE}/admin/payouts/process`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          organizer_id: getID(selectedOrg.id),
-          item_id: selectedItem?.id || '',
-          category: selectedCategory,
-          selected_booking_ids: selectedBookings,
-          action,
-          reason,
-          utr_number: utr
-        })
+      await newAdminApi.payoutProcess({
+        organizer_id: getID(selectedOrg.id),
+        item_id: selectedItem?.id || undefined,
+        category: selectedCategory,
+        selected_booking_ids: selectedBookings,
+        action,
+        reason: reason || undefined,
+        utr_number: utr || undefined,
       });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Failed to submit settlement action');
-      }
 
       alert(`Payout transaction successfully ${action}ed!`);
       // Return to organizers step
@@ -432,7 +391,7 @@ export default function PayoutSettlementsPanel() {
       {/* Premium Header Panel */}
       <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm flex items-center justify-between shrink-0">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight uppercase flex items-center gap-2">
+          <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-2">
             <DollarSign className="h-5.5 w-5.5 text-sky-200" />
             Payout Settlements
           </h1>
@@ -442,27 +401,27 @@ export default function PayoutSettlementsPanel() {
         {/* Step Breadcrumbs */}
         <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-300 bg-[#1b313b] border border-[#375a6a] px-4 py-2 rounded-sm shadow-sm">
           <span 
-            className={`cursor-pointer hover:text-white transition-all uppercase tracking-wider ${step === 'categories' ? 'text-white font-black' : ''}`}
+            className={`cursor-pointer hover:text-white transition-all ${step === 'categories' ? 'text-white font-semibold' : ''}`}
             onClick={handleBackToCategories}
           >
             Vertical
           </span>
           <ChevronRight className="w-3 h-3 text-slate-400" />
           <span 
-            className={`cursor-pointer hover:text-white transition-all uppercase tracking-wider ${step === 'organizers' ? 'text-white font-black' : ''}`}
+            className={`cursor-pointer hover:text-white transition-all ${step === 'organizers' ? 'text-white font-semibold' : ''}`}
             onClick={() => { if (step !== 'categories') handleBackToOrganizers(); }}
           >
             Organizer
           </span>
           <ChevronRight className="w-3 h-3 text-slate-400" />
           <span 
-            className={`cursor-pointer hover:text-white transition-all uppercase tracking-wider ${step === 'items' ? 'text-white font-black' : ''}`}
+            className={`cursor-pointer hover:text-white transition-all ${step === 'items' ? 'text-white font-semibold' : ''}`}
             onClick={() => { if (step === 'detail') handleBackToItems(); }}
           >
             Venue/Activity
           </span>
           <ChevronRight className="w-3 h-3 text-slate-400" />
-          <span className={`uppercase tracking-wider ${step === 'detail' ? 'text-white font-black' : ''}`}>Breakdown</span>
+          <span className={`${step === 'detail' ? 'text-white font-semibold' : ''}`}>Breakdown</span>
         </div>
       </div>
 
@@ -486,10 +445,10 @@ export default function PayoutSettlementsPanel() {
                     <Icon className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#264755] text-base uppercase tracking-wider group-hover:text-zinc-950 transition-colors flex items-center gap-1.5 mt-4">
+                    <h3 className="font-semibold text-[#264755] text-base group-hover:text-zinc-950 transition-colors flex items-center gap-1.5 mt-4">
                       {cat.title} <ArrowRight className="w-4 h-4 text-zinc-450 group-hover:text-zinc-950 transition-transform group-hover:translate-x-1" />
                     </h3>
-                    <p className="text-[#6e8591] text-xs mt-1.5 leading-relaxed font-semibold">{cat.desc}</p>
+                    <p className="text-[#6e8591] text-xs mt-1.5 leading-relaxed">{cat.desc}</p>
                   </div>
                 </div>
               );
@@ -507,7 +466,7 @@ export default function PayoutSettlementsPanel() {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-[11px] font-bold text-[#6e8591] uppercase tracking-wider">Active Vertical: {selectedCategory.toUpperCase()}</span>
+              <span className="text-sm font-semibold text-[#455d69]">Active Vertical: {selectedCategory.toUpperCase()}</span>
             </div>
 
             <div className="bg-white border border-[#d5dee5] p-4 rounded-sm shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
@@ -518,10 +477,10 @@ export default function PayoutSettlementsPanel() {
                   placeholder="Search merchant name or email..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="h-10 w-full rounded-sm border border-[#d5dee5] bg-white pl-9 pr-4 text-[11px] font-semibold text-[#1f3644] placeholder:text-slate-400 outline-none transition focus:border-[#264755]"
+                  className="h-12 w-full rounded-sm border border-[#d4dbe0] bg-white pl-10 pr-4 text-sm text-[#1f3644] placeholder:text-slate-400 outline-none transition focus:border-[#2b5263]"
                 />
               </div>
-              <div className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+              <div className="text-sm text-[#455d69]">
                 {filteredOrganizers.length} organizer accounts matching
               </div>
             </div>
@@ -530,13 +489,13 @@ export default function PayoutSettlementsPanel() {
               {loading ? (
                 <div className="p-24 text-center bg-white border border-[#d5dee5] rounded-sm text-slate-450 flex flex-col items-center justify-center gap-3">
                   <RefreshCw className="animate-spin w-6 h-6 text-[#264755]" />
-                  <span className="text-[11px] font-black uppercase tracking-wider">Loading merchant ledger files...</span>
+                  <span className="text-sm text-[#657c88]">Loading merchant ledger files...</span>
                 </div>
               ) : filteredOrganizers.length === 0 ? (
                 <div className="py-24 text-center bg-white border border-[#d5dee5] rounded-sm flex flex-col items-center justify-center p-6 space-y-2">
                   <Inbox className="w-8 h-8 text-slate-300" />
-                  <h4 className="font-black text-[#264755] text-xs uppercase tracking-wide">No Organizers Found</h4>
-                  <p className="text-[11px] text-[#6e8591] font-semibold">There are no onboarding profiles with unsettled activities in this vertical.</p>
+                  <h4 className="font-semibold text-[#264755] text-sm">No Organizers Found</h4>
+                  <p className="text-sm text-[#6e8591]">There are no onboarding profiles with unsettled activities in this vertical.</p>
                 </div>
               ) : (
                 filteredOrganizers.map(org => (
@@ -550,11 +509,11 @@ export default function PayoutSettlementsPanel() {
                         <Building2 className="w-5 h-5" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-[#264755] group-hover:text-zinc-950 transition-colors uppercase tracking-tight text-sm">{org.name || org.email}</h4>
-                        <p className="text-[#6e8591] text-xs mt-0.5 font-semibold font-mono">{org.email}</p>
+                        <h4 className="font-semibold text-[#23404d] group-hover:text-zinc-950 transition-colors text-sm">{org.name || org.email}</h4>
+                        <p className="text-[#6e8591] text-xs mt-1">{org.email}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#6e8591] group-hover:text-[#264755] transition-colors">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6e8591] group-hover:text-[#264755] transition-colors">
                       Analyze ledgers <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                     </div>
                   </div>
@@ -574,7 +533,7 @@ export default function PayoutSettlementsPanel() {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-[11px] font-bold text-[#6e8591] uppercase tracking-wider">Merchant: {selectedOrg.name || selectedOrg.email}</span>
+              <span className="text-sm font-semibold text-[#455d69]">Merchant: {selectedOrg.name || selectedOrg.email}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
@@ -587,8 +546,8 @@ export default function PayoutSettlementsPanel() {
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-xs uppercase tracking-widest text-sky-200">All Activities</h3>
-                  <p className="text-slate-350 text-[10px] mt-0.5 font-semibold leading-relaxed">Aggregate payout ledger balances for all venues</p>
+                  <h3 className="font-semibold text-sm text-sky-200">All Activities</h3>
+                  <p className="text-slate-350 text-xs mt-1 leading-relaxed">Aggregate payout ledger balances for all venues</p>
                 </div>
               </div>
 
@@ -603,8 +562,8 @@ export default function PayoutSettlementsPanel() {
                     <MapPin className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-black text-[#264755] text-xs uppercase group-hover:text-zinc-950 transition-colors truncate">{item.name}</h3>
-                    <p className="text-[#6e8591] text-[10px] mt-0.5 font-semibold">Vertical sub-entity ledger</p>
+                    <h3 className="font-semibold text-[#23404d] text-sm group-hover:text-zinc-950 transition-colors truncate">{item.name}</h3>
+                    <p className="text-[#6e8591] text-xs mt-1">Vertical sub-entity ledger</p>
                   </div>
                 </div>
               ))}
@@ -622,7 +581,7 @@ export default function PayoutSettlementsPanel() {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-[11px] font-bold text-[#6e8591] uppercase tracking-wider">
+              <span className="text-sm font-semibold text-[#455d69]">
                 Review: {selectedItem?.name || 'All Venues'} / {selectedOrg.name || selectedOrg.email}
               </span>
             </div>
@@ -630,16 +589,16 @@ export default function PayoutSettlementsPanel() {
             {/* Ledger summary statistics banner */}
             <div className="bg-white border border-[#d5dee5] p-6 rounded-sm shadow-sm grid grid-cols-1 md:grid-cols-4 gap-6 items-center">
               <div className="space-y-1">
-                <span className="text-[10px] text-slate-500 uppercase font-black tracking-wider">Total Revenue Selected</span>
-                <p className="text-xl font-bold text-[#264755]">₹{selectedNetTotal.toLocaleString('en-IN')}</p>
+                <span className="text-xs font-semibold text-[#7b8f9c]">Total Revenue Selected</span>
+                <p className="text-xl font-semibold text-[#264755]">₹{selectedNetTotal.toLocaleString('en-IN')}</p>
               </div>
               <div className="space-y-1">
-                <span className="text-[10px] text-slate-500 uppercase font-black tracking-wider">Selected Bookings</span>
-                <p className="text-xl font-bold text-[#264755]">{selectedBookings.length} / {orgBookings.length}</p>
+                <span className="text-xs font-semibold text-[#7b8f9c]">Selected Bookings</span>
+                <p className="text-xl font-semibold text-[#264755]">{selectedBookings.length} / {orgBookings.length}</p>
               </div>
               <div className="space-y-1">
-                <span className="text-[10px] text-slate-500 uppercase font-black tracking-wider">Commission Rate</span>
-                <p className="text-xl font-black text-amber-600">5.00%</p>
+                <span className="text-xs font-semibold text-[#7b8f9c]">Commission Rate</span>
+                <p className="text-xl font-semibold text-amber-600">5.00%</p>
               </div>
               <div className="flex justify-end gap-2 shrink-0">
                 <button 
@@ -651,7 +610,7 @@ export default function PayoutSettlementsPanel() {
                     }
                   }}
                   disabled={processing || selectedBookings.length === 0}
-                  className="px-4 py-2 bg-[#0bb35f] hover:bg-[#0aa255] text-white rounded-sm text-[11px] font-black uppercase tracking-wider transition-all disabled:opacity-50 shadow-sm"
+                  className="inline-flex h-12 items-center rounded-sm bg-[#0bb35f] px-4 text-sm font-semibold text-white transition hover:bg-[#0a9d54] disabled:opacity-50"
                 >
                   {processing ? 'Processing...' : 'Confirm Disbursal'}
                 </button>
@@ -664,7 +623,7 @@ export default function PayoutSettlementsPanel() {
                     }
                   }}
                   disabled={processing || selectedBookings.length === 0}
-                  className="px-4 py-2 bg-[#fff0f0] hover:bg-[#fff5f5] text-[#b23b3b] border border-[#f5cccc] rounded-sm text-[11px] font-black uppercase tracking-wider transition-all disabled:opacity-50"
+                  className="inline-flex h-12 items-center rounded-sm border border-[#efc6c6] bg-[#fff5f5] px-4 text-sm font-semibold text-[#af4242] transition hover:bg-[#fff0f0] disabled:opacity-50"
                 >
                   Reject / Hold
                 </button>
@@ -681,16 +640,16 @@ export default function PayoutSettlementsPanel() {
                     placeholder="Search Booking ID, name, phone..."
                     value={bookingSearch}
                     onChange={e => setBookingSearch(e.target.value)}
-                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white pl-9 pr-4 text-[11px] font-semibold text-[#1f3644] placeholder:text-slate-400 outline-none transition focus:border-[#264755]"
+                    className="h-12 w-full rounded-sm border border-[#d4dbe0] bg-white pl-10 pr-4 text-sm text-[#1f3644] placeholder:text-slate-400 outline-none transition focus:border-[#2b5263]"
                   />
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status:</span>
+                  <span className="text-sm font-semibold text-[#455d69]">Status</span>
                   <select 
                     value={statusFilter}
                     onChange={e => setStatusFilter(e.target.value)}
-                    className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-black uppercase tracking-wider text-[#4e616c] bg-white shadow-sm outline-none cursor-pointer focus:border-[#264755]"
+                    className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
                   >
                     <option value="all">All Payout Statuses</option>
                     <option value="pending">Pending</option>
@@ -700,11 +659,11 @@ export default function PayoutSettlementsPanel() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Date Span:</span>
+                  <span className="text-sm font-semibold text-[#455d69]">Date Span</span>
                   <select 
                     value={dateFilter}
                     onChange={e => setDateFilter(e.target.value)}
-                    className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-black uppercase tracking-wider text-[#4e616c] bg-white shadow-sm outline-none cursor-pointer focus:border-[#264755]"
+                    className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
                   >
                     <option value="all">All Dates</option>
                     <option value="today">Today</option>
@@ -721,14 +680,14 @@ export default function PayoutSettlementsPanel() {
                     type="date" 
                     value={startDate}
                     onChange={e => setStartDate(e.target.value)}
-                    className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] outline-none"
+                    className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
                   />
-                  <span className="text-slate-400 text-xs font-bold">to</span>
+                  <span className="text-[#657c88] text-sm">to</span>
                   <input 
                     type="date" 
                     value={endDate}
                     onChange={e => setEndDate(e.target.value)}
-                    className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] outline-none"
+                    className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
                   />
                 </div>
               )}
@@ -738,8 +697,8 @@ export default function PayoutSettlementsPanel() {
             <div className="bg-white border border-[#d5dee5] rounded-sm overflow-hidden shadow-sm flex flex-col">
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#f8fafc] text-[#555] text-xs font-bold border-b border-[#d5dee5]">
-                    <th className="px-6 py-4 w-14 text-center">
+                  <tr className="bg-[#fbfcfd] text-[#213844] border-b border-[#e2e8ec]">
+                    <th className="px-3 py-4 w-14 text-center">
                       <input 
                         type="checkbox"
                         checked={
@@ -757,24 +716,24 @@ export default function PayoutSettlementsPanel() {
                         className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
                       />
                     </th>
-                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500">Booking ID</th>
-                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500">User Details</th>
-                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500 text-right">Grand Total</th>
-                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500 text-right">Net Payout</th>
-                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500">Payout Status</th>
+                    <th className="px-3 py-4 font-semibold">Booking ID</th>
+                    <th className="px-3 py-4 font-semibold">User Details</th>
+                    <th className="px-3 py-4 font-semibold text-right">Grand Total</th>
+                    <th className="px-3 py-4 font-semibold text-right">Net Payout</th>
+                    <th className="px-3 py-4 font-semibold">Payout Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#edf1f4]">
+                <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                      <td colSpan={6} className="px-4 py-14 text-center text-sm text-[#657c88]">
                         <RefreshCw className="animate-spin w-4 h-4 text-[#264755] inline mr-1.5" />
                         Loading ledger entries...
                       </td>
                     </tr>
                   ) : filteredBookings.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                      <td colSpan={6} className="px-4 py-14 text-center text-sm text-[#657c88]">
                         No matching settlement records in this span range.
                       </td>
                     </tr>
@@ -782,11 +741,11 @@ export default function PayoutSettlementsPanel() {
                     filteredBookings.map(b => (
                       <tr 
                         key={b.id}
-                        className={`hover:bg-slate-50 text-xs transition-colors ${
+                        className={`border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors ${
                           selectedBookings.includes(b.id) ? 'bg-[#eef3f6]/20' : ''
                         }`}
                       >
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-3 py-4 text-center">
                           <input 
                             type="checkbox"
                             checked={selectedBookings.includes(b.id)}
@@ -795,29 +754,29 @@ export default function PayoutSettlementsPanel() {
                             className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer disabled:opacity-50"
                           />
                         </td>
-                        <td className="px-6 py-4 font-mono font-bold text-slate-700 uppercase tracking-tight">
+                        <td className="px-3 py-4 text-xs text-[#7b8f9c]">
                           {(b.booking_id || b.id).toString().slice(-8).toUpperCase()}
                         </td>
-                        <td className="px-6 py-4">
-                          <div className="space-y-0.5">
-                            <p className="font-black text-[#264755] uppercase">{b.user_name || 'Guest User'}</p>
-                            <p className="text-slate-450 font-mono text-[10px]">{b.user_email || '—'} / {b.user_phone || '—'}</p>
-                            <p className="text-slate-455 text-[10px]">Booked: {b.booked_at ? new Date(b.booked_at).toLocaleString() : 'N/A'}</p>
+                        <td className="px-3 py-4">
+                          <div className="space-y-1">
+                            <p className="font-semibold text-[#23404d]">{b.user_name || 'Guest User'}</p>
+                            <p className="text-xs text-[#7b8f9c]">{b.user_email || '-'} / {b.user_phone || '-'}</p>
+                            <p className="text-xs text-[#7b8f9c]">Booked: {b.booked_at ? new Date(b.booked_at).toLocaleString() : 'N/A'}</p>
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-right font-semibold text-slate-700">
+                        <td className="px-3 py-4 text-right text-[#405864]">
                           ₹{b.grand_total ? b.grand_total.toLocaleString('en-IN') : '0'}
                         </td>
-                        <td className="px-6 py-4 text-right font-bold text-zinc-950">
+                        <td className="px-3 py-4 text-right font-semibold text-[#23404d]">
                           ₹{b.net_payout ? b.net_payout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                         </td>
-                        <td className="px-6 py-4">
-                          <span className={`px-2.5 py-0.5 rounded-sm text-[10px] font-black uppercase border ${
+                        <td className="px-3 py-4">
+                          <span className={`inline-flex rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${
                             b.payout_status === 'approved' 
-                              ? 'bg-[#e2f7eb] text-[#0bb35f] border-[#a3e9c2]' 
+                              ? 'bg-[#eef9f0] text-[#1d8a43]'
                               : b.payout_status === 'rejected'
-                              ? 'bg-[#fff0f0] text-[#b23b3b] border-[#f5cccc]'
-                              : 'bg-[#fff6e6] text-[#b38f36] border-[#edd6a1]'
+                              ? 'bg-[#fff5f5] text-[#af4242]'
+                              : 'bg-[#fffbf0] text-[#b38f36]'
                           }`}>
                             {b.payout_status === 'pending_approval' ? 'Pending' : (b.payout_status || 'Pending')}
                           </span>

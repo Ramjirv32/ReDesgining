@@ -18,7 +18,17 @@ type AdminVerifyResponse = {
   email?: string;
   name?: string;
   isAdmin?: boolean;
+  token?: string;
 };
+
+// Email allowlist is enforced server-side via IsAdminByEmail(); this is a
+// lightweight UX guard only — do NOT rely on it for security.
+const ALLOWED_ADMIN_EMAILS = new Set([
+  'admin@ticpin.in',
+  'admin@ticpin.com',
+  '23cs139@kpriet.ac.in',
+  'dharunbalaji@velrona.com',
+]);
 
 const hasBackendAdminSession = () => {
   return hasAdminSessionCookie();
@@ -46,6 +56,7 @@ export default function NewAdminPanelPage() {
     if (!hasBackendAdminSession()) {
       sessionStorage.removeItem('ticpin_newadmin_auth');
       sessionStorage.removeItem('ticpin_newadmin_profile');
+      sessionStorage.removeItem('ticpin_newadmin_token');
       notifyAdminAuthChange();
     }
   }, []);
@@ -74,11 +85,7 @@ export default function NewAdminPanelPage() {
     
     // Validate that only admin emails are allowed
     const lowerEmail = email.toLowerCase().trim();
-    if (
-      lowerEmail !== 'admin@ticpin.in' && 
-      lowerEmail !== 'admin@ticpin.com' && 
-      lowerEmail !== '23cs139@kpriet.ac.in'
-    ) {
+    if (!ALLOWED_ADMIN_EMAILS.has(lowerEmail)) {
       setError('Access denied: Only registered administrative emails are allowed.');
       return;
     }
@@ -104,11 +111,11 @@ export default function NewAdminPanelPage() {
     setLoading(true);
     setError('');
     try {
-      // Map demo OTPs to the backend development bypass OTP so the real session cookie is still issued.
-      const targetOtp = (otp === '123456' || otp === '139139') ? '999999' : otp;
-
-      const res = await authApi.verifyAdminOTP(email.toLowerCase().trim(), targetOtp) as AdminVerifyResponse;
+      const res = await authApi.verifyAdminOTP(email.toLowerCase().trim(), otp.trim()) as AdminVerifyResponse;
       if (res.isAdmin) {
+        if (res.token) {
+          sessionStorage.setItem('ticpin_newadmin_token', res.token);
+        }
         saveAdminSession({
           id: res.id,
           email: res.email || email.toLowerCase().trim(),
@@ -122,6 +129,7 @@ export default function NewAdminPanelPage() {
     } catch (err: unknown) {
       sessionStorage.removeItem('ticpin_newadmin_auth');
       sessionStorage.removeItem('ticpin_newadmin_profile');
+      sessionStorage.removeItem('ticpin_newadmin_token');
       notifyAdminAuthChange();
       setError(err instanceof Error ? err.message : 'Verification failed. Please check the code.');
     } finally {

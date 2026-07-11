@@ -212,6 +212,23 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			return c.Status(400).JSON(fiber.Map{"error": "utr_number is required to approve payout"})
 		}
 
+		// BUG #5 FIX: Check if this UTR number already exists (idempotency)
+		var existingSettlement models.PayoutSettlement
+		if err := config.DB.Where("utr_number = ?", req.UTRNumber).First(&existingSettlement).Error; err == nil {
+			return c.Status(400).JSON(fiber.Map{"error": "payout with this UTR number already processed", "settlement_id": existingSettlement.SettlementID})
+		}
+
+		// BUG #5 FIX: Check if this organizer's payout is already approved for the same bookings
+		if len(req.SelectedBookingIDs) > 0 {
+			var approvedCount int64
+			if req.Category == "event" || req.Category == "all" || req.Category == "" {
+				config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND payout_status = ? AND id IN ?", req.OrganizerID, "approved", req.SelectedBookingIDs).Count(&approvedCount)
+			}
+			if approvedCount > 0 {
+				return c.Status(400).JSON(fiber.Map{"error": "some bookings in this payout are already approved"})
+			}
+		}
+
 		settlementID := "SETL-" + strings.ToUpper(uuid.NewString()[:8])
 		var netPayoutSum float64
 
@@ -433,11 +450,29 @@ func GetOrganizersList(c *fiber.Ctx) error {
 	query := config.DB.Model(&models.Organizer{})
 	if vertical != "" {
 		plural := vertical + "s"
-		query = query.Where(
-			"(organizer_category @> ? OR category_status ->> ? = 'approved') OR (organizer_category @> ? OR category_status ->> ? = 'approved')",
-			fmt.Sprintf(`["%s"]`, vertical), vertical,
-			fmt.Sprintf(`["%s"]`, plural), plural,
-		)
+		var statusCol string
+		switch vertical {
+		case "event", "events":
+			statusCol = "event_status"
+		case "play", "plays":
+			statusCol = "play_status"
+		case "dining", "dinings":
+			statusCol = "dining_status"
+		}
+
+		if statusCol != "" {
+			query = query.Where(
+				"(organizer_category @> ? OR "+statusCol+" = 'approved') OR (organizer_category @> ? OR "+statusCol+" = 'approved')",
+				fmt.Sprintf(`["%s"]`, vertical),
+				fmt.Sprintf(`["%s"]`, plural),
+			)
+		} else {
+			query = query.Where(
+				"organizer_category @> ? OR organizer_category @> ?",
+				fmt.Sprintf(`["%s"]`, vertical),
+				fmt.Sprintf(`["%s"]`, plural),
+			)
+		}
 	}
 
 	if err := query.Find(&orgs).Error; err != nil {

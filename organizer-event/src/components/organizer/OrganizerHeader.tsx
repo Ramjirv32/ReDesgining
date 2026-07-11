@@ -99,25 +99,7 @@ export default function OrganizerHeader({ activeTab, firstItemLabel }: Organizer
                     </button>
 
                     {/* Hamburger/Cross Menu -> Opens Main Navigation Sidebar */}
-                    <button
-                        onClick={() => {
-                            if (isMenuOpen) setIsMenuOpen(false);
-                            else {
-                                setIsMenuOpen(true);
-                                setIsUserOpen(false);
-                            }
-                        }}
-                        className="p-2 text-black rounded-lg transition-colors flex items-center justify-center"
-                    >
-                        {isMenuOpen ? (
-                            <X size={28} />
-                        ) : (
-                            <svg width="34" height="34" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <rect x="8" y="14" width="24" height="3" rx="1.5" fill="black" />
-                                <rect x="8" y="23" width="24" height="3" rx="1.5" fill="black" />
-                            </svg>
-                        )}
-                    </button>
+                    {/* REMOVED - No longer needed */}
                 </div>
             </header>
 

@@ -20,6 +20,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -36,6 +37,10 @@ func jwtSecret() []byte {
 }
 
 func scannerEventBypassEnabled() bool {
+	// Bypass is only permitted in non-production environments to prevent accidental misuse
+	if config.IsProduction() {
+		return false
+	}
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_SCANNER_EVENT_BYPASS")), "true")
 }
 
@@ -268,8 +273,8 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			}
 		}
 
-		// Validate key
-		if inputPassword != verifier.Password {
+		// Validate key using constant-time bcrypt comparison
+		if err := bcrypt.CompareHashAndPassword([]byte(verifier.Password), []byte(inputPassword)); err != nil {
 			return c.Status(400).JSON(fiber.Map{"error": "invalid verifier password key"})
 		}
 
@@ -342,7 +347,7 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "verifier mobile number is already registered"})
 	}
 
-	// Generate a secure 6-character alphanumeric password
+	// Generate a secure 6-character alphanumeric password (plaintext returned once to admin)
 	charset := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // Excluded visually similar characters (I, O, 1, 0)
 	passwordBytes := make([]byte, 6)
 	for i := 0; i < 6; i++ {
@@ -353,14 +358,19 @@ func CreateVerifier(c *fiber.Ctx) error {
 			passwordBytes[i] = charset[num.Int64()]
 		}
 	}
-	password := string(passwordBytes)
+	plainPassword := string(passwordBytes)
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(plainPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to secure verifier credentials"})
+	}
 
 	newVerifier := models.Verifier{
 		Phone:       normalized,
 		Name:        name,
 		OrganizerID: claims.ID,
 		Gate:        gate,
-		Password:    password,
+		Password:    string(hashedPassword),
 		CreatedAt:   time.Now(),
 	}
 
@@ -368,10 +378,17 @@ func CreateVerifier(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to save verifier"})
 	}
 
+	// Return plaintext password only once at creation time — it is not stored in plaintext
+	safeVerifier := fiber.Map{
+		"phone":     newVerifier.Phone,
+		"name":      newVerifier.Name,
+		"gate":      newVerifier.Gate,
+		"createdAt": newVerifier.CreatedAt,
+	}
 	return c.JSON(fiber.Map{
 		"message":  "verifier registered successfully",
-		"verifier": newVerifier,
-		"password": password,
+		"verifier": safeVerifier,
+		"password": plainPassword,
 	})
 }
 
@@ -396,8 +413,8 @@ func ListVerifiers(c *fiber.Ctx) error {
 		OrganizerID string    `json:"organizerId"`
 		Name        string    `json:"name"`
 		Gate        string    `json:"gate"`
-		Password    string    `json:"password"`
-		CreatedAt   time.Time `json:"createdAt"`
+		// Password intentionally omitted — never returned after creation
+		CreatedAt time.Time `json:"createdAt"`
 	}
 
 	resp := make([]VerifierResponse, len(verifiers))
@@ -407,7 +424,6 @@ func ListVerifiers(c *fiber.Ctx) error {
 			OrganizerID: v.OrganizerID,
 			Name:        v.Name,
 			Gate:        v.Gate,
-			Password:    v.Password,
 			CreatedAt:   v.CreatedAt,
 		}
 	}
@@ -538,7 +554,7 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
 	}
 
-	// 3. Verify booking status
+	// 3. Verify booking status (pre-check before atomic update — fast path rejection)
 	if booking.Status == "checked_out" {
 		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Checked Out", "Already Checked Out")
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
@@ -560,11 +576,20 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is not confirmed"})
 	}
 
-	// 4. Update booking status to checked_in
-	booking.Status = "checked_in"
-	if err := config.DB.Save(&booking).Error; err != nil {
+	// 4. Atomic check-in: UPDATE with status guard prevents TOCTOU race under concurrent scans
+	result := config.DB.Model(&models.Booking{}).
+		Where("booking_id = ? AND status IN ?", bookingID, []string{"confirmed", "booked", "completed"}).
+		Update("status", "checked_in")
+	if result.Error != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to update ticket status"})
 	}
+	if result.RowsAffected == 0 {
+		// Another goroutine won the race — re-fetch and report current status
+		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Duplicate", "Concurrent Check-In Rejected")
+		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
+		return c.Status(400).JSON(fiber.Map{"error": "ticket has already been checked in"})
+	}
+	booking.Status = "checked_in"
 
 	// Get organizer details for logging
 	var org models.Organizer
@@ -880,7 +905,11 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		updates["name"] = newName
 	}
 	if password != "" {
-		updates["password"] = password
+		newHash, errHash := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if errHash != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "failed to secure new password"})
+		}
+		updates["password"] = string(newHash)
 	}
 
 	errUpdate := config.DB.Model(&models.Verifier{}).Where("phone = ? AND organizer_id = ?", normalizedOld, claims.ID).Updates(updates).Error
@@ -888,23 +917,12 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to update verifier record"})
 	}
 
-	valPassword := verifier.Password
-	if password != "" {
-		valPassword = password
-	}
-
-	maskedPassword := "••••••"
-	if len(valPassword) >= 2 {
-		maskedPassword = valPassword[:2] + "****"
-	}
-
 	return c.JSON(fiber.Map{
 		"message": "verifier updated successfully",
 		"verifier": fiber.Map{
-			"name":     newName,
-			"phone":    normalizedNew,
-			"gate":     gate,
-			"password": maskedPassword,
+			"name":  newName,
+			"phone": normalizedNew,
+			"gate":  gate,
 		},
 	})
 }

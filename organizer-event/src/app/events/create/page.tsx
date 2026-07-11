@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { ChevronDown, ChevronUp, Info, PlusCircle, ExternalLink, Bold, Italic, Underline, Search, Upload } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
+import InteractiveVenueMap from '@/components/events/InteractiveVenueMap';
 
 import { CATEGORIES, CITIES, CATEGORY_DATA } from './data';
 import { useRouter } from 'next/navigation';
@@ -1818,6 +1819,21 @@ const CreateEventPage = () => {
                                                     ✓ Seating Layout Mapped
                                                 </span>
                                             </div>
+                                            {/* Visual Map Preview */}
+                                            <div className="w-full max-w-[600px] mx-auto bg-white border border-gray-200 rounded-[15px] p-6 shadow-sm select-none mb-6">
+                                                <h4 className="text-[20px] font-semibold text-black mb-4 text-center" style={{ fontFamily: 'var(--font-anek-latin)' }}>Seating Layout Visual Map</h4>
+                                                <InteractiveVenueMap
+                                                    layoutJson={layoutJson}
+                                                    selectedSectionName={null}
+                                                    onSelectSection={() => {}}
+                                                    getZonePrice={(name) => {
+                                                        const cat = ticketCategories.find(c => c.name.toUpperCase() === name.toUpperCase());
+                                                        return cat ? `₹${cat.price}` : '—';
+                                                    }}
+                                                    getZoneQuantity={() => 0}
+                                                />
+                                            </div>
+
                                             <h4 className="text-[22px] font-semibold text-black text-left mb-4" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                                                 Categories mapped from layout:
                                             </h4>

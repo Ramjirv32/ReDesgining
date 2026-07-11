@@ -12,9 +12,12 @@ import {
   ShieldCheck,
   Upload,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
-import { adminApi, OrganizerDetail, OrganizerListItem, uploadAdminMedia } from '@/lib/api/admin';
+import { newAdminApi, OrganizerDetail, OrganizerListItem, uploadAdminMedia } from '@/lib/api/admin';
+import { formatDateTimeTo12Hour } from '@/lib/utils';
 
 type CategoryFilter = 'all' | 'events' | 'play' | 'dining';
 
@@ -27,18 +30,24 @@ type FilterDraft = {
   dateTo: string;
 };
 
-function formatDate(value?: string) {
-  if (!value) return 'Not available';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
 function getPendingCategories(item: OrganizerListItem) {
   return Object.entries(item.categoryStatus || {})
     .filter(([, status]) => status === 'pending')
     .map(([category]) => category);
 }
+
+const getPageNumbers = (current: number, total: number): (number | string)[] => {
+  if (total <= 10) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  if (current <= 6) {
+    return [1, 2, 3, 4, 5, 6, 7, 8, '...', total - 1, total];
+  }
+  if (current >= total - 5) {
+    return [1, 2, '...', total - 7, total - 6, total - 5, total - 4, total - 3, total - 2, total - 1, total];
+  }
+  return [1, 2, '...', current - 2, current - 1, current, current + 1, current + 2, '...', total - 1, total];
+};
 
 export default function KYCApprovalsPanel() {
   const [requests, setRequests] = useState<OrganizerListItem[]>([]);
@@ -65,15 +74,23 @@ export default function KYCApprovalsPanel() {
     dateTo: '',
   });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [totalRecords, setTotalRecords] = useState(0);
 
-  const pageSize = 10;
-
-  const loadRequests = async () => {
+  const loadRequests = async (pageNum = page) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await adminApi.listOrganizers(1, 100, 'pending');
-      setRequests(response.organizers || []);
+      const filterObj = {
+        search: appliedFilters.search,
+        vertical: appliedFilters.category === 'all' ? undefined : appliedFilters.category,
+        dateFrom: appliedFilters.dateFrom || undefined,
+        dateTo: appliedFilters.dateTo || undefined,
+        status: 'pending',
+      };
+      const response = await newAdminApi.listOrganizers(pageNum, pageSize, filterObj);
+      setRequests(response.data || []);
+      setTotalRecords(response.total || 0);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to load KYC approvals');
     } finally {
@@ -82,47 +99,11 @@ export default function KYCApprovalsPanel() {
   };
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadRequests();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+    void loadRequests(page);
+  }, [appliedFilters, page, pageSize]);
 
-  const filteredRequests = useMemo(() => {
-    return requests.filter(request => {
-      const term = appliedFilters.search.trim().toLowerCase();
-      if (term) {
-        const matchesTerm =
-          request.email.toLowerCase().includes(term) ||
-          (request.name || '').toLowerCase().includes(term) ||
-          (request.phone || '').toLowerCase().includes(term);
-
-        if (!matchesTerm) return false;
-      }
-
-      const pendingCategories = getPendingCategories(request);
-      if (appliedFilters.category !== 'all') {
-        const categoryMatch = pendingCategories.some(category => category.toLowerCase().includes(appliedFilters.category));
-        if (!categoryMatch) return false;
-      }
-
-      const createdAt = new Date(request.createdAt || '');
-      if (appliedFilters.dateFrom) {
-        const from = new Date(appliedFilters.dateFrom);
-        if (!Number.isNaN(createdAt.getTime()) && createdAt < from) return false;
-      }
-      if (appliedFilters.dateTo) {
-        const to = new Date(appliedFilters.dateTo);
-        to.setHours(23, 59, 59, 999);
-        if (!Number.isNaN(createdAt.getTime()) && createdAt > to) return false;
-      }
-
-      return true;
-    });
-  }, [appliedFilters, requests]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
-  const pageItems = filteredRequests.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const pageItems = requests;
 
   const handleApplyFilters = () => {
     setAppliedFilters(filters);
@@ -142,15 +123,17 @@ export default function KYCApprovalsPanel() {
     setAgreementPreviewUrl('');
     setPanPreviewUrl('');
     try {
-      const detail = await adminApi.getOrganizerDetail(organizerId);
+      const detail = await newAdminApi.getOrganizerDetail(organizerId);
       const firstPendingIndex = detail.setups.findIndex(setup => {
+        if (!setup.category) return false;
         const status = detail.organizer.categoryStatus?.[setup.category];
-        return status === 'pending' || !status;
+        return status === 'pending';
       });
-      const nextIndex = firstPendingIndex >= 0 ? firstPendingIndex : 0;
+      const nextIndex = firstPendingIndex >= 0 ? firstPendingIndex : detail.setups.findIndex(s => s.category !== '');
+      const finalIndex = nextIndex >= 0 ? nextIndex : 0;
       setSelectedOrganizer(detail);
-      setSelectedSetupIndex(nextIndex);
-      setEditedSetup(detail.setups[nextIndex] ? { ...detail.setups[nextIndex] } : null);
+      setSelectedSetupIndex(finalIndex);
+      setEditedSetup(detail.setups[finalIndex] ? { ...detail.setups[finalIndex] } : null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to load organizer details');
     }
@@ -167,13 +150,13 @@ export default function KYCApprovalsPanel() {
         index === selectedSetupIndex ? { ...setup, ...editedSetup } : setup
       );
 
-      await adminApi.updateOrganizer(selectedOrganizer.organizer.id, {
+      await newAdminApi.updateOrganizer(selectedOrganizer.organizer.id, {
         organizer: selectedOrganizer.organizer,
         profile: selectedOrganizer.profile,
         setups: updatedSetups,
       });
 
-      const refreshed = await adminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
+      const refreshed = await newAdminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
       const nextIndex = Math.min(selectedSetupIndex, Math.max(0, refreshed.setups.length - 1));
       setSelectedOrganizer(refreshed);
       setSelectedSetupIndex(nextIndex);
@@ -197,13 +180,13 @@ export default function KYCApprovalsPanel() {
         index === selectedSetupIndex ? { ...setup, ...editedSetup } : setup
       );
 
-      await adminApi.updateOrganizer(selectedOrganizer.organizer.id, {
+      await newAdminApi.updateOrganizer(selectedOrganizer.organizer.id, {
         organizer: selectedOrganizer.organizer,
         profile: selectedOrganizer.profile,
         setups: updatedSetups,
       });
 
-      await adminApi.updateCategoryStatus(selectedOrganizer.organizer.id, editedSetup.category, status);
+      await newAdminApi.updateCategoryStatus(selectedOrganizer.organizer.id, editedSetup.category, status);
 
       setMessage(`Category ${editedSetup.category} marked as ${status}`);
       setSelectedOrganizer(null);
@@ -221,7 +204,7 @@ export default function KYCApprovalsPanel() {
     setPanLoading(true);
     setError(null);
     try {
-      const response = await adminApi.getOrganizerPanCard(selectedOrganizer.organizer.id);
+      const response = await newAdminApi.getOrganizerPanCard(selectedOrganizer.organizer.id);
       setPanPreviewUrl(response.url);
       window.open(response.url, '_blank');
     } catch (previewError) {
@@ -237,8 +220,8 @@ export default function KYCApprovalsPanel() {
     setError(null);
     setMessage(null);
     try {
-      await adminApi.uploadOrganizerPanCard(selectedOrganizer.organizer.id, file);
-      const refreshed = await adminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
+      await newAdminApi.uploadOrganizerPanCard(selectedOrganizer.organizer.id, file);
+      const refreshed = await newAdminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
       const nextIndex = Math.min(selectedSetupIndex, Math.max(0, refreshed.setups.length - 1));
       setSelectedOrganizer(refreshed);
       setSelectedSetupIndex(nextIndex);
@@ -264,7 +247,7 @@ export default function KYCApprovalsPanel() {
         index === selectedSetupIndex ? updatedSetup : setup
       );
 
-      await adminApi.updateOrganizer(selectedOrganizer.organizer.id, {
+      await newAdminApi.updateOrganizer(selectedOrganizer.organizer.id, {
         organizer: selectedOrganizer.organizer,
         profile: selectedOrganizer.profile,
         setups: updatedSetups,
@@ -287,11 +270,11 @@ export default function KYCApprovalsPanel() {
   const currentAgreementUrl =
     agreementPreviewUrl ||
     (selectedOrganizer && editedSetup
-      ? adminApi.getOrganizerAgreementPreviewUrl(selectedOrganizer.organizer.id, editedSetup.category)
+      ? newAdminApi.getOrganizerAgreementPreviewUrl(selectedOrganizer.organizer.id, editedSetup.category)
       : '');
 
-  const showingStart = filteredRequests.length === 0 ? 0 : (page - 1) * pageSize + 1;
-  const showingEnd = filteredRequests.length === 0 ? 0 : Math.min(page * pageSize, filteredRequests.length);
+  const showingStart = totalRecords === 0 ? 0 : (page - 1) * pageSize + 1;
+  const showingEnd = totalRecords === 0 ? 0 : Math.min(page * pageSize, totalRecords);
 
   const selectedInitial = useMemo(() => {
     if (!selectedOrganizer?.organizer?.name && !selectedOrganizer?.organizer?.email) return 'U';
@@ -386,7 +369,7 @@ export default function KYCApprovalsPanel() {
           ) : null}
 
           <div className="text-sm text-[#455d69]">
-            Showing {showingStart} - {showingEnd} of {filteredRequests.length}
+            Showing {showingStart} - {showingEnd} of {totalRecords} records
           </div>
 
           <div className="overflow-hidden rounded-sm border border-[#d3dde4] bg-white shadow-sm">
@@ -442,7 +425,7 @@ export default function KYCApprovalsPanel() {
                             ))}
                           </div>
                         </td>
-                        <td className="px-3 py-4 text-[#405864]">{formatDate(request.createdAt)}</td>
+                        <td className="px-3 py-4 text-[#405864]">{request.createdAt ? formatDateTimeTo12Hour(request.createdAt) : '—'}</td>
                         <td className="px-3 py-4">
                           <span className="rounded-sm bg-[#fff5d8] border border-[#ffe09e] text-[#8b6c12] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide">
                             Pending
@@ -465,26 +448,76 @@ export default function KYCApprovalsPanel() {
             </table>
           </div>
 
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage(current => Math.max(1, current - 1))}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-[#4d6572] transition hover:bg-[#f5f8fa] disabled:opacity-40"
-            >
-              ◀
-            </button>
-            <div className="rounded-sm border border-[#d5dee5] bg-white px-4 py-2 text-sm font-semibold text-[#37505d]">
-              {page}
+          {/* Pagination Footer */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4 pt-3 border-t border-[#d3dde4]">
+            {/* Left side: showing X to Y of Z records */}
+            <div className="text-xs font-semibold text-[#6e8591]">
+              Showing <span className="text-[#1f3644] font-bold">{showingStart}</span> to{' '}
+              <span className="text-[#1f3644] font-bold">{showingEnd}</span> of{' '}
+              <span className="text-[#1f3644] font-bold">{totalRecords}</span> records
             </div>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage(current => Math.min(totalPages, current + 1))}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-[#4d6572] transition hover:bg-[#f5f8fa] disabled:opacity-40"
-            >
-              ▶
-            </button>
+
+            {/* Right side: button-group style pagination */}
+            <div className="flex items-center gap-4">
+              {totalPages > 1 && (
+                <div className="inline-flex rounded-sm border border-[#d4dbe0] bg-white overflow-hidden">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => {
+                      const prevPage = page - 1;
+                      setPage(prevPage);
+                    }}
+                    className="inline-flex h-9 w-9 items-center justify-center text-sm font-semibold text-[#506774] hover:bg-[#f6f9fb] disabled:opacity-40 border-r border-[#d4dbe0]"
+                  >
+                    «
+                  </button>
+
+                  {getPageNumbers(page, totalPages).map((p, idx) => {
+                    if (p === '...') {
+                      return (
+                        <span
+                          key={`ellipsis-${idx}`}
+                          className="inline-flex h-9 w-9 items-center justify-center text-xs font-semibold text-[#718794] bg-white border-r border-[#d4dbe0]"
+                        >
+                          ...
+                        </span>
+                      );
+                    }
+
+                    const isSelected = p === page;
+                    return (
+                      <button
+                        key={`page-${p}`}
+                        type="button"
+                        onClick={() => {
+                          setPage(Number(p));
+                        }}
+                        className={`inline-flex h-9 w-9 items-center justify-center text-xs font-bold transition border-r border-[#d4dbe0] ${
+                          isSelected
+                            ? 'bg-[#1d65c1] text-white font-bold'
+                            : 'bg-white text-[#506774] hover:bg-[#f6f9fb]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => {
+                      const nextPage = page + 1;
+                      setPage(nextPage);
+                    }}
+                    className="inline-flex h-9 w-9 items-center justify-center text-sm font-semibold text-[#506774] hover:bg-[#f6f9fb] disabled:opacity-40"
+                  >
+                    »
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -542,27 +575,30 @@ export default function KYCApprovalsPanel() {
               </div>
             </div>
 
-            {selectedOrganizer.setups.length > 1 && (
+            {selectedOrganizer.setups.filter(s => s.category !== '').length > 1 && (
               <div className="flex gap-1.5 pb-2 overflow-x-auto shrink-0 border-b border-slate-100">
-                {selectedOrganizer.setups.map((setup, index) => (
-                  <button
-                    key={setup.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedSetupIndex(index);
-                      setEditedSetup({ ...setup });
-                      setPanPreviewUrl('');
-                      setAgreementPreviewUrl('');
-                    }}
-                    className={`rounded-sm border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition shrink-0 ${
-                      index === selectedSetupIndex
-                        ? 'border-[#264755] bg-[#264755] text-white'
-                        : 'border-[#d5dee5] bg-white text-[#4d6572] hover:bg-[#f5f8fa]'
-                    }`}
-                  >
-                    {setup.category}
-                  </button>
-                ))}
+                {selectedOrganizer.setups.map((setup, index) => {
+                  if (!setup.category) return null;
+                  return (
+                    <button
+                      key={setup.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSetupIndex(index);
+                        setEditedSetup({ ...setup });
+                        setPanPreviewUrl('');
+                        setAgreementPreviewUrl('');
+                      }}
+                      className={`rounded-sm border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition shrink-0 ${
+                        index === selectedSetupIndex
+                          ? 'border-[#264755] bg-[#264755] text-white'
+                          : 'border-[#d5dee5] bg-white text-[#4d6572] hover:bg-[#f5f8fa]'
+                      }`}
+                    >
+                      {setup.category}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -592,7 +628,7 @@ export default function KYCApprovalsPanel() {
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>
                     <input
                       type="text"
-                      value={String(value || '')}
+                      value={label === 'Signed At' && value ? formatDateTimeTo12Hour(value) : String(value || '')}
                       disabled={!!readonly}
                       onChange={e => setEditedSetup(prev => (prev ? { ...prev, [fieldKeyFromLabel(label)]: e.target.value } : prev))}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] font-semibold text-[#1f3644]"

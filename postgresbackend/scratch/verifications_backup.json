@@ -1,0 +1,705 @@
+[
+  {
+    "id": "0956422c-e9c7-4b18-9de9-a6f12eb8431d",
+    "organizer_id": "190f1b9d-de54-4e2c-bfa4-0f1e18505d82",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "pending",
+        "profile_completed": true
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T07:26:22Z",
+    "updatedAt": "2026-06-21T16:43:21.275915Z"
+  },
+  {
+    "id": "2558dbaa-22d3-4fbb-bab8-d29d17dd2a16",
+    "organizer_id": "d3165f7c-cfe7-40af-9419-6f06044bd29a",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T07:45:28Z",
+    "updatedAt": "2026-06-21T16:43:21.435991Z"
+  },
+  {
+    "id": "83c719ee-ea74-47b3-933f-eae50d1a0432",
+    "organizer_id": "0bd2ce18-bb5c-4d71-9770-f18d825e4d22",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T08:25:11Z",
+    "updatedAt": "2026-06-21T16:43:21.571294Z"
+  },
+  {
+    "id": "96170878-1f24-4844-baa0-ba67a2887a9f",
+    "organizer_id": "007923be-5deb-4ec7-8b21-5d8fb4bd3e8c",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T08:48:48Z",
+    "updatedAt": "2026-06-21T16:43:21.708404Z"
+  },
+  {
+    "id": "ef227cf5-417a-4852-a71e-2627027ea7af",
+    "organizer_id": "f522afce-1561-46ee-b9a6-49c147ab0ba7",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T10:55:59Z",
+    "updatedAt": "2026-06-21T16:43:21.846172Z"
+  },
+  {
+    "id": "0226e542-5c40-4b77-9e0e-51f91dc2552b",
+    "organizer_id": "e061a85b-9606-4b6f-949e-cc6fa1142b1e",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-02T15:26:58.524641Z",
+    "updatedAt": "2026-07-02T15:26:58.524641Z"
+  },
+  {
+    "id": "d02167ca-289f-44c9-adaa-1ba628ca1a63",
+    "organizer_id": "b63751d7-3e05-4983-b6a3-4db56f27c4d2",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": true,
+    "roles": {
+      "event": {
+        "status": "approved",
+        "profile_completed": true
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T07:32:35Z",
+    "updatedAt": "2026-06-21T16:43:22.113776Z"
+  },
+  {
+    "id": "57a722ee-b4e9-48dd-8b29-cb9b99e73cc9",
+    "organizer_id": "64937740-50fc-4d37-9f0f-cda081a5159d",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-21T18:29:58.915479Z",
+    "updatedAt": "2026-06-21T18:29:58.915479Z"
+  },
+  {
+    "id": "98ad0a89-2849-4121-b005-5d519bfc2049",
+    "organizer_id": "c8f8f363-b5e5-410d-86c3-473aca2d19b8",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-23T17:48:46.532938Z",
+    "updatedAt": "2026-06-23T17:48:46.532939Z"
+  },
+  {
+    "id": "fac0aa2a-a88f-4a01-8413-d07554bb0dd0",
+    "organizer_id": "b7a2d650-6a8e-46d0-8f50-5646ff61ecd3",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-23T17:50:02.554222Z",
+    "updatedAt": "2026-06-23T17:50:02.554222Z"
+  },
+  {
+    "id": "1c89deb3-ec3f-4d82-a95d-9e8845220df4",
+    "organizer_id": "af4a0813-b730-48ff-a030-3f426003851c",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "approved",
+        "profile_completed": true
+      },
+      "play": {
+        "status": "approved",
+        "profile_completed": true
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-19T10:54:29Z",
+    "updatedAt": "2026-07-01T19:52:46.837951Z"
+  },
+  {
+    "id": "29cb77a5-140b-43e4-8175-7d9ed671098d",
+    "organizer_id": "c77a048c-6c40-4715-8d5d-f8087bd3fbb7",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-23T19:55:51.135074Z",
+    "updatedAt": "2026-06-23T19:55:51.135074Z"
+  },
+  {
+    "id": "b8d524d5-8af3-4117-b968-a0629ec5f06b",
+    "organizer_id": "fbd0def2-db8f-40ef-a885-e3de52fbd59a",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-06-23T20:24:35.90528Z",
+    "updatedAt": "2026-06-23T20:24:35.90528Z"
+  },
+  {
+    "id": "02aa0fa5-827c-46d3-85f8-85d681301baa",
+    "organizer_id": "0453bebd-4238-4668-a34d-b953c486b3a3",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-01T05:34:01.242203Z",
+    "updatedAt": "2026-07-01T05:34:01.242204Z"
+  },
+  {
+    "id": "9ebbd8ef-1544-4167-ad8e-822ed9c2cd30",
+    "organizer_id": "85d515ff-c464-4a76-b130-ccf74c1c32b2",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-01T16:22:55.57243Z",
+    "updatedAt": "2026-07-01T16:22:55.57243Z"
+  },
+  {
+    "id": "3e02d917-a634-4259-bbfd-67b91178d68e",
+    "organizer_id": "a353c17f-8e25-4129-b5f5-e3302b07d8f8",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-01T16:41:47.262785Z",
+    "updatedAt": "2026-07-01T16:41:47.262785Z"
+  },
+  {
+    "id": "8bd14096-9f9d-486f-8383-c6ff538ef37f",
+    "organizer_id": "50e8c322-b3d9-41b7-aeb0-fcdbe0fcebed",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-07T18:23:12.849586Z",
+    "updatedAt": "2026-07-07T18:23:12.849586Z"
+  },
+  {
+    "id": "3fd5d4b5-736d-41da-9de3-1deea2fc7087",
+    "organizer_id": "16337a4e-c3df-4767-b773-e26ac93cde57",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-07T18:00:34.790406Z",
+    "updatedAt": "2026-07-10T10:39:55.213426Z"
+  },
+  {
+    "id": "94cac8df-f7cf-4db1-802d-af4991ac6cd7",
+    "organizer_id": "af9acedc-5cb3-4ff2-9e27-03720ab5da73",
+    "org_type": "",
+    "pan_number": "",
+    "pan_name": "",
+    "pan_card_url": "",
+    "gst_accounts": null,
+    "bank_details": {
+      "account_name": "",
+      "account_number": "",
+      "ifsc": "",
+      "finance_poc_name": "",
+      "finance_poc_phone": "",
+      "city": ""
+    },
+    "backup_email": "",
+    "agreement_signed": false,
+    "status": "pending",
+    "pan_verified": false,
+    "roles": {
+      "event": {
+        "status": "approved",
+        "profile_completed": true
+      },
+      "play": {
+        "status": "not_applied",
+        "profile_completed": false
+      },
+      "dining": {
+        "status": "not_applied",
+        "profile_completed": false
+      }
+    },
+    "createdAt": "2026-07-07T18:52:44.428904Z",
+    "updatedAt": "2026-07-10T18:51:12.313639Z"
+  }
+]

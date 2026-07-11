@@ -34,7 +34,7 @@ func ListOrganizers(c *fiber.Ctx) error {
 	status := c.Query("status", "")
 	if status != "" {
 		query = query.Where(
-			"category_status ->> 'events' = ? OR category_status ->> 'dining' = ? OR category_status ->> 'play' = ?",
+			"event_status = ? OR dining_status = ? OR play_status = ?",
 			status, status, status,
 		)
 	}
@@ -51,7 +51,7 @@ func ListOrganizers(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{
-		"organizers": list,
+		"data":       list,
 		"total":      total,
 		"page":       page,
 		"limit":      limit,
@@ -127,7 +127,7 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 		secureSetupPANCardInDB(&setups[i])
 		secureAgreementInDB(&setups[i])
 
-		if setups[i].AgreementPDFURL != "" && !strings.HasPrefix(setups[i].AgreementPDFURL, "http") {
+		if setups[i].AgreementPDFURL != "" {
 			signedURL, err := config.GenerateSignedAgreementURL(setups[i].AgreementPDFURL, 5)
 			if err == nil {
 				setups[i].AgreementPDFURL = signedURL
@@ -142,9 +142,15 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{
-		"organizer": org,
-		"profile":   profile,
-		"setups":    setups,
+		"organizer":       org,
+		"profile":         profile,
+		"setups":          setups,
+		"category_status": map[string]string{
+			"events": org.EventStatus,
+			"play":   org.PlayStatus,
+			"dining": org.DiningStatus,
+		},
+		// "kyc_status": org.KYCStatus,  // TODO: Add KYCStatus field to Organizer model if needed
 	})
 }
 
@@ -198,10 +204,9 @@ func UpdateOrganizer(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
 	}
 
-	config.DB.Model(&models.Organizer{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"email": payload.Organizer.Email,
-		"name":  payload.Organizer.Name,
-	})
+	// Update all organizer fields from payload
+	payload.Organizer.ID = id
+	config.DB.Model(&models.Organizer{}).Where("id = ?", id).Updates(&payload.Organizer)
 
 	var existingProfile models.OrganizerProfile
 	err := config.DB.Where("organizer_id = ?", id).First(&existingProfile).Error
@@ -237,21 +242,18 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(404).JSON(fiber.Map{"error": "Agreement setup not found"})
 	}
 
-	if setup.Signature == "" {
+	if setup.Signature == "" && setup.AgreementPDFURL == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
 	}
 
-	// Automatically secure legacy Agreement PDF on-the-fly
-	secureAgreementInDB(&setup)
+	assetRef, err := ensureAgreementAsset(&setup)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to prepare agreement PDF: " + err.Error()})
+	}
 
-	// If a Cloudinary URL or Public ID is already stored
-	if setup.AgreementPDFURL != "" {
-		// Check if it is a full legacy URL (in case securing failed)
-		if strings.HasPrefix(setup.AgreementPDFURL, "http") && strings.Contains(setup.AgreementPDFURL, "/upload/") {
-			return c.Redirect(setup.AgreementPDFURL, 302)
-		}
-		// Otherwise, it is a secure authenticated Public ID. Generate a signed URL.
-		signedURL, err := config.GenerateSignedAgreementURL(setup.AgreementPDFURL, 5)
+	// If a Cloudinary URL or Public ID is already stored, redirect to a fresh signed URL.
+	if assetRef != "" {
+		signedURL, err := config.GenerateSignedAgreementURL(assetRef, 5)
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": "Failed to generate signed URL: " + err.Error()})
 		}
@@ -286,6 +288,43 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 	c.Set("Content-Type", "application/pdf")
 	c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
 	return c.Send(pdfBytes)
+}
+
+func ensureAgreementAsset(setup *models.OrganizerSetup) (string, error) {
+	if setup == nil {
+		return "", fmt.Errorf("agreement setup is nil")
+	}
+
+	// Automatically secure legacy public Agreement URLs on-the-fly first.
+	secureAgreementInDB(setup)
+
+	if setup.Signature == "" {
+		return setup.AgreementPDFURL, nil
+	}
+
+	pdfBytes, err := verifysvc.GenerateAgreementPDF(
+		setup.SignatoryEmail,
+		setup.SignedAt,
+		setup.SignedIP,
+		setup.Signature,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	publicID, err := config.UploadAgreementPDF(pdfBytes, setup.OrganizerID, setup.Category)
+	if err != nil {
+		return "", err
+	}
+
+	if setup.AgreementPDFURL != publicID {
+		setup.AgreementPDFURL = publicID
+		if dbErr := config.DB.Model(setup).Update("agreement_pdf_url", publicID).Error; dbErr != nil {
+			return "", dbErr
+		}
+	}
+
+	return publicID, nil
 }
 
 // SecureLegacyAgreementPDF migrates a legacy public agreement PDF to authenticated storage
@@ -453,7 +492,7 @@ func secureSetupPANCardInDB(setup *models.OrganizerSetup) {
 
 // Automatically secure legacy public agreement PDF URLs on the fly
 func secureAgreementInDB(setup *models.OrganizerSetup) {
-	if setup.AgreementPDFURL == "" || !strings.HasPrefix(setup.AgreementPDFURL, "http") || !strings.Contains(setup.AgreementPDFURL, "/upload/") {
+	if setup.AgreementPDFURL == "" || !strings.HasPrefix(setup.AgreementPDFURL, "http") || !strings.Contains(setup.AgreementPDFURL, "agreement_docs/") {
 		return
 	}
 
@@ -490,19 +529,12 @@ func secureAgreementInDB(setup *models.OrganizerSetup) {
 	}
 
 	oldPublicID := ""
-	urlParts := strings.Split(setup.AgreementPDFURL, "/upload/")
-	if len(urlParts) > 1 {
-		path := urlParts[1]
-		if strings.HasPrefix(path, "v") {
-			if firstSlash := strings.Index(path, "/"); firstSlash != -1 {
-				path = path[firstSlash+1:]
-			}
+	if idx := strings.Index(setup.AgreementPDFURL, "agreement_docs/"); idx != -1 {
+		path := setup.AgreementPDFURL[idx:]
+		if qIdx := strings.Index(path, "?"); qIdx != -1 {
+			path = path[:qIdx]
 		}
-		if lastDot := strings.LastIndex(path, "."); lastDot != -1 {
-			oldPublicID = path[:lastDot]
-		} else {
-			oldPublicID = path
-		}
+		oldPublicID = path
 	}
 
 	if oldPublicID != "" {
@@ -519,5 +551,3 @@ func secureAgreementInDB(setup *models.OrganizerSetup) {
 	setup.AgreementPDFURL = publicID
 	config.DB.Model(setup).Update("agreement_pdf_url", publicID)
 }
-
-

@@ -56,6 +56,7 @@ func AdminRoutes(app *fiber.App) {
 	admin.Put("/coupons/:id", admincoupon.UpdateCoupon)
 	admin.Delete("/coupons/:id", admincoupon.DeleteCoupon)
 	admin.Get("/users", admincoupon.ListUsers)
+	admin.Get("/users/preferences", adminusers.GetUserPreferences)
 	admin.Get("/users/:id", adminusers.GetUser)
 	admin.Get("/users/:id/details", adminusers.GetUserDetails)
 	admin.Get("/users/:id/stats", adminusers.GetUserStats)

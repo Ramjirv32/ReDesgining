@@ -2,6 +2,7 @@ package middleware
 
 import (
 	stdlog "log"
+	"strings"
 	"ticpin-backend/config"
 
 	"github.com/gofiber/fiber/v2"
@@ -14,6 +15,12 @@ func jwtSecret() []byte {
 
 func requireOrganizerClaims(c *fiber.Ctx, cookieName string) error {
 	tokenStr := c.Cookies(cookieName)
+	if tokenStr == "" {
+		authHeader := c.Get("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			tokenStr = strings.TrimPrefix(authHeader, "Bearer ")
+		}
+	}
 	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing token"})
 	}

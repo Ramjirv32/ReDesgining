@@ -13,14 +13,43 @@ import (
 )
 
 var (
-	twilioAccountSID  = getEnv("TWILIO_ACCOUNT_SID", "ACe58040ae6794748237c168dfa54d3c51")
-	twilioAuthToken   = getEnv("TWILIO_AUTH_TOKEN", "cf13538d5e8725d849b1517c993d23c6")
-	twilioServiceSID  = getEnv("TWILIO_SERVICE_SID", "VA031227f319d7ae9e8ab7093391615d78")
-	twilioPhoneNumber = getEnv("TWILIO_PHONE_NUMBER", "")
-
-	otpAttemptsMap sync.Map // map[string][]time.Time
+	otpAttemptsMap  sync.Map // map[string][]time.Time
 	otpSentStateMap sync.Map // map[string]OTPState
 )
+
+func getTwilioAccountSID() string {
+	return getEnv("TWILIO_ACCOUNT_SID", "")
+}
+
+func getTwilioAuthToken() string {
+	return getEnv("TWILIO_AUTH_TOKEN", "")
+}
+
+func getTwilioApiKeySID() string {
+	return getEnv("TWILIO_API_KEY_SID", "")
+}
+
+func getTwilioApiKeySecret() string {
+	return getEnv("TWILIO_API_KEY_SECRET", "")
+}
+
+func getTwilioServiceSID() string {
+	return getEnv("TWILIO_SERVICE_SID", "")
+}
+
+func getTwilioPhoneNumber() string {
+	return getEnv("TWILIO_PHONE_NUMBER", "")
+}
+
+func getTwilioAuth() (string, string) {
+	username := getTwilioApiKeySID()
+	password := getTwilioApiKeySecret()
+	if username == "" {
+		username = getTwilioAccountSID()
+		password = getTwilioAuthToken()
+	}
+	return username, password
+}
 
 type OTPState struct {
 	SentAt time.Time
@@ -110,7 +139,7 @@ func CheckRateLimit(identifier string) error {
 
 // SendTwilioVerify sends a verification SMS using Twilio Verify API
 func SendTwilioVerify(to string) error {
-	apiURL := fmt.Sprintf("https://verify.twilio.com/v2/Services/%s/Verifications", twilioServiceSID)
+	apiURL := fmt.Sprintf("https://verify.twilio.com/v2/Services/%s/Verifications", getTwilioServiceSID())
 	data := url.Values{}
 	data.Set("To", to)
 	data.Set("Channel", "sms")
@@ -120,7 +149,8 @@ func SendTwilioVerify(to string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(twilioAccountSID, twilioAuthToken)
+	u, p := getTwilioAuth()
+	req.SetBasicAuth(u, p)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -142,23 +172,24 @@ func SendTwilioVerify(to string) error {
 
 // SendTwilioSMS sends a custom SMS message using Twilio Programmable SMS API
 func SendTwilioSMS(to, body string) error {
-	if twilioAccountSID == "" || twilioAuthToken == "" {
+	u, p := getTwilioAuth()
+	if u == "" || p == "" {
 		fmt.Printf("[MOCK SMS] Would send to %s: %s\n", to, body)
 		return nil
 	}
 
-	if twilioPhoneNumber == "" && twilioServiceSID == "" {
+	if getTwilioPhoneNumber() == "" && getTwilioServiceSID() == "" {
 		fmt.Printf("[MOCK SMS] Would send to %s: %s\n", to, body)
 		return nil
 	}
 
-	apiURL := fmt.Sprintf("https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json", twilioAccountSID)
+	apiURL := fmt.Sprintf("https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json", getTwilioAccountSID())
 	data := url.Values{}
 	data.Set("To", to)
-	if twilioPhoneNumber != "" {
-		data.Set("From", twilioPhoneNumber)
+	if getTwilioPhoneNumber() != "" {
+		data.Set("From", getTwilioPhoneNumber())
 	} else {
-		data.Set("MessagingServiceSid", twilioServiceSID)
+		data.Set("MessagingServiceSid", getTwilioServiceSID())
 	}
 	data.Set("Body", body)
 
@@ -167,7 +198,7 @@ func SendTwilioSMS(to, body string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(twilioAccountSID, twilioAuthToken)
+	req.SetBasicAuth(u, p)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -189,7 +220,7 @@ func SendTwilioSMS(to, body string) error {
 
 // CheckTwilioVerify checks a verification code using Twilio Verify API
 func CheckTwilioVerify(to, code string) error {
-	apiURL := fmt.Sprintf("https://verify.twilio.com/v2/Services/%s/VerificationCheck", twilioServiceSID)
+	apiURL := fmt.Sprintf("https://verify.twilio.com/v2/Services/%s/VerificationCheck", getTwilioServiceSID())
 	data := url.Values{}
 	data.Set("To", to)
 	data.Set("Code", code)
@@ -199,7 +230,8 @@ func CheckTwilioVerify(to, code string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(twilioAccountSID, twilioAuthToken)
+	u, p := getTwilioAuth()
+	req.SetBasicAuth(u, p)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)

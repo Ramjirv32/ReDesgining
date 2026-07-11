@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import {
+  ArrowLeft,
   Crosshair,
   Eye,
   Redo2,
@@ -20,12 +21,14 @@ import { useLayoutStore } from "../store/layoutStore";
 interface Props {
   onPreview: () => void;
   onSave: () => void;
+  onBack?: () => void;
   saving?: boolean;
 }
 
 export function Toolbar({
   onPreview,
   onSave,
+  onBack,
   saving,
 }: Props) {
   const name = useLayoutStore((s) => s.layout.name);
@@ -44,6 +47,14 @@ export function Toolbar({
 
   return (
     <div className="flex h-12 items-center gap-2 border-b border-border bg-background px-3">
+      {onBack && (
+        <>
+          <Button variant="ghost" size="sm" onClick={onBack} className="text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="mr-1 h-4 w-4" /> Back
+          </Button>
+          <Separator orientation="vertical" className="h-6" />
+        </>
+      )}
       <Input
         value={name}
         onChange={(e) => setName(e.target.value)}

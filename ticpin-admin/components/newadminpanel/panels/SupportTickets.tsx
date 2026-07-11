@@ -44,6 +44,7 @@ export default function SupportTicketsPanel() {
     setLoading(true);
     try {
       const response = await newAdminApi.listChatSessions({
+        search: appliedFilters.search || undefined,
         category: appliedFilters.category === 'all' ? undefined : appliedFilters.category,
         userType: appliedFilters.userType === 'all' ? undefined : appliedFilters.userType,
         dateFilter: appliedFilters.dateFilter === 'all' ? undefined : appliedFilters.dateFilter,

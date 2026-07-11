@@ -62,11 +62,11 @@ export default function DynamicOffersPanel() {
     try {
       let data: AdminListing[] = [];
       if (appliesTo === 'event') {
-        data = (await newAdminApi.listEvents(1, 300, '')).data;
+        data = (await newAdminApi.listEvents(1, 100, '')).data;
       } else if (appliesTo === 'play') {
-        data = (await newAdminApi.listPlays(1, 300, '')).data;
+        data = (await newAdminApi.listPlays(1, 100, '')).data;
       } else if (appliesTo === 'dining') {
-        data = (await newAdminApi.listDinings(1, 300, '')).data;
+        data = (await newAdminApi.listDinings(1, 100, '')).data;
       }
       setListings(data || []);
     } catch (err) {

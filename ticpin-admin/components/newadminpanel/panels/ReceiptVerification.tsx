@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   FileText, Loader2, RefreshCw, Search, CheckCircle, Clock,
-  ShieldAlert, DollarSign, MapPin, ExternalLink, Check, SlidersHorizontal
+  ShieldAlert, DollarSign, MapPin, ExternalLink, Check
 } from 'lucide-react';
 import { newAdminApi } from '@/lib/api/admin';
 
@@ -131,8 +131,6 @@ export default function ReceiptVerificationPanel() {
     .filter(b => b.receipt_verification_status === 'approved')
     .reduce((s, b) => s + (b.total_payable || 0), 0);
 
-  const selectedItemName = items.find(i => i.id === selectedItemId)?.name || '';
-
   // Dynamic PDF links based on current category + booking id
   const receiptUrl = (bookingId: string) =>
     `${BACKEND_URL}/api/admin/receipt-verification/receipt/${category}/${bookingId}`;
@@ -140,10 +138,10 @@ export default function ReceiptVerificationPanel() {
     `${BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}`;
 
   return (
-    <div className="flex h-full flex-col bg-[#eef3f6] font-sans text-[#2a3e4b] w-full overflow-y-auto">
+    <div className="flex h-full flex-col bg-[#eef3f6] font-sans text-[#2a3e4b] w-full">
 
       {/* Header */}
-      <div className="border-b border-[#b8c7d0] bg-[#264755] px-5 py-4 text-white shadow-sm flex items-center justify-between shrink-0">
+      <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm flex items-center justify-between shrink-0">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">Receipt Verification Pipeline</h1>
           <p className="text-slate-300 text-xs mt-1">
@@ -153,39 +151,39 @@ export default function ReceiptVerificationPanel() {
         <button
           onClick={fetchBookings}
           disabled={!selectedItemId || loadingBookings}
-          className="inline-flex h-9 items-center justify-center rounded-sm bg-[#3a5d6e] px-4 text-xs font-semibold text-white hover:bg-[#43697c] transition gap-1.5 disabled:opacity-50"
+          className="inline-flex h-12 items-center justify-center rounded-sm bg-[#3a5d6e] px-4 text-sm font-semibold text-white hover:bg-[#43697c] transition gap-1.5 disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingBookings ? 'animate-spin' : ''}`} />
           Refresh
         </button>
       </div>
 
-      <div className="bg-[#eef3f6] flex-1 space-y-0">
+      <div className="border-x border-b border-[#d5dee5] bg-[#eef3f6] p-5 flex-1 space-y-5">
 
         {/* Alerts */}
         {message && (
-          <div className="flex items-center gap-2 bg-emerald-50 border-b border-emerald-200 text-emerald-800 px-5 py-3 text-xs font-semibold">
+          <div className="flex items-center gap-2 rounded-sm border border-[#b9dfcc] bg-[#f1faf4] px-4 py-3 text-sm text-[#256245]">
             <CheckCircle className="w-4 h-4 shrink-0" />
             {message}
           </div>
         )}
         {error && (
-          <div className="flex items-center gap-2 bg-red-50 border-b border-red-200 text-red-800 px-5 py-3 text-xs font-semibold">
+          <div className="flex items-center gap-2 rounded-sm border border-[#efc6c6] bg-[#fff5f5] px-4 py-3 text-sm text-[#af4242]">
             <ShieldAlert className="w-4 h-4 shrink-0" />
             {error}
           </div>
         )}
 
         {/* ── ALL FILTERS IN ONE BAR ── */}
-        <div className="border-b border-[#d9e1e6] bg-white px-5 py-3">
+        <div className="rounded-md border border-[#d9e1e6] bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-3">
             {/* Category Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#728994]">Category:</span>
+              <span className="text-sm font-semibold text-[#455d69]">Category</span>
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value as Category)}
-                className="h-10 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263]"
+                className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
               >
                 <option value="events">Events</option>
                 <option value="dining">Dining</option>
@@ -196,12 +194,12 @@ export default function ReceiptVerificationPanel() {
 
             {/* Listing Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#728994]">Listing:</span>
+              <span className="text-sm font-semibold text-[#455d69]">Listing</span>
               <select
                 value={selectedItemId}
                 onChange={e => setSelectedItemId(e.target.value)}
                 disabled={loadingItems || items.length === 0}
-                className="h-10 min-w-[200px] rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263] disabled:opacity-60"
+                className="h-12 min-w-[220px] rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263] disabled:opacity-60"
               >
                 {items.length === 0
                   ? <option value="">No listings found</option>
@@ -216,23 +214,23 @@ export default function ReceiptVerificationPanel() {
 
             {/* Search */}
             <div className="relative min-w-[200px] flex-1">
-              <Search className="absolute left-3 top-3 w-4 h-4 text-[#8a9ca5]" />
+              <Search className="absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-[#7f96a2]" />
               <input
                 type="text"
                 placeholder="Search ID, name, email or phone..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="h-10 w-full rounded-sm border border-[#d4dbe0] pl-9 pr-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263] bg-white placeholder:text-[#a0b1ba]"
+                className="h-12 w-full rounded-sm border border-[#d4dbe0] pl-10 pr-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263] bg-white placeholder:text-[#a0b1ba]"
               />
             </div>
 
             {/* Status Filter */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#728994]">Status:</span>
+              <span className="text-sm font-semibold text-[#455d69]">Status</span>
               <select
                 value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value as any)}
-                className="h-10 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263]"
+                onChange={e => setStatusFilter(e.target.value as 'all' | 'pending' | 'approved')}
+                className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
               >
                 <option value="all">All Statuses</option>
                 <option value="pending">Pending Only</option>
@@ -242,11 +240,11 @@ export default function ReceiptVerificationPanel() {
 
             {/* Supply State Filter */}
             <div className="flex items-center gap-2">
-              <MapPin className="w-3.5 h-3.5 text-[#8a9ca5]" />
+              <MapPin className="w-4 h-4 text-[#7f96a2]" />
               <select
                 value={stateFilter}
                 onChange={e => setStateFilter(e.target.value)}
-                className="h-10 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263]"
+                className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
               >
                 <option value="all">All Supply States</option>
                 {uniqueStates.map(s => <option key={s} value={s}>{s}</option>)}
@@ -255,11 +253,11 @@ export default function ReceiptVerificationPanel() {
 
             {/* Limit */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#728994]">Show:</span>
+              <span className="text-sm font-semibold text-[#455d69]">Show</span>
               <select
                 value={limitFilter}
                 onChange={e => setLimitFilter(Number(e.target.value))}
-                className="h-10 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#1f3644] outline-none focus:border-[#2b5263]"
+                className="h-12 rounded-sm border border-[#d4dbe0] bg-white px-4 text-sm text-[#1f3644] outline-none transition focus:border-[#2b5263]"
               >
                 <option value={20}>Top 20</option>
                 <option value={50}>Top 50</option>
@@ -268,7 +266,7 @@ export default function ReceiptVerificationPanel() {
               </select>
             </div>
 
-            <div className="text-xs text-[#506774] font-semibold bg-[#eef3f6] px-3 py-2 rounded-sm border border-[#d4dbe0] ml-auto whitespace-nowrap">
+            <div className="text-sm text-[#455d69] bg-[#eef3f6] px-3 py-2 rounded-sm border border-[#d4dbe0] ml-auto whitespace-nowrap">
               {filteredBookings.length} / {totalCount} shown
             </div>
           </div>
@@ -276,7 +274,7 @@ export default function ReceiptVerificationPanel() {
 
         {/* Stats Row */}
         {selectedItemId && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-[#d5dee5]">
+          <div className="grid grid-cols-2 lg:grid-cols-4 overflow-hidden rounded-sm border border-[#d3dde4] bg-white shadow-sm">
             {[
               { label: 'Total Bookings', value: String(totalCount), icon: FileText, color: 'text-[#264755]', bg: 'bg-[#eef3f6]' },
               { label: 'Pending Approval', value: String(pendingCount), icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50' },
@@ -287,8 +285,8 @@ export default function ReceiptVerificationPanel() {
               return (
                 <div key={stat.label} className={`bg-white px-5 py-4 flex items-center justify-between ${i < 3 ? 'border-r border-[#d5dee5]' : ''}`}>
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8aa0ad]">{stat.label}</p>
-                    <p className={`text-2xl font-black mt-0.5 ${stat.color}`}>{stat.value}</p>
+                    <p className="text-xs font-semibold text-[#7b8f9c]">{stat.label}</p>
+                    <p className={`text-xl font-semibold mt-0.5 ${stat.color}`}>{stat.value}</p>
                   </div>
                   <div className={`p-2.5 ${stat.bg} rounded-sm border border-[#dbe5eb]`}>
                     <Icon className={`w-5 h-5 ${stat.color}`} />
@@ -301,32 +299,33 @@ export default function ReceiptVerificationPanel() {
 
         {/* Table */}
         {!selectedItemId ? (
-          <div className="bg-white p-16 text-center text-xs font-semibold text-[#8aa0ad] border-t border-[#d5dee5]">
+          <div className="overflow-hidden rounded-sm border border-[#d3dde4] bg-white p-16 text-center text-sm text-[#657c88] shadow-sm">
             Select a category and listing above to load bookings.
           </div>
         ) : loadingBookings ? (
-          <div className="bg-white p-16 flex justify-center items-center border-t border-[#d5dee5]">
+          <div className="overflow-hidden rounded-sm border border-[#d3dde4] bg-white p-16 flex justify-center items-center shadow-sm">
             <Loader2 className="w-8 h-8 animate-spin text-[#264755]" />
           </div>
         ) : (
-          <div className="overflow-x-auto bg-white">
+          <div className="overflow-hidden rounded-sm border border-[#d3dde4] bg-white shadow-sm">
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
-              <thead className="bg-[#264755] text-[10px] font-bold uppercase tracking-wider text-white">
-                <tr>
-                  <th className="px-4 py-3 whitespace-nowrap w-8">#</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Booking / User</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Contact</th>
-                  <th className="px-4 py-3 whitespace-nowrap">GST Breakdown</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Total Payable</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Supply State</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status</th>
-                  <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
+              <thead className="bg-[#fbfcfd] text-[#213844]">
+                <tr className="border-b border-[#e2e8ec]">
+                  <th className="px-3 py-4 whitespace-nowrap w-8 font-semibold">#</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">Booking / User</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">Contact</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">GST Breakdown</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">Total Payable</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">Supply State</th>
+                  <th className="px-3 py-4 whitespace-nowrap font-semibold">Status</th>
+                  <th className="px-3 py-4 whitespace-nowrap text-right font-semibold">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#edf1f4] bg-white text-[#2f4350]">
+              <tbody className="bg-white text-[#405864]">
                 {filteredBookings.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-xs font-semibold text-[#8aa0ad]">
+                    <td colSpan={8} className="px-4 py-14 text-center text-sm text-[#657c88]">
                       No bookings matched the current filters.
                     </td>
                   </tr>
@@ -336,28 +335,28 @@ export default function ReceiptVerificationPanel() {
                   const rUrl = receiptUrl(b.id);
                   const iUrl = invoiceUrl(b.id);
                   return (
-                    <tr key={b.id} className="hover:bg-[#f8fafb] transition-colors">
+                    <tr key={b.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors">
                       {/* S.No */}
-                      <td className="px-4 py-3 text-[11px] font-bold text-[#8aa0ad]">{idx + 1}</td>
+                      <td className="px-3 py-4 text-[#24404d]">{idx + 1}</td>
 
                       {/* Booking / User */}
-                      <td className="px-4 py-3">
-                        <p className="font-mono text-[10px] font-bold text-[#8aa0ad] uppercase tracking-wide">{b.booking_id}</p>
-                        <p className="font-bold text-[12px] text-[#1f3644] mt-0.5 leading-tight">{b.user_name}</p>
-                        <p className="text-[10px] text-[#9ab0bb] mt-0.5">
+                      <td className="px-3 py-4">
+                        <p className="text-xs text-[#7b8f9c]">{b.booking_id}</p>
+                        <p className="font-semibold text-[#23404d] mt-1 leading-tight">{b.user_name}</p>
+                        <p className="text-xs text-[#7b8f9c] mt-1">
                           {new Date(b.booked_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                         </p>
                       </td>
 
                       {/* Contact */}
-                      <td className="px-4 py-3">
-                        <p className="text-[11px] font-semibold text-[#445f6f] truncate max-w-[170px]">{b.user_email}</p>
-                        <p className="text-[10px] text-[#9ab0bb] mt-0.5">{b.user_phone}</p>
+                      <td className="px-3 py-4">
+                        <p className="text-[#405864] truncate max-w-[190px]">{b.user_email}</p>
+                        <p className="text-xs text-[#7b8f9c] mt-1">{b.user_phone}</p>
                       </td>
 
                       {/* GST Breakdown */}
-                      <td className="px-4 py-3">
-                        <div className="text-[10px] font-semibold text-[#6b8694] space-y-0.5 min-w-[130px]">
+                      <td className="px-3 py-4">
+                        <div className="text-xs text-[#657c88] space-y-1 min-w-[140px]">
                           <div className="flex justify-between gap-3"><span>Base:</span><span className="text-[#213844]">₹{(b.ticket_price || b.order_amount || 0).toFixed(2)}</span></div>
                           <div className="flex justify-between gap-3"><span>Platform (6%):</span><span className="text-[#213844]">₹{b.platform_fee?.toFixed(2)}</span></div>
                           <div className="flex justify-between gap-3"><span>CGST+SGST:</span><span className="text-[#213844]">₹{((b.cgst||0)+(b.sgst||0)).toFixed(2)}</span></div>
@@ -366,28 +365,28 @@ export default function ReceiptVerificationPanel() {
                       </td>
 
                       {/* Total Payable */}
-                      <td className="px-4 py-3">
-                        <span className="font-black text-[13px] text-[#213844]">₹{b.total_payable?.toFixed(2)}</span>
-                        <p className="text-[10px] text-[#9ab0bb] mt-0.5">GST: ₹{b.total_gst?.toFixed(2)}</p>
+                      <td className="px-3 py-4">
+                        <span className="font-semibold text-[#23404d]">₹{b.total_payable?.toFixed(2)}</span>
+                        <p className="text-xs text-[#7b8f9c] mt-1">GST: ₹{b.total_gst?.toFixed(2)}</p>
                       </td>
 
                       {/* Supply State */}
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-sm text-[10px] font-black uppercase bg-[#e1edf4] text-[#1b6b93]">
+                      <td className="px-3 py-4">
+                        <span className="inline-flex items-center gap-1 rounded-sm bg-[#e1edf4] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#1b6b93]">
                           <MapPin className="w-2.5 h-2.5" />
                           {b.organizer_state || 'N/A'}
                         </span>
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-4">
                         {isApproved ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[10px] font-black uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 rounded-sm bg-[#eef9f0] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#1d8a43]">
                             <Check className="w-3 h-3" />
                             Verified
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[10px] font-black uppercase bg-amber-50 text-amber-700 border border-amber-200">
+                          <span className="inline-flex items-center gap-1 rounded-sm bg-[#fffbf0] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#b38f36]">
                             <Clock className="w-3 h-3" />
                             Pending
                           </span>
@@ -395,13 +394,13 @@ export default function ReceiptVerificationPanel() {
                       </td>
 
                       {/* Actions — compact pill buttons matching reference design */}
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-4">
                         <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                           <a
                             href={rUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex h-7 items-center gap-1 rounded border border-[#c8d5dd] bg-white px-2.5 text-[10px] font-bold text-[#3a5a6e] hover:bg-[#eef3f6] hover:border-[#3a5a6e] transition-colors whitespace-nowrap shadow-sm"
+                            className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#506774] hover:bg-[#f6f9fb] transition-colors whitespace-nowrap"
                           >
                             <FileText className="w-3 h-3" />
                             Receipt
@@ -411,14 +410,14 @@ export default function ReceiptVerificationPanel() {
                             href={iUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex h-7 items-center gap-1 rounded border border-[#c8d5dd] bg-white px-2.5 text-[10px] font-bold text-[#3a5a6e] hover:bg-[#eef3f6] hover:border-[#3a5a6e] transition-colors whitespace-nowrap shadow-sm"
+                            className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#d4dbe0] bg-white px-3 text-xs font-semibold text-[#506774] hover:bg-[#f6f9fb] transition-colors whitespace-nowrap"
                           >
                             <FileText className="w-3 h-3" />
                             Invoice
                             <ExternalLink className="w-2.5 h-2.5 opacity-50" />
                           </a>
                           {isApproved ? (
-                            <span className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
+                            <span className="inline-flex h-9 items-center gap-1 rounded-sm bg-[#eef9f0] px-3 text-xs font-semibold text-[#1d8a43] whitespace-nowrap">
                               <Check className="w-3 h-3" />
                               Dispatched
                             </span>
@@ -426,7 +425,7 @@ export default function ReceiptVerificationPanel() {
                             <button
                               onClick={() => handleApprove(b.id)}
                               disabled={actionLoading !== null}
-                              className="inline-flex h-7 items-center gap-1 rounded bg-[#17a84d] hover:bg-[#129441] active:bg-[#0f7a38] disabled:opacity-60 px-3 text-[10px] font-bold text-white transition-colors whitespace-nowrap shadow-sm"
+                              className="inline-flex h-9 items-center gap-1 rounded-sm bg-[#0bb35f] hover:bg-[#0a9d54] disabled:opacity-60 px-3 text-xs font-semibold text-white transition-colors whitespace-nowrap"
                             >
                               {isProcessing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                               {isProcessing ? 'Processing...' : '✓ Approve & Send'}
@@ -439,6 +438,7 @@ export default function ReceiptVerificationPanel() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         )}
 

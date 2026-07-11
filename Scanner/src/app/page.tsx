@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import jsQR from "jsqr";
 import {
   Camera,
   Check,
@@ -53,62 +54,6 @@ interface ScannedTicket {
   verified_day?: string;
 }
 
-// Initial Simulated Booking Database
-const MOCK_DATABASE: Record<string, ScannedTicket> = {
-  "T-1001": {
-    id: "T-1001",
-    userName: "Aakash Mehta",
-    userPhone: "+91 98765 43210",
-    eventName: "The Ocean Symphony Concert",
-    venueName: "Nesco Center, Hall 4, Mumbai",
-    date: "15 Jun 2026",
-    time: "08:30 PM - 11:30 PM",
-    category: "VIP Diamond Pass",
-    quantity: 2,
-    status: "confirmed",
-    price: 7000
-  },
-  "T-1002": {
-    id: "T-1002",
-    userName: "Karan Johar",
-    userPhone: "+91 98200 11223",
-    eventName: "Sunset House DJ Party",
-    venueName: "Opa Bar & Cafe, Mumbai",
-    date: "15 Jun 2026",
-    time: "06:00 PM - 10:00 PM",
-    category: "General Entry",
-    quantity: 1,
-    status: "checked_in",
-    checkInTime: "09:35 PM",
-    price: 1200
-  },
-  "T-1003": {
-    id: "T-1003",
-    userName: "Preeti Sen",
-    userPhone: "+91 99300 44556",
-    eventName: "Global Comedy Standup Festival",
-    venueName: "Canvas Comedy Club, Pune",
-    date: "16 Jun 2026",
-    time: "07:00 PM - 09:00 PM",
-    category: "Front Row Seat",
-    quantity: 1,
-    status: "cancelled",
-    price: 1500
-  },
-  "T-1004": {
-    id: "T-1004",
-    userName: "Rahul Roy",
-    userPhone: "+91 91234 56789",
-    eventName: "Sunset House DJ Party",
-    venueName: "Opa Bar & Cafe, Mumbai",
-    date: "15 Jun 2026",
-    time: "06:00 PM - 10:00 PM",
-    category: "VIP Deck Pass",
-    quantity: 3,
-    status: "confirmed",
-    price: 4500
-  }
-};
 
 
 export default function TicketScannerPage() {
@@ -180,11 +125,11 @@ export default function TicketScannerPage() {
   const [sheetStatus, setSheetStatus] = useState<"valid" | "already_checked_in" | "already_checked_out" | "cancelled" | "success">("valid");
   const [isRescanning, setIsRescanning] = useState(false);
 
-  // Session stats state (Home Tab)
+  // Session stats state — initialised to zeros; populated from backend on login
   const [stats, setStats] = useState({
-    totalCheckedIn: 18,
-    totalBooked: 150,
-    cancelledTickets: 3
+    totalCheckedIn: 0,
+    totalBooked: 0,
+    cancelledTickets: 0
   });
   const [recentScans, setRecentScans] = useState<Array<{
     id: string;
@@ -192,12 +137,7 @@ export default function TicketScannerPage() {
     category: string;
     time: string;
     status: "success" | "duplicate" | "cancelled";
-  }>>([
-    { id: "T-1002", userName: "Karan Johar", category: "General Entry", time: "09:35 PM", status: "duplicate" },
-    { id: "T-8890", userName: "Neha Sharma", category: "VIP Pass", time: "09:20 PM", status: "success" },
-    { id: "T-7761", userName: "Amit Patel", category: "General Entry", time: "09:12 PM", status: "success" },
-    { id: "T-2234", userName: "Vikram Malhotra", category: "VIP Pass", time: "08:58 PM", status: "success" }
-  ]);
+  }>>([]);
 
   // Audio Synthesizer Beeps
   const playSound = (type: "success" | "error" | "info") => {
@@ -572,33 +512,8 @@ export default function TicketScannerPage() {
     }
   };
 
-  // Load jsQR library from CDN dynamically
-  const [jsQRLoaded, setJsQRLoaded] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    // Check if script is already present
-    if ((window as any).jsQR) {
-      setJsQRLoaded(true);
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
-    script.async = true;
-    script.onload = () => {
-      setJsQRLoaded(true);
-      console.log("jsQR loaded successfully from CDN");
-    };
-    script.onerror = () => {
-      setScannerError("Failed to load QR scanner library. Using manual mode.");
-    };
-    document.body.appendChild(script);
-
-    return () => {
-      // Clean up script if desired, though leaving it is fine
-    };
-  }, []);
+  // jsQR is bundled locally — always available
+  const jsQRLoaded = true;
 
   // Initialize camera stream
   const startCamera = async () => {
@@ -696,15 +611,12 @@ export default function TicketScannerPage() {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const jsQR = (window as any).jsQR;
-
-          if (jsQR) {
+          if (jsQRLoaded) {
             const code = jsQR(imageData.data, imageData.width, imageData.height, {
               inversionAttempts: "dontInvert"
             });
 
             if (code && code.data) {
-              console.log("QR Code Scanned:", code.data);
               handleScannedCode(code.data);
               return; // Stop scan frame loop once ticket is detected
             }
@@ -778,29 +690,11 @@ export default function TicketScannerPage() {
       startCamera();
       return;
     } catch (err) {
-      console.warn("Backend unavailable, falling back to mock database.", err);
-    }
-
-    // 2. Mock Database / Simulation Fallback
-    const mockTicket = MOCK_DATABASE[ticketId];
-    if (mockTicket) {
-      triggerBottomSheet(mockTicket);
-    } else {
-      // Generate a dynamic mock ticket on-the-fly for any custom scanned QR/ID to allow testing
-      const generatedTicket: ScannedTicket = {
-        id: ticketId,
-        userName: "Guest " + Math.floor(Math.random() * 900 + 100),
-        userPhone: "+91 98*** **" + Math.floor(Math.random() * 90 + 10),
-        eventName: "The Ocean Symphony Concert",
-        venueName: "Nesco Center, Hall 4, Mumbai",
-        date: "15 Jun 2026",
-        time: "08:30 PM - 11:30 PM",
-        category: "General Pass",
-        quantity: 1,
-        status: "confirmed",
-        price: 2500
-      };
-      triggerBottomSheet(generatedTicket);
+      console.warn("Backend request failed:", err);
+      setScannerError("Could not reach server. Please check your connection and try again.");
+      playSound("error");
+      setVerifying(false);
+      startCamera();
     }
   };
 
@@ -847,7 +741,7 @@ export default function TicketScannerPage() {
       if (response.ok) {
         const data = await response.json().catch(() => ({}));
         const verified = data.verified || {};
-        const nextTicket: ScannedTicket = {
+        setScannedTicket({
           ...scannedTicket,
           status: "checked_in",
           verified_status: verified.status || "checked_in",
@@ -855,10 +749,7 @@ export default function TicketScannerPage() {
           check_in_time_str: verified.checkInTimeStr || verified.check_in_time_str || currentTimeString,
           verified_gate: verified.gate || scannedTicket.verified_gate || "",
           verified_day: verified.day || scannedTicket.verified_day || ""
-        };
-        MOCK_DATABASE[scannedTicket.id] = nextTicket;
-        setScannedTicket(nextTicket);
-        console.log("Database checked in successfully via backend");
+        });
         fetchActiveEvent();
       } else {
         const data = await response.json().catch(() => ({}));
@@ -868,15 +759,11 @@ export default function TicketScannerPage() {
         return;
       }
     } catch (err) {
-      console.warn("Backend check-in request failed, updating local state only.", err);
-      MOCK_DATABASE[scannedTicket.id] = {
-        ...scannedTicket,
-        status: "checked_in",
-        verified_status: "checked_in",
-        checkInTime: currentTimeString,
-        check_in_time_str: currentTimeString
-      };
-      setScannedTicket(MOCK_DATABASE[scannedTicket.id]);
+      console.warn("Backend check-in request failed:", err);
+      setScannerError("Could not reach server. Please check your connection and try again.");
+      playSound("error");
+      setCheckingIn(false);
+      return;
     }
 
     setStats(prev => ({
@@ -920,7 +807,7 @@ export default function TicketScannerPage() {
       if (response.ok) {
         const data = await response.json().catch(() => ({}));
         const verified = data.verified || {};
-        const nextTicket: ScannedTicket = {
+        setScannedTicket({
           ...scannedTicket,
           status: "checked_out",
           verified_status: verified.status || "checked_out",
@@ -931,10 +818,7 @@ export default function TicketScannerPage() {
           }).toUpperCase(),
           verified_gate: verified.gate || scannedTicket.verified_gate || "",
           verified_day: verified.day || scannedTicket.verified_day || ""
-        };
-        MOCK_DATABASE[scannedTicket.id] = nextTicket;
-        setScannedTicket(nextTicket);
-        console.log("Database checked out successfully via backend");
+        });
         fetchActiveEvent();
       } else {
         const data = await response.json().catch(() => ({}));
@@ -944,18 +828,11 @@ export default function TicketScannerPage() {
         return;
       }
     } catch (err) {
-      console.warn("Backend check-out request failed, updating local state only.", err);
-      MOCK_DATABASE[scannedTicket.id] = {
-        ...scannedTicket,
-        status: "checked_out",
-        verified_status: "checked_out",
-        check_out_time_str: new Date().toLocaleTimeString("en-IN", {
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true
-        }).toUpperCase()
-      };
-      setScannedTicket(MOCK_DATABASE[scannedTicket.id]);
+      console.warn("Backend check-out request failed:", err);
+      setScannerError("Could not reach server. Please check your connection and try again.");
+      playSound("error");
+      setCheckingIn(false);
+      return;
     }
 
     setStats(prev => ({
@@ -980,33 +857,12 @@ export default function TicketScannerPage() {
     }
   };
 
-  // Reset Session Helper
+  // Reset Session Helper — refetches live stats from backend
   const handleResetSession = () => {
     if (confirm("Are you sure you want to reset the scanner statistics for this session?")) {
-      // Revert MOCK_DATABASE tickets to booked state
-      Object.keys(MOCK_DATABASE).forEach(key => {
-        if (MOCK_DATABASE[key].status === "checked_in" && key !== "T-1002") {
-          MOCK_DATABASE[key].status = "confirmed";
-          delete MOCK_DATABASE[key].checkInTime;
-        }
-      });
-
-      // Keep T-1002 as checked_in for demo
-      MOCK_DATABASE["T-1002"].status = "checked_in";
-      MOCK_DATABASE["T-1002"].checkInTime = "09:35 PM";
-
-      setStats({
-        totalCheckedIn: 18,
-        totalBooked: 150,
-        cancelledTickets: 3
-      });
-
-      setRecentScans([
-        { id: "T-1002", userName: "Karan Johar", category: "General Entry", time: "09:35 PM", status: "duplicate" }
-      ]);
-
+      fetchActiveEvent();
+      setRecentScans([]);
       playSound("info");
-      alert("Scanner session statistics reset successfully.");
     }
   };
 

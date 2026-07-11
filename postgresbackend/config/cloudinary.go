@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/cloudinary/cloudinary-go/v2"
@@ -132,7 +133,7 @@ func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, 
 		Folder:       "agreement_docs",
 		ResourceType: "raw",
 		Type:         "authenticated",
-		PublicID:     fmt.Sprintf("agreement_%s_%s", organizerID, category),
+		PublicID:     fmt.Sprintf("agreement_%s_%s.pdf", organizerID, category),
 		Overwrite:    &overwrite,
 	}
 
@@ -144,10 +145,38 @@ func UploadAgreementPDF(pdfBytes []byte, organizerID, category string) (string, 
 	return result.PublicID, nil
 }
 
+func normalizeAgreementAssetRef(assetRef string) string {
+	ref := strings.TrimSpace(assetRef)
+	if ref == "" {
+		return ref
+	}
+
+	if strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
+		if idx := strings.Index(ref, "agreement_docs/"); idx != -1 {
+			ref = ref[idx:]
+		}
+		if qIdx := strings.Index(ref, "?"); qIdx != -1 {
+			ref = ref[:qIdx]
+		}
+	}
+
+	ref = strings.TrimPrefix(ref, "/")
+	if ref != "" && !strings.HasSuffix(strings.ToLower(ref), ".pdf") {
+		ref += ".pdf"
+	}
+
+	return ref
+}
+
 // GenerateSignedAgreementURL generates a time-limited signed URL for viewing an agreement PDF
 func GenerateSignedAgreementURL(publicID string, expiresInMinutes int) (string, error) {
 	if expiresInMinutes <= 0 || expiresInMinutes > 60 {
 		expiresInMinutes = 5 // Default to 5 minutes
+	}
+
+	publicID = normalizeAgreementAssetRef(publicID)
+	if publicID == "" {
+		return "", fmt.Errorf("agreement asset reference is empty")
 	}
 
 	file, err := CloudinaryClient.File(publicID)
@@ -165,5 +194,3 @@ func GenerateSignedAgreementURL(publicID string, expiresInMinutes int) (string, 
 
 	return url, nil
 }
-
-

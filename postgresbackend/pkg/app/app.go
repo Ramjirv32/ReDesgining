@@ -12,6 +12,7 @@ import (
 	"ticpin-backend/middleware"
 
 	"ticpin-backend/models"
+	dbindex "ticpin-backend/pkg/dbindex"
 	adminroutes "ticpin-backend/routes/admin"
 	"ticpin-backend/routes/auth"
 	bookingroutes "ticpin-backend/routes/booking"
@@ -262,7 +263,7 @@ func InitApp() *fiber.App {
 	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
 	corsOrigins := os.Getenv("CORS_ORIGINS")
 	if corsOrigins == "" {
-		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app"
+		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev"
 	}
 	allowedOriginList := strings.Split(corsOrigins, ",")
 	for i, origin := range allowedOriginList {
@@ -280,6 +281,24 @@ func InitApp() *fiber.App {
 		// Allow health checks to pass without Origin
 		if c.Path() == "/health" || c.Path() == "/api/health" {
 			return c.Next()
+		}
+
+		// Allow public GET requests to listings to bypass CORS origin validation
+		if c.Method() == "GET" {
+			path := c.Path()
+			if strings.HasPrefix(path, "/api/events") ||
+				strings.HasPrefix(path, "/api/play") ||
+				strings.HasPrefix(path, "/api/dining") ||
+				strings.HasPrefix(path, "/api/mobile") ||
+				strings.HasPrefix(path, "/api/bookings/public/") ||
+				strings.HasPrefix(path, "/api/coupons/") ||
+				strings.HasPrefix(path, "/api/profiles/check-email") ||
+				strings.HasPrefix(path, "/api/profiles/lookup-public") ||
+				strings.HasPrefix(path, "/api/organizer/check-email") ||
+				strings.HasPrefix(path, "/api/pass/check-email") ||
+				strings.HasPrefix(path, "/api/chat/questions") {
+				return c.Next()
+			}
 		}
 
 		origin := c.Get("Origin")
@@ -383,6 +402,7 @@ func InitApp() *fiber.App {
 	mobileroutes.RegisterMobileRoutes(app)
 
 	newadminroutes.NewAdminRoutes(app)
+	dbindex.RunIndexes()
 	adminroutes.AdminRoutes(app)
 	bookingroutes.BookingRoutes(app)
 	paymentroutes.PaymentRoutes(app)

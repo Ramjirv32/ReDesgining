@@ -1,10 +1,15 @@
 package mobile
 
 import (
+	"crypto/rand"
 	"fmt"
-	"time"
+	"math/big"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // GetBookingHistory retrieves all bookings for a user formatted for mobile
@@ -17,7 +22,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
+	err := config.DB.Preload("Tickets").Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
 	if err == nil && len(events) > 0 {
 		// Collect unique event IDs
 		eventIDs := make([]string, 0, len(events))
@@ -44,6 +49,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 			eventImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
+			eventDate := b.BookedAt // fallback to booking date
 			if event, ok := eventMap[b.EventID]; ok {
 				if event.LandscapeImageURL != "" {
 					eventImageUrl = event.LandscapeImageURL
@@ -52,6 +58,16 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				}
 				venueAddress = event.VenueAddress
 				googleMapLink = event.GoogleMapLink
+				eventDate = event.Date // Use event date instead of booking date
+			}
+
+			// Format tickets for mobile response
+			tickets := make([]map[string]interface{}, len(b.Tickets))
+			for i, t := range b.Tickets {
+				tickets[i] = map[string]interface{}{
+					"category": t.Category,
+					"quantity": t.Quantity,
+				}
 			}
 
 			allBookings = append(allBookings, map[string]interface{}{
@@ -62,7 +78,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				"order_amount":    b.OrderAmount,
 				"grand_total":     b.GrandTotal,
 				"status":          b.Status,
-				"date":            b.BookedAt.Format("2006-01-02"),
+				"date":            eventDate.Format("2006-01-02"),
 				"booked_at":       b.BookedAt,
 				"user_name":       b.UserName,
 				"user_phone":      b.UserPhone,
@@ -77,6 +93,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				"play_image":      eventImageUrl, // fallback
 				"venue_address":   venueAddress,
 				"google_map_link": googleMapLink,
+				"tickets":         tickets, // Add tickets array with category and quantity
 			})
 		}
 	}
@@ -275,6 +292,36 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 	}
 
 	response := buildBookingResponse(booking, bookingType)
+
+	if bookingType == "event" {
+		var tokenRow models.TicketQRToken
+		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
+		if lookupErr != nil {
+			tokenRow.Token = generateShortToken()
+			tokenRow.BookingID = bookingID
+			tokenRow.EventID = eventBooking.EventID
+			tokenRow.CreatedAt = time.Now()
+			config.DB.Create(&tokenRow)
+		}
+
+		if strings.TrimSpace(tokenRow.Token) != "" {
+			claims := jwt.MapClaims{
+				"bookingId": bookingID,
+				"eventId":   eventBooking.EventID,
+				"token":     tokenRow.Token,
+				"iat":       time.Now().Unix(),
+			}
+			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
+
+			response["qr_token"] = tokenRow.Token
+			response["qr_payload"] = signedPayload
+		} else {
+			response["qr_token"] = ""
+			response["qr_payload"] = ""
+		}
+	}
+
 	return response, nil
 }
 
@@ -465,4 +512,15 @@ func buildBookingResponse(booking interface{}, bookingType string) map[string]in
 	}
 
 	return response
+}
+
+// generateShortToken generates a random token string.
+// It uses cryptographically secure RNG and returns a numeric string safe for QR payloads.
+func generateShortToken() string {
+	// Range: 0..9_000_000_000 (9e9) -> 10 digits with offset; collisions are very unlikely.
+	n, err := rand.Int(rand.Reader, big.NewInt(9000000000))
+	if err != nil {
+		return fmt.Sprintf("%010d", time.Now().UnixNano()%1000000000)
+	}
+	return fmt.Sprintf("%010d", n.Int64()+1000000000)
 }

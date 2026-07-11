@@ -1,0 +1,314 @@
+package bookings
+
+import (
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+// GetOrganizersByVertical returns organizers filtered by their category vertical
+func GetOrganizersByVertical(c *fiber.Ctx) error {
+	vertical := c.Query("vertical")
+	if vertical == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "vertical parameter is required"})
+	}
+
+	var organizers []models.Organizer
+	db := config.DB.Model(&models.Organizer{})
+
+	// Filter by category status for the specific vertical
+	switch vertical {
+	case "events":
+		db = db.Where("event_status IS NOT NULL AND event_status != '' AND event_status != 'not_applied'")
+	case "play":
+		db = db.Where("play_status IS NOT NULL AND play_status != '' AND play_status != 'not_applied'")
+	case "dining":
+		db = db.Where("dining_status IS NOT NULL AND dining_status != '' AND dining_status != 'not_applied'")
+	default:
+		db = db.Where("1=0")
+	}
+
+	if err := db.Order("created_at desc").Find(&organizers).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	// Transform to simplified response format
+	result := make([]fiber.Map, 0, len(organizers))
+	for _, org := range organizers {
+		result = append(result, fiber.Map{
+			"id":       org.ID,
+			"name":     org.Name,
+			"email":    org.Email,
+			"phone":    org.Phone,
+			"vertical": vertical,
+		})
+	}
+
+	return c.JSON(result)
+}
+
+// GetListingsByOrganizer returns items (events, play, dining) for a specific organizer
+func GetListingsByOrganizer(c *fiber.Ctx) error {
+	organizerID := c.Query("organizer_id")
+	vertical := c.Query("vertical")
+
+	if organizerID == "" || vertical == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "organizer_id and vertical parameters are required"})
+	}
+
+	var items []fiber.Map
+	var err error
+
+	switch vertical {
+	case "events":
+		var events []models.Event
+		err = config.DB.Where("organizer_id = ?", organizerID).Find(&events).Error
+		for _, e := range events {
+			items = append(items, fiber.Map{
+				"id":          e.ID,
+				"name":        e.Name,
+				"venue":       e.VenueName,
+				"organizerId": e.OrganizerID,
+				"vertical":    "events",
+			})
+		}
+	case "play":
+		var plays []models.Play
+		err = config.DB.Where("organizer_id = ?", organizerID).Find(&plays).Error
+		for _, p := range plays {
+			items = append(items, fiber.Map{
+				"id":          p.ID,
+				"name":        p.Name,
+				"venue":       p.Name,
+				"organizerId": p.OrganizerID,
+				"vertical":    "play",
+			})
+		}
+	case "dining":
+		var dinings []models.Dining
+		err = config.DB.Where("organizer_id = ?", organizerID).Find(&dinings).Error
+		for _, d := range dinings {
+			items = append(items, fiber.Map{
+				"id":          d.ID,
+				"name":        d.Name,
+				"venue":       d.VenueAddress,
+				"organizerId": d.OrganizerID,
+				"vertical":    "dining",
+			})
+		}
+	default:
+		return c.Status(400).JSON(fiber.Map{"error": "invalid vertical parameter"})
+	}
+
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(items)
+}
+
+// GetBookingsByItem returns bookings for a specific item (event, play, or dining)
+func GetBookingsByItem(c *fiber.Ctx) error {
+	itemID := c.Query("item_id")
+	vertical := c.Query("vertical")
+	page := c.QueryInt("page", 1)
+	limit := c.QueryInt("limit", 50)
+	search := c.Query("search", "")
+	status := c.Query("status", "")
+
+	if itemID == "" || vertical == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "item_id and vertical parameters are required"})
+	}
+
+	offset := (page - 1) * limit
+	var total int64
+	var bookings []fiber.Map
+
+	switch vertical {
+	case "events":
+		var eventBookings []models.Booking
+		db := config.DB.Preload("Tickets").Model(&models.Booking{}).Where("event_id = ?", itemID)
+
+		if status != "" {
+			db = db.Where("status = ?", status)
+		}
+		if search != "" {
+			like := "%" + search + "%"
+			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+		}
+
+		db.Session(&gorm.Session{NewDB: true}).Count(&total)
+
+		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		for _, b := range eventBookings {
+			bookings = append(bookings, fiber.Map{
+				"id":                        b.ID,
+				"bookingId":                 b.BookingID,
+				"itemId":                    b.EventID,
+				"userName":                  b.UserName,
+				"userEmail":                 b.UserEmail,
+				"userPhone":                 b.UserPhone,
+				"grandTotal":                b.GrandTotal,
+				"status":                    b.Status,
+				"bookedAt":                  b.BookedAt,
+				"tickets":                   b.Tickets,
+				"refundAmount":              b.RefundAmount,
+				"penaltyAmount":             b.PenaltyAmount,
+				"vertical":                  "events",
+				"paymentMethod":             b.PaymentGateway,
+				"paymentStatus":             b.PaymentStatus,
+				"settlementId":              b.SettlementID,
+				"payoutStatus":              b.PayoutStatus,
+				"payoutRequestedAt":         b.PayoutRequestedAt,
+				"ticketPrice":               b.TicketPrice,
+				"platformFee":               b.PlatformFee,
+				"totalGST":                  b.TotalGST,
+				"discountAmount":            b.DiscountAmount,
+			})
+		}
+
+	case "play":
+		var playBookings []models.PlayBooking
+		db := config.DB.Preload("Tickets").Model(&models.PlayBooking{}).Where("play_id = ?", itemID)
+
+		if status != "" {
+			db = db.Where("status = ?", status)
+		}
+		if search != "" {
+			like := "%" + search + "%"
+			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+		}
+
+		db.Session(&gorm.Session{NewDB: true}).Count(&total)
+
+		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&playBookings).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		for _, b := range playBookings {
+			bookings = append(bookings, fiber.Map{
+				"id":                b.ID,
+				"bookingId":         b.BookingID,
+				"itemId":            b.PlayID,
+				"userName":          b.UserName,
+				"userEmail":         b.UserEmail,
+				"userPhone":         b.UserPhone,
+				"grandTotal":        b.GrandTotal,
+				"status":            b.Status,
+				"bookedAt":          b.BookedAt,
+				"tickets":           b.Tickets,
+				"refundAmount":      b.RefundAmount,
+				"penaltyAmount":     b.PenaltyAmount,
+				"date":              b.Date,
+				"slot":              b.Slot,
+				"duration":          b.Duration,
+				"vertical":          "play",
+				"paymentMethod":     b.PaymentGateway,
+				"paymentStatus":     b.ReceiptVerificationStatus,
+				"settlementId":      b.SettlementID,
+				"payoutStatus":      b.PayoutStatus,
+				"payoutRequestedAt": b.PayoutRequestedAt,
+				"totalGST":          b.TotalGST,
+				"discountAmount":    b.DiscountAmount,
+				"netPayout":         b.NetPayout,
+			})
+		}
+
+	case "dining":
+		var diningBookings []models.DiningBooking
+		db := config.DB.Model(&models.DiningBooking{}).Where("dining_id = ?", itemID)
+
+		if status != "" {
+			db = db.Where("status = ?", status)
+		}
+		if search != "" {
+			like := "%" + search + "%"
+			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+		}
+
+		db.Session(&gorm.Session{NewDB: true}).Count(&total)
+
+		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&diningBookings).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		for _, b := range diningBookings {
+			bookings = append(bookings, fiber.Map{
+				"id":                b.ID,
+				"bookingId":         b.BookingID,
+				"itemId":            b.DiningID,
+				"userName":          b.UserName,
+				"userEmail":         b.UserEmail,
+				"userPhone":         b.UserPhone,
+				"grandTotal":        b.GrandTotal,
+				"status":            b.Status,
+				"bookedAt":          b.BookedAt,
+				"refundAmount":      b.RefundAmount,
+				"penaltyAmount":     b.PenaltyAmount,
+				"date":              b.Date,
+				"timeSlot":          b.TimeSlot,
+				"guests":            b.Guests,
+				"vertical":          "dining",
+				"paymentMethod":     b.PaymentGateway,
+				"paymentStatus":     b.ReceiptVerificationStatus,
+				"settlementId":      b.SettlementID,
+				"payoutStatus":      b.PayoutStatus,
+				"payoutRequestedAt": b.PayoutRequestedAt,
+				"totalGST":          b.TotalGST,
+				"discountAmount":    b.DiscountAmount,
+				"netPayout":         b.NetPayout,
+			})
+		}
+
+	default:
+		return c.Status(400).JSON(fiber.Map{"error": "invalid vertical parameter"})
+	}
+
+	return c.JSON(fiber.Map{
+		"data":  bookings,
+		"total": total,
+		"page":  page,
+		"limit": limit,
+	})
+}
+
+// GetBookingDetails returns detailed information for a specific booking
+func GetBookingDetails(c *fiber.Ctx) error {
+	bookingID := c.Params("id")
+	vertical := c.Query("vertical")
+
+	if bookingID == "" || vertical == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking_id and vertical parameters are required"})
+	}
+
+	switch vertical {
+	case "events":
+		var booking models.Booking
+		if err := config.DB.Preload("Tickets").Where("id = ?", bookingID).First(&booking).Error; err != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+		return c.JSON(booking)
+
+	case "play":
+		var booking models.PlayBooking
+		if err := config.DB.Preload("Tickets").Where("id = ?", bookingID).First(&booking).Error; err != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+		return c.JSON(booking)
+
+	case "dining":
+		var booking models.DiningBooking
+		if err := config.DB.Where("id = ?", bookingID).First(&booking).Error; err != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+		return c.JSON(booking)
+
+	default:
+		return c.Status(400).JSON(fiber.Map{"error": "invalid vertical parameter"})
+	}
+}

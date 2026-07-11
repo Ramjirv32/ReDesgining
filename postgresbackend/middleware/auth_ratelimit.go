@@ -1,22 +1,20 @@
 package middleware
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/rs/zerolog/log"
 )
 
-// AdminRateLimit - stricter rate limiting for admin operations
+// AdminLoginRateLimit - stricter rate limiting for admin login operations (5 attempts / 15 min per IP)
 func AdminLoginRateLimit(c *fiber.Ctx) error {
 	key := "admin:" + c.IP()
-	
-	// Allow 5 login attempts per 15 minutes
-	adminConfig := RateLimitConfig{
-		Max:        5,
-		Expiration: 15 * 60, // 15 minutes in seconds
-	}
-	
+	const max = 5
+	const expiration = 15 * time.Minute
+
 	count := storage.Get(key)
-	if count >= adminConfig.Max {
+	if count >= max {
 		log.Warn().
 			Str("ip", c.IP()).
 			Int("attempts", count).
@@ -25,29 +23,24 @@ func AdminLoginRateLimit(c *fiber.Ctx) error {
 			"error": "Too many login attempts. Please try again in 15 minutes.",
 		})
 	}
-	
-	storage.Increment(key, adminConfig.Expiration)
+
+	storage.Increment(key, expiration)
 	return c.Next()
 }
 
-// OTPRateLimit - prevent OTP brute force attacks
+// OTPRateLimit - prevent OTP brute force attacks (3 requests / hour per email+IP)
 func OTPRateLimit(c *fiber.Ctx) error {
-	// Extract email from request if available
 	var req struct {
 		Email string `json:"email"`
 	}
 	c.BodyParser(&req)
-	
+
 	key := "otp:" + req.Email + ":" + c.IP()
-	
-	// Allow 3 OTP requests per hour
-	otpConfig := RateLimitConfig{
-		Max:        3,
-		Expiration: 3600, // 1 hour
-	}
-	
+	const max = 3
+	const expiration = time.Hour
+
 	count := storage.Get(key)
-	if count >= otpConfig.Max {
+	if count >= max {
 		log.Warn().
 			Str("email", req.Email).
 			Str("ip", c.IP()).
@@ -57,28 +50,24 @@ func OTPRateLimit(c *fiber.Ctx) error {
 			"error": "Too many OTP requests. Please try again later.",
 		})
 	}
-	
-	storage.Increment(key, otpConfig.Expiration)
+
+	storage.Increment(key, expiration)
 	return c.Next()
 }
 
-// OTPVerifyRateLimit - prevent OTP verification brute force
+// OTPVerifyRateLimit - prevent OTP verification brute force (10 attempts / hour per email+IP)
 func OTPVerifyRateLimit(c *fiber.Ctx) error {
 	var req struct {
 		Email string `json:"email"`
 	}
 	c.BodyParser(&req)
-	
+
 	key := "otp_verify:" + req.Email + ":" + c.IP()
-	
-	// Allow 10 verification attempts per hour
-	otpConfig := RateLimitConfig{
-		Max:        10,
-		Expiration: 3600, // 1 hour
-	}
-	
+	const max = 10
+	const expiration = time.Hour
+
 	count := storage.Get(key)
-	if count >= otpConfig.Max {
+	if count >= max {
 		log.Warn().
 			Str("email", req.Email).
 			Str("ip", c.IP()).
@@ -88,7 +77,7 @@ func OTPVerifyRateLimit(c *fiber.Ctx) error {
 			"error": "Too many OTP verification attempts. Account temporarily locked.",
 		})
 	}
-	
-	storage.Increment(key, otpConfig.Expiration)
+
+	storage.Increment(key, expiration)
 	return c.Next()
 }

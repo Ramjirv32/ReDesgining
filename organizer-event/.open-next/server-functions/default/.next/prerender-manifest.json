@@ -457,13 +457,37 @@
         "x-next-revalidated-tags",
         "x-next-revalidate-tag-token"
       ]
+    },
+    "/ticket-layout-editor": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/ticket-layout-editor",
+      "dataRoute": "/ticket-layout-editor.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
     }
   },
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "7818b4a8228c8e6208c38edaefbd9e1e",
-    "previewModeSigningKey": "aff93d1685de437fadbaa9e7e2bd1dbf98975934b0e74ae87b91ac428c4e9301",
-    "previewModeEncryptionKey": "f13230d2ac978d4ae0209c37b8aaf7c1ed614f49d25d59693315fca1d46ed7b3"
+    "previewModeId": "2289f3e135522a43c42274d48d58c6ad",
+    "previewModeSigningKey": "a39fd54cfbc42a01456faa2e92663b5b1c3878f8c099093e2ee99acdbdeb09f4",
+    "previewModeEncryptionKey": "31459cf30ab0e7e3457a9596db473c971d69e6d75f1dd0837de1941cd9cd1cb8"
   }
 }

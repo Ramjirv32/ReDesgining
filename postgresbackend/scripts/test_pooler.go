@@ -11,7 +11,7 @@ import (
 
 func main() {
 	// Use username with tenant suffix: postgres.lhturytwhisvxekwbogt and port 6543
-	dsn := "postgresql://postgres.lhturytwhisvxekwbogt:Vikas%4023112005@db.lhturytwhisvxekwbogt.supabase.co:6543/postgres?sslmode=require"
+	dsn := os.Getenv("DATABASE_URL") // Set DATABASE_URL env var before running this script
 
 	connConfig, err := pgx.ParseConfig(dsn)
 	if err != nil {

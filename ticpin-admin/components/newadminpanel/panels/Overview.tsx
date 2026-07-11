@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  TrendingUp, Users, DollarSign, Ticket, Activity, ShieldAlert, CheckCircle, 
-  ArrowUpRight, AlertTriangle, ShieldCheck, Mail, Calendar, MapPin, Tag, Percent, 
+import React, { useState, useEffect } from 'react';
+import {
+  TrendingUp, Users, DollarSign, Ticket, Activity, ShieldAlert, CheckCircle,
+  ArrowUpRight, AlertTriangle, ShieldCheck, Mail, Calendar, MapPin, Tag, Percent,
   Terminal, Sparkles, RefreshCw, Layers, CheckSquare, PlusSquare
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
+import { newAdminApi } from '@/lib/api/admin';
 
 const salesData = [
   { name: 'Jan', music: 4000, comedy: 2400, sports: 1800 },
@@ -18,8 +19,27 @@ const salesData = [
   { name: 'Jul', music: 12000, comedy: 6800, sports: 5600 },
 ];
 
+interface PlatformStats {
+  totalOrganizers: number;
+  pendingKYC: number;
+  totalEvents: number;
+  totalUsers: number;
+  checkedInToday: number;
+  activeVerifiers: number;
+}
+
 export default function OverviewPanel() {
+  const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'music' | 'comedy' | 'sports'>('music');
+
+  useEffect(() => {
+    newAdminApi.getPlatformStats()
+      .then(s => setStats(s))
+      .catch(() => {/* non-critical: keep cards at placeholder */})
+      .finally(() => setStatsLoading(false));
+  }, []);
+
   const [tasks, setTasks] = useState([
     { id: 1, text: 'Review 4 pending KYC verification requests', completed: false, badge: 'High' },
     { id: 2, text: 'Audit payout settlements for Coimbatore Food Fest', completed: true, badge: 'Normal' },
@@ -34,62 +54,70 @@ export default function OverviewPanel() {
   return (
     <div className="space-y-6 animate-fade-in font-sans">
       
-      {/* 4 Cards Grid matching the screenshot (ENQUIRIES, MOBILE APP, IDs, ACTIVE STUDENTS) */}
+      {/* 4 live stat cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {/* Card 1: Enquiries style */}
         <div className="bg-white border border-[#e2e8f0] rounded-xl p-5 shadow-sm relative overflow-hidden flex items-center justify-between">
           <div className="space-y-2">
-            <span className="text-[11px] font-bold text-sky-700 uppercase tracking-wider">KYC & Approvals</span>
+            <span className="text-[11px] font-bold text-sky-700 uppercase tracking-wider">KYC &amp; Approvals</span>
             <div className="flex items-baseline gap-2">
-              <h3 className="text-3xl font-extrabold text-slate-800">4</h3>
+              <h3 className="text-3xl font-extrabold text-slate-800">
+                {statsLoading ? '—' : (stats?.pendingKYC ?? 0).toLocaleString()}
+              </h3>
               <span className="text-xs text-amber-600 font-semibold">Pending</span>
             </div>
-            <p className="text-[10px] text-zinc-400">12 Organizers approved this week</p>
+            <p className="text-[10px] text-zinc-400">
+              {statsLoading ? 'Loading…' : `${(stats?.totalOrganizers ?? 0).toLocaleString()} total organizers`}
+            </p>
           </div>
           <div className="w-12 h-12 rounded-full bg-sky-50 flex items-center justify-center text-sky-600">
             <ShieldCheck className="w-6 h-6" />
           </div>
         </div>
 
-        {/* Card 2: Mobile App style */}
         <div className="bg-white border border-[#e2e8f0] rounded-xl p-5 shadow-sm relative overflow-hidden flex items-center justify-between">
           <div className="space-y-2">
             <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Scanner Accounts</span>
             <div className="flex items-baseline gap-2">
-              <h3 className="text-3xl font-extrabold text-slate-800">56</h3>
-              <span className="text-xs text-emerald-600 font-semibold">Active Devices</span>
+              <h3 className="text-3xl font-extrabold text-slate-800">
+                {statsLoading ? '—' : (stats?.activeVerifiers ?? 0).toLocaleString()}
+              </h3>
+              <span className="text-xs text-emerald-600 font-semibold">Active Verifiers</span>
             </div>
-            <p className="text-[10px] text-zinc-400">264 scanner sessions logged</p>
+            <p className="text-[10px] text-zinc-400">Gate scanner accounts across all events</p>
           </div>
           <div className="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
             <Activity className="w-6 h-6" />
           </div>
         </div>
 
-        {/* Card 3: IDs style */}
         <div className="bg-white border border-[#e2e8f0] rounded-xl p-5 shadow-sm relative overflow-hidden flex items-center justify-between">
           <div className="space-y-2">
-            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Active Listings</span>
+            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Total Events</span>
             <div className="flex items-baseline gap-2">
-              <h3 className="text-3xl font-extrabold text-slate-800">1,162</h3>
-              <span className="text-xs text-amber-600 font-semibold">1,114 Live</span>
+              <h3 className="text-3xl font-extrabold text-slate-800">
+                {statsLoading ? '—' : (stats?.totalEvents ?? 0).toLocaleString()}
+              </h3>
+              <span className="text-xs text-amber-600 font-semibold">Listed</span>
             </div>
-            <p className="text-[10px] text-zinc-400">48 pending event validation</p>
+            <p className="text-[10px] text-zinc-400">
+              {statsLoading ? '' : `${(stats?.totalUsers ?? 0).toLocaleString()} registered users`}
+            </p>
           </div>
           <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center text-amber-600">
             <Ticket className="w-6 h-6" />
           </div>
         </div>
 
-        {/* Card 4: Active Students style */}
         <div className="bg-white border border-[#e2e8f0] rounded-xl p-5 shadow-sm relative overflow-hidden flex items-center justify-between">
           <div className="space-y-2">
             <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">Active Attendees</span>
             <div className="flex items-baseline gap-2">
-              <h3 className="text-3xl font-extrabold text-slate-800">326</h3>
+              <h3 className="text-3xl font-extrabold text-slate-800">
+                {statsLoading ? '—' : (stats?.checkedInToday ?? 0).toLocaleString()}
+              </h3>
               <span className="text-xs text-purple-600 font-semibold">Checked In Today</span>
             </div>
-            <p className="text-[10px] text-zinc-400">4,280 ticket passes registered</p>
+            <p className="text-[10px] text-zinc-400">Live gate check-in count</p>
           </div>
           <div className="w-12 h-12 rounded-full bg-purple-50 flex items-center justify-center text-purple-600">
             <Users className="w-6 h-6" />

@@ -22,6 +22,9 @@ export function subscribeAdminAuthChange(callback: () => void): () => void {
 }
 
 export function hasAdminSessionCookie(): boolean {
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem('ticpin_newadmin_token')) {
+        return true;
+    }
     if (typeof document === 'undefined') return false;
     return document.cookie
         .split(';')
@@ -39,6 +42,7 @@ export async function clearAdminSession(): Promise<void> {
 
     sessionStorage.removeItem('ticpin_newadmin_auth');
     sessionStorage.removeItem('ticpin_newadmin_profile');
+    sessionStorage.removeItem('ticpin_newadmin_token');
 
     ADMIN_SESSION_COOKIE_NAMES.forEach(name => {
         document.cookie = `${name}=; path=/; SameSite=Strict; Max-Age=-1`;

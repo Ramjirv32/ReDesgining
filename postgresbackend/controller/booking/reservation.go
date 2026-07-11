@@ -135,9 +135,9 @@ func CreateReservation(c *fiber.Ctx) error {
 		var originalExpiresAt time.Time
 		hasPrevious := false
 
-		// Check if there is ANY active reservation for this user (to keep the same timer running across events)
+		// Reuse/replace only an active reservation for the same event and user.
 		var activeUserRes models.EventReservation
-		if err := tx.Where("user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')", req.UserID, time.Now(), time.Now()).Order("created_at desc").First(&activeUserRes).Error; err == nil {
+		if err := tx.Where("user_id = ? AND event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')", req.UserID, req.EventID, time.Now(), time.Now()).Order("created_at desc").First(&activeUserRes).Error; err == nil {
 			originalExpiresAt = activeUserRes.ExpiresAt
 			hasPrevious = true
 
@@ -155,7 +155,7 @@ func CreateReservation(c *fiber.Ctx) error {
 			if err := tx.Where("reservation_id = ?", req.PreviousReservationID).Delete(&models.ReservationTicket{}).Error; err != nil {
 				return err
 			}
-			if err := tx.Where("id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID).Delete(&models.EventReservation{}).Error; err != nil {
+			if err := tx.Where("id = ? AND user_id = ? AND event_id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID, req.UserID, req.EventID).Delete(&models.EventReservation{}).Error; err != nil {
 				return err
 			}
 		}

@@ -7,9 +7,23 @@ import {
   ChevronRight, ChevronLeft, AlertCircle, Info, ShieldCheck, Eye, Download,
   ExternalLink, Calendar, Loader2
 } from 'lucide-react';
-import { adminApi, OrganizerListItem, OrganizerDetail, AdminListing } from '@/lib/api/admin';
+import { adminApi, newAdminApi, OrganizerListItem, OrganizerDetail, AdminListing } from '@/lib/api/admin';
+import { formatDateTimeTo12Hour } from '@/lib/utils';
 
 type Vertical = 'events' | 'play' | 'dining';
+
+const getPageNumbers = (current: number, total: number): (number | string)[] => {
+  if (total <= 10) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  if (current <= 6) {
+    return [1, 2, 3, 4, 5, 6, 7, 8, '...', total - 1, total];
+  }
+  if (current >= total - 5) {
+    return [1, 2, '...', total - 7, total - 6, total - 5, total - 4, total - 3, total - 2, total - 1, total];
+  }
+  return [1, 2, '...', current - 2, current - 1, current, current + 1, current + 2, '...', total - 1, total];
+};
 
 export default function OrganizerDirectoryPanel() {
   // Filter Inputs (Matching the layout style of the second image)
@@ -37,7 +51,9 @@ export default function OrganizerDirectoryPanel() {
   const [allListings, setAllListings] = useState<AdminListing[]>([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
   
   // Modal / Detail States
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -72,75 +88,17 @@ export default function OrganizerDirectoryPanel() {
   const fetchOrganizers = useCallback(async (pageNum = 1) => {
     setLoading(true);
     try {
-      // If a specific status is filtered (approved, pending, rejected)
-      const statusQuery = (appliedFilters.status !== 'all' && appliedFilters.status !== 'not_configured') ? appliedFilters.status : undefined;
-      const data = await adminApi.listOrganizers(pageNum, 100, statusQuery);
-      
-      let list = data.organizers || [];
-
-      // Filter by vertical and status together
-      if (appliedFilters.vertical !== 'all' || appliedFilters.status !== 'all') {
-        list = list.filter(o => {
-          const catStatus = o.categoryStatus || {};
-          
-          if (appliedFilters.vertical !== 'all') {
-            const status = catStatus[appliedFilters.vertical];
-            if (appliedFilters.status === 'not_configured') {
-              return !status || status.trim() === '';
-            } else if (appliedFilters.status !== 'all') {
-              return status === appliedFilters.status;
-            } else {
-              // vertical is specified, status is all -> show any organizer who has configured this vertical
-              return !!status && status.trim() !== '';
-            }
-          } else {
-            // vertical is all, status is not all
-            if (appliedFilters.status === 'not_configured') {
-              return Object.keys(catStatus).length === 0;
-            } else {
-              // status is approved/pending/rejected across any vertical
-              return Object.values(catStatus).includes(appliedFilters.status);
-            }
-          }
-        });
-      }
-      
-      // Perform client-side search/city/phone filtering
-      if (appliedFilters.search.trim()) {
-        const query = appliedFilters.search.toLowerCase();
-        list = list.filter(o => 
-          o.email?.toLowerCase().includes(query) || 
-          o.name?.toLowerCase().includes(query) || 
-          o.id?.toLowerCase().includes(query)
-        );
-      }
-
-      if (appliedFilters.phone.trim()) {
-        const query = appliedFilters.phone.trim();
-        list = list.filter(o => o.phone?.includes(query));
-      }
-
-      // Date filtering
-      if (appliedFilters.dateFrom) {
-        const fromDate = new Date(appliedFilters.dateFrom);
-        list = list.filter(o => new Date(o.createdAt) >= fromDate);
-      }
-      if (appliedFilters.dateTo) {
-        const toDate = new Date(appliedFilters.dateTo);
-        // set to end of the day
-        toDate.setHours(23, 59, 59, 999);
-        list = list.filter(o => new Date(o.createdAt) <= toDate);
-      }
-      
-      setOrganizers(list);
-      setTotalPages(data.totalPages || 1);
+      const response = await newAdminApi.listOrganizers(pageNum, pageSize, appliedFilters);
+      setOrganizers(response.data || []);
+      setTotalRecords(response.total || 0);
+      setTotalPages(response.totalPages || Math.ceil((response.total || 0) / pageSize) || 1);
       setPage(pageNum);
     } catch (err) {
       console.error('Failed to load organizers', err);
     } finally {
       setLoading(false);
     }
-  }, [appliedFilters]);
+  }, [appliedFilters, pageSize]);
 
   // Initial and update triggers
   useEffect(() => {
@@ -181,7 +139,7 @@ export default function OrganizerDirectoryPanel() {
   const handleDelete = async (id: string) => {
     if (!confirm('CRITICAL ACTION: Permanently delete this merchant account and purge all their events/venues, setups, profiles, and payouts? This is irreversible.')) return;
     try {
-      await adminApi.deleteOrganizer(id);
+      await newAdminApi.deleteOrganizer(id);
       alert('Organizer and all child documents successfully deleted');
       if (selectedId === id) setSelectedId(null);
       if (kycOrgId === id) setKycOrgId(null);
@@ -196,7 +154,7 @@ export default function OrganizerDirectoryPanel() {
   const getOrganizerCounts = (orgId: string, vertical: string) => {
     const orgListings = allListings.filter(l => 
       (l.organizer_id === orgId) && 
-      (vertical === 'all' ? true : l.category === vertical)
+      (vertical === 'all' ? true : (l as any).vertical === vertical)
     );
     const total = orgListings.length;
     const active = orgListings.filter(l => l.status === 'approved').length;
@@ -222,6 +180,9 @@ export default function OrganizerDirectoryPanel() {
       />
     );
   }
+
+  const showingStart = totalRecords === 0 ? 0 : (page - 1) * pageSize + 1;
+  const showingEnd = totalRecords === 0 ? 0 : Math.min(page * pageSize, totalRecords);
 
   return (
     <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b] w-full">
@@ -345,8 +306,8 @@ export default function OrganizerDirectoryPanel() {
             </div>
           </div>
 
-          <div className="text-sm text-[#455d69]">
-            Showing {organizers.length > 0 ? 1 : 0} - {organizers.length} of {organizers.length} records
+          <div className="text-sm text-[#455d69] font-medium">
+            Showing {showingStart} - {showingEnd} of {totalRecords} records
           </div>
 
           {/* Main Roster Table Layout */}
@@ -382,7 +343,7 @@ export default function OrganizerDirectoryPanel() {
                   </tr>
                 ) : (
                   organizers.map((org, index) => {
-                    const sNo = index + 1;
+                    const sNo = (page - 1) * pageSize + index + 1;
                     const counts = getOrganizerCounts(org.id, appliedFilters.vertical);
                     
                     return (
@@ -401,7 +362,7 @@ export default function OrganizerDirectoryPanel() {
                         <td className="px-3 py-4 text-center text-[#24404d] font-semibold">{counts.total}</td>
                         <td className="px-3 py-4 text-center text-emerald-600 font-bold">{counts.active}</td>
                         <td className="px-3 py-4 text-[#455d69]">
-                          {org.createdAt ? new Date(org.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                          {org.createdAt ? formatDateTimeTo12Hour(org.createdAt) : '—'}
                         </td>
                         <td className="px-3 py-4">
                           <div className="flex flex-wrap gap-1.5">
@@ -456,6 +417,78 @@ export default function OrganizerDirectoryPanel() {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4 pt-3 border-t border-[#d3dde4]">
+            {/* Left side: showing X to Y of Z records */}
+            <div className="text-xs font-semibold text-[#6e8591]">
+              Showing <span className="text-[#1f3644] font-bold">{showingStart}</span> to{' '}
+              <span className="text-[#1f3644] font-bold">{showingEnd}</span> of{' '}
+              <span className="text-[#1f3644] font-bold">{totalRecords}</span> records
+            </div>
+
+            {/* Right side: button-group style pagination */}
+            <div className="flex items-center gap-4">
+              {totalPages > 1 && (
+                <div className="inline-flex rounded-sm border border-[#d4dbe0] bg-white overflow-hidden">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => {
+                      const prevPage = page - 1;
+                      fetchOrganizers(prevPage);
+                    }}
+                    className="inline-flex h-9 w-9 items-center justify-center text-sm font-semibold text-[#506774] hover:bg-[#f6f9fb] disabled:opacity-40 border-r border-[#d4dbe0]"
+                  >
+                    «
+                  </button>
+
+                  {getPageNumbers(page, totalPages).map((p, idx) => {
+                    if (p === '...') {
+                      return (
+                        <span
+                          key={`ellipsis-${idx}`}
+                          className="inline-flex h-9 w-9 items-center justify-center text-xs font-semibold text-[#718794] bg-white border-r border-[#d4dbe0]"
+                        >
+                          ...
+                        </span>
+                      );
+                    }
+
+                    const isSelected = p === page;
+                    return (
+                      <button
+                        key={`page-${p}`}
+                        type="button"
+                        onClick={() => {
+                          fetchOrganizers(Number(p));
+                        }}
+                        className={`inline-flex h-9 w-9 items-center justify-center text-xs font-bold transition border-r border-[#d4dbe0] ${
+                          isSelected
+                            ? 'bg-[#1d65c1] text-white font-bold'
+                            : 'bg-white text-[#506774] hover:bg-[#f6f9fb]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => {
+                      const nextPage = page + 1;
+                      fetchOrganizers(nextPage);
+                    }}
+                    className="inline-flex h-9 w-9 items-center justify-center text-sm font-semibold text-[#506774] hover:bg-[#f6f9fb] disabled:opacity-40"
+                  >
+                    »
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -482,7 +515,7 @@ function KYCSecurePanel({
   const loadDetail = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getOrganizerDetail(organizerId);
+      const res = await newAdminApi.getOrganizerDetail(organizerId);
       setDetail(res);
     } catch (err) {
       console.error(err);
@@ -592,7 +625,12 @@ function KYCSecurePanel({
                     { label: 'GSTIN Number', value: setup.gstNumber || 'N/A', field: 'GSTIN' },
                     { label: 'Backup Contact Phone', value: setup.phone, field: 'Contact Phone' },
                     { label: 'PAN Card Document', value: setup.panCardUrl, field: 'PAN Card Doc', isUrl: true },
-                    { label: 'Merchant Agreement', value: setup.agreementPdfUrl, field: 'Agreement Doc', isUrl: true }
+                    {
+                      label: 'Merchant Agreement',
+                      value: setup.signature || setup.agreementPdfUrl ? newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category) : '',
+                      field: 'Agreement Doc',
+                      isUrl: true,
+                    }
                   ].map((row, i) => {
                     if (row.isUrl && !row.value) return null;
                     return (
@@ -663,7 +701,7 @@ function EditOrganizerPanel({
   const loadDetail = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getOrganizerDetail(organizerId);
+      const res = await newAdminApi.getOrganizerDetail(organizerId);
       setDetail(res);
     } catch (err) {
       console.error(err);
@@ -723,7 +761,7 @@ function EditOrganizerPanel({
     if (!detail) return;
     setSaving(true);
     try {
-      await adminApi.updateOrganizer(organizerId, detail);
+      await newAdminApi.updateOrganizer(organizerId, detail);
       alert('Organizer updates successfully applied');
       onRefresh();
       onClose();
@@ -797,6 +835,15 @@ function EditOrganizerPanel({
                       type="email" 
                       value={detail.organizer.email || ''} 
                       onChange={e => handleOrgChange('email', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Phone Number</label>
+                    <input 
+                      type="text" 
+                      value={detail.organizer.phone || ''} 
+                      onChange={e => handleOrgChange('phone', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
                   </div>
@@ -910,6 +957,15 @@ function EditOrganizerPanel({
                               type="text" 
                               value={setup.gstNumber || ''} 
                               onChange={e => handleSetupChange(idx, 'gstNumber', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Backup Email</label>
+                            <input 
+                              type="email" 
+                              value={setup.backupEmail || ''} 
+                              onChange={e => handleSetupChange(idx, 'backupEmail', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
                           </div>

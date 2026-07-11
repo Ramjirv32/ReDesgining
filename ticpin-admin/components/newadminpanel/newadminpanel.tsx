@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { 
+import {
   LayoutDashboard, Activity, Building, ShieldCheck, FileText, ShieldAlert,
   Users, Ticket, Heart, Calendar, Play, Coffee, Shield, Grid, DollarSign,
   FileCheck, HeartHandshake, Tag, Percent, Bell, MessageSquare, ShieldAlert as Guard,
@@ -44,78 +44,76 @@ const AdminDirectoryPanel = dynamic(() => import('./panels/AdminDirectory'));
 const SalesVelocityPanel = dynamic(() => import('./panels/SalesVelocity'));
 const RateLimitsPanel = dynamic(() => import('./panels/RateLimits'));
 
-// List of all 28 navigation items divided by categories
-const navCategories = [
-  {
-    title: 'OVERVIEW & METRICS',
-    items: [
-      { id: 'overview', name: 'Dashboard Overview', icon: LayoutDashboard },
-      { id: 'status', name: 'Live Platform Status', icon: Activity },
-      { id: 'sales', name: 'Sales Velocity', icon: BarChart3 }
-    ]
-  },
-  {
-    title: 'ORGANIZERS & VENDORS',
-    items: [
-      { id: 'orgs', name: 'Organizer Directory', icon: Building },
-      { id: 'kyc', name: 'KYC & Approvals', icon: ShieldCheck },
-      { id: 'agreements', name: 'Agreements & Contracts', icon: FileText },
-      { id: 'credlogs', name: 'Credential Logs', icon: ShieldAlert }
-    ]
-  },
-  {
-    title: 'USERS & CUSTOMERS',
-    items: [
-      { id: 'users', name: 'User Directory', icon: Users },
-      { id: 'ticpass', name: 'Ticpass Management', icon: Ticket },
-      { id: 'preferences', name: 'User Preferences', icon: Heart }
-    ]
-  },
-  {
-    title: 'INVENTORY & LISTINGS',
-    items: [
-      { id: 'events', name: 'Events Inventory', icon: Calendar },
-      { id: 'play', name: 'Play (Turfs)', icon: Play },
-      { id: 'dining', name: 'Dining Partners', icon: Coffee },
-      { id: 'scanners', name: 'Gate Scanners', icon: Shield }
-    ]
-  },
-  {
-    title: 'FINANCIALS & PAYOUTS',
-    items: [
-      { id: 'bookings', name: 'All Bookings Master', icon: Grid },
-      { id: 'payouts', name: 'Payout Settlements', icon: DollarSign },
-      { id: 'receipts', name: 'Offline Receipts', icon: FileCheck },
-      { id: 'receipt-verification', name: 'Receipt Verification', icon: FileCheck },
-      { id: 'refunds', name: 'Donations & Refunds', icon: HeartHandshake }
-    ]
-  },
-  {
-    title: 'MARKETING & ENGAGEMENT',
-    items: [
-      { id: 'coupons', name: 'Discount Coupons', icon: Tag },
-      { id: 'offers', name: 'Dynamic Offers', icon: Percent },
-      { id: 'notifications', name: 'Push Notifications', icon: Bell }
-    ]
-  },
-  {
-    title: 'SUPPORT & SECURITY',
-    items: [
-      { id: 'support', name: 'Support Tickets', icon: MessageSquare },
-      { id: 'seclogs', name: 'Security Audit Logs', icon: Guard },
-      { id: 'assets', name: 'Asset Manager', icon: ImageIcon },
-      { id: 'ratelimits', name: 'API Rate Limits', icon: Lock }
-    ]
-  },
-  {
-    title: 'SYSTEM (SUPER ADMIN)',
-    items: [
-      { id: 'database', name: 'Database Editor (CRUD)', icon: Database },
-      { id: 'cache', name: 'Cache Management', icon: Cpu },
-      { id: 'admins', name: 'Admin Directory', icon: UserCheck }
-    ]
-  }
+type PanelMode = 'live' | 'legacy' | 'mock' | 'coming_soon';
+
+type TabDefinition = {
+  id: string;
+  name: string;
+  icon: React.ComponentType<{ className?: string }>;
+  category: string;
+  mode: PanelMode;
+  render: () => React.JSX.Element;
+};
+
+const modeBadgeLabel: Record<Exclude<PanelMode, 'live'>, string> = {
+  legacy: 'Legacy',
+  mock: 'Mock',
+  coming_soon: 'Soon',
+};
+
+const modeBadgeClassName: Record<Exclude<PanelMode, 'live'>, string> = {
+  legacy: 'bg-[#fff7d6] text-[#8b6508] border border-[#f5ebc3]',
+  mock: 'bg-[#eef3f6] text-[#607986] border border-[#d5dee5]',
+  coming_soon: 'bg-[#f6f1ff] text-[#69509e] border border-[#ddcffc]',
+};
+
+const tabRegistry: TabDefinition[] = [
+  { id: 'overview', name: 'Dashboard Overview', icon: LayoutDashboard, category: 'OVERVIEW & METRICS', mode: 'mock', render: () => <OverviewPanel /> },
+  { id: 'status', name: 'Live Platform Status', icon: Activity, category: 'OVERVIEW & METRICS', mode: 'mock', render: () => <StatusPanel /> },
+  { id: 'sales', name: 'Sales Velocity', icon: BarChart3, category: 'OVERVIEW & METRICS', mode: 'mock', render: () => <SalesVelocityPanel /> },
+  { id: 'orgs', name: 'Organizer Directory', icon: Building, category: 'ORGANIZERS & VENDORS', mode: 'live', render: () => <OrganizerDirectoryPanel /> },
+  { id: 'kyc', name: 'KYC & Approvals', icon: ShieldCheck, category: 'ORGANIZERS & VENDORS', mode: 'live', render: () => <KYCApprovalsPanel /> },
+  { id: 'agreements', name: 'Agreements & Contracts', icon: FileText, category: 'ORGANIZERS & VENDORS', mode: 'mock', render: () => <AgreementsPanel /> },
+  { id: 'credlogs', name: 'Credential Logs', icon: ShieldAlert, category: 'ORGANIZERS & VENDORS', mode: 'mock', render: () => <CredentialLogsPanel /> },
+  { id: 'users', name: 'User Directory', icon: Users, category: 'USERS & CUSTOMERS', mode: 'live', render: () => <UserDirectoryPanel /> },
+  { id: 'ticpass', name: 'Ticpass Management', icon: Ticket, category: 'USERS & CUSTOMERS', mode: 'legacy', render: () => <TicpassManagementPanel /> },
+  { id: 'preferences', name: 'User Preferences', icon: Heart, category: 'USERS & CUSTOMERS', mode: 'legacy', render: () => <UserPreferencesPanel /> },
+  { id: 'events', name: 'Events Inventory', icon: Calendar, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <EventsPanel /> },
+  { id: 'play', name: 'Play (Turfs)', icon: Play, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <PlayPanel /> },
+  { id: 'dining', name: 'Dining Partners', icon: Coffee, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <DiningPanel /> },
+  { id: 'scanners', name: 'Gate Scanners', icon: Shield, category: 'INVENTORY & LISTINGS', mode: 'coming_soon', render: () => <GateScannersPanel /> },
+  { id: 'bookings', name: 'All Bookings Master', icon: Grid, category: 'FINANCIALS & PAYOUTS', mode: 'live', render: () => <BookingsMasterPanel /> },
+  { id: 'payouts', name: 'Payout Settlements', icon: DollarSign, category: 'FINANCIALS & PAYOUTS', mode: 'legacy', render: () => <PayoutSettlementsPanel /> },
+  { id: 'receipts', name: 'Offline Receipts', icon: FileCheck, category: 'FINANCIALS & PAYOUTS', mode: 'mock', render: () => <OfflineReceiptsPanel /> },
+  { id: 'receipt-verification', name: 'Receipt Verification', icon: FileCheck, category: 'FINANCIALS & PAYOUTS', mode: 'legacy', render: () => <ReceiptVerificationPanel /> },
+  { id: 'refunds', name: 'Donations & Refunds', icon: HeartHandshake, category: 'FINANCIALS & PAYOUTS', mode: 'mock', render: () => <DonationsRefundsPanel /> },
+  { id: 'coupons', name: 'Discount Coupons', icon: Tag, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DiscountCouponsPanel /> },
+  { id: 'offers', name: 'Dynamic Offers', icon: Percent, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DynamicOffersPanel /> },
+  { id: 'notifications', name: 'Push Notifications', icon: Bell, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <PushNotificationsPanel /> },
+  { id: 'support', name: 'Support Tickets', icon: MessageSquare, category: 'SUPPORT & SECURITY', mode: 'live', render: () => <SupportTicketsPanel /> },
+  { id: 'seclogs', name: 'Security Audit Logs', icon: Guard, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <SecurityLogsPanel /> },
+  { id: 'assets', name: 'Asset Manager', icon: ImageIcon, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <AssetManagerPanel /> },
+  { id: 'ratelimits', name: 'API Rate Limits', icon: Lock, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <RateLimitsPanel /> },
+  { id: 'database', name: 'Database Editor (CRUD)', icon: Database, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <DatabaseEditorPanel /> },
+  { id: 'cache', name: 'Cache Management', icon: Cpu, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <CacheManagementPanel /> },
+  { id: 'admins', name: 'Admin Directory', icon: UserCheck, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <AdminDirectoryPanel /> },
 ];
+
+const UnavailablePanel = ({ tabId }: { tabId: string }) => (
+  <div className="flex h-full items-center justify-center rounded-sm border border-[#d5dee5] bg-white p-10 text-center shadow-sm">
+    <div className="max-w-md space-y-3">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#fff5f5] text-[#c84d4d]">
+        <AlertCircle className="h-6 w-6" />
+      </div>
+      <h2 className="text-lg font-semibold text-[#213844]">Tab unavailable</h2>
+      <p className="text-sm text-[#607986]">
+        The route <span className="font-semibold text-[#213844]">/{tabId || 'unknown'}</span> is not mapped to an admin panel.
+      </p>
+    </div>
+  </div>
+);
+
+const SIDEBAR_SCROLL_STORAGE_KEY = 'ticpin_newadmin_sidebar_scroll_top';
 
 type AdminProfile = {
   id?: string;
@@ -148,8 +146,17 @@ export default function NewAdminPanel() {
   const router = useRouter();
   const pathname = usePathname();
   const activeTab = pathname === '/' || !pathname ? 'overview' : pathname.replace(/^\//, '');
+  const sidebarNavRef = useRef<HTMLDivElement | null>(null);
+  const tabLookup = new Map(tabRegistry.map((tab) => [tab.id, tab]));
+
+  const saveSidebarScroll = () => {
+    if (typeof window === 'undefined') return;
+    const scrollTop = sidebarNavRef.current?.scrollTop ?? 0;
+    window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(scrollTop));
+  };
 
   const setActiveTab = (tabId: string) => {
+    saveSidebarScroll();
     if (tabId === 'overview') {
       router.push('/');
     } else {
@@ -160,39 +167,21 @@ export default function NewAdminPanel() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [adminProfile] = useState<AdminProfile>(getStoredAdminProfile);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedScrollTop = Number(window.sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY) || '0');
+    if (!Number.isFinite(savedScrollTop)) return;
+
+    requestAnimationFrame(() => {
+      if (sidebarNavRef.current) {
+        sidebarNavRef.current.scrollTop = savedScrollTop;
+      }
+    });
+  }, [activeTab, sidebarCollapsed, sidebarSearch]);
+
   const renderContent = () => {
-    switch (activeTab) {
-      case 'overview': return <OverviewPanel />;
-      case 'status': return <StatusPanel />;
-      case 'sales': return <SalesVelocityPanel />;
-      case 'orgs': return <OrganizerDirectoryPanel />;
-      case 'kyc': return <KYCApprovalsPanel />;
-      case 'agreements': return <AgreementsPanel />;
-      case 'credlogs': return <CredentialLogsPanel />;
-      case 'users': return <UserDirectoryPanel />;
-      case 'ticpass': return <TicpassManagementPanel />;
-      case 'preferences': return <UserPreferencesPanel />;
-      case 'events': return <EventsPanel />;
-      case 'play': return <PlayPanel />;
-      case 'dining': return <DiningPanel />;
-      case 'scanners': return <GateScannersPanel />;
-      case 'bookings': return <BookingsMasterPanel />;
-      case 'payouts': return <PayoutSettlementsPanel />;
-      case 'receipts': return <OfflineReceiptsPanel />;
-      case 'receipt-verification': return <ReceiptVerificationPanel />;
-      case 'refunds': return <DonationsRefundsPanel />;
-      case 'coupons': return <DiscountCouponsPanel />;
-      case 'offers': return <DynamicOffersPanel />;
-      case 'notifications': return <PushNotificationsPanel />;
-      case 'support': return <SupportTicketsPanel />;
-      case 'seclogs': return <SecurityLogsPanel />;
-      case 'assets': return <AssetManagerPanel />;
-      case 'ratelimits': return <RateLimitsPanel />;
-      case 'database': return <DatabaseEditorPanel />;
-      case 'cache': return <CacheManagementPanel />;
-      case 'admins': return <AdminDirectoryPanel />;
-      default: return <OverviewPanel />;
-    }
+    const tab = tabLookup.get(activeTab);
+    return tab ? tab.render() : <UnavailablePanel tabId={activeTab} />;
   };
 
   const handleLogout = async () => {
@@ -211,67 +200,82 @@ export default function NewAdminPanel() {
     .toUpperCase() || 'SA';
 
   // Filter navigation items dynamically based on sidebar search
-  const filteredNavCategories = navCategories.map(cat => {
-    const items = cat.items.filter(item => 
-      item.name.toLowerCase().includes(sidebarSearch.toLowerCase())
-    );
-    return { ...cat, items };
-  }).filter(cat => cat.items.length > 0);
+  const filteredNavCategories = Array.from(
+    tabRegistry.reduce<Map<string, TabDefinition[]>>((acc, tab) => {
+      if (!tab.name.toLowerCase().includes(sidebarSearch.toLowerCase())) return acc;
+      const list = acc.get(tab.category) || [];
+      list.push(tab);
+      acc.set(tab.category, list);
+      return acc;
+    }, new Map()),
+  ).map(([title, items]) => ({ title, items }));
 
   return (
-    <div className="flex h-screen bg-[#f3f7fa] overflow-hidden font-sans">
-      {/* Sidebar Navigation - matches the dark dashboard layout */}
-      <aside className={`bg-[#1c2a38] flex flex-col h-full z-20 transition-all duration-300 ${sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-64 border-r border-[#15202b]'}`}>
-        <div className="p-5 border-b border-[#121c27] flex items-center justify-between">
+    <div className="flex h-screen bg-[#eef3f6] overflow-hidden font-sans text-[#2a3e4b]">
+      {/* Sidebar Navigation - aligned with the User Directory admin surface */}
+      <aside
+        className={`flex h-full flex-col bg-white font-sans z-20 transition-all duration-300 ${sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-[276px] border-r border-[#d5dee5]'}`}
+        style={{ fontFamily: 'var(--font-sans)' }}
+      >
+        <div className="flex items-center justify-between border-b border-[#d5dee5] bg-[#264755] px-5 py-4 text-white">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-sky-500 flex items-center justify-center font-bold text-white text-base shadow-inner">T</div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-sm bg-white/15 text-base font-bold text-white ring-1 ring-white/20">T</div>
             <div>
-              <h1 className="font-bold text-white text-sm leading-none">Ticpin Admin</h1>
-              <span className="text-[10px] text-sky-400 font-semibold tracking-wider uppercase">GOD MODE PANEL</span>
+              <h1 className="text-sm font-semibold leading-none text-white">Ticpin Admin</h1>
+              {/* <span className="mt-1 block text-[11px] font-bold uppercase tracking-[0.24em] text-[#c7d7de]">God Mode Panel</span> */}
             </div>
           </div>
         </div>
 
         {/* Sidebar Search Bar - Matches the screenshot's 'Search...' input */}
-        <div className="p-3 border-b border-[#121c27]">
+        <div className="border-b border-[#d5dee5] bg-[#fbfcfd] p-4">
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-zinc-400" />
-            <input 
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f96a2]" />
+            <input
               type="text"
               placeholder="Search Menu..."
               value={sidebarSearch}
               onChange={e => setSidebarSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 bg-[#141f2a] border border-[#2b3a4a] text-xs rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="h-11 w-full rounded-sm border border-[#d4dbe0] bg-white pl-10 pr-4 text-sm text-[#213844] outline-none transition placeholder:text-[#8fa1aa] focus:border-[#2b5263]"
             />
           </div>
         </div>
 
         {/* Scrollable Navigation Categories */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-4 scrollbar-thin scrollbar-thumb-zinc-700">
-          {filteredNavCategories.map((cat, idx) => (
-            <div key={idx} className="space-y-1">
-              <h3 className="text-[9px] font-bold text-zinc-450 tracking-wider px-2 uppercase text-zinc-400/80">{cat.title}</h3>
-              <div className="space-y-0.5">
+        <div
+          ref={sidebarNavRef}
+          onScroll={saveSidebarScroll}
+          className="flex-1 space-y-4 overflow-y-auto bg-[#eef3f6] p-4 scrollbar-thin scrollbar-thumb-[#b8c7d0]"
+        >
+          {filteredNavCategories.map((cat) => (
+            <div key={cat.title} className="space-y-2">
+              <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#728994]">{cat.title}</h3>
+              <div className="grid grid-cols-1 gap-1">
                 {cat.items.map(item => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
+                  const modeLabel = item.mode === 'live' ? null : modeBadgeLabel[item.mode];
                   return (
-                    <button 
+                    <button
                       key={item.id}
                       onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[12px] font-medium transition-all ${
-                        isActive 
-                          ? 'bg-[#2a3c4f] text-white shadow-sm font-semibold border-l-2 border-sky-500 pl-2.5' 
-                          : 'text-zinc-300 hover:bg-[#202e3d] hover:text-white'
-                      }`}
+                      className={`flex h-10 w-full items-center gap-2.5 rounded-sm border px-3 text-sm font-semibold transition ${isActive
+                        ? 'border-[#264755] bg-[#264755] text-white shadow-sm'
+                        : 'border-[#d5dee5] bg-white text-[#46606d] hover:border-[#b8c7d0] hover:bg-[#f6f9fb] hover:text-[#213844]'
+                        }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-zinc-400'}`} />
-                      <span className="truncate flex-1 text-left">{item.name}</span>
+                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#7f96a2]'}`} />
+                      <span className="min-w-0 flex-1 truncate text-left">{item.name}</span>
+                      {modeLabel ? (
+                        <span className={`rounded-sm px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${isActive ? 'bg-white/15 text-white border border-white/15' : modeBadgeClassName[item.mode as Exclude<PanelMode, 'live'>]}`}>
+                          {modeLabel}
+                        </span>
+                      ) : null}
                       {item.id === 'kyc' && (
-                        <span className="bg-[#d9383a] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">4</span>
+                        <span className="rounded-sm bg-[#d9383a] px-2 py-0.5 text-[10px] font-bold text-white">4</span>
                       )}
                       {item.id === 'payouts' && (
-                        <span className="bg-amber-500 text-zinc-900 text-[10px] font-bold px-2 py-0.5 rounded-full">2</span>
+                        <span className="rounded-sm bg-[#f2b84b] px-2 py-0.5 text-[10px] font-bold text-[#213844]">2</span>
                       )}
                     </button>
                   );
@@ -282,10 +286,10 @@ export default function NewAdminPanel() {
         </div>
 
         {/* User profile actions */}
-        <div className="p-4 border-t border-[#121c27] bg-[#141f2a]">
-          <button 
+        <div className="border-t border-[#d5dee5] bg-[#fbfcfd] p-4">
+          <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-[#202e3d] hover:bg-red-950/40 border border-[#2b3a4a] hover:border-red-900 rounded-xl text-xs font-bold text-zinc-300 hover:text-red-400 transition-all shadow-sm"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-[#d4dce1] bg-white px-4 text-sm font-semibold text-[#46606d] shadow-sm transition hover:border-[#c84d4d] hover:bg-[#fff5f5] hover:text-[#b54141]"
           >
             <LogOut className="w-4 h-4" />
             Sign Out Account
@@ -298,7 +302,7 @@ export default function NewAdminPanel() {
         {/* Top Header - Slate Blue Style matching screenshot */}
         <header className="bg-[#0f2e4a] text-white h-16 flex items-center justify-between px-6 shadow-md border-b border-[#0b2136] shrink-0">
           <div className="flex items-center gap-4">
-            <button 
+            <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
               className="p-1.5 hover:bg-[#153e63] rounded-lg transition-colors cursor-pointer"
             >
@@ -340,20 +344,7 @@ export default function NewAdminPanel() {
         </header>
 
         {/* Warning Banner - Red/Orange Style matching the warning banner in screenshot */}
-        <div className="bg-[#d9383a] text-white py-2.5 px-6 flex items-center justify-between text-xs font-semibold shadow-inner shrink-0">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-white shrink-0 animate-pulse" />
-            <span>
-              SYSTEM ALERT: 4 pending KYC approvals require evaluation. 2 withdrawal requests are pending settlement validation.
-            </span>
-          </div>
-          <button 
-            onClick={() => setActiveTab('kyc')}
-            className="bg-white text-[#d9383a] hover:bg-zinc-100 px-3 py-1 rounded font-bold shadow-sm transition-all text-[10px] tracking-wide"
-          >
-            Review Now
-          </button>
-        </div>
+       
 
         {/* Dynamic Inner Body Box */}
         <main className="flex-1 overflow-y-auto p-6 relative">

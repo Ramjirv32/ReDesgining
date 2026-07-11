@@ -12,7 +12,14 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path !== "/health" && path !== "/api/health" && request.method !== "OPTIONS" && request.headers.get("X-Ticpin-Internal") !== "ticpin-ssr-secret") {
+    const isPublicGet = request.method === "GET" && (
+      path.startsWith("/api/events") ||
+      path.startsWith("/api/play") ||
+      path.startsWith("/api/dining") ||
+      path.startsWith("/api/mobile")
+    );
+
+    if (path !== "/health" && path !== "/api/health" && request.method !== "OPTIONS" && request.headers.get("X-Ticpin-Internal") !== "ticpin-ssr-secret" && !isPublicGet) {
       const origin = request.headers.get("Origin");
       const referer = request.headers.get("Referer");
 

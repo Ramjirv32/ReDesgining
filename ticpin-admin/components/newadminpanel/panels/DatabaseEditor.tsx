@@ -46,6 +46,7 @@ type EntityConfig = {
   singularLabel: string;
   hint: string;
   color: string;
+  mode: 'live' | 'demo';
   list: (page: number, limit: number, search: string) => Promise<ListResponse>;
   get: (id: string) => Promise<unknown>;
   create: (payload: unknown) => Promise<unknown>;
@@ -146,6 +147,7 @@ const makeLocalStorageConfig = (
     singularLabel,
     hint,
     color,
+    mode: 'demo',
     list: async (page: number, limit: number, search: string) => {
       const all = getLocalStorageDb(key, initialData);
       let list = all;
@@ -205,6 +207,7 @@ const entityConfigs: EntityConfig[] = [
     singularLabel: 'User',
     hint: 'Customer identity records and profile contact fields',
     color: 'sky',
+    mode: 'live',
     list: newAdminApi.listUsers,
     get: newAdminApi.getUser,
     create: newAdminApi.createUser,
@@ -249,6 +252,7 @@ const entityConfigs: EntityConfig[] = [
     singularLabel: 'Event',
     hint: 'Tickets, venues, status and creative banners',
     color: 'emerald',
+    mode: 'live',
     list: newAdminApi.listEvents,
     get: newAdminApi.getEvent,
     create: newAdminApi.createEvent,
@@ -304,6 +308,7 @@ const entityConfigs: EntityConfig[] = [
     singularLabel: 'Play',
     hint: 'Turfs, sports venues, format, pricing visuals',
     color: 'amber',
+    mode: 'live',
     list: newAdminApi.listPlays,
     get: newAdminApi.getPlay,
     create: newAdminApi.createPlay,
@@ -353,6 +358,7 @@ const entityConfigs: EntityConfig[] = [
     singularLabel: 'Dining',
     hint: 'Restaurant cards, cuisines and dining media',
     color: 'rose',
+    mode: 'live',
     list: newAdminApi.listDinings,
     get: newAdminApi.getDining,
     create: newAdminApi.createDining,
@@ -601,11 +607,33 @@ export default function DatabaseEditorPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeSubTab, setActiveSubTab] = useState('all');
-  const [activeSidebarItem, setActiveSidebarItem] = useState('all');
-  const [selectedOrganizer, setSelectedOrganizer] = useState('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tableSearch, setTableSearch] = useState('');
+
+  const initialFilters = useMemo(() => ({
+    query: '',
+    status: 'all',
+    location: 'all',
+    organizer: 'all',
+    email: '',
+    phone: '',
+    userType: 'all',
+    profileStatus: 'all',
+    sportType: '',
+    cuisine: '',
+    bookingCategory: 'all',
+    bookingDate: '',
+    eventDate: '',
+    promoCode: '',
+    bookingId: '',
+    processedDate: '',
+    severity: 'all',
+    ipAddress: '',
+    logDate: '',
+  }), []);
+
+  const [filters, setFilters] = useState(initialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
 
   const config = entityConfigMap[activeEntity];
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -691,20 +719,28 @@ export default function DatabaseEditorPanel() {
 
   const handleEntityChange = (entity: EntityKey) => {
     setActiveEntity(entity);
-    setActiveSubTab('all');
-    setActiveSidebarItem('all');
-    setSelectedOrganizer('all');
     setSelectedIds([]);
     setPage(1);
     setQuery('');
     setAppliedQuery('');
+    setFilters(initialFilters);
+    setAppliedFilters(initialFilters);
     setMessage(null);
     setError(null);
   };
 
   const handleSearch = () => {
     setPage(1);
-    setAppliedQuery(query.trim());
+    setAppliedQuery(filters.query.trim());
+    setAppliedFilters(filters);
+  };
+
+  const handleResetFilters = () => {
+    setFilters(initialFilters);
+    setAppliedFilters(initialFilters);
+    setQuery('');
+    setAppliedQuery('');
+    setPage(1);
   };
 
   const handleLimitChange = (nextLimit: number) => {
@@ -831,24 +867,6 @@ export default function DatabaseEditorPanel() {
     }
   };
 
-  const subTabs = useMemo(() => {
-    if (activeEntity === 'users') {
-      return [
-        { key: 'all', label: 'All Profiles' },
-        { key: 'customer', label: 'Customer Accounts' },
-        { key: 'admin', label: 'Staff / Admins' },
-      ];
-    } else {
-      return [
-        { key: 'all', label: 'All Statuses' },
-        { key: 'draft', label: 'Draft' },
-        { key: 'pending', label: 'Pending' },
-        { key: 'approved', label: 'Approved' },
-        { key: 'rejected', label: 'Rejected' },
-      ];
-    }
-  }, [activeEntity]);
-
   const sidebarItems = useMemo(() => {
     if (activeEntity === 'users') {
       return [
@@ -877,45 +895,120 @@ export default function DatabaseEditorPanel() {
   const filteredRows = useMemo(() => {
     let list = rows;
 
-    if (activeSubTab !== 'all') {
-      if (activeEntity === 'users') {
-        if (activeSubTab === 'admin') {
-          list = list.filter(r => {
-            const email = String(r.email ?? '').toLowerCase();
-            return email.includes('admin') || email.endsWith('ticpin.in') || email.endsWith('ticpin.com') || email.endsWith('ticpin.co');
-          });
-        } else if (activeSubTab === 'customer') {
-          list = list.filter(r => {
-            const email = String(r.email ?? '').toLowerCase();
-            return !email.includes('admin') && !email.endsWith('ticpin.in') && !email.endsWith('ticpin.com') && !email.endsWith('ticpin.co');
-          });
-        }
-      } else {
-        list = list.filter(r => String(r.status ?? '').toLowerCase() === activeSubTab);
-      }
+    // Status Filter (status dropdown)
+    if (appliedFilters.status !== 'all') {
+      list = list.filter(r => String(r.status ?? '').toLowerCase() === appliedFilters.status.toLowerCase());
     }
 
-    if (activeSidebarItem !== 'all') {
-      if (activeEntity === 'users') {
-        if (activeSidebarItem === 'verified') {
-          list = list.filter(r => r.phone && r.email);
-        } else if (activeSidebarItem === 'unverified') {
-          list = list.filter(r => !r.phone || !r.email);
-        }
-      } else {
-        list = list.filter(r => String(r.city ?? '').toLowerCase() === activeSidebarItem.toLowerCase());
-      }
+    // Location/City Filter (location dropdown)
+    if (appliedFilters.location !== 'all') {
+      list = list.filter(r => String(r.city ?? '').toLowerCase() === appliedFilters.location.toLowerCase());
     }
 
-    if (selectedOrganizer !== 'all') {
+    // Organizer Filter
+    if (appliedFilters.organizer !== 'all') {
       list = list.filter(r => {
         const orgName = String(r.organizer_name ?? r.organizerName ?? (r.organizer as any)?.name ?? (r.organizer as any)?.email ?? '');
-        return orgName.trim() === selectedOrganizer;
+        return orgName.trim() === appliedFilters.organizer;
       });
     }
 
+    // User Type Filter
+    if (activeEntity === 'users' && appliedFilters.userType !== 'all') {
+      list = list.filter(r => {
+        const email = String(r.email ?? '').toLowerCase();
+        const isAdmin = email.includes('admin') || email.endsWith('ticpin.in') || email.endsWith('ticpin.com') || email.endsWith('ticpin.co');
+        if (appliedFilters.userType === 'admin') return isAdmin;
+        if (appliedFilters.userType === 'customer') return !isAdmin;
+        return true;
+      });
+    }
+
+    // Profile Status Filter
+    if (activeEntity === 'users' && appliedFilters.profileStatus !== 'all') {
+      list = list.filter(r => {
+        const isVerified = r.phone && r.email;
+        if (appliedFilters.profileStatus === 'verified') return isVerified;
+        if (appliedFilters.profileStatus === 'unverified') return !isVerified;
+        return true;
+      });
+    }
+
+    // Email Filter
+    if (appliedFilters.email) {
+      const em = appliedFilters.email.toLowerCase();
+      list = list.filter(r => {
+        const rowEmail = String(r.email ?? r.customer_email ?? r.organizer_email ?? r.admin_email ?? '').toLowerCase();
+        return rowEmail.includes(em);
+      });
+    }
+
+    // Phone Filter
+    if (appliedFilters.phone) {
+      list = list.filter(r => String(r.phone ?? '').includes(appliedFilters.phone));
+    }
+
+    // Sport Type Filter
+    if (appliedFilters.sportType) {
+      const sp = appliedFilters.sportType.toLowerCase();
+      list = list.filter(r => String(r.sport_type ?? '').toLowerCase().includes(sp));
+    }
+
+    // Cuisine Filter
+    if (appliedFilters.cuisine) {
+      const cu = appliedFilters.cuisine.toLowerCase();
+      list = list.filter(r => String(r.cuisine ?? '').toLowerCase().includes(cu));
+    }
+
+    // Booking Category Filter
+    if (appliedFilters.bookingCategory !== 'all') {
+      list = list.filter(r => String(r.category ?? '').toLowerCase() === appliedFilters.bookingCategory.toLowerCase());
+    }
+
+    // Booking Date Filter
+    if (appliedFilters.bookingDate) {
+      list = list.filter(r => String(r.booking_date ?? '').includes(appliedFilters.bookingDate));
+    }
+
+    // Event Date Filter
+    if (appliedFilters.eventDate) {
+      list = list.filter(r => String(r.date ?? '').includes(appliedFilters.eventDate));
+    }
+
+    // Promo Code Filter
+    if (appliedFilters.promoCode) {
+      const pc = appliedFilters.promoCode.toLowerCase();
+      list = list.filter(r => String(r.code ?? '').toLowerCase().includes(pc));
+    }
+
+    // Booking ID Filter (for refunds)
+    if (appliedFilters.bookingId) {
+      const bid = appliedFilters.bookingId.toLowerCase();
+      list = list.filter(r => String(r.booking_id ?? '').toLowerCase().includes(bid));
+    }
+
+    // Processed Date Filter (for payouts)
+    if (appliedFilters.processedDate) {
+      list = list.filter(r => String(r.processed_at ?? '').includes(appliedFilters.processedDate));
+    }
+
+    // Severity Filter (for logs)
+    if (appliedFilters.severity !== 'all') {
+      list = list.filter(r => String(r.status ?? '').toLowerCase() === appliedFilters.severity.toLowerCase());
+    }
+
+    // IP Address Filter (for logs)
+    if (appliedFilters.ipAddress) {
+      list = list.filter(r => String(r.ip_address ?? '').includes(appliedFilters.ipAddress));
+    }
+
+    // Log Date Filter (for logs)
+    if (appliedFilters.logDate) {
+      list = list.filter(r => String(r.timestamp ?? '').includes(appliedFilters.logDate));
+    }
+
     return list;
-  }, [rows, activeEntity, activeSubTab, activeSidebarItem, selectedOrganizer]);
+  }, [rows, activeEntity, appliedFilters]);
 
   const uniqueOrganizers = useMemo(() => {
     const set = new Set<string>();
@@ -930,16 +1023,16 @@ export default function DatabaseEditorPanel() {
 
   const tabOptions = useMemo(() => {
     const list = [
-      { key: 'users', label: 'Users' },
-      { key: 'events', label: 'Events' },
-      { key: 'play', label: 'Play' },
-      { key: 'dining', label: 'Dining' },
-      { key: 'bookings', label: 'Bookings' },
-      { key: 'tickets', label: 'Ticket Categories' },
-      { key: 'coupons', label: 'Coupons' },
-      { key: 'refunds', label: 'Refunds' },
-      { key: 'payouts', label: 'Payouts' },
-      { key: 'logs', label: 'Logs' },
+      { key: 'users', label: 'Users', mode: entityConfigMap.users.mode },
+      { key: 'events', label: 'Events', mode: entityConfigMap.events.mode },
+      { key: 'play', label: 'Play', mode: entityConfigMap.play.mode },
+      { key: 'dining', label: 'Dining', mode: entityConfigMap.dining.mode },
+      { key: 'bookings', label: 'Bookings', mode: entityConfigMap.bookings.mode },
+      { key: 'tickets', label: 'Ticket Categories', mode: entityConfigMap.tickets.mode },
+      { key: 'coupons', label: 'Coupons', mode: entityConfigMap.coupons.mode },
+      { key: 'refunds', label: 'Refunds', mode: entityConfigMap.refunds.mode },
+      { key: 'payouts', label: 'Payouts', mode: entityConfigMap.payouts.mode },
+      { key: 'logs', label: 'Logs', mode: entityConfigMap.logs.mode },
     ];
     if (!tableSearch) return list;
     return list.filter(item => item.label.toLowerCase().includes(tableSearch.toLowerCase()));
@@ -1117,368 +1210,791 @@ export default function DatabaseEditorPanel() {
       </div>
 
       <div className="border-x border-b border-[#d5dee5] bg-[#eef3f6] p-6 space-y-6 flex-1 flex flex-col shrink-0">
-        {/* Secondary Sub-Tabs horizontal list */}
-        <div className="flex items-center gap-2 border border-[#d5dee5] rounded-sm bg-white px-5 py-3.5 shadow-sm">
-          {subTabs.map((tab) => {
-            const isActive = activeSubTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setActiveSubTab(tab.key);
-                  setPage(1);
-                }}
-                className={`px-4 py-1.5 rounded-sm text-[10px] font-black uppercase tracking-wider transition-all border ${
-                  isActive 
-                    ? 'bg-[#264755] border-[#264755] text-white shadow-sm' 
-                    : 'bg-white border-transparent text-[#4e616c] hover:bg-slate-50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        {/* Horizontal Navigation for Database Tables */}
+        <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#edf1f4] pb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#264755]">Select Database Table</span>
+            </div>
+            <div className="relative w-full sm:w-60">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={tableSearch}
+                onChange={(e) => setTableSearch(e.target.value)}
+                placeholder="Search tables..."
+                className="h-8 w-full rounded-sm border border-[#d5dee5] bg-white pl-8 pr-3 text-[11px] font-semibold text-slate-700 placeholder:text-slate-400 outline-none focus:border-[#264755]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {tabOptions.map((tab) => {
+              const isActive = activeEntity === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    handleEntityChange(tab.key as EntityKey);
+                  }}
+                  className={`px-4 py-2.5 rounded-sm font-black text-[11px] uppercase tracking-wider transition-all border flex items-center gap-2 ${
+                    isActive
+                      ? 'bg-[#264755] border-[#264755] text-white shadow-sm'
+                      : 'bg-white border-[#d5dee5] text-[#4e616c] hover:bg-slate-50 hover:text-[#264755]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.mode === 'demo' ? (
+                    <span className={`rounded-sm px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                      isActive ? 'bg-[#1b313b] text-white' : 'border border-[#d5dee5] bg-[#eef3f6] text-[#607986]'
+                    }`}>
+                      Demo
+                    </span>
+                  ) : null}
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-sm font-black transition-all ${
+                    isActive
+                      ? 'bg-[#1b313b] text-white'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    {counts[tab.key as EntityKey] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+            {tabOptions.length === 0 && (
+              <div className="text-xs text-slate-400 font-semibold py-1">
+                No matching tables
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Bottom Main Content Panel split */}
-        <div className="flex gap-6 items-start flex-1 shrink-0">
-          {/* Left Sidebar Menu */}
-          <aside className="w-[240px] shrink-0 border border-[#d5dee5] rounded-sm bg-white shadow-sm overflow-hidden flex flex-col font-sans">
-            {/* Search bar inside the sidebar */}
-            <div className="p-3.5 border-b border-[#eef3f6] bg-[#fafcfd]">
+        {/* Filter Grid Card */}
+        <div className="bg-white border border-[#d5dee5] rounded-sm p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-[#edf1f4] pb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#264755]">Filter Options ({config.singularLabel})</span>
+              {config.mode === 'demo' ? (
+                <span className="rounded-sm border border-[#d5dee5] bg-[#eef3f6] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#607986]">
+                  Demo Only
+                </span>
+              ) : null}
+            </div>
+            <span className="text-[11px] text-slate-400 font-bold">
+              Showing {filteredRows.length} of {total} records
+            </span>
+          </div>
+
+          {config.mode === 'demo' ? (
+            <div className="rounded-sm border border-[#d5dee5] bg-[#f7fafc] px-4 py-3 text-xs font-semibold text-[#607986]">
+              This table is stored in browser local storage for demo/admin prototyping. Changes here do not update the backend database.
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {/* Common text search */}
+            <div className="space-y-1.5">
+              <label className="block text-[10px] font-bold uppercase text-slate-500">Search Keyword</label>
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  placeholder="Search tables..."
-                  className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white pl-8 pr-3 text-[11px] font-semibold text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-[#264755]"
+                  value={filters.query}
+                  onChange={e => setFilters(prev => ({ ...prev, query: e.target.value }))}
+                  onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                  placeholder={`Search ${config.singularLabel.toLowerCase()}...`}
+                  className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white pl-9 pr-3 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#264755]"
                 />
               </div>
             </div>
-            <div className="flex flex-col divide-y divide-[#eef3f6]">
-              {tabOptions.map((tab) => {
-                const isActive = activeEntity === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => {
-                      handleEntityChange(tab.key as EntityKey);
-                    }}
-                    className={`w-full py-3.5 px-4 text-left font-black text-[11px] uppercase tracking-wider transition-all relative flex items-center justify-between border-b border-[#eef3f6] last:border-b-0 ${
-                      isActive 
-                        ? 'bg-[#eef3f6]/40 text-[#264755]' 
-                        : 'bg-white text-[#4e616c] hover:bg-[#fafcfd] hover:text-[#264755]'
-                    }`}
-                  >
-                    {/* Left solid border if active */}
-                    {isActive && (
-                      <div className="absolute left-0 top-0 bottom-0 w-[4.5px] bg-[#264755]" />
-                    )}
-                    <span>{tab.label}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-sm font-black transition-all ${
-                      isActive 
-                        ? 'bg-[#264755]/15 text-[#264755]' 
-                        : 'bg-slate-100 text-slate-500'
-                    }`}>
-                      {counts[tab.key as EntityKey] ?? 0}
-                    </span>
-                  </button>
-                );
-              })}
-              {tabOptions.length === 0 && (
-                <div className="py-6 px-4 text-center text-xs text-slate-400 font-semibold">
-                  No tables found
+
+            {/* Entity-specific Filters */}
+            {activeEntity === 'users' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">E-mail ID</label>
+                  <input
+                    type="text"
+                    value={filters.email}
+                    onChange={e => setFilters(prev => ({ ...prev, email: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="Search email..."
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#264755]"
+                  />
                 </div>
-              )}
-            </div>
-          </aside>
-
-          {/* Right Main Content Panel */}
-          <section className="flex-1 min-w-0 border border-[#d5dee5] rounded-sm bg-white shadow-sm overflow-hidden flex flex-col min-h-[550px]">
-            {/* Top filter and actions row */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#edf1f4] bg-[#fafcfd] px-6 py-4">
-              <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-                {/* Location or Status filter dropdown */}
-                <select
-                  value={activeSidebarItem}
-                  onChange={(e) => {
-                    setActiveSidebarItem(e.target.value);
-                    setPage(1);
-                  }}
-                  className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-black uppercase tracking-wider text-[#4e616c] bg-white shadow-sm outline-none cursor-pointer focus:border-[#264755]"
-                >
-                  {sidebarItems.map(item => (
-                    <option key={item.key} value={item.key}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Organizer Filter Dropdown option */}
-                {uniqueOrganizers.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Phone Number</label>
+                  <input
+                    type="text"
+                    value={filters.phone}
+                    onChange={e => setFilters(prev => ({ ...prev, phone: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="Search phone..."
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">User Type</label>
                   <select
-                    value={selectedOrganizer}
-                    onChange={(e) => {
-                      setSelectedOrganizer(e.target.value);
-                      setPage(1);
-                    }}
-                    className="h-9 border border-[#d5dee5] rounded-sm px-3 text-[11px] font-black uppercase tracking-wider text-[#4e616c] bg-white shadow-sm outline-none cursor-pointer focus:border-[#264755]"
+                    value={filters.userType}
+                    onChange={e => setFilters(prev => ({ ...prev, userType: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#264755] cursor-pointer"
                   >
-                    <option value="all">All Organizers</option>
-                    {uniqueOrganizers.map(org => (
-                      <option key={org} value={org}>
-                        {org}
+                    <option value="all">All Types</option>
+                    <option value="customer">Customer Accounts</option>
+                    <option value="admin">Staff / Admins</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Profile Status</label>
+                  <select
+                    value={filters.profileStatus}
+                    onChange={e => setFilters(prev => ({ ...prev, profileStatus: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="verified">Complete Profiles</option>
+                    <option value="unverified">Incomplete Profiles</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Events Filters */}
+            {activeEntity === 'events' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Event Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="draft">Draft</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="paused">Paused</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Location</label>
+                  <select
+                    value={filters.location}
+                    onChange={e => setFilters(prev => ({ ...prev, location: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    {sidebarItems.map(item => (
+                      <option key={item.key} value={item.key}>
+                        {item.label}
                       </option>
                     ))}
                   </select>
+                </div>
+                {uniqueOrganizers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold uppercase text-slate-500">Organizer</label>
+                    <select
+                      value={filters.organizer}
+                      onChange={e => setFilters(prev => ({ ...prev, organizer: e.target.value }))}
+                      className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                    >
+                      <option value="all">All Organizers</option>
+                      {uniqueOrganizers.map(org => (
+                        <option key={org} value={org}>
+                          {org}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-
-                <div className="relative flex-1 max-w-xs">
-                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Event Date</label>
                   <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleSearch();
-                      }
-                    }}
-                    placeholder={`Search ${config.label.toLowerCase()}...`}
-                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white pl-9 pr-4 text-[11px] font-semibold text-slate-800 outline-none transition focus:border-[#264755]"
+                    type="date"
+                    value={filters.eventDate}
+                    onChange={e => setFilters(prev => ({ ...prev, eventDate: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSearch}
-                  className="h-9 rounded-sm bg-[#264755] hover:bg-[#1b313b] px-4 text-[11px] font-black uppercase tracking-wider text-white transition shadow-sm"
-                >
-                  Search
-                </button>
+              </>
+            )}
+
+            {/* Play Filters */}
+            {activeEntity === 'play' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Sport Type</label>
+                  <input
+                    type="text"
+                    value={filters.sportType}
+                    onChange={e => setFilters(prev => ({ ...prev, sportType: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="e.g. Football"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Play Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="draft">Draft</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="paused">Paused</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Location</label>
+                  <select
+                    value={filters.location}
+                    onChange={e => setFilters(prev => ({ ...prev, location: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    {sidebarItems.map(item => (
+                      <option key={item.key} value={item.key}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {uniqueOrganizers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold uppercase text-slate-500">Organizer</label>
+                    <select
+                      value={filters.organizer}
+                      onChange={e => setFilters(prev => ({ ...prev, organizer: e.target.value }))}
+                      className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                    >
+                      <option value="all">All Organizers</option>
+                      {uniqueOrganizers.map(org => (
+                        <option key={org} value={org}>
+                          {org}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Dining Filters */}
+            {activeEntity === 'dining' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Cuisine</label>
+                  <input
+                    type="text"
+                    value={filters.cuisine}
+                    onChange={e => setFilters(prev => ({ ...prev, cuisine: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="e.g. Italian"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Dining Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="draft">Draft</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Location</label>
+                  <select
+                    value={filters.location}
+                    onChange={e => setFilters(prev => ({ ...prev, location: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    {sidebarItems.map(item => (
+                      <option key={item.key} value={item.key}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Bookings Filters */}
+            {activeEntity === 'bookings' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Customer Email</label>
+                  <input
+                    type="text"
+                    value={filters.email}
+                    onChange={e => setFilters(prev => ({ ...prev, email: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="Search email..."
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Category</label>
+                  <select
+                    value={filters.bookingCategory}
+                    onChange={e => setFilters(prev => ({ ...prev, bookingCategory: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Categories</option>
+                    <option value="Events">Events</option>
+                    <option value="Play">Play</option>
+                    <option value="Dining">Dining</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Booking Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="paid">Paid</option>
+                    <option value="pending">Pending</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Booking Date</label>
+                  <input
+                    type="date"
+                    value={filters.bookingDate}
+                    onChange={e => setFilters(prev => ({ ...prev, bookingDate: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Ticket Categories Filters */}
+            {activeEntity === 'tickets' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Ticket Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="active">Active</option>
+                    <option value="sold_out">Sold Out</option>
+                    <option value="draft">Draft</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Coupons Filters */}
+            {activeEntity === 'coupons' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Promo Code</label>
+                  <input
+                    type="text"
+                    value={filters.promoCode}
+                    onChange={e => setFilters(prev => ({ ...prev, promoCode: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="Search promo code..."
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Coupon Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="active">Active</option>
+                    <option value="expired">Expired</option>
+                    <option value="paused">Paused</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Refunds Filters */}
+            {activeEntity === 'refunds' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Booking ID</label>
+                  <input
+                    type="text"
+                    value={filters.bookingId}
+                    onChange={e => setFilters(prev => ({ ...prev, bookingId: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="BK-XXXXX"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Customer Email</label>
+                  <input
+                    type="text"
+                    value={filters.email}
+                    onChange={e => setFilters(prev => ({ ...prev, email: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="customer@email.com"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Refund Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Payouts Filters */}
+            {activeEntity === 'payouts' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Organizer Email</label>
+                  <input
+                    type="text"
+                    value={filters.email}
+                    onChange={e => setFilters(prev => ({ ...prev, email: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="org@email.com"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Payout Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="processed">Processed</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Logs Filters */}
+            {activeEntity === 'logs' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Severity Level</label>
+                  <select
+                    value={filters.severity}
+                    onChange={e => setFilters(prev => ({ ...prev, severity: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755] cursor-pointer"
+                  >
+                    <option value="all">All Levels</option>
+                    <option value="success">Success</option>
+                    <option value="warning">Warning</option>
+                    <option value="error">Error</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Admin Email</label>
+                  <input
+                    type="text"
+                    value={filters.email}
+                    onChange={e => setFilters(prev => ({ ...prev, email: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="Search admin email..."
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">IP Address</label>
+                  <input
+                    type="text"
+                    value={filters.ipAddress}
+                    onChange={e => setFilters(prev => ({ ...prev, ipAddress: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                    placeholder="e.g. 192.168.1.1"
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">Log Date</label>
+                  <input
+                    type="date"
+                    value={filters.logDate}
+                    onChange={e => setFilters(prev => ({ ...prev, logDate: e.target.value }))}
+                    className="h-9 w-full rounded-sm border border-[#d5dee5] bg-white px-3 text-[11px] font-semibold text-[#1f3644] focus:border-[#264755]"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#edf1f4]">
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="px-4 py-2 border border-[#d5dee5] rounded-sm text-[10px] font-black uppercase tracking-wider text-slate-500 hover:bg-slate-50 transition"
+            >
+              Reset Filters
+            </button>
+            <button
+              type="button"
+              onClick={handleSearch}
+              className="px-6 py-2 bg-[#264755] hover:bg-[#1b313b] border border-[#264755] rounded-sm text-[10px] font-black uppercase tracking-wider text-white transition shadow-sm"
+            >
+              Search / Apply
+            </button>
+          </div>
+        </div>
+
+        {/* Full-width Section containing table and controls */}
+        <section className="border border-[#d5dee5] rounded-sm bg-white shadow-sm overflow-hidden flex flex-col flex-1 min-h-[550px] w-full">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#edf1f4] bg-[#fafcfd] px-6 py-4">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#264755]">Table Records</span>
+            </div>
+            <button
+              type="button"
+              onClick={openCreateDrawer}
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm bg-[#0bb35f] hover:bg-[#0aa255] px-4 text-[11px] font-black uppercase tracking-wider text-white transition shadow-sm"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Record
+            </button>
+          </div>
+
+          {/* Messages & Errors */}
+          {message && (
+            <div className="m-6 mb-0 rounded-sm border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 animate-fade-in">
+              {message}
+            </div>
+          )}
+          {error && (
+            <div className="m-6 mb-0 rounded-sm border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 animate-fade-in">
+              {error}
+            </div>
+          )}
+
+          {/* List items Table */}
+          <div className="overflow-x-auto flex-1">
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-32 text-xs font-bold uppercase tracking-widest text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-[#264755]" />
+                Loading {config.label}...
               </div>
+            ) : filteredRows.length === 0 ? (
+              <div className="py-32 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                No matching records found
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#f8fafc] text-[#555] text-xs font-bold border-b border-[#d5dee5]">
+                    <th className="px-6 py-4 font-semibold text-center w-14">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.length === filteredRows.length && filteredRows.length > 0}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(filteredRows.map(r => String(getRecordId(r))));
+                          } else {
+                            setSelectedIds([]);
+                          }
+                        }}
+                        className="h-4 w-4 rounded-sm border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
+                      />
+                    </th>
+                    {config.columns.map(col => (
+                      <th key={col.key} className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500">
+                        {col.label}
+                      </th>
+                    ))}
+                    <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500 text-right">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.map((row) => {
+                    const id = getRecordId(row);
+                    return (
+                      <tr key={id} className="border-b border-[#edf1f4] hover:bg-slate-50 text-xs transition-colors">
+                        <td className="px-6 py-4 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(id)}
+                            onChange={() => {
+                              setSelectedIds(prev =>
+                                prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+                              );
+                            }}
+                            className="h-4 w-4 rounded-sm border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
+                          />
+                        </td>
+                        {config.columns.map(col => {
+                          const val = row[col.key];
+                          let displayVal = '';
+
+                          if (val && typeof val === 'object') {
+                            displayVal = (val as any).name || (val as any).email || JSON.stringify(val);
+                          } else {
+                            displayVal = String(val ?? '');
+                          }
+
+                          if (col.key === 'created_at' || col.key === 'createdAt' || col.key.includes('date')) {
+                            const d = new Date(displayVal);
+                            if (!Number.isNaN(d.getTime())) {
+                              displayVal = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+                            }
+                          }
+
+                          if (col.key === 'status') {
+                            const statusStr = displayVal.toLowerCase();
+                            let colorClass = 'bg-slate-50 text-slate-600 border-slate-200';
+                            if (statusStr === 'approved' || statusStr === 'active' || statusStr === 'paid' || statusStr === 'success') {
+                              colorClass = 'bg-[#e2f7eb] text-[#0bb35f] border-[#a3e9c2]';
+                            } else if (statusStr === 'pending' || statusStr === 'draft' || statusStr === 'warning') {
+                              colorClass = 'bg-[#fff6e6] text-[#b38f36] border-[#edd6a1]';
+                            } else if (statusStr === 'rejected' || statusStr === 'failed' || statusStr === 'cancelled' || statusStr === 'error') {
+                              colorClass = 'bg-[#fff0f0] text-[#b23b3b] border-[#f5cccc]';
+                            }
+                            return (
+                              <td key={col.key} className="px-6 py-4 whitespace-nowrap">
+                                <span className={`px-2 py-0.5 rounded-sm text-[10px] font-black uppercase border ${colorClass}`}>
+                                  {displayVal}
+                                </span>
+                              </td>
+                            );
+                          }
+
+                          const isMainCell = col.key === config.columns[0].key;
+
+                          return (
+                            <td key={col.key} className="px-6 py-4 whitespace-nowrap text-slate-700">
+                              {isMainCell ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDrawer(row)}
+                                  className="font-black text-[#264755] hover:underline uppercase text-left outline-none"
+                                >
+                                  {displayVal || id}
+                                </button>
+                              ) : (
+                                <span className="font-semibold">{displayVal || '—'}</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="px-6 py-4 whitespace-nowrap text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditDrawer(row)}
+                              className="p-1.5 rounded-sm border border-[#d5dee5] text-[#264755] hover:bg-[#eef3f6] transition-all"
+                              title="Edit Record"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(row)}
+                              className="p-1.5 rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition-all"
+                              title="Delete Record"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Footer Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#d5dee5] bg-[#fafcfd] px-6 py-4 mt-auto">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Rows per page</span>
+              {PAGE_LIMITS.map(option => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => handleLimitChange(option)}
+                  className={`px-2.5 py-1 rounded-sm text-[10px] font-black transition-all ${
+                    limit === option
+                      ? 'bg-[#264755] text-white'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage(current => Math.max(1, current - 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-slate-500 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ◀
+              </button>
+
+              {visiblePages.map(visiblePage => (
+                <button
+                  key={visiblePage}
+                  type="button"
+                  onClick={() => setPage(visiblePage)}
+                  className={`h-8 min-w-[32px] px-2 rounded-sm text-[11px] font-bold transition-all ${
+                    visiblePage === page
+                      ? 'bg-[#264755] text-white'
+                      : 'border border-[#d5dee5] bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {visiblePage}
+                </button>
+              ))}
 
               <button
                 type="button"
-                onClick={openCreateDrawer}
-                className="inline-flex h-9 items-center gap-1.5 rounded-sm bg-[#0bb35f] hover:bg-[#0aa255] px-4 text-[11px] font-black uppercase tracking-wider text-white transition shadow-sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage(current => Math.min(totalPages, current + 1))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-slate-500 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add Record
+                ▶
               </button>
             </div>
-
-            {/* Messages & Errors */}
-            {message && (
-              <div className="m-6 mb-0 rounded-sm border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 animate-fade-in">
-                {message}
-              </div>
-            )}
-            {error && (
-              <div className="m-6 mb-0 rounded-sm border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 animate-fade-in">
-                {error}
-              </div>
-            )}
-
-            {/* List items Table */}
-            <div className="overflow-x-auto flex-1">
-              {loading ? (
-                <div className="flex items-center justify-center gap-2 py-32 text-xs font-bold uppercase tracking-widest text-slate-400">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#264755]" />
-                  Loading {config.label}...
-                </div>
-              ) : filteredRows.length === 0 ? (
-                <div className="py-32 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
-                  No matching records found
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#f8fafc] text-[#555] text-xs font-bold border-b border-[#d5dee5]">
-                      <th className="px-6 py-4 font-semibold text-center w-14">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.length === filteredRows.length && filteredRows.length > 0}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedIds(filteredRows.map(r => String(getRecordId(r))));
-                            } else {
-                              setSelectedIds([]);
-                            }
-                          }}
-                          className="h-4 w-4 rounded-sm border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
-                        />
-                      </th>
-                      {config.columns.map(col => (
-                        <th key={col.key} className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500">
-                          {col.label}
-                        </th>
-                      ))}
-                      <th className="px-6 py-4 font-black text-[11px] uppercase tracking-wider text-slate-500 text-right">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRows.map((row) => {
-                      const id = getRecordId(row);
-                      return (
-                        <tr key={id} className="border-b border-[#edf1f4] hover:bg-slate-50 text-xs transition-colors">
-                          <td className="px-6 py-4 text-center">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(id)}
-                              onChange={() => {
-                                setSelectedIds(prev => 
-                                  prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-                                );
-                              }}
-                              className="h-4 w-4 rounded-sm border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
-                            />
-                          </td>
-                          {config.columns.map(col => {
-                            const val = row[col.key];
-                            let displayVal = '';
-                            
-                            if (val && typeof val === 'object') {
-                              displayVal = (val as any).name || (val as any).email || JSON.stringify(val);
-                            } else {
-                              displayVal = String(val ?? '');
-                            }
-
-                            if (col.key === 'created_at' || col.key === 'createdAt' || col.key.includes('date')) {
-                              const d = new Date(displayVal);
-                              if (!Number.isNaN(d.getTime())) {
-                                displayVal = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-                              }
-                            }
-
-                            if (col.key === 'status') {
-                              const statusStr = displayVal.toLowerCase();
-                              let colorClass = 'bg-slate-50 text-slate-600 border-slate-200';
-                              if (statusStr === 'approved' || statusStr === 'active' || statusStr === 'paid' || statusStr === 'success') {
-                                colorClass = 'bg-[#e2f7eb] text-[#0bb35f] border-[#a3e9c2]';
-                              } else if (statusStr === 'pending' || statusStr === 'draft' || statusStr === 'warning') {
-                                colorClass = 'bg-[#fff6e6] text-[#b38f36] border-[#edd6a1]';
-                              } else if (statusStr === 'rejected' || statusStr === 'failed' || statusStr === 'cancelled' || statusStr === 'error') {
-                                colorClass = 'bg-[#fff0f0] text-[#b23b3b] border-[#f5cccc]';
-                              }
-                              return (
-                                <td key={col.key} className="px-6 py-4 whitespace-nowrap">
-                                  <span className={`px-2 py-0.5 rounded-sm text-[10px] font-black uppercase border ${colorClass}`}>
-                                    {displayVal}
-                                  </span>
-                                </td>
-                              );
-                            }
-
-                            const isMainCell = col.key === config.columns[0].key;
-
-                            return (
-                              <td key={col.key} className="px-6 py-4 whitespace-nowrap text-slate-700">
-                                {isMainCell ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditDrawer(row)}
-                                    className="font-black text-[#264755] hover:underline uppercase text-left outline-none"
-                                  >
-                                    {displayVal || id}
-                                  </button>
-                                ) : (
-                                  <span className="font-semibold">{displayVal || '—'}</span>
-                                )}
-                              </td>
-                            );
-                          })}
-                          <td className="px-6 py-4 whitespace-nowrap text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditDrawer(row)}
-                                className="p-1.5 rounded-sm border border-[#d5dee5] text-[#264755] hover:bg-[#eef3f6] transition-all"
-                                title="Edit Record"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(row)}
-                                className="p-1.5 rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition-all"
-                                title="Delete Record"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {/* Footer Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#d5dee5] bg-[#fafcfd] px-6 py-4 mt-auto">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Rows per page</span>
-                {PAGE_LIMITS.map(option => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => handleLimitChange(option)}
-                    className={`px-2.5 py-1 rounded-sm text-[10px] font-black transition-all ${
-                      limit === option
-                        ? 'bg-[#264755] text-white'
-                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                    }`}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage(current => Math.max(1, current - 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-slate-500 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  ◀
-                </button>
-
-                {visiblePages.map(visiblePage => (
-                  <button
-                    key={visiblePage}
-                    type="button"
-                    onClick={() => setPage(visiblePage)}
-                    className={`h-8 min-w-[32px] px-2 rounded-sm text-[11px] font-bold transition-all ${
-                      visiblePage === page
-                        ? 'bg-[#264755] text-white'
-                        : 'border border-[#d5dee5] bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {visiblePage}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(current => Math.min(totalPages, current + 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#d5dee5] bg-white text-slate-500 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  ▶
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );

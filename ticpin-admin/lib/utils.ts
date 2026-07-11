@@ -109,3 +109,67 @@ export function formatEventDateUTCWithDay(iso?: string, short = false): string {
     return iso;
   }
 }
+
+export function formatTimeTo12Hour(timeStr?: string): string {
+  if (!timeStr) return "";
+  // Check if it already has AM/PM
+  if (/\b(am|pm)\b/i.test(timeStr)) {
+    return timeStr.trim();
+  }
+  try {
+    const cleanTime = timeStr.trim();
+    // Handles formats like "19:00", "07:30", "19:00:00"
+    const parts = cleanTime.split(":");
+    if (parts.length >= 2) {
+      let hours = parseInt(parts[0], 10);
+      const minutes = parseInt(parts[1], 10);
+      if (isNaN(hours) || isNaN(minutes)) return cleanTime;
+      const ampm = hours >= 12 ? "PM" : "AM";
+      hours = hours % 12;
+      if (hours === 0) hours = 12;
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      return `${pad(hours)}:${pad(minutes)} ${ampm}`;
+    }
+  } catch (e) {
+    // ignore
+  }
+  return timeStr;
+}
+
+export function formatDateTimeTo12Hour(dateVal?: any): string {
+  if (!dateVal) return "";
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) {
+      // If it is a string like "2026-06-23 19:00", try to replace space with 'T' and retry
+      if (typeof dateVal === 'string') {
+        const cleaned = dateVal.trim().replace(' ', 'T');
+        const d2 = new Date(cleaned);
+        if (!isNaN(d2.getTime())) {
+          return formatNewDateTo12Hour(d2);
+        }
+      }
+      return String(dateVal);
+    }
+    return formatNewDateTo12Hour(d);
+  } catch (e) {
+    return String(dateVal);
+  }
+}
+
+function formatNewDateTo12Hour(d: Date): string {
+  const day = d.getDate().toString().padStart(2, '0');
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const month = months[d.getMonth()];
+  const year = d.getFullYear();
+  
+  let hours = d.getHours();
+  const minutes = d.getMinutes().toString().padStart(2, '0');
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12;
+  if (hours === 0) hours = 12;
+  const hourStr = hours.toString().padStart(2, '0');
+  
+  return `${day} ${month} ${year}, ${hourStr}:${minutes} ${ampm}`;
+}
+

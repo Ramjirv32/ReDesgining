@@ -20,7 +20,7 @@ interface Props {
 
 const DRAFT_KEY = "layout_editor_draft";
 
-export function LayoutBuilder({ initialLayout, initialId, onSave, onBack: _onBack }: Props) {
+export function LayoutBuilder({ initialLayout, initialId, onSave, onBack }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [showPreview, setShowPreview] = useState(false);
@@ -102,6 +102,7 @@ export function LayoutBuilder({ initialLayout, initialId, onSave, onBack: _onBac
       <Toolbar
         onPreview={() => setShowPreview(true)}
         onSave={handleSave}
+        onBack={onBack}
         saving={saving}
       />
       <div className="flex flex-1 overflow-hidden">

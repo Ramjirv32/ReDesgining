@@ -13,7 +13,10 @@ type Organizer struct {
 	Phone             string               `gorm:"uniqueIndex;type:varchar(20);not null" json:"phone"`
 	Role              string               `gorm:"type:varchar(50);not null" json:"role"`
 	OrganizerCategory []string             `gorm:"serializer:json;type:jsonb" json:"organizerCategory"`
-	CategoryStatus    map[string]string    `gorm:"serializer:json;type:jsonb" json:"categoryStatus"`
+	CategoryStatus    map[string]string    `gorm:"-" json:"categoryStatus"`
+	EventStatus       string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
+	PlayStatus        string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
+	DiningStatus      string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
 	OTP               string               `gorm:"type:varchar(20)" json:"-"`
 	OTPExpiry         time.Time            `json:"-"`
 	OTPSentAt         time.Time            `json:"-"`
@@ -112,6 +115,24 @@ func (op *OrganizerProfile) AfterFind(tx *gorm.DB) (err error) {
 	if err := tx.Select("email", "phone").Where("id = ?", op.OrganizerID).First(&parent).Error; err == nil {
 		op.Email = parent.Email
 		op.Phone = parent.Phone
+	}
+	return nil
+}
+
+func (o *Organizer) BeforeSave(tx *gorm.DB) error {
+	if o.CategoryStatus != nil {
+		o.EventStatus = o.CategoryStatus["events"]
+		o.PlayStatus = o.CategoryStatus["play"]
+		o.DiningStatus = o.CategoryStatus["dining"]
+	}
+	return nil
+}
+
+func (o *Organizer) AfterFind(tx *gorm.DB) error {
+	o.CategoryStatus = map[string]string{
+		"events": o.EventStatus,
+		"play":   o.PlayStatus,
+		"dining": o.DiningStatus,
 	}
 	return nil
 }

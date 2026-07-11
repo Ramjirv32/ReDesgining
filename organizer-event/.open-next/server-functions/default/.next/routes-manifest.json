@@ -32,7 +32,7 @@
     "afterFiles": [
       {
         "source": "/backend/:path*",
-        "destination": "https://go-backend.itzrvm2337.workers.dev/:path*",
+        "destination": "http://localhost:9000/:path*",
         "regex": "^/backend(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
       }
     ],
@@ -162,6 +162,12 @@
       "regex": "^/profile(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/profile(?:/)?$"
+    },
+    {
+      "page": "/ticket-layout-editor",
+      "regex": "^/ticket\\-layout\\-editor(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/ticket\\-layout\\-editor(?:/)?$"
     }
   ],
   "dataRoutes": [],

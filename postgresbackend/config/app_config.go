@@ -51,7 +51,7 @@ func InitConfig() {
 		AdminAppPass:           getEnv("ADMIN_APP_PASSWORD", ""),
 		CloudinaryURL:          getEnv("CLOUDINARY_URL", ""),
 		WhatsAppMetaURL:        getEnv("WHATSAPP_META_URL", "https://graph.facebook.com/v25.0/1056410054231777/messages"),
-		WhatsAppBearerToken:    getEnv("WHATSAPP_BEARER_TOKEN", "EAAYLSSD8uYYBRqgwJz0N2BQ5TrlzHbZCZBAovQjfya5UXohZApny5G1nMaSCUru2Utq1PZCElPWu4rfWShxqa0BUfQJGUu35OLkQnpA4hKkjyC6jqwJsURZAL9oiZBtZBtG1vZBhfo9E6CFzVqOqNrWjHkxeQkIYE3WeJ8vFRPlNUrtNIW9pumxm1cpaGAaYTwGln9nMjGnoxUc6SavgW0TLcV0ST0qiBxZC2HsrzlHpAj6Utj2U0doLN41v5TR3wDGrjQc5W3tgiaZBwtj7pL6ApU"),
+		WhatsAppBearerToken:    getEnv("WHATSAPP_BEARER_TOKEN", ""),
 		WhatsAppSandboxPhone:   getEnv("WHATSAPP_SANDBOX_PHONE", "919345150564"),
 		UseFirebase:            getEnv("USE_FIREBASE", "false") == "true",
 		FirebaseServiceAccount: getEnv("FIREBASE_SERVICE_ACCOUNT_JSON", ""),

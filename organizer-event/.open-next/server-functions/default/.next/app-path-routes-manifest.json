@@ -18,5 +18,6 @@
   "/organizer/page": "/organizer",
   "/organizer/profile/page": "/organizer/profile",
   "/page": "/",
-  "/profile/page": "/profile"
+  "/profile/page": "/profile",
+  "/ticket-layout-editor/page": "/ticket-layout-editor"
 }

@@ -18,5 +18,6 @@
   "/organizer/page": "app/organizer/page.js",
   "/organizer/profile/page": "app/organizer/profile/page.js",
   "/page": "app/page.js",
-  "/profile/page": "app/profile/page.js"
+  "/profile/page": "app/profile/page.js",
+  "/ticket-layout-editor/page": "app/ticket-layout-editor/page.js"
 }

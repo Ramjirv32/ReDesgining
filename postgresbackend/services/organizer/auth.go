@@ -10,7 +10,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
+
+var staticAdminEmails = map[string]struct{}{
+	"admin@ticpin.in":          {},
+	"dharunbalaji@velrona.com": {},
+}
+
+func isStaticAdminEmail(email string) bool {
+	_, ok := staticAdminEmails[strings.ToLower(strings.TrimSpace(email))]
+	return ok
+}
 
 func GetByIdentifier(identifier string) (*models.Organizer, error) {
 	var query string
@@ -47,6 +58,14 @@ func CreateByIdentifier(identifier string) (*models.Organizer, error) {
 	}
 	if err := config.DB.Where(query, args...).First(&existing).Error; err == nil {
 		return nil, errors.New("organizer already exists")
+	}
+	if err := config.DB.Unscoped().Where(query, args...).First(&existing).Error; err == nil {
+		existing.DeletedAt = gorm.DeletedAt{}
+		existing.UpdatedAt = time.Now()
+		if err := config.DB.Unscoped().Save(&existing).Error; err != nil {
+			return nil, err
+		}
+		return &existing, nil
 	}
 
 	newOrg := models.Organizer{
@@ -87,6 +106,15 @@ func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 		return &org, nil
 	}
 
+	if err := config.DB.Unscoped().Where(query, args...).First(&org).Error; err == nil {
+		org.DeletedAt = gorm.DeletedAt{}
+		org.UpdatedAt = time.Now()
+		if err := config.DB.Unscoped().Save(&org).Error; err != nil {
+			return nil, err
+		}
+		return &org, nil
+	}
+
 	newOrg := models.Organizer{
 		ID:                uuid.New().String(),
 		OrganizerCategory: []string{},
@@ -103,7 +131,10 @@ func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 
 	if err := config.DB.Create(&newOrg).Error; err != nil {
 		if config.IsDuplicateKeyError(err) {
-			if errRefetch := config.DB.Where(query, args...).First(&org).Error; errRefetch == nil {
+			if errRefetch := config.DB.Unscoped().Where(query, args...).First(&org).Error; errRefetch == nil {
+				org.DeletedAt = gorm.DeletedAt{}
+				org.UpdatedAt = time.Now()
+				_ = config.DB.Unscoped().Save(&org)
 				return &org, nil
 			}
 		}
@@ -123,20 +154,28 @@ func GoogleAuth(email string) (*models.Organizer, error) {
 	var org models.Organizer
 	err = config.DB.Where("email = ?", email).First(&org).Error
 	if err != nil {
-		org = models.Organizer{
-			ID:                uuid.New().String(),
-			Email:             email,
-			OrganizerCategory: []string{},
-			CategoryStatus:    map[string]string{},
-			IsVerified:        true,
-			CreatedAt:         time.Now(),
-			UpdatedAt:         time.Now(),
+		if errUnscoped := config.DB.Unscoped().Where("email = ?", email).First(&org).Error; errUnscoped == nil {
+			org.DeletedAt = gorm.DeletedAt{}
+			org.UpdatedAt = time.Now()
+			if errSave := config.DB.Unscoped().Save(&org).Error; errSave != nil {
+				return nil, errSave
+			}
+		} else {
+			org = models.Organizer{
+				ID:                uuid.New().String(),
+				Email:             email,
+				OrganizerCategory: []string{},
+				CategoryStatus:    map[string]string{},
+				IsVerified:        true,
+				CreatedAt:         time.Now(),
+				UpdatedAt:         time.Now(),
+			}
+			if err := config.DB.Create(&org).Error; err != nil {
+				return nil, err
+			}
+			_ = verifysvc.CreateOrganizerVerification(org.ID)
+			return &org, nil
 		}
-		if err := config.DB.Create(&org).Error; err != nil {
-			return nil, err
-		}
-		_ = verifysvc.CreateOrganizerVerification(org.ID)
-		return &org, nil
 	}
 
 	if !org.IsVerified {
@@ -149,6 +188,9 @@ func GoogleAuth(email string) (*models.Organizer, error) {
 
 func IsAdmin(organizer models.Organizer) bool {
 	if organizer.Role == "admin" {
+		return true
+	}
+	if isStaticAdminEmail(organizer.Email) {
 		return true
 	}
 	adminEmail := config.GetAdminEmail()
@@ -188,6 +230,9 @@ func IsAdmin(organizer models.Organizer) bool {
 }
 
 func IsAdminByEmail(email string) bool {
+	if isStaticAdminEmail(email) {
+		return true
+	}
 	adminEmail := config.GetAdminEmail()
 	if adminEmail != "" && email == adminEmail {
 		return true

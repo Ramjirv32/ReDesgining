@@ -94,11 +94,11 @@ export default function PushNotificationsPanel() {
   const fetchListings = useCallback(async () => {
     try {
       if (category === 'event') {
-        setListingOptions((await newAdminApi.listEvents(1, 500, '')).data || []);
+        setListingOptions((await newAdminApi.listEvents(1, 100, '')).data || []);
       } else if (category === 'play') {
-        setListingOptions((await newAdminApi.listPlays(1, 500, '')).data || []);
+        setListingOptions((await newAdminApi.listPlays(1, 100, '')).data || []);
       } else {
-        setListingOptions((await newAdminApi.listDinings(1, 500, '')).data || []);
+        setListingOptions((await newAdminApi.listDinings(1, 100, '')).data || []);
       }
     } catch (err) {
       console.error('Failed to load listing options', err);

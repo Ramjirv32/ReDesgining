@@ -74,7 +74,21 @@ func sendEmailWithAttachments(from, pass, to, subject, body string, attachments 
 	fmt.Printf("[SMTP DEBUG] Gmail (Attachments: %d): %s -> %s\n", len(attachments), from, to)
 
 	m := gomail.NewMessage()
-	m.SetHeader("From", from)
+
+	// Format From header with friendly display name to prevent spam classification
+	displayName := "Ticpin"
+	if strings.Contains(from, "events") {
+		displayName = "Ticpin Events"
+	} else if strings.Contains(from, "play") {
+		displayName = "Ticpin Play"
+	} else if strings.Contains(from, "dining") {
+		displayName = "Ticpin Dining"
+	} else if strings.Contains(from, "ticpinpass") {
+		displayName = "Ticpin Pass"
+	} else if strings.Contains(from, "support") {
+		displayName = "Ticpin Support"
+	}
+	m.SetHeader("From", m.FormatAddress(from, displayName))
 	m.SetHeader("To", to)
 	m.SetHeader("Subject", subject)
 	m.SetBody("text/html", body)
@@ -223,22 +237,22 @@ func SendBookingConfirmation(toEmail string, category string, data BookingEmailD
 	case "play":
 		from = Cfg.PlayEmail
 		pass = Cfg.PlayAppPass
-		subject = "Ticpin: #" + data.BookingID
+		subject = "[Ticpin] Booking Confirmation - " + data.PlayName + " (#" + data.BookingID + ")"
 		templateName = "play_confirmation.html"
 	case "events":
 		from = Cfg.EventsEmail
 		pass = Cfg.EventsAppPass
-		subject = "Ticpin: #" + data.BookingID
+		subject = "[Ticpin] Ticket Confirmation - " + data.EventName + " (#" + data.BookingID + ")"
 		templateName = "event_confirmation.html"
 	case "dining":
 		from = Cfg.DiningEmail
 		pass = Cfg.DiningAppPass
-		subject = "Ticpin: #" + data.BookingID
+		subject = "[Ticpin] Dining Booking Confirmation - " + data.RestaurantName + " (#" + data.BookingID + ")"
 		templateName = "dining_confirmation.html"
 	case "pass":
 		from = Cfg.EventsEmail
 		pass = Cfg.EventsAppPass
-		subject = "Ticpin: #" + data.PurchaseID
+		subject = "[Ticpin] Ticpin Pass Purchase Confirmation - #" + data.PurchaseID
 		templateName = "pass_confirmation.html"
 	default:
 		return fmt.Errorf("invalid category for confirmation email")
@@ -291,15 +305,17 @@ func SendUnifiedOTP(toEmail, otp string, category string) error {
 		body = fmt.Sprintf("<h2>Your Ticpin OTP: <b>%s</b></h2><p>Valid for 5 minutes.</p>", otp)
 	}
 
+	subject := "[Ticpin] Your OTP Verification Code: " + otp
+
 	if Cfg != nil && Cfg.Env != "production" {
 		fmt.Printf("\n🔑 [DEV] GENERATED OTP FOR %s: %s (Bypass code: 999999)\n\n", toEmail, otp)
 		go func() {
-			_ = sendOTP(from, pass, toEmail, "Ticpin OTP Verification", body)
+			_ = sendOTP(from, pass, toEmail, subject, body)
 		}()
 		return nil
 	}
 
-	return sendOTP(from, pass, toEmail, "Ticpin OTP Verification", body)
+	return sendOTP(from, pass, toEmail, subject, body)
 }
 
 func SendPlayOTP(toEmail, otp string) error {
@@ -345,7 +361,7 @@ func SendStatusEmail(toEmail, vertical, status, reason string) error {
 		pass = Cfg.EventsAppPass
 	}
 
-	subject := fmt.Sprintf("Ticpin Organizer Application: %s", status)
+	subject := fmt.Sprintf("[Ticpin] Organizer Application Update: %s", strings.Title(status))
 	var body string
 	if status == "approved" {
 		body = fmt.Sprintf("<h2>Congratulations!</h2><p>Your application for <b>%s</b> has been <b>approved</b>.</p><p>You can now log in and start creating listings.</p>", vertical)
@@ -442,7 +458,7 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 		return nil
 	}
 
-	subject := "Ticpin: #" + bookingID
+	subject := "[Ticpin] Booking Cancelled - #" + bookingID
 
 	var categoryLabel string
 	switch category {
@@ -585,7 +601,7 @@ func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandT
 func SendPassConfirmationEmail(toEmail string, data BookingEmailData) error {
 	from := os.Getenv("ADMIN_EMAIL")
 	pass := os.Getenv("ADMIN_APP_PASSWORD")
-	subject := "Welcome to Ticpin Pass!"
+	subject := "[Ticpin] Welcome to Ticpin Pass! Your Pass Details Inside"
 
 	tmpl, err := template.ParseFS(templateFS, "templates/pass_confirmation.html")
 	if err != nil {
@@ -621,7 +637,7 @@ func SendReceiptAndInvoiceEmail(toEmail string, category string, bookingID strin
 		pass = Cfg.EventsAppPass
 	}
 
-	subject := "Payment Receipt and Tax Invoice for Booking #" + bookingID
+	subject := "[Ticpin] Payment Receipt and Tax Invoice for Booking #" + bookingID
 	body := `
 <!DOCTYPE html>
 <html>
@@ -669,7 +685,7 @@ func SendReceiptEmail(toEmail string, category string, bookingID string, receipt
 		pass = Cfg.EventsAppPass
 	}
 
-	subject := "Payment Receipt for Booking #" + bookingID
+	subject := "[Ticpin] Payment Receipt for Booking #" + bookingID
 	body := `
 <!DOCTYPE html>
 <html>
@@ -713,7 +729,7 @@ func SendInvoiceEmail(toEmail string, category string, bookingID string, invoice
 		pass = Cfg.EventsAppPass
 	}
 
-	subject := "Tax Invoice for Booking #" + bookingID
+	subject := "[Ticpin] Tax Invoice for Booking #" + bookingID
 	body := `
 <!DOCTYPE html>
 <html>

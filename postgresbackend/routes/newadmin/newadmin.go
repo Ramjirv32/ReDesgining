@@ -4,58 +4,47 @@ import (
 	admincoupon "ticpin-backend/controller/admin/coupon"
 	adminnotification "ticpin-backend/controller/admin/notification"
 	adminoffer "ticpin-backend/controller/admin/offer"
-	newadminctrl "ticpin-backend/controller/newadmin"
+	adminorgs "ticpin-backend/controller/admin/organizers"
+	panctrl "ticpin-backend/controller/admin/pan"
 	orgmedia "ticpin-backend/controller/organizer/media"
+	statsctrl "ticpin-backend/controller/newadmin/stats"
 	"ticpin-backend/middleware"
+	newadminauth "ticpin-backend/routes/newadmin/auth"
+	newadminbookings "ticpin-backend/routes/newadmin/bookings"
+	newadminchat "ticpin-backend/routes/newadmin/chat"
+	newadmindining "ticpin-backend/routes/newadmin/dining"
+	newadminevent "ticpin-backend/routes/newadmin/event"
+	newadminorgfetch "ticpin-backend/routes/newadmin/organizer/fetch_all"
+	newadminplay "ticpin-backend/routes/newadmin/play"
+	newadminuser "ticpin-backend/routes/newadmin/user"
 
 	"github.com/gofiber/fiber/v2"
 )
 
 func NewAdminRoutes(app *fiber.App) {
 	auth := app.Group("/api/admin/newadmin/auth")
-	auth.Post("/send-otp", newadminctrl.SendAdminOTP)
-	auth.Post("/verify-otp", newadminctrl.VerifyAdminOTP)
-	auth.Post("/logout", newadminctrl.LogoutAdmin)
+	newadminauth.RegisterRoutes(auth)
 
 	admin := app.Group("/api/admin/newadmin", middleware.RequireAdminPanelAuth, middleware.RequireAdmin)
 
-	admin.Get("/events", newadminctrl.ListEvents)
-	admin.Get("/events/:id", newadminctrl.GetEvent)
-	admin.Post("/events", newadminctrl.CreateEvent)
-	admin.Put("/events/:id", newadminctrl.UpdateEvent)
-	admin.Delete("/events/:id", newadminctrl.DeleteEvent)
-	admin.Get("/events/:id/operations", newadminctrl.GetEventOperations)
-	admin.Get("/events/:id/bookings", newadminctrl.ListEventBookings)
-	admin.Get("/events/:id/financials", newadminctrl.GetEventFinancials)
-	admin.Get("/events/:id/inventory", newadminctrl.GetEventInventory)
-	admin.Put("/events/:id/status", newadminctrl.UpdateEventStatusNew)
-	admin.Put("/events/:id/sales", newadminctrl.UpdateEventSales)
-	admin.Put("/events/:id/ticket-categories", newadminctrl.ReplaceEventTicketCategories)
-	admin.Get("/events/:id/gates", newadminctrl.ListEventGates)
-	admin.Post("/events/:id/gates", newadminctrl.CreateEventGate)
-	admin.Delete("/events/:id/gates/:gateId", newadminctrl.DeleteEventGate)
-	admin.Get("/events/:id/verifiers", newadminctrl.ListEventVerifiers)
-	admin.Post("/events/:id/verifiers", newadminctrl.CreateEventVerifier)
-	admin.Delete("/events/:id/verifiers/:phone", newadminctrl.DeleteEventVerifier)
+	// Register modular sub-routers
+	newadminevent.RegisterRoutes(admin)
+	newadminplay.RegisterRoutes(admin)
+	newadmindining.RegisterRoutes(admin)
+	newadminuser.RegisterRoutes(admin)
+	newadminchat.RegisterRoutes(admin)
+	newadminorgfetch.RegisterRoutes(admin)
+	newadminbookings.RegisterRoutes(admin)
 
-	admin.Get("/play", newadminctrl.ListPlays)
-	admin.Get("/play/:id", newadminctrl.GetPlay)
-	admin.Post("/play", newadminctrl.CreatePlay)
-	admin.Put("/play/:id", newadminctrl.UpdatePlay)
-	admin.Delete("/play/:id", newadminctrl.DeletePlay)
-
-	admin.Get("/dining", newadminctrl.ListDinings)
-	admin.Get("/dining/:id", newadminctrl.GetDining)
-	admin.Post("/dining", newadminctrl.CreateDining)
-	admin.Put("/dining/:id", newadminctrl.UpdateDining)
-	admin.Delete("/dining/:id", newadminctrl.DeleteDining)
-
-	admin.Get("/users", newadminctrl.ListUsers)
-	admin.Get("/users/:id", newadminctrl.GetUser)
-	admin.Post("/users", newadminctrl.CreateUser)
-	admin.Put("/users/:id", newadminctrl.UpdateUser)
-	admin.Delete("/users/:id", newadminctrl.DeleteUser)
-	admin.Get("/organizers", newadminctrl.ListOrganizers)
+	admin.Get("/organizers", adminorgs.ListOrganizers)
+	admin.Get("/organizers/:id", adminorgs.GetOrganizerDetail)
+	admin.Put("/organizers/:id/status", adminorgs.UpdateCategoryStatus)
+	admin.Put("/organizers/:id", adminorgs.UpdateOrganizer)
+	admin.Get("/organizers/:id/pan-card", panctrl.GetPANCard)
+	admin.Post("/organizers/:id/pan-card", panctrl.UploadPANCard)
+	admin.Delete("/organizers/:id/pan-card", panctrl.DeletePANCard)
+	admin.Get("/organizers/:id/agreement/:category", adminorgs.GetOrganizerAgreementPDF)
+	admin.Delete("/organizers/:id", adminorgs.DeleteOrganizer)
 
 	admin.Post("/coupons", admincoupon.CreateCoupon)
 	admin.Get("/coupons", admincoupon.ListCoupons)
@@ -71,13 +60,10 @@ func NewAdminRoutes(app *fiber.App) {
 	admin.Post("/notifications", adminnotification.SendNotification)
 	admin.Get("/notifications", adminnotification.ListNotifications)
 
-	// Chat support sessions endpoints
-	admin.Get("/chat/sessions", newadminctrl.ListChatSessions)
-	admin.Get("/chat/sessions/:sessionId/messages", newadminctrl.GetChatMessages)
-	admin.Post("/chat/sessions/:sessionId/messages", newadminctrl.SendChatMessage)
-	admin.Post("/chat/sessions/:sessionId/accept", newadminctrl.AcceptChatSession)
-	admin.Post("/chat/sessions/:sessionId/end", newadminctrl.EndChatSession)
-	admin.Put("/chat/sessions/:sessionId/read", newadminctrl.MarkChatAsRead)
-
 	admin.Post("/upload-media", orgmedia.UploadMedia)
+
+	// Stats, security audit logs, and donations
+	admin.Get("/stats", statsctrl.GetPlatformStats)
+	admin.Get("/security-logs", statsctrl.GetSecurityLogs)
+	admin.Get("/donations", statsctrl.GetDonations)
 }

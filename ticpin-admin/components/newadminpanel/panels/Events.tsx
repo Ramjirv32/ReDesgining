@@ -1,83 +1,18 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
-  Search, Plus, Trash2, Edit2, Save, X, Eye, Calendar, MapPin, Tag, 
-  Settings, Image as ImageIcon, Users, DollarSign, ShieldAlert, Award, FileText, CheckCircle2,
-  XCircle, Pause, Play, AlertCircle, HelpCircle, UserPlus, Info, Download, Trash
+  Search, Plus, Trash2, Edit2, Save, X, Calendar, MapPin, Tag, 
+  ImageIcon, Users, Award, CheckCircle2,
+  XCircle, AlertCircle, Info, Download, Trash, Upload
 } from 'lucide-react';
-import { newAdminApi } from '@/lib/api/admin';
-
-const MOCK_EVENTS = [
-  {
-    id: "evt_coimbatore_dj_2026",
-    name: "Coimbatore DJ Electro Night",
-    category: "Music",
-    sub_category: "EDM / Techno",
-    date: "2026-08-15",
-    time: "19:00",
-    duration: "4 hours",
-    city: "Coimbatore",
-    venue_name: "Hindustan Arena grounds",
-    venue_address: "Avinashi Road, Coimbatore, Tamil Nadu 641014",
-    price_starts_from: 890,
-    status: "approved",
-    total_tickets_available: 500,
-    is_sales_paused: false,
-    is_canceled: false,
-    organizer_id: "org_kovai_events",
-    organizer_name: "Kovai Music Collective",
-    organizer_kyc_status: "Approved",
-    portrait_image_url: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=400",
-    landscape_image_url: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=800",
-    card_video_url: "https://www.w3schools.com/html/mov_bbb.mp4",
-    layout_json: '{"rows": 20, "cols": 25, "sections": [{"name": "VIP", "price": 4950}, {"name": "General", "price": 890}]}',
-    age_rules: "16+ (Minors must be accompanied by adults)",
-    terms: "No refund upon ticket locks. Please bring physical or digital tickets for QR scan at gates.",
-    prohibited_items: "Professional cameras, outside food, liquids, smoke items.",
-    poc_name: "Jayashree R",
-    poc_phone: "+91 9988776655",
-    poc_email: "contact@kovaievents.in",
-    is_featured: true,
-  },
-  {
-    id: "evt_chennai_comedy_2026",
-    name: "Tanglish Standup Comedy Gala",
-    category: "Comedy",
-    sub_category: "Standup Comedy",
-    date: "2026-07-28",
-    time: "18:00",
-    duration: "2 hours",
-    city: "Chennai",
-    venue_name: "Music Academy Mini Hall",
-    venue_address: "TTK Road, Alwarpet, Chennai, Tamil Nadu 600018",
-    price_starts_from: 499,
-    status: "pending",
-    total_tickets_available: 200,
-    is_sales_paused: false,
-    is_canceled: false,
-    organizer_id: "org_madras_laughs",
-    organizer_name: "Madras Laugh Club",
-    organizer_kyc_status: "Approved",
-    portrait_image_url: "https://images.unsplash.com/photo-1585699324551-f6c309eed262?q=80&w=400",
-    landscape_image_url: "https://images.unsplash.com/photo-1527224857830-43a7acc85260?q=80&w=800",
-    card_video_url: "",
-    layout_json: '{"rows": 12, "cols": 18, "sections": [{"name": "Platinum", "price": 1200}, {"name": "Gold", "price": 499}]}',
-    age_rules: "18+ (Strong language warning)",
-    terms: "Seating is on first come first served basis inside respective zones.",
-    prohibited_items: "Flash photography, recording devices.",
-    poc_name: "Karthik Raja",
-    poc_phone: "+91 91234 56789",
-    poc_email: "karthik@madraslaughs.com",
-    is_featured: false,
-  }
-];
+import { newAdminApi, uploadMedia } from '@/lib/api/admin';
 
 export default function EventsPanel() {
   const [events, setEvents] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [limit] = useState(20);
+  const [limit, setLimit] = useState(20);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -85,7 +20,7 @@ export default function EventsPanel() {
   const [activeEvent, setActiveEvent] = useState<any>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const [editorTab, setEditorTab] = useState<'general' | 'media' | 'tickets' | 'compliance' | 'bookings' | 'financials'>('general');
+  const [editorTab, setEditorTab] = useState<'general' | 'media' | 'tickets' | 'compliance' | 'artists-faqs'>('general');
 
   // Form state
   const [formState, setFormState] = useState<any>({
@@ -104,144 +39,277 @@ export default function EventsPanel() {
     portrait_image_url: '',
     landscape_image_url: '',
     card_video_url: '',
+    youtube_video_url: '',
+    gallery_urls: [],
     price_starts_from: 0,
     status: 'pending',
     total_tickets_available: 100,
     is_sales_paused: false,
     is_canceled: false,
+    is_featured: false,
+    is_layout_based: false,
+    layout_json: '{"rows": 10, "cols": 15, "sections": []}',
+    age_rules: '18+ only. Valid ID proof required.',
+    terms: 'Tickets are non-refundable.',
+    event_instructions: '',
+    prohibited_items: 'Weapons, Alcohol',
     
-    // Advanced fields representing the full depth
+    // Guide sub-object
+    guide: {
+      languages: [],
+      min_age: 0,
+      ticket_required_above_age: 0,
+      venue_type: 'Indoor',
+      audience_type: 'Seated',
+      is_kid_friendly: false,
+      is_pet_friendly: false,
+      gates_open_before: false,
+      gates_open_before_value: 1,
+      gates_open_before_unit: 'Hours'
+    },
+
+    // Payment sub-object
+    payment: {
+      organizer_name: 'Coimbatore Entertainment Hub',
+      gstin: '',
+      account_number: '',
+      ifsc: '',
+      account_type: 'Current'
+    },
+
+    // Lists
+    points_of_contact: [],
+    sales_notifications: [],
+    artists: [],
+    faqs: [],
+
+    // Dates
+    ticket_open_date: '',
+    ticket_close_date: '',
+    event_end_date: '',
+    timezone: 'Asia/Kolkata',
+
+    // Organizer details
     organizer_id: 'org_12345',
     organizer_name: 'Coimbatore Entertainment Hub',
     organizer_kyc_status: 'Approved',
-    layout_json: '{"rows": 10, "cols": 15, "sections": [{"name": "VIP", "price": 4950}, {"name": "General", "price": 890}]}',
-    age_rules: '18+ only. Valid ID proof required at gate.',
-    terms: 'Tickets are non-refundable. Re-entry is not allowed. Items like food and beverages are prohibited.',
-    prohibited_items: 'Alcohol, Glass bottles, Weapons, Professional Cameras',
-    faqs: '[{"q": "Is parking available?", "a": "Yes, free parking is available at the venue."}, {"q": "Is food included?", "a": "No, food stalls are available inside."}]',
-    poc_name: 'Sundar Govind',
-    poc_phone: '+91 98765 43210',
-    poc_email: 'sundar.govind@ticpin.in',
-    is_featured: false,
   });
 
   // Ticket categories within the form state
   const [ticketCategories, setTicketCategories] = useState<any[]>([
-    { id: 1, name: 'VIP Pass', price: 4950, capacity: 50, sold: 12, image_url: '' },
-    { id: 2, name: 'General Admission', price: 890, capacity: 250, sold: 180, image_url: '' },
-    { id: 3, name: 'Early Bird Ticket', price: 650, capacity: 100, sold: 100, image_url: '' }
-  ]);
-
-  // Mock Bookings list for booking control
-  const [mockBookings, setMockBookings] = useState<any[]>([
-    { id: 'BK-9921', email: 'ramji@kpriet.ac.in', phone: '9843210984', category: 'VIP Pass', tickets: 2, amount: 9900, status: 'Confirmed', checkedIn: true, time: '2026-07-01 18:24' },
-    { id: 'BK-9812', email: 'kumar@outlook.com', phone: '9002233445', category: 'General Admission', tickets: 4, amount: 3560, status: 'Confirmed', checkedIn: false, time: '2026-07-01 19:10' },
-    { id: 'BK-9754', email: 'subha.s@gmail.com', phone: '9882299881', category: 'Early Bird Ticket', tickets: 1, amount: 650, status: 'Refunded', checkedIn: false, time: '2026-07-01 14:02' }
+    { id: 1, name: 'VIP Pass', price: 4950, capacity: 50, sold: 12, image_url: '', has_image: false },
+    { id: 2, name: 'General Admission', price: 890, capacity: 250, sold: 180, image_url: '', has_image: false },
+    { id: 3, name: 'Early Bird Ticket', price: 650, capacity: 100, sold: 100, image_url: '', has_image: false }
   ]);
 
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCity, setFilterCity] = useState('All');
+  const [filterVenue, setFilterVenue] = useState('');
+  const [filterOrganizer, setFilterOrganizer] = useState('');
+  const [filterPocName, setFilterPocName] = useState('');
+  const [filterPocEmail, setFilterPocEmail] = useState('');
+  const [filterPocPhone, setFilterPocPhone] = useState('');
+  const [filterFeatured, setFilterFeatured] = useState('All'); // All | Featured | Standard
+  const [filterSalesPaused, setFilterSalesPaused] = useState('All'); // All | Active | Paused
+  const [rawEvents, setRawEvents] = useState<any[]>([]);
 
-  const fetchEvents = useCallback(async () => {
+  const fetchEvents = useCallback(async (pageNum = page) => {
     setLoading(true);
     setError('');
     try {
-      const res = await newAdminApi.listEvents(page, limit, search);
-      let dataList = res.data || [];
-      if (dataList.length === 0) {
-        dataList = MOCK_EVENTS;
-      }
-      
-      // Perform frontend filters
-      let filtered = dataList;
-      if (search) {
-        filtered = filtered.filter(evt => 
-          evt.name?.toLowerCase().includes(search.toLowerCase()) ||
-          evt.city?.toLowerCase().includes(search.toLowerCase()) ||
-          evt.venue_name?.toLowerCase().includes(search.toLowerCase())
-        );
-      }
-      if (filterCategory !== 'All') {
-        filtered = filtered.filter(evt => evt.category === filterCategory);
-      }
-      if (filterStatus !== 'All') {
-        filtered = filtered.filter(evt => evt.status === filterStatus.toLowerCase());
-      }
-      if (filterCity !== 'All') {
-        filtered = filtered.filter(evt => evt.city === filterCity);
-      }
-
-      setEvents(filtered);
-      setTotal(filtered.length);
+      const res = await newAdminApi.listEvents(pageNum, limit, search);
+      setRawEvents(res.data || []);
+      setTotal(res.total || 0);
     } catch (err: any) {
-      console.warn('Backend connection error in directory. Using mock listing fallback.', err);
-      let filtered = MOCK_EVENTS;
-      if (search) {
-        filtered = filtered.filter(evt => 
-          evt.name?.toLowerCase().includes(search.toLowerCase()) ||
-          evt.city?.toLowerCase().includes(search.toLowerCase())
-        );
-      }
-      if (filterCategory !== 'All') {
-        filtered = filtered.filter(evt => evt.category === filterCategory);
-      }
-      if (filterStatus !== 'All') {
-        filtered = filtered.filter(evt => evt.status === filterStatus.toLowerCase());
-      }
-      if (filterCity !== 'All') {
-        filtered = filtered.filter(evt => evt.city === filterCity);
-      }
-      setEvents(filtered);
-      setTotal(filtered.length);
-      setError('Notice: Go Backend server offline. Displaying high-fidelity mock events.');
+      console.error('Failed to fetch events:', err);
+      setError('Failed to load events. Please check your connection.');
+      setRawEvents([]);
     } finally {
       setLoading(false);
     }
-  }, [page, limit, search, filterCategory, filterStatus, filterCity]);
+  }, [page, limit, search]);
 
   useEffect(() => {
-    fetchEvents();
-  }, [fetchEvents]);
+    void fetchEvents(page);
+  }, [page, limit, search]);
 
-  const handleSelectEvent = async (id: string) => {
-    try {
-      let data: any;
-      if (id.startsWith('evt_')) {
-        data = MOCK_EVENTS.find(evt => evt.id === id);
-      } else {
-        data = await newAdminApi.getEvent(id);
+  // Frontend filtering logic across any metadata field
+  const filteredEvents = useMemo(() => {
+    let list = [...rawEvents];
+    if (search.trim()) {
+      const query = search.toLowerCase();
+      list = list.filter(evt => 
+        evt.name?.toLowerCase().includes(query) ||
+        evt.city?.toLowerCase().includes(query) ||
+        evt.venue_name?.toLowerCase().includes(query) ||
+        evt.venue_address?.toLowerCase().includes(query) ||
+        evt.category?.toLowerCase().includes(query) ||
+        evt.sub_category?.toLowerCase().includes(query) ||
+        evt.organizer_name?.toLowerCase().includes(query) ||
+        evt.poc_name?.toLowerCase().includes(query) ||
+        evt.poc_email?.toLowerCase().includes(query) ||
+        evt.poc_phone?.toLowerCase().includes(query)
+      );
+    }
+    if (filterCategory !== 'All') {
+      list = list.filter(evt => evt.category?.toLowerCase() === filterCategory.toLowerCase());
+    }
+    if (filterStatus !== 'All') {
+      list = list.filter(evt => evt.status?.toLowerCase() === filterStatus.toLowerCase());
+    }
+    if (filterCity !== 'All') {
+      list = list.filter(evt => evt.city?.toLowerCase() === filterCity.toLowerCase());
+    }
+    if (filterVenue.trim()) {
+      const q = filterVenue.toLowerCase();
+      list = list.filter(evt => 
+        evt.venue_name?.toLowerCase().includes(q) || 
+        evt.venue_address?.toLowerCase().includes(q)
+      );
+    }
+    if (filterOrganizer.trim()) {
+      const q = filterOrganizer.toLowerCase();
+      list = list.filter(evt => 
+        evt.organizer_name?.toLowerCase().includes(q) || 
+        evt.organizer_id?.toLowerCase().includes(q)
+      );
+    }
+    if (filterPocName.trim()) {
+      list = list.filter(evt => evt.poc_name?.toLowerCase().includes(filterPocName.toLowerCase()));
+    }
+    if (filterPocEmail.trim()) {
+      list = list.filter(evt => evt.poc_email?.toLowerCase().includes(filterPocEmail.toLowerCase()));
+    }
+    if (filterPocPhone.trim()) {
+      list = list.filter(evt => evt.poc_phone?.toLowerCase().includes(filterPocPhone.toLowerCase()));
+    }
+    if (filterFeatured !== 'All') {
+      list = list.filter(evt => !!evt.is_featured === (filterFeatured === 'Featured'));
+    }
+    if (filterSalesPaused !== 'All') {
+      list = list.filter(evt => !!evt.is_sales_paused === (filterSalesPaused === 'Paused'));
+    }
+    return list;
+  }, [rawEvents, search, filterCategory, filterStatus, filterCity, filterVenue, filterOrganizer, filterPocName, filterPocEmail, filterPocPhone, filterFeatured, filterSalesPaused]);
+
+  // Server-side pagination — totals come from backend
+  const paginatedEvents = rawEvents; // backend already sliced
+  const totalPages = Math.ceil(total / limit) || 1;
+
+  // Reset page when search changes
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  // Page Numbers List Helper
+  const getPageNumbers = () => {
+    const pages: (number | string)[] = [];
+    if (totalPages <= 10) {
+      for (let i = 1; i <= totalPages; i++) {
+        pages.push(i);
       }
-      
+    } else {
+      if (page <= 6) {
+        for (let i = 1; i <= 8; i++) {
+          pages.push(i);
+        }
+        pages.push('...');
+        pages.push(totalPages - 1);
+        pages.push(totalPages);
+      } else if (page >= totalPages - 5) {
+        pages.push(1);
+        pages.push(2);
+        pages.push('...');
+        for (let i = totalPages - 7; i <= totalPages; i++) {
+          pages.push(i);
+        }
+      } else {
+        pages.push(1);
+        pages.push(2);
+        pages.push('...');
+        for (let i = page - 2; i <= page + 2; i++) {
+          pages.push(i);
+        }
+        pages.push('...');
+        pages.push(totalPages - 1);
+        pages.push(totalPages);
+      }
+    }
+    return pages;
+  };
+
+  const formatToDateInput = (dateStr: any) => {
+    if (!dateStr) return '';
+    try {
+      return new Date(dateStr).toISOString().split('T')[0];
+    } catch {
+      return '';
+    }
+  };
+
+  const formatToDateTimeInput = (dateStr: any) => {
+    if (!dateStr) return '';
+    try {
+      const d = new Date(dateStr);
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch {
+      return '';
+    }
+  };
+
+  const handleSelectEvent = async (id: string, editMode: boolean = false, tab: 'general' | 'tickets' | 'media' | 'compliance' | 'artists-faqs' = 'general') => {
+    try {
+      const data = await newAdminApi.getEvent(id);
       if (!data) throw new Error('Event not found');
 
       setActiveEvent(data);
-      // Format date for input
-      const formattedDate = data.date ? new Date(data.date).toISOString().split('T')[0] : '';
+      
+      const formattedDate = formatToDateInput(data.date);
+      const formattedOpenDate = formatToDateTimeInput(data.ticket_open_date);
+      const formattedCloseDate = formatToDateTimeInput(data.ticket_close_date);
+      const formattedEndDate = formatToDateTimeInput(data.event_end_date);
+
+      let prohibitedStr = '';
+      if (Array.isArray(data.prohibited_items)) {
+        prohibitedStr = data.prohibited_items.join(', ');
+      } else if (typeof data.prohibited_items === 'string') {
+        prohibitedStr = data.prohibited_items;
+      }
+
       setFormState({
         ...formState,
         ...data,
         date: formattedDate,
+        ticket_open_date: formattedOpenDate,
+        ticket_close_date: formattedCloseDate,
+        event_end_date: formattedEndDate,
+        prohibited_items: prohibitedStr,
+        guide: {
+          ...formState.guide,
+          ...(data.guide || {})
+        },
+        payment: {
+          ...formState.payment,
+          ...(data.payment || {})
+        },
+        points_of_contact: data.points_of_contact || [],
+        sales_notifications: data.sales_notifications || [],
+        artists: data.artists || [],
+        faqs: data.faqs || [],
       });
-      setIsEditing(false);
-      setIsCreating(false);
-      setEditorTab('general');
-    } catch (err: any) {
-      // Offline fallback selection
-      const mockItem = MOCK_EVENTS.find(evt => evt.id === id);
-      if (mockItem) {
-        setActiveEvent(mockItem);
-        setFormState({
-          ...formState,
-          ...mockItem,
-          date: mockItem.date,
-        });
-        setIsEditing(false);
-        setIsCreating(false);
-        setEditorTab('general');
+
+      if (data.ticket_categories) {
+        setTicketCategories(data.ticket_categories);
       } else {
-        alert(err.message || 'Failed to fetch event details');
+        setTicketCategories([]);
       }
+      setIsEditing(editMode);
+      setIsCreating(false);
+      setEditorTab(tab);
+    } catch (err: any) {
+      alert(err.message || 'Failed to fetch event details');
     }
   };
 
@@ -266,6 +334,7 @@ export default function EventsPanel() {
       portrait_image_url: '',
       landscape_image_url: '',
       card_video_url: '',
+      youtube_video_url: '',
       price_starts_from: 0,
       status: 'pending',
       total_tickets_available: 100,
@@ -277,24 +346,76 @@ export default function EventsPanel() {
       layout_json: '{"rows": 10, "cols": 15, "sections": []}',
       age_rules: '18+ only. Valid ID proof required.',
       terms: 'Tickets are non-refundable.',
+      event_instructions: '',
       prohibited_items: 'Weapons, Alcohol',
-      faqs: '[]',
-      poc_name: 'Sundar Govind',
-      poc_phone: '+91 98765 43210',
-      poc_email: 'sundar@ticpin.in',
+      gallery_urls: [],
+      guide: {
+        languages: [],
+        min_age: 0,
+        ticket_required_above_age: 0,
+        venue_type: 'Indoor',
+        audience_type: 'Seated',
+        is_kid_friendly: false,
+        is_pet_friendly: false,
+        gates_open_before: false,
+        gates_open_before_value: 1,
+        gates_open_before_unit: 'Hours'
+      },
+      payment: {
+        organizer_name: 'Coimbatore Entertainment Hub',
+        gstin: '',
+        account_number: '',
+        ifsc: '',
+        account_type: 'Current'
+      },
+      points_of_contact: [],
+      sales_notifications: [],
+      artists: [],
+      faqs: [],
+      ticket_open_date: '',
+      ticket_close_date: '',
+      event_end_date: '',
+      timezone: 'Asia/Kolkata',
       is_featured: false,
     });
+    setTicketCategories([]);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const normalizeDateToISO = (val?: string): string | null => {
+    if (!val) return null;
     try {
-      const payload = {
-        ...formState,
-        price_starts_from: parseFloat(formState.price_starts_from) || 0,
-        total_tickets_available: parseInt(formState.total_tickets_available) || 0,
-        date: formState.date ? new Date(formState.date).toISOString() : new Date().toISOString(),
-      };
+      const d = new Date(val);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    } catch {
+      return null;
+    }
+  };
+
+  const prepareEventPayload = (state: any, categories: any[]) => {
+    let prohibitedArr: string[] = [];
+    if (typeof state.prohibited_items === 'string') {
+      prohibitedArr = state.prohibited_items.split(',').map((s: string) => s.trim()).filter(Boolean);
+    } else if (Array.isArray(state.prohibited_items)) {
+      prohibitedArr = state.prohibited_items;
+    }
+
+    return {
+      ...state,
+      ticket_categories: categories,
+      price_starts_from: parseFloat(state.price_starts_from) || 0,
+      total_tickets_available: parseInt(state.total_tickets_available) || 0,
+      prohibited_items: prohibitedArr,
+      date: state.date ? (normalizeDateToISO(state.date) || new Date().toISOString()) : new Date().toISOString(),
+      ticket_open_date: normalizeDateToISO(state.ticket_open_date),
+      ticket_close_date: normalizeDateToISO(state.ticket_close_date),
+      event_end_date: normalizeDateToISO(state.event_end_date),
+    };
+  };
+
+  const handleSave = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e) e.preventDefault();
+    try {
+      const payload = prepareEventPayload(formState, ticketCategories);
 
       if (isCreating) {
         await newAdminApi.createEvent(payload);
@@ -328,11 +449,12 @@ export default function EventsPanel() {
   const handleQuickStatus = async (status: string) => {
     if (!activeEvent) return;
     try {
-      const payload = { ...formState, status };
-      await newAdminApi.updateEvent(activeEvent.id, payload);
+      await newAdminApi.updateEventStatus(activeEvent.id, status);
+      setFormState((prev: any) => ({ ...prev, status }));
+      setActiveEvent((prev: any) => prev ? { ...prev, status } : prev);
       alert(`Event status set to: ${status}`);
-      handleSelectEvent(activeEvent.id);
-      fetchEvents();
+      await handleSelectEvent(activeEvent.id);
+      await fetchEvents();
     } catch (err: any) {
       alert(err.message || 'Failed to update event status');
     }
@@ -341,7 +463,7 @@ export default function EventsPanel() {
   // Add/remove ticket categories
   const addTicketCategory = () => {
     const nextId = ticketCategories.length + 1;
-    setTicketCategories([...ticketCategories, { id: nextId, name: 'New Ticket Tier', price: 499, capacity: 100, sold: 0, image_url: '' }]);
+    setTicketCategories([...ticketCategories, { id: nextId, name: 'New Ticket Tier', price: 499, capacity: 100, sold: 0, image_url: '', has_image: false }]);
   };
 
   const removeTicketCategory = (id: number) => {
@@ -352,195 +474,459 @@ export default function EventsPanel() {
     setTicketCategories(ticketCategories.map(cat => cat.id === id ? { ...cat, [key]: val } : cat));
   };
 
-  // Attendee actions
-  const triggerRefund = (bookingId: string) => {
-    if (!confirm(`Are you sure you want to trigger a full refund for booking ${bookingId}?`)) return;
-    setMockBookings(mockBookings.map(bk => bk.id === bookingId ? { ...bk, status: 'Refunded' } : bk));
-    alert(`Refund initialized for booking ${bookingId}`);
+  const [uploading, setUploading] = useState<Record<string, boolean>>({});
+
+  const handleMediaUpload = async (key: string, file: File) => {
+    setUploading(prev => ({ ...prev, [key]: true }));
+    try {
+      const url = await uploadMedia(file);
+      if (key === 'portrait') {
+        setFormState((prev: any) => ({ ...prev, portrait_image_url: url }));
+      } else if (key === 'landscape') {
+        setFormState((prev: any) => ({ ...prev, landscape_image_url: url }));
+      } else if (key.startsWith('ticket-')) {
+        const ticketIdx = parseInt(key.split('-')[1], 10);
+        setTicketCategories((prev: any[]) =>
+          prev.map((cat, i) => (i === ticketIdx ? { ...cat, image_url: url } : cat))
+        );
+      } else if (key === 'gallery-add') {
+        setFormState((prev: any) => ({
+          ...prev,
+          gallery_urls: [...(prev.gallery_urls || []), url]
+        }));
+      } else if (key.startsWith('gallery-replace-')) {
+        const idx = parseInt(key.split('-')[2], 10);
+        setFormState((prev: any) => {
+          const updated = [...(prev.gallery_urls || [])];
+          updated[idx] = url;
+          return { ...prev, gallery_urls: updated };
+        });
+      }
+    } catch (err: any) {
+      alert('Upload failed: ' + (err.message || err));
+    } finally {
+      setUploading(prev => ({ ...prev, [key]: false }));
+    }
   };
 
-  // Total metrics
-  const totalGrossRevenue = ticketCategories.reduce((acc, cat) => acc + (cat.price * cat.sold), 0);
-  const platformFeeRate = 0.08; // 8% platform fee
-  const platformFee = totalGrossRevenue * platformFeeRate;
-  const platformGST = platformFee * 0.18; // 18% GST on platform fee
-  const organizerPayout = totalGrossRevenue - platformFee - platformGST;
+  const handleArtistImageUpload = async (artistIdx: number, file: File) => {
+    try {
+      const url = await uploadMedia(file);
+      setFormState((prev: any) => {
+        const updated = [...prev.artists];
+        updated[artistIdx] = { ...updated[artistIdx], image_url: url };
+        return { ...prev, artists: updated };
+      });
+    } catch (err: any) {
+      alert('Artist image upload failed: ' + (err.message || err));
+    }
+  };
+
+  const deleteTicketCategoryImage = (idx: number) => {
+    setTicketCategories(prev =>
+      prev.map((cat, i) => (i === idx ? { ...cat, image_url: '' } : cat))
+    );
+  };
+
+  const deleteGalleryImage = (idx: number) => {
+    setFormState((prev: any) => {
+      const updated = (prev.gallery_urls || []).filter((_: any, i: number) => i !== idx);
+      return { ...prev, gallery_urls: updated };
+    });
+  };
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setFilterCategory('All');
+    setFilterStatus('All');
+    setFilterCity('All');
+    setFilterVenue('');
+    setFilterOrganizer('');
+    setFilterPocName('');
+    setFilterPocEmail('');
+    setFilterPocPhone('');
+    setFilterFeatured('All');
+    setFilterSalesPaused('All');
+    setPage(1);
+  };
+
+  const triggerImageUpdate = (id: string, eventObj: any) => {
+    handleSelectEvent(id, true, 'media');
+  };
+
+  const exportEventData = () => {
+    const csvContent = "data:text/csv;charset=utf-8," 
+      + ["Event ID,Name,Category,Sub Category,Date,Time,City,Venue,Price From,Capacity,Status,Featured,Organizer"].join(",") + "\n"
+      + filteredEvents.map((evt: any) => `"${evt.id}","${evt.name}","${evt.category}","${evt.sub_category}","${evt.date}","${evt.time}","${evt.city}","${evt.venue_name}",${evt.price_starts_from},${evt.total_tickets_available},"${evt.status}",${evt.is_featured},"${evt.organizer_name}"`).join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `events_directory_data.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 animate-fade-in font-sans">
+    <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b]">
       
       {/* Event Directory Listing Panel (Left) */}
-      <div className="flex-1 space-y-4">
-        <div className="flex justify-between items-center bg-white p-4 border border-zinc-200 rounded-2xl shadow-sm">
-          <div>
-            <h1 className="text-lg font-extrabold text-slate-800">Events Directory</h1>
-            <p className="text-zinc-500 text-[11px] font-medium leading-none">Complete listing approvals and management controls.</p>
-          </div>
-          <button 
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Create Event
-          </button>
-        </div>
-
-        {/* Directory Filter Search Input */}
-        <div className="relative">
-          <Search className="absolute left-3.5 top-3 w-4 h-4 text-zinc-400" />
-          <input 
-            type="text"
-            placeholder="Search events by name, city, venue..."
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            className="w-full pl-10 pr-4 py-2.5 border border-zinc-200 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white text-slate-800 shadow-sm font-semibold"
-          />
-        </div>
-
-        {/* Directory Filters Selector Grid */}
-        <div className="grid grid-cols-3 gap-2 bg-white p-3 border border-zinc-200 rounded-xl shadow-sm">
-          <div>
-            <label className="block text-[9px] text-zinc-400 font-extrabold uppercase mb-1">Category</label>
-            <select 
-              value={filterCategory}
-              onChange={e => { setFilterCategory(e.target.value); setPage(1); }}
-              className="w-full px-2 py-1 border border-zinc-250 rounded-lg text-[10px] bg-zinc-50 outline-none text-slate-800 font-bold"
-            >
-              <option value="All">All Categories</option>
-              <option value="Music">Music</option>
-              <option value="Comedy">Comedy</option>
-              <option value="Sports">Sports</option>
-              <option value="Dining">Dining</option>
-              <option value="Performance">Performance</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[9px] text-zinc-400 font-extrabold uppercase mb-1">Status</label>
-            <select 
-              value={filterStatus}
-              onChange={e => { setFilterStatus(e.target.value); setPage(1); }}
-              className="w-full px-2 py-1 border border-zinc-250 rounded-lg text-[10px] bg-zinc-50 outline-none text-slate-800 font-bold"
-            >
-              <option value="All">All Statuses</option>
-              <option value="Approved">Approved</option>
-              <option value="Pending">Pending</option>
-              <option value="Rejected">Rejected</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[9px] text-zinc-400 font-extrabold uppercase mb-1">City</label>
-            <select 
-              value={filterCity}
-              onChange={e => { setFilterCity(e.target.value); setPage(1); }}
-              className="w-full px-2 py-1 border border-zinc-250 rounded-lg text-[10px] bg-zinc-50 outline-none text-slate-800 font-bold"
-            >
-              <option value="All">All Cities</option>
-              <option value="Coimbatore">Coimbatore</option>
-              <option value="Chennai">Chennai</option>
-              <option value="Goa">Goa</option>
-            </select>
+      <div className="flex flex-1 flex-col overflow-hidden rounded-sm border border-[#d5dee5] bg-white shadow-sm">
+        {/* Header Block */}
+        <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h1 className="text-[22px] font-semibold tracking-tight">Events Directory</h1>
+              <p className="text-[#b8c7d0] text-xs font-medium mt-1">Complete listing approvals, organizer compliance, and ticket sales auditing.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exportEventData}
+                className="flex items-center gap-1.5 px-3 py-1.5 border border-[#d4dbe0]/30 hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Export Event Data
+              </button>
+              <button 
+                type="button"
+                onClick={handleOpenCreate}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0bb35f] hover:bg-[#0a9d54] text-white rounded-sm text-xs font-semibold transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Create Event
+              </button>
+            </div>
           </div>
         </div>
 
-        {error && <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200">{error}</div>}
+        {/* Top-aligned Filter Area */}
+        <div className="space-y-4 border-b border-[#d5dee5] bg-[#eef3f6] p-5">
+          <div className="rounded-sm border border-[#d9e1e6] bg-white p-4 shadow-sm">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:grid-cols-6">
+              {/* Row 1 */}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f96a2]" />
+                <input
+                  type="text"
+                  placeholder="Search keywords..."
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="h-12 w-full rounded-sm border border-[#d4dbe0] pl-10 pr-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b]"
+                />
+              </div>
 
-        {/* Listings Directory Table */}
-        <div className="bg-white border border-[#e2e8f0] rounded-2xl overflow-hidden shadow-sm">
-          {loading ? (
-            <div className="p-12 text-center text-xs text-zinc-400 font-bold">Loading listings...</div>
-          ) : events.length === 0 ? (
-            <div className="p-12 text-center text-xs text-zinc-400 font-bold">No event listings found.</div>
-          ) : (
-            <table className="w-full text-xs text-left text-zinc-500">
-              <thead className="text-[10px] text-zinc-400 uppercase bg-zinc-50 border-b border-zinc-100 font-bold tracking-wider">
-                <tr>
-                  <th className="px-5 py-3">Listing Details</th>
-                  <th className="px-5 py-3">City & Venue</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {events.map(e => (
-                  <tr 
-                    key={e.id} 
-                    onClick={() => handleSelectEvent(e.id)}
-                    className={`hover:bg-zinc-50 cursor-pointer transition-colors ${activeEvent?.id === e.id ? 'bg-sky-50/40 hover:bg-sky-50/70' : ''}`}
-                  >
-                    <td className="px-5 py-3.5">
-                      <div className="font-bold text-slate-800 leading-tight">{e.name}</div>
-                      <span className="inline-block mt-0.5 text-[9px] text-sky-650 bg-sky-50 px-2 py-0.2 rounded font-bold uppercase">{e.category}</span>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="font-semibold text-zinc-650">{e.city}</div>
-                      <div className="text-[10px] text-zinc-450 leading-none">{e.venue_name}</div>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${
+              <select
+                value={filterCategory}
+                onChange={e => setFilterCategory(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              >
+                <option value="All">All Categories</option>
+                <option value="Music">Music</option>
+                <option value="Comedy">Comedy</option>
+                <option value="Sports">Sports</option>
+                <option value="Dining">Dining</option>
+                <option value="Performance">Performance</option>
+              </select>
+
+              <select
+                value={filterCity}
+                onChange={e => setFilterCity(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              >
+                <option value="All">All Cities</option>
+                <option value="Coimbatore">Coimbatore</option>
+                <option value="Chennai">Chennai</option>
+                <option value="Goa">Goa</option>
+              </select>
+
+              <select
+                value={filterStatus}
+                onChange={e => setFilterStatus(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Approved">Approved</option>
+                <option value="Pending">Pending</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+
+              <select
+                value={filterFeatured}
+                onChange={e => setFilterFeatured(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              >
+                <option value="All">Featured: All</option>
+                <option value="Featured">Featured Only</option>
+                <option value="Standard">Standard Only</option>
+              </select>
+
+              <select
+                value={filterSalesPaused}
+                onChange={e => setFilterSalesPaused(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              >
+                <option value="All">Sales: All</option>
+                <option value="Active">Active Sales</option>
+                <option value="Paused">Paused Sales</option>
+              </select>
+
+              {/* Row 2 */}
+              <input
+                type="text"
+                placeholder="Venue / Address"
+                value={filterVenue}
+                onChange={e => setFilterVenue(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              />
+
+              <input
+                type="text"
+                placeholder="Organizer Name/ID"
+                value={filterOrganizer}
+                onChange={e => setFilterOrganizer(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              />
+
+              <input
+                type="text"
+                placeholder="POC Name"
+                value={filterPocName}
+                onChange={e => setFilterPocName(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              />
+
+              <input
+                type="text"
+                placeholder="POC Email"
+                value={filterPocEmail}
+                onChange={e => setFilterPocEmail(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              />
+
+              <input
+                type="text"
+                placeholder="POC Phone"
+                value={filterPocPhone}
+                onChange={e => setFilterPocPhone(e.target.value)}
+                className="h-12 rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] text-[#2a3e4b] bg-white"
+              />
+
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex h-12 items-center justify-center rounded-sm border border-[#d4dbe0] px-4 text-sm font-semibold text-[#506774] transition hover:bg-[#f6f9fb] cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Scrollable Card List */}
+        <div className="flex-1 overflow-y-auto p-6 bg-[#fbfcfd]">
+          {error && <div className="mb-4 rounded-sm border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700">{error}</div>}
+
+          <div className="space-y-4">
+            {loading ? (
+              <div className="p-12 text-center text-xs text-[#7b8f9c] font-bold bg-white border border-[#d3dde4] rounded-sm shadow-sm">Loading events database...</div>
+            ) : paginatedEvents.length === 0 ? (
+              <div className="p-12 text-center text-xs text-[#7b8f9c] font-bold bg-white border border-[#d3dde4] rounded-sm shadow-sm">No events match your current filter parameters.</div>
+            ) : (
+              paginatedEvents.map((e: any) => (
+                <div 
+                  key={e.id}
+                  onClick={() => handleSelectEvent(e.id)}
+                  className={`flex flex-col md:flex-row bg-white border p-5 gap-4 transition-all duration-200 hover:shadow-sm cursor-pointer rounded-sm ${
+                    activeEvent?.id === e.id 
+                      ? 'border-[#2b5263] bg-[#f8fbfd] ring-1 ring-[#2b5263]/30' 
+                      : 'border-[#d3dde4] hover:bg-[#fafcfd]'
+                  }`}
+                >
+                  {/* Media Cover column */}
+                  <div className="w-full md:w-36 flex flex-col items-center shrink-0 gap-2">
+                    <div className="w-full h-24 rounded-sm overflow-hidden border border-[#e2e8ec] bg-[#fbfcfd] relative">
+                      <img 
+                        src={e.portrait_image_url || e.landscape_image_url || 'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?q=80&w=400'} 
+                        alt={e.name} 
+                        className="w-full h-full object-cover" 
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(evt) => {
+                        evt.stopPropagation();
+                        triggerImageUpdate(e.id, e);
+                      }}
+                      className="text-[10px] font-bold text-[#1f68b3] hover:text-[#0f4d89] flex items-center gap-1 cursor-pointer bg-[#f0f5fa] hover:bg-[#e2eef9] px-2 py-1 rounded-sm w-full justify-center transition-colors"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" /> Update Image
+                    </button>
+                  </div>
+
+                  {/* Listing Information column */}
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-[#213844] text-base leading-snug">{e.name}</h3>
+                      <span className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold uppercase tracking-wide border ${
                         e.status === 'approved' 
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                          ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]' 
                           : e.status === 'rejected' 
-                          ? 'bg-red-50 text-red-700 border border-red-200'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          ? 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                          : 'bg-[#fffbf0] text-[#a27b0f] border-[#f5ebc3]'
                       }`}>
                         {e.status}
                       </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right" onClick={evt => evt.stopPropagation()}>
-                      <button 
-                        onClick={evt => handleDelete(e.id, evt)}
-                        className="p-1.5 rounded-lg border border-red-150 text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors shadow-sm bg-white"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                    </div>
 
-        {/* Pagination bar */}
-        <div className="flex justify-between items-center text-[10px] text-zinc-450 font-bold">
-          <span>Showing {events.length} of {total} listings</span>
-          <div className="flex items-center gap-1.5">
-            <button 
-              disabled={page <= 1}
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              className="px-2.5 py-1.5 border border-zinc-200 bg-white rounded-lg hover:bg-zinc-50 disabled:opacity-50"
-            >
-              Prev
-            </button>
-            <button 
-              disabled={page * limit >= total}
-              onClick={() => setPage(p => p + 1)}
-              className="px-2.5 py-1.5 border border-zinc-200 bg-white rounded-lg hover:bg-zinc-50 disabled:opacity-50"
-            >
-              Next
-            </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-sm text-[#506774]">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Tag className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span>ID: <span className="font-bold font-mono text-[10px] bg-[#f0f4f7] px-1.5 py-0.5 rounded-sm text-[#2a3e4b]">{e.id}</span></span>
+                      </div>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Calendar className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span>Date: <span className="font-semibold text-[#2a3e4b]">{e.date}</span> at <span className="text-[#2a3e4b] font-semibold">{e.time || '19:00'}</span></span>
+                      </div>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Award className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span className="truncate">Category: <span className="font-semibold text-[#2a3e4b]">{e.category} / {e.sub_category || 'General'}</span></span>
+                      </div>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Users className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span>Cap: <span className="font-semibold text-[#2a3e4b]">{e.total_tickets_available} max</span> | Feat: <span className="font-semibold text-[#2a3e4b]">{e.is_featured ? 'Yes' : 'No'}</span></span>
+                      </div>
+                      <div className="flex items-center gap-1.5 sm:col-span-2 truncate">
+                        <MapPin className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span className="truncate">Venue: <span className="font-semibold text-[#2a3e4b]">{e.venue_name}, {e.city}</span></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Operations Quick links column */}
+                  <div 
+                    className="w-full md:w-48 border-t md:border-t-0 md:border-l border-[#edf1f4] pt-3 md:pt-0 md:pl-4 flex flex-row md:flex-col justify-between items-start md:items-end gap-3"
+                    onClick={evt => evt.stopPropagation()}
+                  >
+                    <div className="space-y-1 text-left md:text-right text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectEvent(e.id, true, 'general')}
+                        className="block text-[11px] font-bold text-[#1f68b3] hover:underline hover:text-[#0f4d89] cursor-pointer"
+                      >
+                        ✏️ Edit details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectEvent(e.id, true, 'tickets')}
+                        className="block text-[11px] font-bold text-[#1f68b3] hover:underline hover:text-[#0f4d89] cursor-pointer"
+                      >
+                        🎫 Add Ticket Tier
+                      </button>
+                      <div className="text-[10px] text-[#7b8f9c] font-semibold mt-1">
+                        KYC: <span className="font-bold text-emerald-600">{e.organizer_kyc_status || 'Approved'}</span>
+                      </div>
+                      <div className="text-[10px] text-[#7b8f9c] font-semibold">
+                        Sales: <span className={`font-bold ${e.is_sales_paused ? 'text-[#c84d4d]' : 'text-emerald-600'}`}>{e.is_sales_paused ? 'Paused' : 'Active'}</span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectEvent(e.id, false, 'general')}
+                      className="px-3 py-1.5 border border-[#d4dbe0] hover:bg-[#f6f9fb] rounded-sm text-[11px] font-semibold text-[#506774] shadow-sm flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      View More →
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
+
+        {/* Pagination footer bar */}
+        {totalPages > 1 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between border-t border-[#d5dee5] bg-[#fbfcfd] px-5 py-3.5 gap-4 select-none">
+            {/* Entry selection */}
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#506774]">
+              <span>Show</span>
+              <select
+                value={limit}
+                onChange={(e) => {
+                  setLimit(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-8 rounded-sm border border-[#d4dbe0] bg-white px-2 text-xs outline-none transition focus:border-[#2b5263] cursor-pointer font-bold"
+              >
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+              <span>entries</span>
+            </div>
+
+            <span className="text-[11px] text-[#7b8f9c] font-semibold">
+              Showing {(page - 1) * limit + 1} - {Math.min(page * limit, filteredEvents.length)} of {filteredEvents.length} events
+            </span>
+
+            {/* Page numbers */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={page === 1}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                className="flex h-8 w-8 items-center justify-center rounded-sm border border-[#d4dbe0] bg-white text-xs font-bold text-[#506774] transition hover:bg-[#f6f9fb] disabled:opacity-40 disabled:hover:bg-white cursor-pointer"
+              >
+                «
+              </button>
+              
+              {getPageNumbers().map((p, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={p === '...'}
+                  onClick={() => typeof p === 'number' && setPage(p)}
+                  className={`flex h-8 min-w-[32px] items-center justify-center px-1.5 rounded-sm border text-xs font-bold transition ${
+                    p === page
+                      ? 'border-[#264755] bg-[#264755] text-white cursor-default'
+                      : p === '...'
+                      ? 'border-transparent bg-transparent text-[#7b8f9c] cursor-default'
+                      : 'border-[#d4dbe0] bg-white text-[#506774] hover:bg-[#f6f9fb] cursor-pointer'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={page === totalPages}
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                className="flex h-8 w-8 items-center justify-center rounded-sm border border-[#d4dbe0] bg-white text-xs font-bold text-[#506774] transition hover:bg-[#f6f9fb] disabled:opacity-40 disabled:hover:bg-white cursor-pointer"
+              >
+                »
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Editor Detail Control Deck (Right Panel) */}
+      {/* Editor Detail Control Deck (Right Panel Drawer) */}
       {(activeEvent || isCreating) && (
-        <div className="w-full lg:w-[600px] bg-white border border-zinc-200 rounded-2xl p-6 shadow-md flex flex-col max-h-[85vh] shrink-0 overflow-hidden">
+        <aside className="w-full lg:w-[480px] bg-white border border-[#d5dee5] rounded-sm shadow-md flex flex-col max-h-[85vh] shrink-0 overflow-hidden">
           {/* Header Panel */}
-          <div className="flex justify-between items-center border-b border-zinc-150 pb-3 mb-4 shrink-0">
+          <div className="flex justify-between items-center border-b border-[#d9e1e6] bg-[#fbfcfd] px-5 py-4 shrink-0">
             <div>
-              <h2 className="text-base font-extrabold text-slate-800">
-                {isCreating ? 'Launch Event Listing' : isEditing ? 'Edit Event Config' : 'View Listing Details'}
+              <h2 className="text-lg font-semibold text-[#213844]">
+                {isCreating ? 'Create Event' : isEditing ? 'Edit Event Config' : 'Event Details'}
               </h2>
               {!isCreating && (
-                <span className="text-[10px] text-zinc-450 font-bold">ID: {activeEvent?.id}</span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">ID: {activeEvent?.id}</span>
               )}
             </div>
             <button 
+              type="button"
               onClick={() => { setActiveEvent(null); setIsCreating(false); }} 
-              className="text-zinc-400 hover:text-zinc-600 transition-colors p-1.5 bg-zinc-50 rounded-lg hover:bg-zinc-100"
+              className="text-zinc-400 hover:text-zinc-650 transition-colors p-1.5 bg-zinc-50 rounded-sm hover:bg-zinc-100"
             >
               <X className="w-4 h-4" />
             </button>
@@ -548,112 +934,110 @@ export default function EventsPanel() {
 
           {/* Quick status bar controls (Approved / Rejected) */}
           {!isCreating && !isEditing && (
-            <div className="mb-4 p-3 bg-zinc-50 border border-zinc-200 rounded-xl flex items-center justify-between text-[10px] shrink-0">
-              <span className="font-bold text-zinc-500 uppercase tracking-wider">Approval workflow:</span>
+            <div className="px-5 py-3 bg-[#fbfcfd] border-b border-[#e5ecef] flex items-center justify-between text-xs shrink-0">
+              <span className="font-bold text-[#6e8591] uppercase tracking-wide text-[10px]">Approval status:</span>
               <div className="flex gap-2">
                 <button 
+                  type="button"
                   onClick={() => handleQuickStatus('approved')}
-                  className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-md font-bold transition-all flex items-center gap-1 border border-emerald-250"
+                  className="px-2.5 py-1 bg-[#eef9f0] text-[#1d8a43] hover:bg-[#e2f5e7] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#b9dfcc] cursor-pointer"
                 >
-                  <CheckCircle2 className="w-3 h-3" /> Approve Event
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                 </button>
                 <button 
+                  type="button"
                   onClick={() => handleQuickStatus('rejected')}
-                  className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded-md font-bold transition-all flex items-center gap-1 border border-red-250"
+                  className="px-2.5 py-1 bg-[#fff5f5] text-[#af4242] hover:bg-[#ffebeb] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#efc6c6] cursor-pointer"
                 >
-                  <XCircle className="w-3 h-3" /> Reject
+                  <XCircle className="w-3.5 h-3.5" /> Reject
                 </button>
                 <button 
+                  type="button"
                   onClick={() => handleQuickStatus('pending')}
-                  className="px-2.5 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-md font-bold transition-all flex items-center gap-1 border border-amber-250"
+                  className="px-2.5 py-1 bg-[#fffbf0] text-[#a27b0f] hover:bg-[#fff7d6] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#f5ebc3] cursor-pointer"
                 >
-                  <AlertCircle className="w-3 h-3" /> Set Pending
+                  <AlertCircle className="w-3.5 h-3.5" /> Set Pending
                 </button>
               </div>
             </div>
           )}
 
           {/* Editor Tabs bar */}
-          <div className="flex border-b border-zinc-100 gap-1 overflow-x-auto pb-1 mb-4 shrink-0 scrollbar-none">
+          <div className="flex border-b border-[#e5ecef] bg-[#fbfcfd] px-5 py-2 gap-1 overflow-x-auto shrink-0 scrollbar-none">
             <button 
+              type="button"
               onClick={() => setEditorTab('general')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'general' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'general' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
             >
               General
             </button>
             <button 
+              type="button"
               onClick={() => setEditorTab('media')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'media' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'media' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
             >
               Media
             </button>
             <button 
+              type="button"
               onClick={() => setEditorTab('tickets')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'tickets' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'tickets' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
             >
               Tickets & Layout
             </button>
             <button 
+              type="button"
               onClick={() => setEditorTab('compliance')}
-              className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'compliance' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'compliance' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
             >
               Compliance
             </button>
-            {!isCreating && (
-              <>
-                <button 
-                  onClick={() => setEditorTab('bookings')}
-                  className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'bookings' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
-                >
-                  Attendees ({mockBookings.length})
-                </button>
-                <button 
-                  onClick={() => setEditorTab('financials')}
-                  className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all shrink-0 ${editorTab === 'financials' ? 'bg-zinc-950 text-white shadow-sm' : 'text-zinc-500 hover:bg-zinc-50'}`}
-                >
-                  Payouts
-                </button>
-              </>
-            )}
+            <button 
+              type="button"
+              onClick={() => setEditorTab('artists-faqs')}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'artists-faqs' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
+            >
+              Artists & FAQs
+            </button>
           </div>
 
-          {/* Form / Dynamic Section body */}
-          <form onSubmit={handleSave} className="flex-1 overflow-y-auto space-y-4 pr-1 text-xs font-semibold text-zinc-500">
+          {/* Form Section body */}
+          <form onSubmit={(e) => e.preventDefault()} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs font-semibold text-[#506774] bg-white">
             
             {/* General Tab */}
             {editorTab === 'general' && (
               <div className="space-y-4">
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Event Title</label>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Event Title</label>
                   <input 
                     type="text"
                     required
                     disabled={!isEditing}
                     value={formState.name}
                     onChange={e => setFormState({ ...formState, name: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                   />
                 </div>
 
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Description Editor</label>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Description Editor</label>
                   <textarea 
                     required
                     disabled={!isEditing}
                     value={formState.description}
                     onChange={e => setFormState({ ...formState, description: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 h-28 disabled:bg-zinc-50 font-normal leading-relaxed"
+                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal h-28"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Category</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Category</label>
                     <select
                       disabled={!isEditing}
                       value={formState.category}
                       onChange={e => setFormState({ ...formState, category: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] bg-white font-normal"
                     >
                       <option>Music</option>
                       <option>Comedy</option>
@@ -663,32 +1047,32 @@ export default function EventsPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Sub Category</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Sub Category</label>
                     <input 
                       type="text"
                       disabled={!isEditing}
                       placeholder="e.g. DJ, Standup, Turf"
                       value={formState.sub_category || ''}
                       onChange={e => setFormState({ ...formState, sub_category: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Event Date</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Event Date</label>
                     <input 
                       type="date"
                       required
                       disabled={!isEditing}
                       value={formState.date}
                       onChange={e => setFormState({ ...formState, date: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Start Time</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Start Time</label>
                     <input 
                       type="text"
                       required
@@ -696,156 +1080,480 @@ export default function EventsPanel() {
                       disabled={!isEditing}
                       value={formState.time}
                       onChange={e => setFormState({ ...formState, time: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Duration</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Duration</label>
                     <input 
                       type="text"
                       disabled={!isEditing}
                       value={formState.duration}
                       onChange={e => setFormState({ ...formState, duration: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">City</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">City</label>
                     <input 
                       type="text"
                       required
                       disabled={!isEditing}
                       value={formState.city}
                       onChange={e => setFormState({ ...formState, city: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                   <div>
-                    <label className="block uppercase tracking-wider mb-1">Venue Name</label>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Venue Name</label>
                     <input 
                       type="text"
                       required
                       disabled={!isEditing}
                       value={formState.venue_name}
                       onChange={e => setFormState({ ...formState, venue_name: e.target.value })}
-                      className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Google Maps Location Link</label>
-                  <input 
-                    type="url"
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Venue Address</label>
+                  <textarea 
                     disabled={!isEditing}
-                    placeholder="https://maps.google.com/..."
-                    value={formState.google_map_link || ''}
-                    onChange={e => setFormState({ ...formState, google_map_link: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    value={formState.venue_address || ''}
+                    onChange={e => setFormState({ ...formState, venue_address: e.target.value })}
+                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal h-20"
                   />
                 </div>
 
-                <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl space-y-2">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" /> Point of Contact Details (POC)
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="block text-[9px] uppercase mb-0.5">POC Name</label>
-                      <input 
-                        type="text"
-                        disabled={!isEditing}
-                        value={formState.poc_name || ''}
-                        onChange={e => setFormState({ ...formState, poc_name: e.target.value })}
-                        className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] uppercase mb-0.5">POC Phone</label>
-                      <input 
-                        type="text"
-                        disabled={!isEditing}
-                        value={formState.poc_phone || ''}
-                        onChange={e => setFormState({ ...formState, poc_phone: e.target.value })}
-                        className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] uppercase mb-0.5">POC Email</label>
-                      <input 
-                        type="email"
-                        disabled={!isEditing}
-                        value={formState.poc_email || ''}
-                        onChange={e => setFormState({ ...formState, poc_email: e.target.value })}
-                        className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50"
-                      />
-                    </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Google Maps Location Link</label>
+                    <input 
+                      type="url"
+                      disabled={!isEditing}
+                      placeholder="https://maps.google.com/..."
+                      value={formState.google_map_link || ''}
+                      onChange={e => setFormState({ ...formState, google_map_link: e.target.value })}
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Timezone</label>
+                    <input 
+                      type="text"
+                      disabled={!isEditing}
+                      placeholder="Asia/Kolkata"
+                      value={formState.timezone || 'Asia/Kolkata'}
+                      onChange={e => setFormState({ ...formState, timezone: e.target.value })}
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                    />
                   </div>
                 </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Event End Date</label>
+                    <input 
+                      type="datetime-local"
+                      disabled={!isEditing}
+                      value={formState.event_end_date}
+                      onChange={e => setFormState({ ...formState, event_end_date: e.target.value })}
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Open Date</label>
+                    <input 
+                      type="datetime-local"
+                      disabled={!isEditing}
+                      value={formState.ticket_open_date}
+                      onChange={e => setFormState({ ...formState, ticket_open_date: e.target.value })}
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Close Date</label>
+                    <input 
+                      type="datetime-local"
+                      disabled={!isEditing}
+                      value={formState.ticket_close_date}
+                      onChange={e => setFormState({ ...formState, ticket_close_date: e.target.value })}
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                    />
+                  </div>
+                </div>
+
+                {/* POC section */}
+                <div className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3">
+                  <div className="flex justify-between items-center border-b border-[#edf1f4] pb-1.5">
+                    <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" /> Points of Contact (POC)
+                    </span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState((prev: any) => ({
+                            ...prev,
+                            points_of_contact: [...(prev.points_of_contact || []), { name: '', email: '', mobile: '' }]
+                          }));
+                        }}
+                        className="text-[10px] font-bold text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                      >
+                        + Add POC
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-3">
+                    {(formState.points_of_contact || []).map((poc: any, idx: number) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 bg-white border border-[#edf1f4] rounded-sm relative">
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormState((prev: any) => ({
+                                ...prev,
+                                points_of_contact: prev.points_of_contact.filter((_: any, i: number) => i !== idx)
+                              }));
+                            }}
+                            className="absolute -top-1.5 -right-1.5 bg-[#fff5f5] text-[#af4242] border border-[#efc6c6] rounded-full p-0.5 hover:bg-[#ffebeb] transition cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Name</label>
+                          <input
+                            type="text"
+                            disabled={!isEditing}
+                            value={poc.name || ''}
+                            onChange={e => {
+                              const updated = [...formState.points_of_contact];
+                              updated[idx] = { ...poc, name: e.target.value };
+                              setFormState({ ...formState, points_of_contact: updated });
+                            }}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Email</label>
+                          <input
+                            type="email"
+                            disabled={!isEditing}
+                            value={poc.email || ''}
+                            onChange={e => {
+                              const updated = [...formState.points_of_contact];
+                              updated[idx] = { ...poc, email: e.target.value };
+                              setFormState({ ...formState, points_of_contact: updated });
+                            }}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Mobile</label>
+                          <input
+                            type="text"
+                            disabled={!isEditing}
+                            value={poc.mobile || ''}
+                            onChange={e => {
+                              const updated = [...formState.points_of_contact];
+                              updated[idx] = { ...poc, mobile: e.target.value };
+                              setFormState({ ...formState, points_of_contact: updated });
+                            }}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {(formState.points_of_contact || []).length === 0 && (
+                      <span className="text-[10px] text-[#7b8f9c] italic block">No Points of Contact defined.</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sales Notifications section */}
+                <div className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3">
+                  <div className="flex justify-between items-center border-b border-[#edf1f4] pb-1.5">
+                    <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" /> Sales Notification Contacts
+                    </span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState((prev: any) => ({
+                            ...prev,
+                            sales_notifications: [...(prev.sales_notifications || []), { email: '', mobile: '' }]
+                          }));
+                        }}
+                        className="text-[10px] font-bold text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                      >
+                        + Add Contact
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-3">
+                    {(formState.sales_notifications || []).map((notif: any, idx: number) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-white border border-[#edf1f4] rounded-sm relative">
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormState((prev: any) => ({
+                                ...prev,
+                                sales_notifications: prev.sales_notifications.filter((_: any, i: number) => i !== idx)
+                              }));
+                            }}
+                            className="absolute -top-1.5 -right-1.5 bg-[#fff5f5] text-[#af4242] border border-[#efc6c6] rounded-full p-0.5 hover:bg-[#ffebeb] transition cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Email</label>
+                          <input
+                            type="email"
+                            disabled={!isEditing}
+                            value={notif.email || ''}
+                            onChange={e => {
+                              const updated = [...formState.sales_notifications];
+                              updated[idx] = { ...notif, email: e.target.value };
+                              setFormState({ ...formState, sales_notifications: updated });
+                            }}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Mobile</label>
+                          <input
+                            type="text"
+                            disabled={!isEditing}
+                            value={notif.mobile || ''}
+                            onChange={e => {
+                              const updated = [...formState.sales_notifications];
+                              updated[idx] = { ...notif, mobile: e.target.value };
+                              setFormState({ ...formState, sales_notifications: updated });
+                            }}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {(formState.sales_notifications || []).length === 0 && (
+                      <span className="text-[10px] text-[#7b8f9c] italic block">No sales notification contacts defined.</span>
+                    )}
+                  </div>
+                </div>
+
               </div>
             )}
 
             {/* Media Tab */}
             {editorTab === 'media' && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block uppercase tracking-wider mb-1">Portrait Poster Image URL</label>
-                  <input 
-                    type="text"
-                    disabled={!isEditing}
-                    placeholder="https://cloudinary.com/..."
-                    value={formState.portrait_image_url || ''}
-                    onChange={e => setFormState({ ...formState, portrait_image_url: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+              <div className="space-y-5">
+                {/* Portrait poster */}
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Portrait Poster Image</label>
+                  <input
+                    type="file"
+                    id="upload-portrait"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleMediaUpload('portrait', f);
+                      e.currentTarget.value = '';
+                    }}
                   />
-                  {formState.portrait_image_url && (
-                    <div className="mt-2 w-24 h-32 relative rounded-lg border border-zinc-200 overflow-hidden bg-zinc-50">
-                      <img src={formState.portrait_image_url} alt="Poster" className="w-full h-full object-cover" />
-                    </div>
-                  )}
+                  <div className="flex items-center gap-4 mt-2">
+                    {formState.portrait_image_url ? (
+                      <div className="relative w-28 h-36 rounded-sm overflow-hidden border border-[#d4dbe0]">
+                        <img src={formState.portrait_image_url} alt="Portrait Poster" className="w-full h-full object-cover" />
+                      </div>
+                    ) : (
+                      <div className="w-28 h-36 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-xs text-[#7f96a2] rounded-sm font-semibold">
+                        No Poster
+                      </div>
+                    )}
+                    {isEditing && (
+                      <div className="flex flex-col gap-2">
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById('upload-portrait')?.click()}
+                          className="px-3 py-1.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                        >
+                          {uploading['portrait'] ? 'Uploading...' : 'Replace Image'}
+                        </button>
+                        {formState.portrait_image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setFormState((prev: any) => ({ ...prev, portrait_image_url: '' }))}
+                            className="px-3 py-1.5 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block uppercase tracking-wider mb-1">Landscape Banner Image URL</label>
-                  <input 
-                    type="text"
-                    disabled={!isEditing}
-                    placeholder="https://cloudinary.com/..."
-                    value={formState.landscape_image_url || ''}
-                    onChange={e => setFormState({ ...formState, landscape_image_url: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                {/* Landscape Banner */}
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Landscape Banner Image</label>
+                  <input
+                    type="file"
+                    id="upload-landscape"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleMediaUpload('landscape', f);
+                      e.currentTarget.value = '';
+                    }}
                   />
-                  {formState.landscape_image_url && (
-                    <div className="mt-2 w-full h-28 relative rounded-lg border border-zinc-200 overflow-hidden bg-zinc-50">
-                      <img src={formState.landscape_image_url} alt="Banner" className="w-full h-full object-cover" />
-                    </div>
-                  )}
+                  <div className="flex flex-col gap-3 mt-2">
+                    {formState.landscape_image_url ? (
+                      <div className="relative w-full h-32 rounded-sm overflow-hidden border border-[#d4dbe0]">
+                        <img src={formState.landscape_image_url} alt="Landscape Banner" className="w-full h-full object-cover" />
+                      </div>
+                    ) : (
+                      <div className="w-full h-32 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-xs text-[#7f96a2] rounded-sm font-semibold">
+                        No Banner
+                      </div>
+                    )}
+                    {isEditing && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById('upload-landscape')?.click()}
+                          className="px-3 py-1.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                        >
+                          {uploading['landscape'] ? 'Uploading...' : 'Replace Image'}
+                        </button>
+                        {formState.landscape_image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setFormState((prev: any) => ({ ...prev, landscape_image_url: '' }))}
+                            className="px-3 py-1.5 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block uppercase tracking-wider mb-1">Instagram Link</label>
+                {/* Gallery Images */}
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Gallery Images</label>
+                  <input
+                    type="file"
+                    id="upload-gallery-add"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleMediaUpload('gallery-add', f);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                  <div className="grid grid-cols-4 gap-3 mt-2">
+                    {(formState.gallery_urls || []).map((url: string, idx: number) => (
+                      <div key={idx} className="relative group rounded-sm border border-[#d4dbe0] overflow-hidden w-full h-20 bg-zinc-50">
+                        <img src={url} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                        {isEditing && (
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 p-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const input = document.getElementById(`upload-gallery-replace-${idx}`);
+                                if (input) input.click();
+                              }}
+                              className="text-[10px] text-white bg-[#264755] px-1.5 py-0.5 rounded-sm w-full text-center hover:bg-[#203e4b] cursor-pointer"
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteGalleryImage(idx)}
+                              className="text-[10px] text-white bg-[#c84d4d] px-1.5 py-0.5 rounded-sm w-full text-center hover:bg-[#b54141] cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                            <input
+                              type="file"
+                              id={`upload-gallery-replace-${idx}`}
+                              accept="image/*"
+                              className="hidden"
+                              onChange={e => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleMediaUpload(`gallery-replace-${idx}`, f);
+                                e.currentTarget.value = '';
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('upload-gallery-add')?.click()}
+                        className="border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex flex-col items-center justify-center w-full h-20 text-[#7f96a2] hover:bg-[#f6f9fb] transition rounded-sm cursor-pointer"
+                      >
+                        {uploading['gallery-add'] ? (
+                          <span className="text-[10px] font-semibold">Uploading...</span>
+                        ) : (
+                          <>
+                            <Plus className="h-5 w-5 mb-1" />
+                            <span className="text-[10px] font-semibold">Add Image</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Instagram Link</label>
                   <input 
                     type="url"
                     disabled={!isEditing}
                     placeholder="https://instagram.com/..."
                     value={formState.instagram_link || ''}
                     onChange={e => setFormState({ ...formState, instagram_link: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                   />
                 </div>
 
-                <div>
-                  <label className="block uppercase tracking-wider mb-1">Card Video Link / Trailer URL</label>
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Card Video Link / Trailer URL</label>
                   <input 
                     type="url"
                     disabled={!isEditing}
                     placeholder="https://youtube.com/..."
                     value={formState.card_video_url || ''}
                     onChange={e => setFormState({ ...formState, card_video_url: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Youtube Video URL</label>
+                  <input 
+                    type="url"
+                    disabled={!isEditing}
+                    placeholder="https://youtube.com/watch?v=..."
+                    value={formState.youtube_video_url || ''}
+                    onChange={e => setFormState({ ...formState, youtube_video_url: e.target.value })}
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                   />
                 </div>
               </div>
@@ -854,80 +1562,156 @@ export default function EventsPanel() {
             {/* Tickets & Layout Tab */}
             {editorTab === 'tickets' && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Ticket Category Pricing</span>
+                <div className="flex justify-between items-center pb-2 border-b border-[#edf1f4]">
+                  <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider">Ticket Category Pricing</span>
                   {isEditing && (
                     <button 
                       type="button" 
                       onClick={addTicketCategory}
-                      className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[10px] font-bold flex items-center gap-1 transition-all"
+                      className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                     >
-                      <Plus className="w-3 h-3" /> Add Tier
+                      <Plus className="w-3.5 h-3.5" /> Add Tier
                     </button>
                   )}
                 </div>
 
                 <div className="space-y-3">
                   {ticketCategories.map((cat, idx) => (
-                    <div key={cat.id} className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl space-y-2 relative">
+                    <div key={cat.id || idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
                       {isEditing && (
                         <button 
                           type="button" 
                           onClick={() => removeTicketCategory(cat.id)}
-                          className="absolute right-2 top-2 p-1 text-red-650 hover:bg-red-50 rounded"
+                          className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
                         >
-                          <Trash className="w-3.5 h-3.5" />
+                          <Trash className="w-4 h-4" />
                         </button>
                       )}
                       <div className="grid grid-cols-3 gap-2">
                         <div className="col-span-1">
-                          <label className="block text-[9px] uppercase mb-0.5">Tier Name</label>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Tier Name</label>
                           <input 
                             type="text"
                             disabled={!isEditing}
                             value={cat.name}
                             onChange={e => updateTicketCategory(cat.id, 'name', e.target.value)}
-                            className="w-full px-2 py-1 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50"
+                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[9px] uppercase mb-0.5">Price (₹)</label>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Price (₹)</label>
                           <input 
                             type="number"
                             disabled={!isEditing}
                             value={cat.price}
                             onChange={e => updateTicketCategory(cat.id, 'price', parseFloat(e.target.value) || 0)}
-                            className="w-full px-2 py-1 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50 font-bold"
+                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-semibold bg-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[9px] uppercase mb-0.5">Capacity</label>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Capacity</label>
                           <input 
                             type="number"
                             disabled={!isEditing}
                             value={cat.capacity}
                             onChange={e => updateTicketCategory(cat.id, 'capacity', parseInt(e.target.value) || 0)}
-                            className="w-full px-2 py-1 border border-zinc-200 rounded-lg text-xs outline-none bg-white text-slate-800 disabled:bg-zinc-50"
+                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
                           />
                         </div>
                       </div>
-                      <div className="text-[10px] text-zinc-400 font-bold">
-                        Sold: <span className="text-zinc-650 font-extrabold">{cat.sold}</span> / {cat.capacity} seats locked
+
+                      {/* Ticket image details with Upload option */}
+                      <div className="space-y-2 pt-1 border-t border-[#edf1f4] mt-2">
+                        <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            disabled={!isEditing}
+                            checked={cat.has_image}
+                            onChange={e => updateTicketCategory(cat.id, 'has_image', e.target.checked)}
+                            className="rounded text-sky-500 focus:ring-sky-500"
+                          />
+                          <span>Has Image</span>
+                        </label>
+                        {cat.has_image && (
+                          <div className="space-y-1.5">
+                            <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Category Image</label>
+                            <input
+                              type="file"
+                              id={`upload-ticket-${idx}`}
+                              accept="image/*"
+                              className="hidden"
+                              onChange={e => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleMediaUpload(`ticket-${idx}`, f);
+                                e.currentTarget.value = '';
+                              }}
+                            />
+                            <div className="flex items-center gap-3">
+                              {cat.image_url ? (
+                                <div className="relative w-14 h-14 rounded-sm overflow-hidden border border-[#d4dbe0]">
+                                  <img src={cat.image_url} alt={cat.name} className="w-full h-full object-cover" />
+                                </div>
+                              ) : (
+                                <div className="w-14 h-14 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-[10px] text-[#7f96a2] rounded-sm font-semibold">
+                                  No Image
+                                </div>
+                              )}
+                              {isEditing && (
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => document.getElementById(`upload-ticket-${idx}`)?.click()}
+                                    className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                                  >
+                                    {uploading[`ticket-${idx}`] ? 'Uploading...' : 'Replace'}
+                                  </button>
+                                  {cat.image_url && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteTicketCategoryImage(idx)}
+                                      className="px-2.5 py-1 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] text-[#7b8f9c] font-semibold pt-1">
+                        Sold: <span className="text-[#2a3e4b] font-bold">{cat.sold}</span> / {cat.capacity} seats locked
                       </div>
                     </div>
                   ))}
                 </div>
 
+                <div className="flex items-center gap-2 mb-2 mt-4">
+                  <input
+                    type="checkbox"
+                    disabled={!isEditing}
+                    checked={formState.is_layout_based}
+                    onChange={e => setFormState({ ...formState, is_layout_based: e.target.checked })}
+                    className="rounded text-sky-500 focus:ring-sky-500"
+                  />
+                  <div>
+                    <span className="font-bold text-xs block text-[#213844]">Layout Based Seating</span>
+                    <span className="text-[9px] text-[#7b8f9c] font-semibold">Enable seat selection layout map</span>
+                  </div>
+                </div>
+
                 <div>
                   <div className="flex justify-between items-center mb-1">
-                    <label className="block uppercase tracking-wider">Ticket Layout Map (JSON Config)</label>
-                    <span className="text-[9px] text-sky-600 font-bold cursor-pointer">Preview Map Layout</span>
+                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Layout Map (JSON Config)</label>
+                    <span className="text-[10px] text-[#1f68b3] font-semibold hover:underline cursor-pointer">Preview Map Layout</span>
                   </div>
                   <textarea 
                     disabled={!isEditing}
                     value={formState.layout_json}
                     onChange={e => setFormState({ ...formState, layout_json: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 h-24 font-mono disabled:bg-zinc-50"
+                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] h-24 font-mono font-normal"
                   />
                 </div>
               </div>
@@ -936,22 +1720,18 @@ export default function EventsPanel() {
             {/* Compliance Tab */}
             {editorTab === 'compliance' && (
               <div className="space-y-4">
-                <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl space-y-2">
-                  <span className="text-[10px] font-bold text-zinc-450 uppercase tracking-wider flex items-center gap-1">
+                <div className="p-3 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-2">
+                  <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider flex items-center gap-1 border-b border-[#edf1f4] pb-1">
                     <Award className="w-3.5 h-3.5 text-zinc-500" /> Host & Organizer Linkage
                   </span>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <span className="text-[10px] text-zinc-400 block">Organizer ID:</span>
-                      <span className="font-bold text-slate-800">{formState.organizer_id}</span>
+                      <span className="text-[10px] text-[#7b8f9c] block font-semibold">Organizer Name:</span>
+                      <span className="font-bold text-[#213844]">{formState.organizer_name}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-zinc-400 block">Organizer Name:</span>
-                      <span className="font-bold text-slate-800">{formState.organizer_name}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-zinc-400 block">KYC Verification Status:</span>
-                      <span className="font-bold text-emerald-600 flex items-center gap-1">
+                      <span className="text-[10px] text-[#7b8f9c] block font-semibold">KYC Verification Status:</span>
+                      <span className="font-bold text-emerald-600 flex items-center gap-1 mt-0.5">
                         <CheckCircle2 className="w-3.5 h-3.5" /> {formState.organizer_kyc_status}
                       </span>
                     </div>
@@ -959,38 +1739,294 @@ export default function EventsPanel() {
                 </div>
 
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Age Restrictions & Rules</label>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Age Restrictions & Rules</label>
                   <input 
                     type="text"
                     disabled={!isEditing}
                     value={formState.age_rules || ''}
                     onChange={e => setFormState({ ...formState, age_rules: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                   />
                 </div>
 
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Prohibited Items</label>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Prohibited Items (comma separated)</label>
                   <input 
                     type="text"
                     disabled={!isEditing}
                     value={formState.prohibited_items || ''}
                     onChange={e => setFormState({ ...formState, prohibited_items: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 disabled:bg-zinc-50"
+                    className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                   />
                 </div>
 
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Listing Instructions & Terms</label>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Event Instructions</label>
                   <textarea 
                     disabled={!isEditing}
-                    value={formState.terms}
-                    onChange={e => setFormState({ ...formState, terms: e.target.value })}
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:ring-1 focus:ring-sky-500 outline-none text-slate-800 h-20 disabled:bg-zinc-50 font-normal leading-relaxed"
+                    value={formState.event_instructions || ''}
+                    onChange={e => setFormState({ ...formState, event_instructions: e.target.value })}
+                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] h-20 font-normal leading-relaxed"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-zinc-150">
+                <div>
+                  <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Listing Instructions & Terms</label>
+                  <textarea 
+                    disabled={!isEditing}
+                    value={formState.terms || ''}
+                    onChange={e => setFormState({ ...formState, terms: e.target.value })}
+                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] h-20 font-normal leading-relaxed"
+                  />
+                </div>
+
+                {/* Event Guide */}
+                <div className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3">
+                  <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider flex items-center gap-1 border-b border-[#edf1f4] pb-1.5">
+                    ⚙️ Event Guide & Attributes
+                  </span>
+                  
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Min Age</label>
+                      <input
+                        type="number"
+                        disabled={!isEditing}
+                        value={formState.guide?.min_age ?? 0}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, min_age: parseInt(e.target.value) || 0 }
+                        })}
+                        className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Needed Above Age</label>
+                      <input
+                        type="number"
+                        disabled={!isEditing}
+                        value={formState.guide?.ticket_required_above_age ?? 0}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, ticket_required_above_age: parseInt(e.target.value) || 0 }
+                        })}
+                        className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Venue Type</label>
+                      <select
+                        disabled={!isEditing}
+                        value={formState.guide?.venue_type || 'Indoor'}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, venue_type: e.target.value }
+                        })}
+                        className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      >
+                        <option>Indoor</option>
+                        <option>Outdoor</option>
+                        <option>Hybrid</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Audience Type</label>
+                      <select
+                        disabled={!isEditing}
+                        value={formState.guide?.audience_type || 'Seated'}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, audience_type: e.target.value }
+                        })}
+                        className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      >
+                        <option>Seated</option>
+                        <option>Standing</option>
+                        <option>Mixed</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Languages (comma separated)</label>
+                    <input
+                      type="text"
+                      disabled={!isEditing}
+                      placeholder="e.g. English, Tamil"
+                      value={Array.isArray(formState.guide?.languages) ? formState.guide.languages.join(', ') : ''}
+                      onChange={e => setFormState({
+                        ...formState,
+                        guide: {
+                          ...formState.guide,
+                          languages: e.target.value.split(',').map((s: string) => s.trim()).filter(Boolean)
+                        }
+                      })}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!isEditing}
+                        checked={!!formState.guide?.is_kid_friendly}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, is_kid_friendly: e.target.checked }
+                        })}
+                        className="rounded text-sky-500 focus:ring-sky-500"
+                      />
+                      <span>Kid Friendly</span>
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!isEditing}
+                        checked={!!formState.guide?.is_pet_friendly}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, is_pet_friendly: e.target.checked }
+                        })}
+                        className="rounded text-sky-500 focus:ring-sky-500"
+                      />
+                      <span>Pet Friendly</span>
+                    </label>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#edf1f4] space-y-2">
+                    <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!isEditing}
+                        checked={!!formState.guide?.gates_open_before}
+                        onChange={e => setFormState({
+                          ...formState,
+                          guide: { ...formState.guide, gates_open_before: e.target.checked }
+                        })}
+                        className="rounded text-sky-500 focus:ring-sky-500"
+                      />
+                      <span>Gates Open Before Event</span>
+                    </label>
+
+                    {formState.guide?.gates_open_before && (
+                      <div className="grid grid-cols-2 gap-3 pl-5">
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Value</label>
+                          <input
+                            type="number"
+                            disabled={!isEditing}
+                            value={formState.guide?.gates_open_before_value ?? 1}
+                            onChange={e => setFormState({
+                              ...formState,
+                              guide: { ...formState.guide, gates_open_before_value: parseInt(e.target.value) || 1 }
+                            })}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Unit</label>
+                          <select
+                            disabled={!isEditing}
+                            value={formState.guide?.gates_open_before_unit || 'Hours'}
+                            onChange={e => setFormState({
+                              ...formState,
+                              guide: { ...formState.guide, gates_open_before_unit: e.target.value }
+                            })}
+                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          >
+                            <option>Minutes</option>
+                            <option>Hours</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Payment settlements */}
+                <div className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3">
+                  <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider flex items-center gap-1 border-b border-[#edf1f4] pb-1.5">
+                    💳 Payment Settlement Config
+                  </span>
+                  <div>
+                    <label className="mb-1 block text-[9px] uppercase text-[#6e8591]">Beneficiary Name</label>
+                    <input
+                      type="text"
+                      disabled={!isEditing}
+                      value={formState.payment?.organizer_name || ''}
+                      onChange={e => setFormState({
+                        ...formState,
+                        payment: { ...formState.payment, organizer_name: e.target.value }
+                      })}
+                      className="h-9 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-[9px] uppercase text-[#6e8591]">GSTIN</label>
+                      <input
+                        type="text"
+                        disabled={!isEditing}
+                        value={formState.payment?.gstin || ''}
+                        onChange={e => setFormState({
+                          ...formState,
+                          payment: { ...formState.payment, gstin: e.target.value }
+                        })}
+                        className="h-9 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[9px] uppercase text-[#6e8591]">Account Type</label>
+                      <select
+                        disabled={!isEditing}
+                        value={formState.payment?.account_type || 'Current'}
+                        onChange={e => setFormState({
+                          ...formState,
+                          payment: { ...formState.payment, account_type: e.target.value }
+                        })}
+                        className="h-9 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      >
+                        <option>Current</option>
+                        <option>Savings</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-[9px] uppercase text-[#6e8591]">Account Number</label>
+                      <input
+                        type="text"
+                        disabled={!isEditing}
+                        value={formState.payment?.account_number || ''}
+                        onChange={e => setFormState({
+                          ...formState,
+                          payment: { ...formState.payment, account_number: e.target.value }
+                        })}
+                        className="h-9 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[9px] uppercase text-[#6e8591]">IFSC Code</label>
+                      <input
+                        type="text"
+                        disabled={!isEditing}
+                        value={formState.payment?.ifsc || ''}
+                        onChange={e => setFormState({
+                          ...formState,
+                          payment: { ...formState.payment, ifsc: e.target.value }
+                        })}
+                        className="h-9 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[#edf1f4]">
                   <label className="flex items-center gap-2 text-slate-850 cursor-pointer">
                     <input 
                       type="checkbox"
@@ -1000,8 +2036,8 @@ export default function EventsPanel() {
                       className="rounded text-sky-500 focus:ring-sky-500"
                     />
                     <div>
-                      <span className="font-bold text-xs block">Featured Event listing</span>
-                      <span className="text-[9px] text-zinc-400 font-normal">Pin to landing carousel</span>
+                      <span className="font-bold text-xs block text-[#213844]">Featured Event listing</span>
+                      <span className="text-[9px] text-[#7b8f9c] font-semibold">Pin to landing carousel</span>
                     </div>
                   </label>
 
@@ -1014,116 +2050,212 @@ export default function EventsPanel() {
                       className="rounded text-sky-500 focus:ring-sky-500"
                     />
                     <div>
-                      <span className="font-bold text-xs block">Pause Ticket Sales</span>
-                      <span className="text-[9px] text-zinc-400 font-normal">Temporarily freeze reservation locks</span>
+                      <span className="font-bold text-xs block text-[#213844]">Pause Ticket Sales</span>
+                      <span className="text-[9px] text-[#7b8f9c] font-semibold">Temporarily freeze reservation locks</span>
                     </div>
                   </label>
                 </div>
               </div>
             )}
 
-            {/* Bookings & Attendees Tab */}
-            {editorTab === 'bookings' && (
-              <div className="space-y-4">
-                <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Confirmed Bookings & Attendees</span>
-                  <button 
-                    type="button" 
-                    className="px-2 py-1.5 border border-zinc-200 bg-white rounded hover:bg-zinc-50 text-[10px] font-bold text-zinc-650 flex items-center gap-1 shadow-sm"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Export Attendee CSV
-                  </button>
-                </div>
-
+            {/* Artists & FAQs Tab */}
+            {editorTab === 'artists-faqs' && (
+              <div className="space-y-5">
+                {/* Artists Section */}
                 <div className="space-y-3">
-                  {mockBookings.map((bk) => (
-                    <div key={bk.id} className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl space-y-2 text-xs flex justify-between items-start">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-850">{bk.id}</span>
-                          <span className={`px-2 py-0.2 text-[8px] font-bold rounded-md uppercase ${
-                            bk.status === 'Confirmed' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                          }`}>
-                            {bk.status}
-                          </span>
-                          {bk.checkedIn && (
-                            <span className="bg-sky-100 text-sky-800 text-[8px] font-bold px-2 py-0.2 rounded-md uppercase">Checked In</span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-zinc-500 font-medium">
-                          Email: <span className="font-bold text-zinc-650">{bk.email}</span> • Phone: <span className="font-bold text-zinc-650">{bk.phone}</span>
-                        </div>
-                        <div className="text-[10px] text-zinc-400">
-                          Category: <span className="font-semibold text-zinc-500">{bk.category} ({bk.tickets} tickets)</span> • {bk.time}
-                        </div>
-                      </div>
-                      <div className="text-right space-y-2">
-                        <div className="font-extrabold text-slate-800">₹{bk.amount}</div>
-                        {bk.status === 'Confirmed' && (
-                          <button 
+                  <div className="flex justify-between items-center pb-1.5 border-b border-[#edf1f4]">
+                    <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider">Lineup & Artists</span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState((prev: any) => ({
+                            ...prev,
+                            artists: [...(prev.artists || []), { name: '', image_url: '', description: '' }]
+                          }));
+                        }}
+                        className="text-[10px] font-bold text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                      >
+                        + Add Artist
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    {(formState.artists || []).map((artist: any, idx: number) => (
+                      <div key={idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
+                        {isEditing && (
+                          <button
                             type="button"
-                            onClick={() => triggerRefund(bk.id)}
-                            className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-750 text-[9px] font-bold rounded transition-colors border border-red-200"
+                            onClick={() => {
+                              setFormState((prev: any) => ({
+                                ...prev,
+                                artists: prev.artists.filter((_: any, i: number) => i !== idx)
+                              }));
+                            }}
+                            className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
                           >
-                            Refund Ticket
+                            <Trash className="w-4 h-4" />
                           </button>
                         )}
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="col-span-2">
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Artist Name</label>
+                            <input
+                              type="text"
+                              disabled={!isEditing}
+                              value={artist.name || ''}
+                              onChange={e => {
+                                const updated = [...formState.artists];
+                                updated[idx] = { ...artist, name: e.target.value };
+                                setFormState({ ...formState, artists: updated });
+                              }}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Artist Image</label>
+                            <input
+                              type="file"
+                              id={`upload-artist-${idx}`}
+                              accept="image/*"
+                              className="hidden"
+                              onChange={e => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleArtistImageUpload(idx, f);
+                                e.currentTarget.value = '';
+                              }}
+                            />
+                            <div className="flex items-center gap-2 mt-1">
+                              {artist.image_url ? (
+                                <div className="relative w-10 h-10 rounded-full overflow-hidden border border-[#d4dbe0]">
+                                  <img src={artist.image_url} alt={artist.name} className="w-full h-full object-cover" />
+                                </div>
+                              ) : (
+                                <div className="w-10 h-10 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-[9px] text-[#7f96a2] rounded-full font-semibold">
+                                  No Image
+                                </div>
+                              )}
+                              {isEditing && (
+                                <button
+                                  type="button"
+                                  onClick={() => document.getElementById(`upload-artist-${idx}`)?.click()}
+                                  className="text-[10px] text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                                >
+                                  Upload
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Bio / Description</label>
+                          <textarea
+                            disabled={!isEditing}
+                            value={artist.description || ''}
+                            onChange={e => {
+                              const updated = [...formState.artists];
+                              updated[idx] = { ...artist, description: e.target.value };
+                              setFormState({ ...formState, artists: updated });
+                            }}
+                            className="w-full rounded-sm border border-[#d4dbe0] p-2 text-xs outline-none transition focus:border-[#2b5263] bg-white h-16 font-normal"
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Financials & Payouts Tab */}
-            {editorTab === 'financials' && (
-              <div className="space-y-4">
-                <span className="text-[10px] font-bold text-zinc-450 uppercase tracking-wider block border-b border-zinc-100 pb-2">
-                  Event Gross Sales & Payout Sheet
-                </span>
-
-                <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-xl space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="text-zinc-500 font-medium">Gross Ticket Sales:</span>
-                    <span className="font-bold text-slate-800">₹{totalGrossRevenue.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-red-650">
-                    <span className="font-medium">Platform Service Fee (8%):</span>
-                    <span>- ₹{platformFee.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-red-650">
-                    <span className="font-medium">GST on Platform Fee (18%):</span>
-                    <span>- ₹{platformGST.toLocaleString()}</span>
-                  </div>
-                  <div className="border-t border-zinc-200 pt-2 flex justify-between items-center text-sm font-extrabold text-slate-900">
-                    <span>Organizer Final Payout:</span>
-                    <span className="text-emerald-650">₹{organizerPayout.toLocaleString()}</span>
+                    ))}
+                    {(formState.artists || []).length === 0 && (
+                      <span className="text-[10px] text-[#7b8f9c] italic block">No lineup artists defined.</span>
+                    )}
                   </div>
                 </div>
 
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-[10px] text-blue-700 flex items-start gap-2">
-                  <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  <span>
-                    Payouts are calculated upon actual checked-in attendee ratio. Adjusting payouts manually requires audit verification logs in the platform.
-                  </span>
+                {/* FAQs Section */}
+                <div className="space-y-3 pt-3 border-t border-[#edf1f4]">
+                  <div className="flex justify-between items-center pb-1.5 border-b border-[#edf1f4]">
+                    <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider">Frequently Asked Questions (FAQ)</span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState((prev: any) => ({
+                            ...prev,
+                            faqs: [...(prev.faqs || []), { question: '', answer: '' }]
+                          }));
+                        }}
+                        className="text-[10px] font-bold text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                      >
+                        + Add FAQ
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    {(formState.faqs || []).map((faq: any, idx: number) => (
+                      <div key={idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-2 relative">
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormState((prev: any) => ({
+                                ...prev,
+                                faqs: prev.faqs.filter((_: any, i: number) => i !== idx)
+                              }));
+                            }}
+                            className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
+                          >
+                            <Trash className="w-4 h-4" />
+                          </button>
+                        )}
+
+                        <div>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Question</label>
+                          <input
+                            type="text"
+                            disabled={!isEditing}
+                            value={faq.question || ''}
+                            onChange={e => {
+                              const updated = [...formState.faqs];
+                              updated[idx] = { ...faq, question: e.target.value };
+                              setFormState({ ...formState, faqs: updated });
+                            }}
+                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Answer</label>
+                          <textarea
+                            disabled={!isEditing}
+                            value={faq.answer || ''}
+                            onChange={e => {
+                              const updated = [...formState.faqs];
+                              updated[idx] = { ...faq, answer: e.target.value };
+                              setFormState({ ...formState, faqs: updated });
+                            }}
+                            className="w-full rounded-sm border border-[#d4dbe0] p-2 text-xs outline-none transition focus:border-[#2b5263] bg-white h-16 font-normal"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {(formState.faqs || []).length === 0 && (
+                      <span className="text-[10px] text-[#7b8f9c] italic block">No FAQ items defined.</span>
+                    )}
+                  </div>
                 </div>
 
-                <button 
-                  type="button"
-                  className="w-full py-2.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 transition-colors shadow-sm"
-                >
-                  <DollarSign className="w-4 h-4" /> Approve & Settlement Payout
-                </button>
               </div>
             )}
 
             {/* Footer Control Actions */}
-            <div className="pt-4 border-t border-zinc-150 flex gap-2 shrink-0">
+            <div className="pt-4 border-t border-[#edf1f4] flex gap-2 shrink-0">
               {isEditing ? (
                 <>
                   <button 
-                    type="submit"
-                    className="flex-1 py-2.5 bg-[#0e2e4a] hover:bg-[#153e63] text-white rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
+                    type="button"
+                    onClick={handleSave}
+                    className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
                   >
                     <Save className="w-4 h-4" /> Save
                   </button>
@@ -1133,7 +2265,7 @@ export default function EventsPanel() {
                       if (isCreating) setIsCreating(false);
                       else setIsEditing(false);
                     }}
-                    className="flex-1 py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-xl font-bold transition-all cursor-pointer"
+                    className="flex-1 py-2.5 border border-[#d4dbe0] text-[#506774] hover:bg-[#f6f9fb] rounded-sm font-semibold transition-all cursor-pointer text-sm"
                   >
                     Cancel
                   </button>
@@ -1142,7 +2274,7 @@ export default function EventsPanel() {
                 <button 
                   type="button" 
                   onClick={() => setIsEditing(true)}
-                  className="flex-1 py-2.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
+                  className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
                 >
                   <Edit2 className="w-4 h-4" /> Edit Event
                 </button>
@@ -1150,7 +2282,7 @@ export default function EventsPanel() {
             </div>
 
           </form>
-        </div>
+        </aside>
       )}
 
     </div>

@@ -2,13 +2,15 @@ package scanner
 
 import (
 	scannerctrl "ticpin-backend/controller/scanner"
+	"ticpin-backend/middleware"
 
 	"github.com/gofiber/fiber/v2"
 )
 
 func ScannerRoutes(app *fiber.App) {
-	app.Post("/api/scanner/login/send-otp", scannerctrl.SendScannerOTP)
-	app.Post("/api/scanner/login/verify-otp", scannerctrl.VerifyScannerOTP)
+	// Rate-limited login endpoints: 5 send-otp + 10 verify attempts per IP per minute
+	app.Post("/api/scanner/login/send-otp", middleware.RateLimit("otp"), scannerctrl.SendScannerOTP)
+	app.Post("/api/scanner/login/verify-otp", middleware.RateLimit("otp"), scannerctrl.VerifyScannerOTP)
 	app.Post("/api/scanner/logout", scannerctrl.LogoutScanner)
 
 	app.Post("/api/scanner/verifiers", scannerctrl.CreateVerifier)

@@ -19,6 +19,9 @@
       }
     ],
     "paths": {
+      "@/features/*": ["./src/layout-editor/features/*"],
+      "@/integrations/*": ["./src/layout-editor/integrations/*"],
+      "@/components/*": ["./src/layout-editor/components/*", "./src/components/*"],
       "@/*": ["./src/*"]
     }
   },

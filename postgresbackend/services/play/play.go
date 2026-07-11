@@ -12,7 +12,7 @@ import (
 
 func Create(p *models.Play) error {
 	var org models.Organizer
-	if err := config.DB.Select("is_verified", "category_status").Where("id = ?", p.OrganizerID).First(&org).Error; err != nil {
+	if err := config.DB.Select("is_verified", "play_status").Where("id = ?", p.OrganizerID).First(&org).Error; err != nil {
 		return errors.New("organizer not found")
 	}
 	if !org.IsVerified {

@@ -4,6 +4,23 @@ export type { LoginResponse, VerifyResponse, SetupPayload };
 
 const BASE = '/backend/api';
 
+// FIX #7: Error code mapping for user-friendly messages
+const errorCodeMap: Record<string, string> = {
+  'organizer_not_verified': 'Your account is not verified yet. Please complete the verification process.',
+  'organizer_not_approved': 'You are not approved for the events category yet. Please wait for admin approval.',
+  'event_not_found': 'This event does not exist or was deleted.',
+  'unauthorized': 'You do not have permission to perform this action.',
+  'invalid_request_body': 'The request data is invalid. Please check your input.',
+  'event_name_required': 'Event name is required.',
+  'event_description_required': 'Event description is required.',
+  'category_required': 'Event category is required.',
+  'city_required': 'City is required.',
+  'venue_name_required': 'Venue name is required.',
+  'event_date_required': 'Event date cannot be in the past.',
+  'cannot_delete_event_with_bookings': 'Cannot delete this event because it has active bookings. Please cancel all tickets first.',
+  'total_ticket_capacity_exceeds_available': 'The total capacity of your ticket categories exceeds the total tickets available.',
+};
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const method = options?.method || 'GET';
   const isGet = method === 'GET';
@@ -21,7 +38,15 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? 'Something went wrong');
+  if (!res.ok) {
+    // FIX #7: Map error codes to user-friendly messages
+    const errorCode = data.errorCode || 'unknown_error';
+    const userMessage = errorCodeMap[errorCode] || data.error || 'Something went wrong. Please try again.';
+    const error = new Error(userMessage) as any;
+    error.code = errorCode;
+    error.originalError = data.error;
+    throw error;
+  }
 
   if (isGet) {
     apiCache.set(path, data);
@@ -85,12 +110,8 @@ export const eventsApi = {
   list: () =>
     request(`/organizer/events/list`),
 
-  getById: async (id: string) => {
-    const items = await request<Record<string, unknown>[]>(`/organizer/events/list`);
-    const found = Array.isArray(items) ? items.find((i) => i.id === id) : null;
-    if (!found) throw new Error('Event not found');
-    return found;
-  },
+  getById: (id: string) =>
+    request<Record<string, unknown>>(`/organizer/events/${id}`), // FIX #6: Use direct endpoint instead of client-side search
 
   /** Fetch a single event by ID via the public endpoint (no auth required) */
   getEventDirect: (id: string) =>
@@ -106,6 +127,70 @@ export const eventsApi = {
     request(`/organizer/events/${id}`, {
       method: 'DELETE',
     }),
+
+  // PHASE 2 FIX #8: Image upload methods
+  uploadImage: async (id: string, file: File, type: 'portrait' | 'landscape' | 'card' | 'gallery'): Promise<{url: string, type: string, message: string}> => {
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const res = await fetch(`${BASE}/organizer/events/${id}/upload-image?type=${type}`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      const error = new Error(data.error || 'Image upload failed') as any;
+      error.code = data.errorCode;
+      throw error;
+    }
+    return data;
+  },
+
+  uploadGalleryImages: async (id: string, files: File[]): Promise<{urls: string[], errors: string[], total: number, successful: number, failed: number}> => {
+    const formData = new FormData();
+    files.forEach(file => {
+      formData.append('images', file);
+    });
+
+    const res = await fetch(`${BASE}/organizer/events/${id}/upload-gallery`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      const error = new Error(data.error || 'Gallery upload failed') as any;
+      error.code = data.errorCode;
+      throw error;
+    }
+    return data;
+  },
+
+  // PHASE 2 FIX #5: Event publish workflow methods
+  publishEvent: (id: string) =>
+    request(`/organizer/events/${id}/publish`, {
+      method: 'POST',
+    }),
+
+  unpublishEvent: (id: string) =>
+    request(`/organizer/events/${id}/unpublish`, {
+      method: 'POST',
+    }),
+
+  getEventStatus: (id: string) =>
+    request<{
+      eventId: string;
+      status: string;
+      canPublish: boolean;
+      validationErrors: string[];
+      bookingCount: number;
+      createdAt: string;
+      updatedAt: string;
+      possibleActions: string[];
+    }>(`/organizer/events/${id}/status`),
 
   /** Fetch all events for search/listing */
   publicList: () =>

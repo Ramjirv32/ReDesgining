@@ -9,14 +9,18 @@ function clearStaleAdminSession() {
     if (typeof window === 'undefined') return;
     window.sessionStorage.removeItem('ticpin_newadmin_auth');
     window.sessionStorage.removeItem('ticpin_newadmin_profile');
+    window.sessionStorage.removeItem('ticpin_newadmin_token');
     notifyAdminAuthChange();
 }
 
 async function adminRequest<T>(path: string, options?: RequestInit): Promise<T> {
+    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
+
     const res = await fetch(`${ADMIN_BASE}${path}`, {
         ...options,
         headers: {
             'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
             ...(options?.headers ?? {}),
         },
         credentials: 'include',
@@ -235,13 +239,13 @@ export interface NotificationRecord {
 
 export interface NotificationAudienceRequest {
     target_type:
-        | 'all_users'
-        | 'all_organizers'
-        | 'both'
-        | 'selected_users'
-        | 'selected_organizers'
-        | 'entity_booked_users'
-        | 'entity_non_booked_users';
+    | 'all_users'
+    | 'all_organizers'
+    | 'both'
+    | 'selected_users'
+    | 'selected_organizers'
+    | 'entity_booked_users'
+    | 'entity_non_booked_users';
     recipient_ids?: string[];
     category?: 'event' | 'play' | 'dining';
     entity_id?: string;
@@ -368,6 +372,31 @@ export interface PassRecord {
         events_discount_active: boolean;
     };
     createdAt: string;
+}
+
+export type UserPreferenceCategory = 'events' | 'play' | 'dining';
+
+export interface UserPreferenceItem {
+    id: string;
+    name: string;
+    category: UserPreferenceCategory;
+    city: string;
+    organizer: string;
+    organizerEmail: string;
+    totalLikes: number;
+    rating: number;
+    bookings: number;
+    searches: number;
+    repeatUsers: number;
+    conversionRate: number;
+    trend: string;
+    tags: string[];
+}
+
+export interface UserPreferencesResponse {
+    data: {
+        items: UserPreferenceItem[];
+    };
 }
 
 // ─── Admin API ────────────────────────────────────────────────────────────────
@@ -658,6 +687,10 @@ export const adminApi = {
     /** GET /api/admin/users — for coupon user-selector */
     listUsers: () => adminRequest<UserRecord[]>('/users'),
 
+    /** GET /api/admin/users/preferences */
+    getUserPreferences: (limit = 50) =>
+        adminRequest<UserPreferencesResponse>(`/users/preferences?limit=${limit}`),
+
     /** GET /api/admin/users/:id/details */
     getUserDetails: (id: string) => adminRequest<UserRecord>(`/users/${id}/details`),
 
@@ -720,15 +753,15 @@ export const adminApi = {
     searchPassUsers: (q: string) => adminRequest<Array<{ id: string; name: string; phone: string }>>(`/passes/search-users?q=${q}`),
 
     /** GET /api/admin/receipt-verification/items */
-    getReceiptVerificationItems: (category: string) => 
+    getReceiptVerificationItems: (category: string) =>
         adminRequest<Array<{ id: string; name: string }>>(`/receipt-verification/items?category=${category}`),
 
     /** GET /api/admin/receipt-verification/bookings */
-    getReceiptVerificationBookings: (category: string, itemId: string) => 
+    getReceiptVerificationBookings: (category: string, itemId: string) =>
         adminRequest<Array<any>>(`/receipt-verification/bookings?category=${category}&itemId=${itemId}`),
 
     /** POST /api/admin/receipt-verification/approve */
-    approveReceiptVerification: (category: string, bookingId: string) => 
+    approveReceiptVerification: (category: string, bookingId: string) =>
         adminRequest<{ message: string }>('/receipt-verification/approve', {
             method: 'POST',
             body: JSON.stringify({ category, bookingId }),
@@ -766,8 +799,8 @@ export async function uploadAdminMedia(file: File): Promise<string> {
 
 export const newAdminApi = {
     // Events
-    listEvents: (page = 1, limit = 20, search = '') => 
-        adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
+    listEvents: (page = 1, limit = 20, search = '') =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number; totalPages: number }>(
             `/newadmin/events?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`
         ),
     getEvent: (id: string) => adminRequest<any>(`/newadmin/events/${id}`),
@@ -782,9 +815,49 @@ export const newAdminApi = {
     deleteEvent: (id: string) => adminRequest<{ message: string }>(`/newadmin/events/${id}`, {
         method: 'DELETE',
     }),
+    // Event Ops
+    updateEventStatus: (id: string, status: string, reason?: string) =>
+        adminRequest<{ message: string; data: any }>(`/newadmin/events/${id}/status`, {
+            method: 'PUT',
+            body: JSON.stringify({ status, reason }),
+        }),
+    updateEventSales: (id: string, payload: { is_sales_paused: boolean; is_canceled: boolean }) =>
+        adminRequest<{ message: string; data: any }>(`/newadmin/events/${id}/sales`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
+    listEventBookings: (id: string, page = 1, limit = 50, search = '', status = '') =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
+            `/newadmin/events/${id}/bookings?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`
+        ),
+    getEventFinancials: (id: string) => adminRequest<any>(`/newadmin/events/${id}/financials`),
+    getEventInventory: (id: string) => adminRequest<any>(`/newadmin/events/${id}/inventory`),
+    getEventOperations: (id: string) => adminRequest<any>(`/newadmin/events/${id}/operations`),
+    replaceEventTicketCategories: (id: string, ticket_categories: any[]) =>
+        adminRequest<{ message: string; data: any }>(`/newadmin/events/${id}/ticket-categories`, {
+            method: 'PUT',
+            body: JSON.stringify({ ticket_categories }),
+        }),
+    listEventGates: (id: string) => adminRequest<any[]>(`/newadmin/events/${id}/gates`),
+    createEventGate: (id: string, name: string) =>
+        adminRequest<{ message: string; data: any }>(`/newadmin/events/${id}/gates`, {
+            method: 'POST',
+            body: JSON.stringify({ name }),
+        }),
+    deleteEventGate: (id: string, gateId: string) =>
+        adminRequest<{ message: string }>(`/newadmin/events/${id}/gates/${gateId}`, { method: 'DELETE' }),
+    listEventVerifiers: (id: string) => adminRequest<any[]>(`/newadmin/events/${id}/verifiers`),
+    createEventVerifier: (id: string, payload: { name: string; phone: string; gate: string }) =>
+        adminRequest<{ message: string; data: any; temp_key?: string }>(`/newadmin/events/${id}/verifiers`, {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        }),
+    deleteEventVerifier: (id: string, phone: string) =>
+        adminRequest<{ message: string }>(`/newadmin/events/${id}/verifiers/${encodeURIComponent(phone)}`, { method: 'DELETE' }),
+
 
     // Play
-    listPlays: (page = 1, limit = 20, search = '') => 
+    listPlays: (page = 1, limit = 20, search = '') =>
         adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
             `/newadmin/play?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`
         ),
@@ -802,7 +875,7 @@ export const newAdminApi = {
     }),
 
     // Dining
-    listDinings: (page = 1, limit = 20, search = '') => 
+    listDinings: (page = 1, limit = 20, search = '') =>
         adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
             `/newadmin/dining?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`
         ),
@@ -819,8 +892,20 @@ export const newAdminApi = {
         method: 'DELETE',
     }),
 
+    // Bookings Master
+    getOrganizersByVertical: (vertical: string) =>
+        adminRequest<any[]>(`/newadmin/bookings/organizers?vertical=${encodeURIComponent(vertical)}`),
+    getListingsByOrganizer: (organizerId: string, vertical: string) =>
+        adminRequest<any[]>(`/newadmin/bookings/listings?organizer_id=${encodeURIComponent(organizerId)}&vertical=${encodeURIComponent(vertical)}`),
+    getBookingsByItem: (itemId: string, vertical: string, page = 1, limit = 50, search = '', status = '') =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
+            `/newadmin/bookings/bookings?item_id=${encodeURIComponent(itemId)}&vertical=${encodeURIComponent(vertical)}&page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`
+        ),
+    getBookingDetails: (id: string, vertical: string) =>
+        adminRequest<any>(`/newadmin/bookings/${id}?vertical=${encodeURIComponent(vertical)}`),
+
     // Users
-    listUsers: (page = 1, limit = 20, search = '') => 
+    listUsers: (page = 1, limit = 20, search = '') =>
         adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
             `/newadmin/users?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`
         ),
@@ -836,10 +921,113 @@ export const newAdminApi = {
     deleteUser: (id: string) => adminRequest<{ message: string }>(`/newadmin/users/${id}`, {
         method: 'DELETE',
     }),
-    listOrganizers: (page = 1, limit = 20, search = '') =>
-        adminRequest<{ data: OrganizerListItem[]; total: number; page: number; limit: number }>(
-            `/newadmin/organizers?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`
+    listOrganizers: (
+        page = 1,
+        limit = 20,
+        filtersOrSearch: string | {
+            search?: string;
+            phone?: string;
+            city?: string;
+            dateFrom?: string;
+            dateTo?: string;
+            vertical?: string;
+            status?: string;
+        } = ''
+    ) => {
+        let url = `/newadmin/organizers?page=${page}&limit=${limit}`;
+        if (typeof filtersOrSearch === 'string') {
+            if (filtersOrSearch) {
+                url += `&search=${encodeURIComponent(filtersOrSearch)}`;
+            }
+        } else {
+            if (filtersOrSearch.search) url += `&search=${encodeURIComponent(filtersOrSearch.search)}`;
+            if (filtersOrSearch.phone) url += `&phone=${encodeURIComponent(filtersOrSearch.phone)}`;
+            if (filtersOrSearch.city) url += `&city=${encodeURIComponent(filtersOrSearch.city)}`;
+            if (filtersOrSearch.dateFrom) url += `&dateFrom=${encodeURIComponent(filtersOrSearch.dateFrom)}`;
+            if (filtersOrSearch.dateTo) url += `&dateTo=${encodeURIComponent(filtersOrSearch.dateTo)}`;
+            if (filtersOrSearch.vertical) url += `&vertical=${encodeURIComponent(filtersOrSearch.vertical)}`;
+            if (filtersOrSearch.status) url += `&status=${encodeURIComponent(filtersOrSearch.status)}`;
+        }
+        return adminRequest<{ data: OrganizerListItem[]; total: number; page: number; limit: number; totalPages?: number }>(url);
+    },
+
+    getOrganizerDetail: (id: string) =>
+        adminRequest<OrganizerDetail>(`/newadmin/organizers/${id}`),
+
+    updateCategoryStatus: (
+        id: string,
+        category: string,
+        status: 'approved' | 'rejected' | 'pending',
+        reason?: string,
+    ) =>
+        adminRequest<{ message: string; category: string; status: string }>(
+            `/newadmin/organizers/${id}/status`,
+            { method: 'PUT', body: JSON.stringify({ category, status, reason }) },
         ),
+
+    updateOrganizer: (id: string, payload: any) =>
+        adminRequest<{ message: string }>(`/newadmin/organizers/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
+
+    getOrganizerPanCard: (id: string) =>
+        adminRequest<{
+            url: string;
+            expires_in: number;
+            organizer_name?: string;
+            uploaded_at?: string;
+            status?: string;
+            is_legacy?: boolean;
+        }>(`/newadmin/organizers/${id}/pan-card`),
+
+    uploadOrganizerPanCard: async (id: string, file: File) => {
+        const form = new FormData();
+        form.append('pan_card', file);
+        const res = await fetch(`${ADMIN_BASE}/newadmin/organizers/${id}/pan-card`, {
+            method: 'POST',
+            credentials: 'include',
+            body: form,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? 'Failed to upload PAN card');
+        return data as { message: string; public_id?: string; uploaded_at?: string };
+    },
+
+    deleteOrganizerPanCard: (id: string) =>
+        adminRequest<{ message: string }>(`/newadmin/organizers/${id}/pan-card`, {
+            method: 'DELETE',
+        }),
+
+    getOrganizerAgreementPreviewUrl: (id: string, category: string) =>
+        `${ADMIN_BASE}/newadmin/organizers/${id}/agreement/${category}`,
+
+    deleteOrganizer: (id: string) =>
+        adminRequest<{ message: string }>(`/newadmin/organizers/${id}`, { method: 'DELETE' }),
+
+    // Payout Settlements (delegate to existing /admin/payouts/* routes)
+    payoutGetOrganizers: (vertical: string) =>
+        adminRequest<{ organizers: Array<{ id: string; name: string; email: string }> }>(`/payouts/organizers?vertical=${encodeURIComponent(vertical)}`),
+
+    payoutGetItems: (organizerId: string, category: string) =>
+        adminRequest<{ items: Array<{ id: string; name: string }> }>(`/payouts/items?organizer_id=${encodeURIComponent(organizerId)}&category=${encodeURIComponent(category)}`),
+
+    payoutGetBreakdown: (params: { organizer_id: string; category: string; item_id?: string; date_filter?: string; start_date?: string; end_date?: string }) => {
+        const p = new URLSearchParams();
+        p.append('organizer_id', params.organizer_id);
+        p.append('category', params.category);
+        if (params.item_id) p.append('item_id', params.item_id);
+        if (params.date_filter) p.append('date_filter', params.date_filter);
+        if (params.start_date) p.append('start_date', params.start_date);
+        if (params.end_date) p.append('end_date', params.end_date);
+        return adminRequest<{ bookings: any[] }>(`/payouts/breakdown?${p.toString()}`);
+    },
+
+    payoutProcess: (payload: { organizer_id: string; item_id?: string; category: string; selected_booking_ids: string[]; action: 'approve' | 'reject'; reason?: string; utr_number?: string }) =>
+        adminRequest<{ message: string }>('/payouts/process', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        }),
 
     // Marketing - Coupons
     createCoupon: async (payload: CreateCouponPayload): Promise<CouponRecord> => {
@@ -936,8 +1124,9 @@ export const newAdminApi = {
     listNotifications: () => adminRequest<NotificationRecord[]>('/newadmin/notifications'),
 
     // Support Chat Sessions
-    listChatSessions: (params?: { category?: string; userType?: string; dateFilter?: string; page?: number; limit?: number }) => {
+    listChatSessions: (params?: { search?: string; category?: string; userType?: string; dateFilter?: string; page?: number; limit?: number }) => {
         const query = new URLSearchParams();
+        if (params?.search) query.append('search', params.search);
         if (params?.category) query.append('category', params.category);
         if (params?.userType) query.append('userType', params.userType);
         if (params?.dateFilter) query.append('dateFilter', params.dateFilter);
@@ -983,6 +1172,27 @@ export const newAdminApi = {
 
     getInvoicePdfUrl: (category: string, bookingId: string) =>
         `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}`,
+
+    // Platform stats, security logs, donations
+    getPlatformStats: () =>
+        adminRequest<{
+            totalOrganizers: number;
+            pendingKYC: number;
+            totalEvents: number;
+            totalUsers: number;
+            checkedInToday: number;
+            activeVerifiers: number;
+        }>('/newadmin/stats'),
+
+    getSecurityLogs: (page = 1, limit = 50, eventType = '') =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
+            `/newadmin/security-logs?page=${page}&limit=${limit}${eventType ? `&event_type=${encodeURIComponent(eventType)}` : ''}`
+        ),
+
+    getDonations: (page = 1, limit = 50) =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number; totalDonated: number; totalRefunded: number }>(
+            `/newadmin/donations?page=${page}&limit=${limit}`
+        ),
 };
 
 export interface ChatSession {

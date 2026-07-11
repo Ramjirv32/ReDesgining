@@ -242,7 +242,10 @@ func NotifyEventScheduleChange(eventID string, eventName string, newStart time.T
 				description := fmt.Sprintf("Dear %s,\n\nThe event '%s' has updated its schedule.\n\nNew Event Start: %s\nNew Event End: %s\n\nThank you for choosing Ticpin!",
 					name, eventName, newStart.In(time.Local).Format("02 Jan 2006 at 03:04 PM"), endStr)
 
-				_ = config.SendNotificationEmail(email, title, description, "")
+				// CRITICAL FIX #4: Log email errors instead of ignoring
+				if err := config.SendNotificationEmail(email, title, description, ""); err != nil {
+					fmt.Printf("[ERROR] Failed to notify %s (%s) about event '%s' schedule change: %v\n", name, email, eventName, err)
+				}
 			}(b.UserEmail, b.UserName)
 		}
 	}()
@@ -250,7 +253,7 @@ func NotifyEventScheduleChange(eventID string, eventName string, newStart time.T
 
 func Create(e *models.Event) error {
 	var org models.Organizer
-	if err := config.DB.Select("is_verified", "category_status").Where("id = ?", e.OrganizerID).First(&org).Error; err != nil {
+	if err := config.DB.Select("is_verified", "event_status").Where("id = ?", e.OrganizerID).First(&org).Error; err != nil {
 		return errors.New("organizer not found")
 	}
 	if !org.IsVerified {
@@ -632,6 +635,22 @@ func Update(id string, organizerID string, update *models.Event) error {
 	}
 	if update.TicketCategories != nil {
 		cleanCategories := dedupeTicketCategories(update.TicketCategories)
+		
+		// CRITICAL FIX #3: Enforce TotalTicketsAvailable
+		totalCapacity := 0
+		for _, cat := range cleanCategories {
+			totalCapacity += cat.Capacity
+		}
+		
+		totalTickets := update.TotalTicketsAvailable
+		if totalTickets == 0 {
+			totalTickets = original.TotalTicketsAvailable
+		}
+		
+		if totalTickets > 0 && totalCapacity > totalTickets {
+			return fmt.Errorf("total ticket capacity (%d) cannot exceed total tickets available (%d)", totalCapacity, totalTickets)
+		}
+		
 		// Explicitly hard-delete old categories since frontend strips IDs resulting in duplicates
 		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.TicketCategory{}).Error; err != nil {
 			return err
@@ -753,6 +772,18 @@ func Update(id string, organizerID string, update *models.Event) error {
 }
 
 func Delete(id string, organizerID string) error {
+	// CRITICAL FIX #2: Check for active bookings before deletion
+	var bookingCount int64
+	if err := config.DB.Model(&models.Booking{}).
+		Where("event_id = ? AND status IN ?", id, bookingstatus.SaleStatuses()).
+		Count(&bookingCount).Error; err != nil {
+		return err
+	}
+	
+	if bookingCount > 0 {
+		return errors.New(fmt.Sprintf("cannot delete event with %d active bookings - please cancel all tickets first", bookingCount))
+	}
+
 	res := config.DB.Where("id = ? AND organizer_id = ?", id, organizerID).Delete(&models.Event{})
 	if res.Error != nil {
 		return res.Error

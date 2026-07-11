@@ -10,11 +10,16 @@ import (
 )
 
 func main() {
-	godotenv.Load("../.env")
-	godotenv.Load(".env")
+	err := godotenv.Load(".env")
+	if err != nil {
+		log.Printf("Warning: .env file not found: %v", err)
+	}
 	config.InitConfig()
 	if err := config.ConnectDB(); err != nil {
 		log.Fatal("Failed to connect to database:", err)
+	}
+	if err := config.DB.Exec("SET search_path TO public;").Error; err != nil {
+		log.Fatal("Failed to set search path:", err)
 	}
 
 	fmt.Println("Running GORM AutoMigrate for all models...")

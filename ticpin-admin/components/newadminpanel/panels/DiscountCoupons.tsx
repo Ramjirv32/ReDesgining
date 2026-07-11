@@ -72,13 +72,13 @@ export default function DiscountCouponsPanel() {
     try {
       let listings: AdminListing[] = [];
       if (category === 'event') {
-        listings = (await newAdminApi.listEvents(1, 300, '')).data;
+        listings = (await newAdminApi.listEvents(1, 100, '')).data;
       } else if (category === 'play') {
-        listings = (await newAdminApi.listPlays(1, 300, '')).data;
+        listings = (await newAdminApi.listPlays(1, 100, '')).data;
       } else {
-        listings = (await newAdminApi.listDinings(1, 300, '')).data;
+        listings = (await newAdminApi.listDinings(1, 100, '')).data;
       }
-      const users = (await newAdminApi.listUsers(1, 100, userSearch)).data;
+      const users = (await newAdminApi.listUsers(1, 50, userSearch)).data;
       setListingOptions(listings || []);
       setUserOptions(users || []);
     } catch (err) {

@@ -155,6 +155,13 @@ func SendConfirmationEmail(orderID string, category string) error {
 			event.Time = "All Day"
 		}
 
+		// Create in-app user notification
+		go func() {
+			notificationTitle := fmt.Sprintf("Booking Confirmed - %s", b.EventName)
+			notificationDescription := fmt.Sprintf("Your booking for %s is confirmed. Booking ID: %s", b.EventName, b.BookingID)
+			_ = createUserNotification(b.UserID, b.BookingID, notificationTitle, notificationDescription, event.LandscapeImageURL)
+		}()
+
 		// Trigger WhatsApp Confirmation
 		go func() {
 			dateFormatted := ""
@@ -315,4 +322,40 @@ func eventConfirmationLocation(event models.Event, b models.Booking) string {
 		return strings.TrimSpace(b.City)
 	}
 	return venueName
+}
+
+// createUserNotification creates an in-app notification record for the user after successful booking
+func createUserNotification(userID, bookingID, title, description, imageURL string) error {
+	// Create the notification record
+	notification := models.Notification{
+		ID:          fmt.Sprintf("notif_%d_%s", time.Now().UnixNano(), bookingID),
+		Title:       title,
+		Description: description,
+		ImageURL:    imageURL,
+		TargetType:  "booking",
+		CreatedAt:   time.Now(),
+	}
+
+	// Save notification
+	if err := config.DB.Create(&notification).Error; err != nil {
+		fmt.Printf("❌ Failed to create notification: %v\n", err)
+		return err
+	}
+
+	// Create user notification link
+	userNotification := models.UserNotification{
+		UserID:         userID,
+		NotificationID: notification.ID,
+		IsRead:         false,
+		CreatedAt:      time.Now(),
+	}
+
+	// Save user notification link
+	if err := config.DB.Create(&userNotification).Error; err != nil {
+		fmt.Printf("❌ Failed to create user notification link: %v\n", err)
+		return err
+	}
+
+	fmt.Printf("✅ User notification created successfully for user %s\n", userID)
+	return nil
 }
