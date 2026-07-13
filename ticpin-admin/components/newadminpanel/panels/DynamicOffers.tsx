@@ -141,19 +141,21 @@ export default function DynamicOffersPanel() {
 
   const filteredOffers = useMemo(() => {
     return offers.filter(o => {
-      const matchesSearch = o.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-        o.description.toLowerCase().includes(searchQuery.toLowerCase());
+      const title = o?.title || '';
+      const desc = o?.description || '';
+      const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        desc.toLowerCase().includes(searchQuery.toLowerCase());
       
-      const matchesCategory = categoryFilter === 'all' || o.applies_to === categoryFilter;
+      const matchesCategory = categoryFilter === 'all' || o?.applies_to === categoryFilter;
 
       const now = new Date();
-      const expiry = new Date(o.valid_until);
+      const expiry = o?.valid_until ? new Date(o.valid_until) : now;
       const isExpired = expiry < now;
 
       const matchesStatus = 
         statusFilter === 'all' ||
-        (statusFilter === 'active' && o.is_active && !isExpired) ||
-        (statusFilter === 'expired' && (!o.is_active || isExpired));
+        (statusFilter === 'active' && o?.is_active && !isExpired) ||
+        (statusFilter === 'expired' && (!o?.is_active || isExpired));
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
@@ -391,14 +393,14 @@ export default function DynamicOffersPanel() {
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {listings.map((listing) => {
-                              const id = listing.id || listing._id || '';
+                            {listings.map((listing, index) => {
+                              const id = listing?.id || listing?._id || '';
                               const isSelected = selectedEntityIds.includes(id);
 
                               return (
                                 <div
-                                  key={id}
-                                  onClick={() => toggleListingSelection(id)}
+                                  key={id || index}
+                                  onClick={() => id && toggleListingSelection(id)}
                                   className={`flex items-center gap-3 p-3 rounded-sm border cursor-pointer transition select-none ${
                                     isSelected
                                       ? 'bg-emerald-50/70 border-emerald-400 text-emerald-800'
@@ -412,8 +414,8 @@ export default function DynamicOffersPanel() {
                                     className="w-4 h-4 rounded-sm text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer pointer-events-none"
                                   />
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold truncate">{listing.name || listing.title}</p>
-                                    <p className="text-[10px] opacity-80 truncate">{listing.city || 'No Location'}</p>
+                                    <p className="text-xs font-bold truncate">{listing?.name || listing?.title || 'Unnamed'}</p>
+                                    <p className="text-[10px] opacity-80 truncate">{listing?.city || 'No Location'}</p>
                                   </div>
                                 </div>
                               );
@@ -517,25 +519,25 @@ export default function DynamicOffersPanel() {
                       </td>
                     </tr>
                   ) : (
-                    filteredOffers.map((o) => {
+                    filteredOffers.map((o, index) => {
                       const now = new Date();
-                      const isExpired = new Date(o.valid_until) < now;
-                      const isActive = o.is_active && !isExpired;
+                      const isExpired = o?.valid_until ? new Date(o.valid_until) < now : true;
+                      const isActive = o?.is_active && !isExpired;
 
                       return (
-                        <tr key={o.id} className="hover:bg-[#f8fafb] transition">
+                        <tr key={o?.id || index} className="hover:bg-[#f8fafb] transition">
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
-                              {o.image && (
+                              {o?.image && (
                                 <img 
                                   src={o.image} 
-                                  alt={o.title} 
+                                  alt={o?.title || 'Offer'} 
                                   className="w-12 h-8 object-cover rounded-sm border border-slate-200" 
                                 />
                               )}
                               <div>
-                                <div className="font-bold text-xs text-[#213844]">{o.title}</div>
-                                {o.description && (
+                                <div className="font-bold text-xs text-[#213844]">{o?.title || 'Unnamed Offer'}</div>
+                                {o?.description && (
                                   <div className="text-[10px] text-[#657c88] font-semibold mt-0.5 max-w-[220px] truncate" title={o.description}>
                                     {o.description}
                                   </div>
@@ -545,25 +547,25 @@ export default function DynamicOffersPanel() {
                           </td>
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center px-2 py-0.5 rounded-sm text-[10px] font-black uppercase bg-[#e1edf4] text-[#1b6b93]">
-                              {o.applies_to}
+                              {o?.applies_to || 'general'}
                             </span>
                           </td>
                           <td className="px-5 py-4 font-semibold text-xs text-[#213844]">
-                            {o.discount_type === 'percent' ? (
+                            {o?.discount_type === 'percent' ? (
                               <div className="flex items-center gap-1 text-teal-700">
                                 <Percent className="w-3.5 h-3.5" />
-                                <span>{o.discount_value}% Off</span>
+                                <span>{o?.discount_value || 0}% Off</span>
                               </div>
                             ) : (
                               <div className="flex items-center gap-1 text-blue-700">
                                 <CircleDollarSign className="w-3.5 h-3.5" />
-                                <span>₹{o.discount_value} Flat</span>
+                                <span>₹{o?.discount_value || 0} Flat</span>
                               </div>
                             )}
                           </td>
                           <td className="px-5 py-4 text-xs font-semibold text-[#506774]">
                             <div className="flex flex-col gap-0.5">
-                              <span>{new Date(o.valid_until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                              <span>{o?.valid_until ? new Date(o.valid_until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
                             </div>
                           </td>
                           <td className="px-5 py-4">
@@ -581,7 +583,7 @@ export default function DynamicOffersPanel() {
                           </td>
                           <td className="px-5 py-4 text-right">
                             <button 
-                              onClick={() => deleteOffer(o.id)}
+                              onClick={() => o?.id && deleteOffer(o.id)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition"
                               title="Delete Offer"
                             >

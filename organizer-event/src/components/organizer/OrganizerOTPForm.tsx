@@ -104,20 +104,38 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
             const catStatus = res.categoryStatus ?? {};
             const isAdmin = !!res.isAdmin;
             const session = { id, email, vertical, isAdmin, categoryStatus: catStatus };
+            
+            console.log('[OTPForm] OTP verified:', { id, email, vertical, isAdmin, categoryStatus: catStatus });
+            
             saveOrganizerSession(session);
             useIdentityStore.getState().loginOrganizer(session);
+            
+            // CRITICAL: Wait for cookies to persist before redirecting
+            await new Promise(resolve => setTimeout(resolve, 250));
+            
             const { clearOTPSentAt } = await import('@/lib/utils/otp-state');
             clearOTPSentAt(email, vertical);
 
+            // FIX: Check correct status values
+            const categoryStatusForVertical = catStatus[vertical];
+            console.log('[OTPForm] Category status for vertical:', { vertical, status: categoryStatusForVertical });
+
             if (isAdmin) {
+                console.log('[OTPForm] Redirecting to /admin');
                 router.replace('/admin');
-            } else if (catStatus[vertical]) {
+            } else if (categoryStatusForVertical === 'approved' || categoryStatusForVertical === 'pending' || categoryStatusForVertical === 'rejected') {
+                // Only go to home if APPROVED, PENDING, or REJECTED
+                console.log('[OTPForm] Status is approved/pending/rejected, redirecting to /');
                 router.replace('/');
             } else {
+                // For any other status (including not_applied, empty, etc), go to setup
+                console.log('[OTPForm] Status is', categoryStatusForVertical, ', redirecting to setup');
                 router.replace(setupPath);
             }
         } catch (e: unknown) {
-            setError(e instanceof Error ? e.message : 'Invalid OTP');
+            const msg = e instanceof Error ? e.message : 'Invalid OTP';
+            console.error('[OTPForm] Error:', msg);
+            setError(msg);
         } finally { setLoading(false); }
     };
 

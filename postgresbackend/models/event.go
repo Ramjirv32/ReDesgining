@@ -1,6 +1,9 @@
 package models
 
 import (
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -120,4 +123,97 @@ type Event struct {
 	CreatedAt          time.Time        `json:"createdAt"`
 	UpdatedAt          time.Time        `json:"updatedAt"`
 	DeletedAt          gorm.DeletedAt   `gorm:"index" json:"-"`
+}
+
+func (e *Event) UnmarshalJSON(data []byte) error {
+	type Alias Event
+	aux := &struct {
+		Date            interface{} `json:"date"`
+		TicketOpenDate  interface{} `json:"ticket_open_date"`
+		TicketCloseDate interface{} `json:"ticket_close_date"`
+		EventEndDate    interface{} `json:"event_end_date"`
+		*Alias
+	}{
+		Alias: (*Alias)(e),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+
+	parseTime := func(val interface{}) (time.Time, bool, error) {
+		if val == nil {
+			return time.Time{}, false, nil
+		}
+		s, ok := val.(string)
+		if !ok {
+			return time.Time{}, false, nil
+		}
+		s = strings.TrimSpace(s)
+		if s == "" || s == "null" {
+			return time.Time{}, false, nil
+		}
+
+		// Try standard format layouts
+		layouts := []string{
+			time.RFC3339,
+			"2006-01-02T15:04:05Z07:00",
+			"2006-01-02T15:04:05",
+			"2006-01-02",
+			"2006-01-02 15:04:05",
+		}
+		for _, layout := range layouts {
+			if t, err := time.Parse(layout, s); err == nil {
+				return t, true, nil
+			}
+		}
+		return time.Time{}, false, fmt.Errorf("cannot parse time %q", s)
+	}
+
+	if aux.Date != nil {
+		t, ok, err := parseTime(aux.Date)
+		if err != nil {
+			return err
+		}
+		if ok {
+			e.Date = t
+		}
+	}
+
+	if aux.TicketOpenDate != nil {
+		t, ok, err := parseTime(aux.TicketOpenDate)
+		if err != nil {
+			return err
+		}
+		if ok {
+			e.TicketOpenDate = &t
+		} else {
+			e.TicketOpenDate = nil
+		}
+	}
+
+	if aux.TicketCloseDate != nil {
+		t, ok, err := parseTime(aux.TicketCloseDate)
+		if err != nil {
+			return err
+		}
+		if ok {
+			e.TicketCloseDate = &t
+		} else {
+			e.TicketCloseDate = nil
+		}
+	}
+
+	if aux.EventEndDate != nil {
+		t, ok, err := parseTime(aux.EventEndDate)
+		if err != nil {
+			return err
+		}
+		if ok {
+			e.EventEndDate = &t
+		} else {
+			e.EventEndDate = nil
+		}
+	}
+
+	return nil
 }

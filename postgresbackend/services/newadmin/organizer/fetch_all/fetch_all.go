@@ -20,7 +20,8 @@ func FetchOrganizers(page, limit int, filters filterSvc.OrganizerFilters) (*Fetc
 	var total int64
 
 	db := config.DB.Model(&models.Organizer{}).
-		Joins("LEFT JOIN organizer_profiles ON organizer_profiles.organizer_id = organizers.id")
+		Joins("LEFT JOIN organizer_profiles ON organizer_profiles.organizer_id = organizers.id").
+		Distinct("organizers.id", "organizers.email", "organizers.phone", "organizers.name", "organizers.is_verified", "organizers.created_at", "organizers.updated_at")
 
 	// Apply filter service
 	db = filterSvc.ApplyOrganizerFilters(db, filters)

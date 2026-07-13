@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
-import { getOrganizerSession, updateSessionEmail, updateSessionPhone } from '@/lib/auth/organizer';
+import { clearOrganizerSession, getOrganizerSession, updateSessionEmail, updateSessionPhone } from '@/lib/auth/organizer';
 import { organizerApi, OrganizerProfile } from '@/lib/api/organizer';
 import { Camera, Save, ArrowLeft, ChevronDown, Check, Loader2, X } from 'lucide-react';
 import OrganizerHeader from '@/components/organizer/OrganizerHeader';
@@ -70,10 +70,8 @@ function ProfileContent() {
                     setUploadedPhotoUrl(data.profilePhoto || null);
                 }
             } catch (err) {
-                import('@/lib/auth/organizer').then(({ clearOrganizerSession }) => {
-                    clearOrganizerSession();
-                    router.replace('/list-your-events/Login');
-                });
+                await clearOrganizerSession();
+                router.replace('/list-your-events/Login');
             } finally {
                 setLoading(false);
             }

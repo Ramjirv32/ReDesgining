@@ -61,9 +61,9 @@ export default function UserSidebar({ isOpen, onClose }: UserSidebarProps) {
         };
     }, [session?.id]);
 
-    const handleLogout = () => {
-        clearOrganizerSession();
-        router.push('/');
+    const handleLogout = async () => {
+        await clearOrganizerSession();
+        router.replace('/list-your-events');
     };
 
     const userItems = [

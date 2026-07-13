@@ -32,7 +32,7 @@
     "afterFiles": [
       {
         "source": "/backend/:path*",
-        "destination": "http://localhost:9000/:path*",
+        "destination": "https://go-backend.itzrvm2337.workers.dev/:path*",
         "regex": "^/backend(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
       }
     ],

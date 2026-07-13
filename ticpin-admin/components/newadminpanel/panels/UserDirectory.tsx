@@ -58,16 +58,18 @@ function formatDate(value?: string) {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function matchesSearch(user: DirectoryUser, field: SearchField, term: string) {
-  const query = term.trim().toLowerCase();
+function matchesSearch(user?: DirectoryUser, field?: SearchField, term?: string) {
+  if (!user) return false;
+  const query = (term || '').trim().toLowerCase();
   if (!query) return true;
 
+  const activeField = field || 'all';
   const haystacks =
-    field === 'all'
+    activeField === 'all'
       ? [user.name || '', user.phone || '', user.email || '']
-      : [user[field] || ''];
+      : [user[activeField] || ''];
 
-  return haystacks.some(value => value.toLowerCase().includes(query));
+  return haystacks.some(value => (value || '').toLowerCase().includes(query));
 }
 
 export default function UserDirectoryPanel() {
@@ -101,15 +103,16 @@ export default function UserDirectoryPanel() {
     setError(null);
     try {
       const response = await newAdminApi.listUsers(page, PAGE_SIZE, appliedFilters.search);
-      const rows = response.data as DirectoryUser[];
+      const rows = Array.isArray(response?.data) ? (response.data as DirectoryUser[]) : [];
 
       const detailedRows = await Promise.all(
         rows.map(async row => {
+          if (!row?.id) return { id: '', email: '' };
           try {
             const detail = (await newAdminApi.getUser(row.id)) as UserDetailResponse;
             return {
               ...row,
-              email: detail.profile?.email || '',
+              email: detail?.profile?.email || '',
             };
           } catch {
             return { ...row, email: '' };
@@ -118,12 +121,13 @@ export default function UserDirectoryPanel() {
       );
 
       const filteredRows = detailedRows.filter(user => {
+        if (!user) return false;
         if (!matchesSearch(user, appliedFilters.searchField, appliedFilters.search)) return false;
 
         if (appliedFilters.status === 'with_email' && !user.email) return false;
         if (appliedFilters.status === 'without_email' && user.email) return false;
 
-        const createdAt = new Date(user.createdAt || '');
+        const createdAt = user.createdAt ? new Date(user.createdAt) : new Date(NaN);
         if (appliedFilters.startDate) {
           const from = new Date(appliedFilters.startDate);
           if (!Number.isNaN(createdAt.getTime()) && createdAt < from) return false;
@@ -138,7 +142,7 @@ export default function UserDirectoryPanel() {
       });
 
       setUsers(filteredRows);
-      setTotal(response.total || 0);
+      setTotal(response?.total || 0);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to fetch users');
       setUsers([]);
@@ -154,15 +158,16 @@ export default function UserDirectoryPanel() {
         setError(null);
         try {
           const response = await newAdminApi.listUsers(page, PAGE_SIZE, appliedFilters.search);
-          const rows = response.data as DirectoryUser[];
+          const rows = Array.isArray(response?.data) ? (response.data as DirectoryUser[]) : [];
 
           const detailedRows = await Promise.all(
             rows.map(async row => {
+              if (!row?.id) return { id: '', email: '' };
               try {
                 const detail = (await newAdminApi.getUser(row.id)) as UserDetailResponse;
                 return {
                   ...row,
-                  email: detail.profile?.email || '',
+                  email: detail?.profile?.email || '',
                 };
               } catch {
                 return { ...row, email: '' };
@@ -171,12 +176,13 @@ export default function UserDirectoryPanel() {
           );
 
           const filteredRows = detailedRows.filter(user => {
+            if (!user) return false;
             if (!matchesSearch(user, appliedFilters.searchField, appliedFilters.search)) return false;
 
             if (appliedFilters.status === 'with_email' && !user.email) return false;
             if (appliedFilters.status === 'without_email' && user.email) return false;
 
-            const createdAt = new Date(user.createdAt || '');
+            const createdAt = user.createdAt ? new Date(user.createdAt) : new Date(NaN);
             if (appliedFilters.startDate) {
               const from = new Date(appliedFilters.startDate);
               if (!Number.isNaN(createdAt.getTime()) && createdAt < from) return false;
@@ -191,7 +197,7 @@ export default function UserDirectoryPanel() {
           });
 
           setUsers(filteredRows);
-          setTotal(response.total || 0);
+          setTotal(response?.total || 0);
         } catch (loadError) {
           setError(loadError instanceof Error ? loadError.message : 'Failed to fetch users');
           setUsers([]);
@@ -444,16 +450,16 @@ export default function UserDirectoryPanel() {
                     </td>
                   </tr>
                 ) : (
-                  users.map((user, index) => (
-                    <tr key={user.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                  (users || []).map((user, index) => (
+                    <tr key={user?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                       <td className="px-3 py-4 text-[#24404d]">{(page - 1) * PAGE_SIZE + index + 1}</td>
                       <td className="px-3 py-4">
-                        <div className="font-semibold text-[#23404d]">{user.name || 'Unnamed User'}</div>
-                        <div className="mt-1 text-xs text-[#7b8f9c]">{user.id}</div>
+                        <div className="font-semibold text-[#23404d]">{user?.name || 'Unnamed User'}</div>
+                        <div className="mt-1 text-xs text-[#7b8f9c]">{user?.id || ''}</div>
                       </td>
-                      <td className="px-3 py-4 text-[#405864]">{user.phone || '-'}</td>
-                      <td className="px-3 py-4 text-[#405864]">{user.email || '-'}</td>
-                      <td className="px-3 py-4 text-[#405864]">{formatDate(user.createdAt)}</td>
+                      <td className="px-3 py-4 text-[#405864]">{user?.phone || '-'}</td>
+                      <td className="px-3 py-4 text-[#405864]">{user?.email || '-'}</td>
+                      <td className="px-3 py-4 text-[#405864]">{formatDate(user?.createdAt)}</td>
                       <td className="px-3 py-4">
                         <span className="rounded-sm bg-[#eef9f0] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#1d8a43]">
                           Active
@@ -463,14 +469,14 @@ export default function UserDirectoryPanel() {
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => void handleSelectUser(user.id)}
+                            onClick={() => user?.id && handleSelectUser(user.id)}
                             className="text-sm font-medium text-[#1f68b3] transition hover:text-[#0f4d89]"
                           >
                             View
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteUser(user.id)}
+                            onClick={() => user?.id && handleDeleteUser(user.id)}
                             className="text-sm font-medium text-[#bf4d4d] transition hover:text-[#a23d3d]"
                           >
                             Delete
@@ -600,7 +606,7 @@ export default function UserDirectoryPanel() {
                 </div>
               </div>
 
-              {drawerMode === 'view' && selectedUser ? (
+               {drawerMode === 'view' && selectedUser ? (
                 <div className="space-y-3 rounded-sm border border-[#dce4e9] bg-[#fbfcfd] p-4 text-sm text-[#46606d]">
                   <div className="flex items-center justify-between border-b border-[#e5ecef] pb-3">
                     <span className="font-semibold text-[#213844]">User Record</span>
@@ -613,9 +619,9 @@ export default function UserDirectoryPanel() {
                       Edit Details
                     </button>
                   </div>
-                  <div>ID: {selectedUser.id}</div>
-                  <div>Joined: {formatDate(selectedUser.createdAt)}</div>
-                  <div>Updated: {formatDate(selectedUser.updatedAt)}</div>
+                  <div>ID: {selectedUser?.id || ''}</div>
+                  <div>Joined: {formatDate(selectedUser?.createdAt)}</div>
+                  <div>Updated: {formatDate(selectedUser?.updatedAt)}</div>
                 </div>
               ) : null}
 

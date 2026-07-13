@@ -2,8 +2,9 @@
 
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import EventAnalyticsPanel from './admin-analytics/index';
+// EventAnalyticsPanel removed — replaced with BookingsAnalyticsView using real admin API data
 import { newAdminApi } from '@/lib/api/admin';
+import { formatDateTimeTo12Hour, formatTimeTo12Hour } from '@/lib/utils';
 import {
   Search, CheckCircle, ChevronRight, Loader2, Send, CreditCard, Calendar,
   User, Eye, ArrowLeft, AlertTriangle, FileText, ArrowRight, ShieldCheck, Mail, Phone, MapPin, Printer, Building, Coffee, Activity, X,
@@ -27,6 +28,302 @@ import {
 import { BookingTicket, Booking, mockOrganizers, mockItems, initialMockBookings } from './bookingsMockData';
 
 const NEWADMIN_DEMO_MODE = process.env.NEXT_PUBLIC_NEWADMIN_DEMO === 'true';
+
+
+// ─── Real analytics panel using bookings already fetched via admin API ──────────
+function BookingsAnalyticsView({
+  bookings,
+  itemId,
+  vertical,
+  activeItem,
+  activeOrganizer,
+}: {
+  bookings: any[];
+  itemId: string;
+  vertical: string;
+  activeItem: any;
+  activeOrganizer: any;
+}) {
+  const safe = Array.isArray(bookings) ? bookings : [];
+  const scope = safe.filter((b) => b.itemId === itemId);
+  const successful = scope.filter((b) => b.status === 'Successful');
+  const cancelled = scope.filter((b) => b.status === 'Cancelled');
+  const failed = scope.filter((b) => b.status === 'Failed');
+
+  // Totals
+  const grossRevenue = successful.reduce((s, b) => s + (b.grandTotal ?? 0), 0);
+  const totalGst = successful.reduce((s, b) => s + (b.totalGst ?? b.totalGST ?? 0), 0);
+  const totalRefunded = cancelled.reduce((s, b) => s + (b.refundAmount ?? 0), 0);
+  const totalPenalty = cancelled.reduce((s, b) => s + (b.penaltyAmount ?? 0), 0);
+  const totalDiscount = successful.reduce((s, b) => s + (b.discountAmount ?? 0), 0);
+  const netPayout = successful.reduce((s, b) => s + (b.netPayout ?? 0), 0);
+
+  // Ticket count
+  let totalTickets = 0;
+  successful.forEach((b) => {
+    if (Array.isArray(b.tickets)) {
+      b.tickets.forEach((t: any) => { totalTickets += t.quantity ?? 0; });
+    }
+  });
+
+  // Daily sales — last 14 days
+  const dailyMap = new Map<string, { sales: number; revenue: number }>();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    dailyMap.set(d.toISOString().slice(0, 10), { sales: 0, revenue: 0 });
+  }
+  successful.forEach((b) => {
+    const raw = b.bookedAt ?? b.date ?? '';
+    const day = raw.slice(0, 10);
+    if (dailyMap.has(day)) {
+      const qty = Array.isArray(b.tickets) ? b.tickets.reduce((s: number, t: any) => s + (t.quantity ?? 0), 0) : 0;
+      const cur = dailyMap.get(day)!;
+      dailyMap.set(day, { sales: cur.sales + qty, revenue: cur.revenue + (b.grandTotal ?? 0) });
+    }
+  });
+  const dailySales = Array.from(dailyMap.entries()).map(([dateStr, v]) => ({
+    date: new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+    sales: v.sales,
+    revenue: v.revenue,
+  }));
+
+  // City breakdown
+  const cityMap = new Map<string, number>();
+  successful.forEach((b) => {
+    const city = b.city || 'Other';
+    cityMap.set(city, (cityMap.get(city) ?? 0) + 1);
+  });
+  const locations = Array.from(cityMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([city, count]) => ({ city, count }));
+
+  // Payment gateway breakdown
+  const gwMap = new Map<string, number>();
+  successful.forEach((b) => {
+    const gw = b.paymentGateway || b.paymentMethod || 'Unknown';
+    gwMap.set(gw, (gwMap.get(gw) ?? 0) + 1);
+  });
+  const gateways = Array.from(gwMap.entries()).map(([name, count]) => ({ name, count }));
+
+  // Ticket category breakdown
+  const catMap = new Map<string, { qty: number; revenue: number }>();
+  successful.forEach((b) => {
+    if (Array.isArray(b.tickets)) {
+      b.tickets.forEach((t: any) => {
+        const cat = t.category || 'General';
+        const cur = catMap.get(cat) ?? { qty: 0, revenue: 0 };
+        catMap.set(cat, { qty: cur.qty + (t.quantity ?? 0), revenue: cur.revenue + ((t.price ?? 0) * (t.quantity ?? 0)) });
+      });
+    }
+  });
+  const categories = Array.from(catMap.entries()).map(([cat, v]) => ({ cat, ...v }));
+
+  const fmtCurrency = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  const cancellationRate = scope.length > 0 ? ((cancelled.length / scope.length) * 100).toFixed(1) : '0.0';
+
+  const statCards = [
+    { label: 'Gross Revenue', value: fmtCurrency(grossRevenue), color: '#264755' },
+    { label: 'Tickets Sold', value: totalTickets.toLocaleString(), color: '#264755' },
+    { label: 'Successful Bookings', value: successful.length.toLocaleString(), color: '#0ac655' },
+    { label: 'Cancelled Bookings', value: `${cancelled.length} (${cancellationRate}%)`, color: '#d97706' },
+    { label: 'Total GST Collected', value: fmtCurrency(totalGst), color: '#6366f1' },
+    { label: 'Discounts Applied', value: fmtCurrency(totalDiscount), color: '#e11d48' },
+    { label: 'Refunds Issued', value: fmtCurrency(totalRefunded), color: '#f59e0b' },
+    { label: 'Net Organizer Payout', value: fmtCurrency(netPayout), color: '#059669' },
+  ];
+
+  if (scope.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] p-10 text-center">
+        <BarChart2 className="w-10 h-10 text-slate-300 mb-4" />
+        <p className="text-sm font-semibold text-slate-500">No bookings data available for analytics.</p>
+        <p className="text-xs text-slate-400 mt-1">Booking data will appear here once transactions are recorded for this listing.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-6 overflow-y-auto max-h-[900px]">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-bold text-[#213844]">Performance Analytics & Audit</h2>
+          <p className="text-xs text-slate-500 mt-0.5">{activeItem?.name} · {scope.length} total transactions</p>
+        </div>
+        <span className="text-[10px] uppercase tracking-widest font-bold text-[#264755] bg-[#264755]/10 px-2 py-1 rounded-sm">
+          {vertical.toUpperCase()}
+        </span>
+      </div>
+
+      {/* Stat Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {statCards.map((c) => (
+          <div key={c.label} className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm space-y-1">
+            <span className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">{c.label}</span>
+            <span className="block text-lg font-bold" style={{ color: c.color }}>{c.value}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Charts row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Daily Sales */}
+        <div className="lg:col-span-2 bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+          <p className="text-xs font-bold text-[#213844] mb-3">Daily Bookings & Revenue — last 14 days</p>
+          <div className="h-[180px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={dailySales} margin={{ left: -20, right: 8, top: 5, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f4f7" />
+                <XAxis dataKey="date" fontSize={9} stroke="#aab" tickLine={false} />
+                <YAxis fontSize={9} stroke="#aab" tickLine={false} />
+                <Tooltip formatter={(v: any, n: any) => n === 'revenue' ? `₹${Number(v).toLocaleString()}` : v} />
+                <Line type="monotone" dataKey="sales" stroke="#264755" strokeWidth={2} dot={false} name="Tickets" />
+                <Line type="monotone" dataKey="revenue" stroke="#0ac655" strokeWidth={2} dot={false} name="Revenue (₹)" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="flex gap-4 mt-2 text-[10px] text-slate-500 font-medium">
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#264755] inline-block" />Tickets</span>
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0ac655] inline-block" />Revenue</span>
+          </div>
+        </div>
+
+        {/* Status breakdown */}
+        <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+          <p className="text-xs font-bold text-[#213844] mb-3">Booking Status Breakdown</p>
+          <div className="h-[140px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={[
+                    { name: 'Successful', value: successful.length, color: '#0ac655' },
+                    { name: 'Cancelled', value: cancelled.length, color: '#f59e0b' },
+                    { name: 'Failed', value: failed.length, color: '#ef4444' },
+                  ]}
+                  cx="50%" cy="50%"
+                  innerRadius={36} outerRadius={56}
+                  paddingAngle={2} dataKey="value"
+                >
+                  {[
+                    { name: 'Successful', value: successful.length, color: '#0ac655' },
+                    { name: 'Cancelled', value: cancelled.length, color: '#f59e0b' },
+                    { name: 'Failed', value: failed.length, color: '#ef4444' },
+                  ].map((e, i) => <Cell key={i} fill={e.color} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="space-y-1 mt-2">
+            {[
+              { label: 'Successful', count: successful.length, color: '#0ac655' },
+              { label: 'Cancelled', count: cancelled.length, color: '#f59e0b' },
+              { label: 'Failed', count: failed.length, color: '#ef4444' },
+            ].map((r) => (
+              <div key={r.label} className="flex justify-between text-[11px]">
+                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full inline-block" style={{ background: r.color }} />{r.label}</span>
+                <span className="font-bold" style={{ color: r.color }}>{r.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* City & Gateway breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Top Cities */}
+        {locations.length > 0 && (
+          <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+            <p className="text-xs font-bold text-[#213844] mb-3">Top Booking Locations</p>
+            <div className="h-[160px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={locations} margin={{ left: -20, right: 8, top: 5, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f4f7" />
+                  <XAxis dataKey="city" fontSize={9} stroke="#aab" tickLine={false} />
+                  <YAxis fontSize={9} stroke="#aab" tickLine={false} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#264755" radius={3} barSize={20} name="Bookings" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Payment Gateways */}
+        {gateways.length > 0 && (
+          <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+            <p className="text-xs font-bold text-[#213844] mb-3">Payment Gateway Distribution</p>
+            <div className="space-y-2 mt-1">
+              {gateways.map((g) => {
+                const pct = scope.length > 0 ? Math.round((g.count / scope.length) * 100) : 0;
+                return (
+                  <div key={g.name}>
+                    <div className="flex justify-between text-[11px] font-semibold mb-1">
+                      <span>{g.name}</span>
+                      <span className="text-[#264755]">{g.count} ({pct}%)</span>
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-[#264755] rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Ticket Category Revenue Table */}
+      {categories.length > 0 && (
+        <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+          <p className="text-xs font-bold text-[#213844] mb-3">Ticket Category Revenue Breakdown</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-[#d5dee5] text-slate-500 font-bold text-[10px] uppercase">
+                  <th className="py-2 px-3 text-left">Category</th>
+                  <th className="py-2 px-3 text-center">Qty Sold</th>
+                  <th className="py-2 px-3 text-right">Gross Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eef2f5]">
+                {categories.map((c, i) => (
+                  <tr key={i} className="hover:bg-slate-50/50">
+                    <td className="py-2.5 px-3 font-semibold text-[#213844]">{c.cat}</td>
+                    <td className="py-2.5 px-3 text-center">{c.qty.toLocaleString()}</td>
+                    <td className="py-2.5 px-3 text-right font-bold text-[#264755]">{fmtCurrency(c.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Financial Audit Summary */}
+      <div className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm">
+        <p className="text-xs font-bold text-[#213844] mb-3">Financial Audit Summary</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 text-xs">
+          {[
+            { label: 'Gross Revenue', value: fmtCurrency(grossRevenue) },
+            { label: 'Total GST Collected', value: fmtCurrency(totalGst) },
+            { label: 'Platform Discount Given', value: fmtCurrency(totalDiscount) },
+            { label: 'Cancellation Refunds', value: fmtCurrency(totalRefunded) },
+            { label: 'Penalty Retained', value: fmtCurrency(totalPenalty) },
+            { label: 'Net Organizer Payout', value: fmtCurrency(netPayout) },
+          ].map((r) => (
+            <div key={r.label} className="flex justify-between border-b border-[#f0f4f7] pb-2">
+              <span className="text-slate-500">{r.label}</span>
+              <span className="font-bold text-[#213844]">{r.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 function BookingsInnerPanel() {
   const router = useRouter();
@@ -58,6 +355,7 @@ function BookingsInnerPanel() {
 
   // Bookings operational state
   const [bookings, setBookings] = useState<Booking[]>(NEWADMIN_DEMO_MODE ? initialMockBookings : []);
+  const [serverTotal, setServerTotal] = useState(0);
   const [organizers, setOrganizers] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const [loadingOrganizers, setLoadingOrganizers] = useState(false);
@@ -79,7 +377,7 @@ function BookingsInnerPanel() {
       setOrganizersError('');
       try {
         const data = await newAdminApi.getOrganizersByVertical(vertical);
-        setOrganizers(data);
+        setOrganizers(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error('Failed to fetch organizers:', err);
         if (NEWADMIN_DEMO_MODE) {
@@ -107,7 +405,7 @@ function BookingsInnerPanel() {
       setItemsError('');
       try {
         const data = await newAdminApi.getListingsByOrganizer(organizerId, vertical);
-        setItems(data);
+        setItems(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error('Failed to fetch listings:', err);
         if (NEWADMIN_DEMO_MODE) {
@@ -135,7 +433,8 @@ function BookingsInnerPanel() {
       setBookingsError('');
       try {
         const response = await newAdminApi.getBookingsByItem(itemId, vertical, currentPage, pageSize, search, statusFilter);
-        setBookings(response.data);
+        setBookings(Array.isArray(response.data) ? response.data : []);
+        setServerTotal(typeof response.total === 'number' ? response.total : 0);
       } catch (err) {
         console.error('Failed to fetch bookings:', err);
         if (NEWADMIN_DEMO_MODE) {
@@ -168,16 +467,17 @@ function BookingsInnerPanel() {
 
   // Computed state references
   const activeBooking = useMemo(() => {
+    if (!Array.isArray(bookings) || !selectedBookingId) return null;
     return bookings.find(b => b.id === selectedBookingId) || null;
   }, [bookings, selectedBookingId]);
 
   const activeOrganizer = useMemo(() => {
-    const source = organizers.length > 0 || !NEWADMIN_DEMO_MODE ? organizers : mockOrganizers;
+    const source = Array.isArray(organizers) && (organizers.length > 0 || !NEWADMIN_DEMO_MODE) ? organizers : (NEWADMIN_DEMO_MODE ? mockOrganizers : []);
     return source.find(o => o.id === organizerId) || null;
   }, [organizerId, organizers]);
 
   const activeItem = useMemo(() => {
-    const source = items.length > 0 || !NEWADMIN_DEMO_MODE ? items : mockItems;
+    const source = Array.isArray(items) && (items.length > 0 || !NEWADMIN_DEMO_MODE) ? items : (NEWADMIN_DEMO_MODE ? mockItems : []);
     return source.find(i => i.id === itemId) || null;
   }, [itemId, items]);
 
@@ -232,7 +532,7 @@ function BookingsInnerPanel() {
   // ----------------------------------------------------
   const filteredOrganizers = useMemo(() => {
     if (!vertical) return [];
-    const source = organizers.length > 0 || !NEWADMIN_DEMO_MODE ? organizers : mockOrganizers;
+    const source = Array.isArray(organizers) && (organizers.length > 0 || !NEWADMIN_DEMO_MODE) ? organizers : (NEWADMIN_DEMO_MODE ? mockOrganizers : []);
     return source.filter(org => {
       const matchesVertical = org.vertical === vertical;
       if (!matchesVertical) return false;
@@ -249,7 +549,7 @@ function BookingsInnerPanel() {
   // ----------------------------------------------------
   const filteredItems = useMemo(() => {
     if (!organizerId) return [];
-    const source = items.length > 0 || !NEWADMIN_DEMO_MODE ? items : mockItems;
+    const source = Array.isArray(items) && (items.length > 0 || !NEWADMIN_DEMO_MODE) ? items : (NEWADMIN_DEMO_MODE ? mockItems : []);
     return source.filter(item => {
       const matchesOrg = item.organizerId === organizerId;
       if (!matchesOrg) return false;
@@ -262,41 +562,13 @@ function BookingsInnerPanel() {
   }, [organizerId, search, items]);
 
   // ----------------------------------------------------
-  // Level 3 Filtered Bookings Table
-  // ----------------------------------------------------
-  const filteredBookings = useMemo(() => {
-    if (!itemId) return [];
-    return bookings.filter(b => {
-      if (b.itemId !== itemId) return false;
-      
-      // Status selector
-      if (statusFilter !== 'all') {
-        if (statusFilter === 'booked' && b.status !== 'Successful') return false;
-        if (statusFilter === 'failed' && b.status !== 'Failed') return false;
-        if (statusFilter === 'cancelled' && b.status !== 'Cancelled') return false;
-      }
+  // filteredBookings: backend handles search/status/itemId filtering server-side;
+  // local array is already the correct filtered page slice
+  const filteredBookings = Array.isArray(bookings) ? bookings : [];
 
-      // Input Search filter
-      if (search.trim()) {
-        const query = search.toLowerCase();
-        return (
-          b.id.toLowerCase().includes(query) ||
-          b.bookingId.toLowerCase().includes(query) ||
-          b.userName.toLowerCase().includes(query) ||
-          b.userEmail.toLowerCase().includes(query) ||
-          b.userPhone.toLowerCase().includes(query)
-        );
-      }
-      return true;
-    });
-  }, [bookings, itemId, statusFilter, search]);
-
-  const paginatedBookings = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredBookings.slice(startIndex, startIndex + pageSize);
-  }, [filteredBookings, currentPage, pageSize]);
-
-  const totalPages = Math.ceil(filteredBookings.length / pageSize);
+  // Server-side pagination: pages are driven by the backend total count
+  const totalPages = Math.max(1, Math.ceil(serverTotal / pageSize));
+  const paginatedBookings = filteredBookings; // backend already returns the page slice
 
   const getPageNumbers = () => {
     const pages: (number | string)[] = [];
@@ -336,7 +608,7 @@ function BookingsInnerPanel() {
 
   // Derived financial metrics for the active item
   const itemMetrics = useMemo(() => {
-    if (!itemId) return null;
+    if (!itemId || !Array.isArray(bookings)) return null;
     const scope = bookings.filter(b => b.itemId === itemId);
 
     const totalCount = scope.length;
@@ -369,7 +641,7 @@ function BookingsInnerPanel() {
 
   // Recent bookings specifically for the active event (Level 3 Events Header)
   const recentItemBookings = useMemo(() => {
-    if (!itemId) return [];
+    if (!itemId || !Array.isArray(bookings)) return [];
     return bookings
       .filter(b => b.itemId === itemId)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -380,7 +652,7 @@ function BookingsInnerPanel() {
   // Dynamic Performance Analytics Helpers
   // ----------------------------------------------------
   const totalTicketsSold = useMemo(() => {
-    if (!itemId) return 0;
+    if (!itemId || !Array.isArray(bookings)) return 0;
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     let count = 0;
     scope.forEach(b => {
@@ -407,7 +679,7 @@ function BookingsInnerPanel() {
   }, [itemId, totalTicketsSold]);
 
   const dailySalesData = useMemo(() => {
-    if (!itemId) return [];
+    if (!itemId || !Array.isArray(bookings)) return [];
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     const dailyMap = new Map<string, { sales: number; revenue: number }>();
     
@@ -457,7 +729,7 @@ function BookingsInnerPanel() {
   }, [bookings, itemId]);
 
   const locationData = useMemo(() => {
-    if (!itemId) return [];
+    if (!itemId || !Array.isArray(bookings)) return [];
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     const cityMap = new Map<string, number>();
     scope.forEach(b => {
@@ -473,7 +745,7 @@ function BookingsInnerPanel() {
   }, [bookings, itemId]);
 
   const demographicRows = useMemo(() => {
-    if (!itemId) return [];
+    if (!itemId || !Array.isArray(bookings)) return [];
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     const rowsMap = new Map<string, { booked: number; checkedIn: number }>();
     
@@ -2005,7 +2277,7 @@ function BookingsInnerPanel() {
                     <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">Filter Listing Ledger</span>
                   </div>
                   <span className="text-xs text-slate-400 font-semibold">
-                    Showing {filteredBookings.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} - {Math.min(currentPage * pageSize, filteredBookings.length)} of {filteredBookings.length} transactions {filteredBookings.length !== itemMetrics?.totalCount && `(filtered from ${itemMetrics?.totalCount})`}
+                    Showing {filteredBookings.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} - {Math.min(currentPage * pageSize, serverTotal)} of {serverTotal} transactions
                   </span>
                 </div>
 
@@ -2219,9 +2491,15 @@ function BookingsInnerPanel() {
               </section>
             </>
           ) : (
-            // PERFORMANCE ANALYTICS & AUDIT VIEW
-            <div className="mt-2 border border-[#d5dee5] rounded-sm bg-white overflow-hidden shadow-sm h-[900px]">
-              <EventAnalyticsPanel id={itemId} vertical={vertical as any} />
+            // PERFORMANCE ANALYTICS & AUDIT VIEW — driven from real booking data
+            <div className="mt-2 border border-[#d5dee5] rounded-sm bg-white overflow-hidden shadow-sm">
+              <BookingsAnalyticsView
+                bookings={bookings}
+                itemId={itemId}
+                vertical={vertical}
+                activeItem={activeItem}
+                activeOrganizer={activeOrganizer}
+              />
             </div>
           )}
         </div>

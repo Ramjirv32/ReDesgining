@@ -1,6 +1,7 @@
 package coupon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -170,7 +171,11 @@ func Validate(code string, category string, orderAmount float64, userID string, 
 }
 
 func IncrementUsage(couponID string, maxUses int, userID string, userEmail string, bookingID string, amount float64) error {
-	tx := config.DB.Begin()
+	// Use transaction timeout to prevent indefinite hangs
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	tx := config.DB.WithContext(ctx).Begin()
 	defer func() {
 		if r := recover(); r != nil {
 			tx.Rollback()
@@ -205,6 +210,12 @@ func IncrementUsage(couponID string, maxUses int, userID string, userEmail strin
 	if err := tx.Create(&usage).Error; err != nil {
 		tx.Rollback()
 		return err
+	}
+
+	// Check for timeout
+	if ctx.Err() == context.DeadlineExceeded {
+		tx.Rollback()
+		return errors.New("coupon usage transaction timeout")
 	}
 
 	return tx.Commit().Error

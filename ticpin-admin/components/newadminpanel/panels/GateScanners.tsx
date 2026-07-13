@@ -201,27 +201,27 @@ export default function GateScannersPanel() {
           {!eventsLoading && events.length === 0 && (
             <p className="text-xs text-zinc-400 py-2 text-center">No events found.</p>
           )}
-          {events.map(ev => (
+          {events.map((ev, index) => (
             <button
-              key={ev.id}
-              onClick={() => setSelectedEventId(ev.id === selectedEventId ? '' : ev.id)}
+              key={ev?.id || index}
+              onClick={() => ev?.id && setSelectedEventId(ev.id === selectedEventId ? '' : ev.id)}
               className={`w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors ${
-                ev.id === selectedEventId
+                ev?.id === selectedEventId
                   ? 'bg-zinc-950 text-white'
                   : 'hover:bg-zinc-50 text-zinc-700'
               }`}
             >
               <div className="flex-1 min-w-0">
-                <div className="font-medium truncate">{ev.name}</div>
-                <div className={`text-[10px] truncate ${ev.id === selectedEventId ? 'text-zinc-300' : 'text-zinc-400'}`}>
-                  {ev.date} · {ev.city} · {ev.venue_name}
+                <div className="font-medium truncate">{ev?.name || 'Unnamed Event'}</div>
+                <div className={`text-[10px] truncate ${ev?.id === selectedEventId ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                  {ev?.date || '—'} · {ev?.city || '—'} · {ev?.venue_name || '—'}
                 </div>
               </div>
               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                ev.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
-                ev.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-600'
+                ev?.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
+                ev?.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-600'
               }`}>
-                {ev.status}
+                {ev?.status || 'unknown'}
               </span>
             </button>
           ))}
@@ -273,14 +273,14 @@ export default function GateScannersPanel() {
               {!gatesLoading && gates.length === 0 && (
                 <p className="text-xs text-zinc-400 text-center py-2">No gates yet.</p>
               )}
-              {gates.map(g => (
-                <div key={g.id} className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 rounded-xl">
+              {gates.map((g, index) => (
+                <div key={g?.id || index} className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 rounded-xl">
                   <div>
-                    <div className="text-sm font-medium text-zinc-900">{g.name}</div>
-                    <div className="text-[10px] text-zinc-400 font-mono">{g.id.slice(0, 8)}…</div>
+                    <div className="text-sm font-medium text-zinc-900">{g?.name || 'Unnamed Gate'}</div>
+                    <div className="text-[10px] text-zinc-400 font-mono">{(g?.id || '').slice(0, 8)}…</div>
                   </div>
                   <button
-                    onClick={() => handleDeleteGate(g.id)}
+                    onClick={() => g?.id && handleDeleteGate(g.id)}
                     className="p-1.5 text-red-400 hover:text-red-700 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -350,17 +350,17 @@ export default function GateScannersPanel() {
               {!verifiersLoading && verifiers.length === 0 && (
                 <p className="text-xs text-zinc-400 text-center py-2">No verifiers yet.</p>
               )}
-              {verifiers.map(v => (
-                <div key={v.phone} className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 rounded-xl">
+              {verifiers.map((v, index) => (
+                <div key={v?.phone || index} className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 rounded-xl">
                   <div>
-                    <div className="text-sm font-medium text-zinc-900">{v.name}</div>
+                    <div className="text-sm font-medium text-zinc-900">{v?.name || 'Unnamed Verifier'}</div>
                     <div className="text-[10px] text-zinc-400">
-                      {v.phone}
-                      {v.gate ? ` · ${v.gate}` : ''}
+                      {v?.phone || ''}
+                      {v?.gate ? ` · ${v.gate}` : ''}
                     </div>
                   </div>
                   <button
-                    onClick={() => handleDeleteVerifier(v.phone)}
+                    onClick={() => v?.phone && handleDeleteVerifier(v.phone)}
                     className="p-1.5 text-red-400 hover:text-red-700 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

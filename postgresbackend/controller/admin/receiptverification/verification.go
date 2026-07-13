@@ -66,7 +66,7 @@ func GetBookings(c *fiber.Ctx) error {
 	switch category {
 	case "events":
 		var bookings []models.Booking
-		if err := config.DB.Where("event_id = ?", itemId).Order("booked_at DESC").Find(&bookings).Error; err != nil {
+		if err := config.DB.Where("event_id = ?", itemId).Order("created_at DESC").Find(&bookings).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
 		for i := range bookings {
@@ -176,7 +176,7 @@ func ViewReceipt(c *fiber.Ctx) error {
 
 	orgName := "Velrona Technologies Private Limited"
 	var org models.Organizer
-	if err := config.DB.Where("id = ?", b.OrganizerID).First(&org).Error; err == nil && org.Name != "" {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", b.OrganizerID).First(&org).Error; err == nil && org.Name != "" {
 		orgName = org.Name
 	}
 
@@ -233,7 +233,7 @@ func Approve(c *fiber.Ctx) error {
 
 	orgName := "Velrona Technologies Private Limited"
 	var org models.Organizer
-	if err := config.DB.Where("id = ?", b.OrganizerID).First(&org).Error; err == nil && org.Name != "" {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", b.OrganizerID).First(&org).Error; err == nil && org.Name != "" {
 		orgName = org.Name
 	}
 

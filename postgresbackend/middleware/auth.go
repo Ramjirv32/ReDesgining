@@ -22,6 +22,15 @@ func requireOrganizerClaims(c *fiber.Ctx, cookieName string) error {
 		}
 	}
 	if tokenStr == "" {
+		tokenStr = c.Query("token")
+		if tokenStr == "" {
+			tokenStr = c.Query("admin_token")
+		}
+		if tokenStr == "" {
+			tokenStr = c.Query("ticpin_token")
+		}
+	}
+	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing token"})
 	}
 
@@ -100,6 +109,12 @@ type UserClaims struct {
 func RequireUserAuth(c *fiber.Ctx) error {
 	tokenStr := c.Cookies("ticpin_user_token")
 	if tokenStr == "" {
+		authHeader := c.Get("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			tokenStr = strings.TrimPrefix(authHeader, "Bearer ")
+		}
+	}
+	if tokenStr == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: missing user token"})
 	}
 
@@ -122,6 +137,12 @@ func RequireUserAuth(c *fiber.Ctx) error {
 
 func OptionalUserAuth(c *fiber.Ctx) error {
 	tokenStr := c.Cookies("ticpin_user_token")
+	if tokenStr == "" {
+		authHeader := c.Get("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			tokenStr = strings.TrimPrefix(authHeader, "Bearer ")
+		}
+	}
 	if tokenStr == "" {
 		return c.Next()
 	}

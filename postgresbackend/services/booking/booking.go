@@ -74,7 +74,7 @@ func GetAvailability(eventID string) (map[string]int, error) {
 	err := config.DB.Table("booking_tickets").
 		Select("booking_tickets.category, SUM(booking_tickets.quantity) as total").
 		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
-		Where("bookings.event_id = ? AND bookings.status IN ? AND bookings.deleted_at IS NULL", eventID, bookingstatus.SaleStatuses()).
+		Where("bookings.event_id = ? AND bookings.status IN ?", eventID, bookingstatus.SaleStatuses()).
 		Group("booking_tickets.category").
 		Scan(&sums).Error
 	if err != nil {

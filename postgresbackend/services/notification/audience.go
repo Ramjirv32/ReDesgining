@@ -198,7 +198,7 @@ func loadUserContactHints(includeIDs []string) (map[string]AudienceRecipient, er
 		name     string
 		timeCol   string
 	}{
-		{name: "bookings", timeCol: "booked_at"},
+		{name: "bookings", timeCol: "created_at"},
 		{name: "play_bookings", timeCol: "booked_at"},
 		{name: "dining_bookings", timeCol: "booked_at"},
 	} {
@@ -238,20 +238,24 @@ func loadBookedUsers(category string, entityID string, statuses []string) ([]Aud
 	}
 	var rows []bookingAudienceRow
 	var tx *gorm.DB
+	var orderCol string
 	switch strings.ToLower(strings.TrimSpace(category)) {
 	case "event":
-		tx = config.DB.Table("bookings").Select("user_id, user_email, user_name, user_phone, booked_at").Where("event_id = ?", entityID)
+		tx = config.DB.Table("bookings").Select("user_id, user_email, user_name, user_phone, created_at as booked_at").Where("event_id = ?", entityID)
+		orderCol = "created_at"
 	case "play":
 		tx = config.DB.Table("play_bookings").Select("user_id, user_email, user_name, user_phone, booked_at").Where("play_id = ?", entityID)
+		orderCol = "booked_at"
 	case "dining":
 		tx = config.DB.Table("dining_bookings").Select("user_id, user_email, user_name, user_phone, booked_at").Where("dining_id = ?", entityID)
+		orderCol = "booked_at"
 	default:
 		return []AudienceRecipient{}, nil
 	}
 	if len(statuses) > 0 {
 		tx = tx.Where("status IN ?", statuses)
 	}
-	if err := tx.Order("booked_at DESC").Find(&rows).Error; err != nil {
+	if err := tx.Order(orderCol + " DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	recipients := make([]AudienceRecipient, 0, len(rows))

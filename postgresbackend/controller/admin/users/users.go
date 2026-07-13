@@ -17,7 +17,7 @@ func GetUser(c *fiber.Ctx) error {
 	id := c.Params("id")
 
 	var u models.User
-	if err := config.DB.Where("id = ?", id).First(&u).Error; err != nil {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", id).First(&u).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
 	}
 	return c.JSON(u)
@@ -69,7 +69,7 @@ func GetUserBookings(c *fiber.Ctx) error {
 	id := c.Params("id")
 
 	var u models.User
-	if err := config.DB.Where("id = ?", id).First(&u).Error; err != nil {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", id).First(&u).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
 	}
 
@@ -149,7 +149,7 @@ func GetUserDetails(c *fiber.Ctx) error {
 	id := c.Params("id")
 
 	var u models.User
-	if err := config.DB.Where("id = ?", id).First(&u).Error; err != nil {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", id).First(&u).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
 	}
 
@@ -257,7 +257,7 @@ func GetUserStats(c *fiber.Ctx) error {
 	id := c.Params("id")
 
 	var u models.User
-	if err := config.DB.Where("id = ?", id).First(&u).Error; err != nil {
+	if err := config.DB.Where("id = ? AND deleted_at IS NULL", id).First(&u).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
 	}
 

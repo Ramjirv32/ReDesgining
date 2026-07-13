@@ -491,8 +491,10 @@ export const adminApi = {
             method: 'DELETE',
         }),
 
-    getOrganizerAgreementPreviewUrl: (id: string, category: string) =>
-        `${ADMIN_BASE}/organizers/${id}/agreement/${category}`,
+    getOrganizerAgreementPreviewUrl: (id: string, category: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/organizers/${id}/agreement/${category}?admin_token=${encodeURIComponent(token)}`;
+    },
 
     /** DELETE /api/admin/organizers/:id */
     deleteOrganizer: (id: string) =>
@@ -999,8 +1001,10 @@ export const newAdminApi = {
             method: 'DELETE',
         }),
 
-    getOrganizerAgreementPreviewUrl: (id: string, category: string) =>
-        `${ADMIN_BASE}/newadmin/organizers/${id}/agreement/${category}`,
+    getOrganizerAgreementPreviewUrl: (id: string, category: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/newadmin/organizers/${id}/agreement/${category}?admin_token=${encodeURIComponent(token)}`;
+    },
 
     deleteOrganizer: (id: string) =>
         adminRequest<{ message: string }>(`/newadmin/organizers/${id}`, { method: 'DELETE' }),
@@ -1167,11 +1171,15 @@ export const newAdminApi = {
             body: JSON.stringify({ category, bookingId }),
         }),
 
-    getReceiptPdfUrl: (category: string, bookingId: string) =>
-        `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/receipt/${category}/${bookingId}`,
+    getReceiptPdfUrl: (category: string, bookingId: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/receipt/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+    },
 
-    getInvoicePdfUrl: (category: string, bookingId: string) =>
-        `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}`,
+    getInvoicePdfUrl: (category: string, bookingId: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+    },
 
     // Platform stats, security logs, donations
     getPlatformStats: () =>

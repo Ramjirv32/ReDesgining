@@ -44,17 +44,18 @@ function toDateInputValue(value?: string) {
   return date.toISOString().slice(0, 10);
 }
 
-function isPassActive(pass: PassRecord) {
-  return pass.status === 'active' && new Date(pass.end_date) > new Date();
+function isPassActive(pass?: PassRecord) {
+  if (!pass) return false;
+  return pass.status === 'active' && pass.end_date ? new Date(pass.end_date) > new Date() : false;
 }
 
-function getBenefitTotals(passes: PassRecord[]) {
-  return passes.reduce(
+function getBenefitTotals(passes?: PassRecord[]) {
+  return (passes || []).reduce(
     (totals, pass) => ({
-      turfTotal: totals.turfTotal + (pass.benefits?.turf_bookings?.total || 0),
-      turfUsed: totals.turfUsed + (pass.benefits?.turf_bookings?.used || 0),
-      diningTotal: totals.diningTotal + (pass.benefits?.dining_vouchers?.total || 0),
-      diningUsed: totals.diningUsed + (pass.benefits?.dining_vouchers?.used || 0),
+      turfTotal: totals.turfTotal + (pass?.benefits?.turf_bookings?.total || 0),
+      turfUsed: totals.turfUsed + (pass?.benefits?.turf_bookings?.used || 0),
+      diningTotal: totals.diningTotal + (pass?.benefits?.dining_vouchers?.total || 0),
+      diningUsed: totals.diningUsed + (pass?.benefits?.dining_vouchers?.used || 0),
     }),
     { turfTotal: 0, turfUsed: 0, diningTotal: 0, diningUsed: 0 }
   );
@@ -123,22 +124,22 @@ export default function TicpassManagementPanel() {
 
   const filteredPasses = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return passes;
+    if (!query) return passes || [];
 
-    return passes.filter(pass =>
+    return (passes || []).filter(pass =>
       [
-        pass.user_name || '',
-        pass.user_phone || '',
-        pass.payment_id || '',
-        pass.id || '',
+        pass?.user_name || '',
+        pass?.user_phone || '',
+        pass?.payment_id || '',
+        pass?.id || '',
       ].some(value => value.toLowerCase().includes(query))
     );
   }, [passes, search]);
 
   const stats = useMemo(() => {
-    const active = passes.filter(isPassActive).length;
-    const expired = passes.length - active;
-    const benefits = getBenefitTotals(passes);
+    const active = (passes || []).filter(isPassActive).length;
+    const expired = (passes || []).length - active;
+    const benefits = getBenefitTotals(passes || []);
     return { active, expired, ...benefits };
   }, [passes]);
 
@@ -383,10 +384,10 @@ export default function TicpassManagementPanel() {
                     </td>
                   </tr>
                 ) : (
-                  pagedPasses.map((pass, index) => {
+                  (pagedPasses || []).map((pass, index) => {
                     const active = isPassActive(pass);
                     return (
-                      <tr key={pass.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                      <tr key={pass?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                         <td className="px-3 py-4 text-[#24404d]">{(page - 1) * PAGE_SIZE + index + 1}</td>
                         <td className="px-3 py-4">
                           <div className="flex items-center gap-3">
@@ -394,26 +395,26 @@ export default function TicpassManagementPanel() {
                               <User className="h-4 w-4" />
                             </div>
                             <div>
-                              <div className="font-semibold text-[#23404d]">{pass.user_name || 'Unnamed User'}</div>
-                              <div className="mt-1 text-xs text-[#7b8f9c]">{pass.user_phone || pass.user_id}</div>
+                              <div className="font-semibold text-[#23404d]">{pass?.user_name || 'Unnamed User'}</div>
+                              <div className="mt-1 text-xs text-[#7b8f9c]">{pass?.user_phone || pass?.user_id || ''}</div>
                             </div>
                           </div>
                         </td>
                         <td className="px-3 py-4">
-                          <div className="font-semibold text-[#405864]">₹{pass.price || 0}</div>
-                          <div className="mt-1 text-xs text-[#7b8f9c]">{pass.payment_id || '-'}</div>
+                          <div className="font-semibold text-[#405864]">₹{pass?.price || 0}</div>
+                          <div className="mt-1 text-xs text-[#7b8f9c]">{pass?.payment_id || '-'}</div>
                         </td>
                         <td className="px-3 py-4 text-[#405864]">
-                          <div>{formatDate(pass.start_date)}</div>
-                          <div className="mt-1 text-xs text-[#7b8f9c]">to {formatDate(pass.end_date)}</div>
+                          <div>{formatDate(pass?.start_date)}</div>
+                          <div className="mt-1 text-xs text-[#7b8f9c]">to {formatDate(pass?.end_date)}</div>
                         </td>
                         <td className="px-3 py-4">
                           <div className="space-y-1 text-xs font-semibold">
                             <div className="text-[#1f68b3]">
-                              Turf: {pass.benefits?.turf_bookings?.used || 0}/{pass.benefits?.turf_bookings?.total || 0}
+                              Turf: {pass?.benefits?.turf_bookings?.used || 0}/{pass?.benefits?.turf_bookings?.total || 0}
                             </div>
                             <div className="text-[#b06a24]">
-                              Dining: {pass.benefits?.dining_vouchers?.used || 0}/{pass.benefits?.dining_vouchers?.total || 0}
+                              Dining: {pass?.benefits?.dining_vouchers?.used || 0}/{pass?.benefits?.dining_vouchers?.total || 0}
                             </div>
                           </div>
                         </td>
@@ -530,20 +531,20 @@ export default function TicpassManagementPanel() {
                   <div className="px-3 py-8 text-center text-sm text-[#718794]">No eligible users found.</div>
                 ) : (
                   <div className="space-y-1">
-                    {eligibleUsers.map(user => (
+                    {(eligibleUsers || []).map((user, index) => (
                       <button
-                        key={user.id}
+                        key={user?.id || index}
                         type="button"
-                        onClick={() => setSelectedUserId(user.id)}
-                        className={`flex w-full items-center gap-3 rounded-sm border px-3 py-3 text-left transition ${selectedUserId === user.id
+                        onClick={() => user?.id && setSelectedUserId(user.id)}
+                        className={`flex w-full items-center gap-3 rounded-sm border px-3 py-3 text-left transition ${selectedUserId === user?.id
                           ? 'border-[#264755] bg-[#264755] text-white'
                           : 'border-[#d5dee5] bg-white text-[#405864] hover:bg-[#f6f9fb]'
                           }`}
                       >
                         <User className="h-4 w-4 shrink-0" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{user.name || 'Unnamed User'}</span>
-                          <span className={`block truncate text-xs ${selectedUserId === user.id ? 'text-[#d5e2e8]' : 'text-[#7b8f9c]'}`}>{user.phone}</span>
+                          <span className="block truncate text-sm font-semibold">{user?.name || 'Unnamed User'}</span>
+                          <span className={`block truncate text-xs ${selectedUserId === user?.id ? 'text-[#d5e2e8]' : 'text-[#7b8f9c]'}`}>{user?.phone || ''}</span>
                         </span>
                       </button>
                     ))}
@@ -599,8 +600,8 @@ export default function TicpassManagementPanel() {
                   <ShieldCheck className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="truncate text-lg font-semibold text-[#213844]">{selectedPass.user_name || 'Unnamed User'}</h3>
-                  <p className="truncate text-sm text-[#58707d]">{selectedPass.user_phone || selectedPass.user_id}</p>
+                  <h3 className="truncate text-lg font-semibold text-[#213844]">{selectedPass?.user_name || 'Unnamed User'}</h3>
+                  <p className="truncate text-sm text-[#58707d]">{selectedPass?.user_phone || selectedPass?.user_id || ''}</p>
                 </div>
               </div>
             </div>
@@ -636,7 +637,7 @@ export default function TicpassManagementPanel() {
                 <div>
                   <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Expiry Date</label>
                   <div className="relative">
-                    <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f96a2]" />
+                     <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f96a2]" />
                     <input
                       type="date"
                       value={editEndDate}
@@ -678,24 +679,24 @@ export default function TicpassManagementPanel() {
                       {isPassActive(selectedPass) ? 'Active' : 'Expired'}
                     </span>
                   </div>
-                  <div>ID: {selectedPass.id}</div>
-                  <div>Payment: {selectedPass.payment_id || '-'}</div>
-                  <div>Price: ₹{selectedPass.price || 0}</div>
-                  <div>Start: {formatDate(selectedPass.start_date)}</div>
-                  <div>Expiry: {formatDate(selectedPass.end_date)}</div>
+                  <div>ID: {selectedPass?.id || ''}</div>
+                  <div>Payment: {selectedPass?.payment_id || '-'}</div>
+                  <div>Price: ₹{selectedPass?.price || 0}</div>
+                  <div>Start: {formatDate(selectedPass?.start_date)}</div>
+                  <div>Expiry: {formatDate(selectedPass?.end_date)}</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div className="rounded-sm border border-[#dce4e9] bg-white p-3">
                     <div className="text-[11px] font-bold uppercase text-[#728994]">Turf</div>
                     <div className="mt-1 font-semibold text-[#213844]">
-                      {selectedPass.benefits?.turf_bookings?.used || 0}/{selectedPass.benefits?.turf_bookings?.total || 0}
+                      {selectedPass?.benefits?.turf_bookings?.used || 0}/{selectedPass?.benefits?.turf_bookings?.total || 0}
                     </div>
                   </div>
                   <div className="rounded-sm border border-[#dce4e9] bg-white p-3">
                     <div className="text-[11px] font-bold uppercase text-[#728994]">Dining</div>
                     <div className="mt-1 font-semibold text-[#213844]">
-                      {selectedPass.benefits?.dining_vouchers?.used || 0}/{selectedPass.benefits?.dining_vouchers?.total || 0}
+                      {selectedPass?.benefits?.dining_vouchers?.used || 0}/{selectedPass?.benefits?.dining_vouchers?.total || 0}
                     </div>
                   </div>
                 </div>

@@ -64,6 +64,20 @@ export default {
       }
     }
 
+    // Explicitly copy non-enumerable secrets from env
+    const explicitSecrets = [
+      "DATABASE_URL", "JWT_SECRET", "CLOUDINARY_URL", "FIREBASE_API_KEY", "FIREBASE_APP_ID",
+      "RAZORPAY_KEY_ID", "NEXT_PUBLIC_RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET",
+      "CASHFREE_CLIENT_ID", "CASHFREE_CLIENT_SECRET", "CASHFREE_VERIFICATION_CLIENT_ID", "CASHFREE_VERIFICATION_CLIENT_SECRET",
+      "PLAY_APP_PASSWORD", "DINING_APP_PASSWORD", "EVENTS_APP_PASSWORD", "ADMIN_APP_PASSWORD", "WHATSAPP_BEARER_TOKEN",
+      "TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_SERVICE_SID"
+    ];
+    for (const key of explicitSecrets) {
+      if (env[key] !== undefined) {
+        envVars[key] = String(env[key]);
+      }
+    }
+
     await container.start({ envVars });
     return await container.fetch(request);
   },

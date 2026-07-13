@@ -61,6 +61,7 @@ export default function PayoutSettlementsPanel() {
   const [endDate, setEndDate] = useState('');
 
   const getID = (id: any): string => {
+    if (!id) return '';
     if (typeof id === 'string') return id;
     if (id?.$oid) return id.$oid;
     return String(id);
@@ -85,7 +86,7 @@ export default function PayoutSettlementsPanel() {
     setLoading(true);
     try {
       const data = await newAdminApi.payoutGetOrganizers(category);
-      setOrganizers(data.organizers || []);
+      setOrganizers(data?.organizers || []);
     } catch (err) {
       console.error(err);
       setOrganizers([]);
@@ -100,7 +101,7 @@ export default function PayoutSettlementsPanel() {
     setSelectedOrg(org);
     try {
       const data = await newAdminApi.payoutGetItems(getID(org.id), category);
-      setItems(data.items || []);
+      setItems(data?.items || []);
       setStep('items');
       updateUrlParams({
         step: 'items',
@@ -130,28 +131,31 @@ export default function PayoutSettlementsPanel() {
         start_date: dateFilter === 'custom' && startDate ? startDate : undefined,
         end_date: dateFilter === 'custom' && endDate ? endDate : undefined,
       });
-      const bookingsList = data.bookings || [];
+      const bookingsList = data?.bookings || [];
       setOrgBookings(bookingsList);
 
       // Summarize amounts
       const grossTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.grand_total || 0), 0);
       const netTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.net_payout || 0), 0);
       
-      setPayoutSummary({
-        organizer_id: getID(org.id),
-        organizer_name: org.name,
-        organizer_email: org.email,
-        status: bookingsList.length > 0 ? (bookingsList[0].payout_status || 'pending_approval') : 'none',
-        totalAmount: grossTotal,
-        netPayout: netTotal,
-        booking_count: bookingsList.length,
-        requested_at: ''
-      });
+      if (org) {
+        setPayoutSummary({
+          organizer_id: getID(org.id),
+          organizer_name: org.name || 'Unnamed Organizer',
+          organizer_email: org.email || '',
+          status: bookingsList.length > 0 ? (bookingsList[0]?.payout_status || 'pending_approval') : 'none',
+          totalAmount: grossTotal,
+          netPayout: netTotal,
+          booking_count: bookingsList.length,
+          requested_at: ''
+        });
+      }
 
       // Pre-select all bookings that are still pending payout
       const pendingIds = bookingsList
-        .filter((b: any) => b.payout_status === 'pending_approval' || !b.payout_status)
-        .map((b: any) => b.id);
+        .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status))
+        .map((b: any) => b?.id)
+        .filter(Boolean);
       setSelectedBookings(pendingIds);
 
       setStep('detail');
@@ -193,7 +197,7 @@ export default function PayoutSettlementsPanel() {
         setLoading(true);
         try {
           const orgData = await newAdminApi.payoutGetOrganizers(qVertical || 'play');
-          const list = orgData.organizers || [];
+          const list = orgData?.organizers || [];
           setOrganizers(list);
 
           if (qOrgId) {
@@ -202,7 +206,7 @@ export default function PayoutSettlementsPanel() {
               setSelectedOrg(matchedOrg);
 
               const itemsData = await newAdminApi.payoutGetItems(qOrgId, qVertical || 'play');
-              const itemsList = itemsData.items || [];
+              const itemsList = itemsData?.items || [];
               setItems(itemsList);
 
               if (qItemId) {
@@ -217,7 +221,7 @@ export default function PayoutSettlementsPanel() {
                     item_id: matchedItem ? matchedItem.id : undefined,
                     date_filter: dateFilter,
                   });
-                  const bookingsList = bData.bookings || [];
+                  const bookingsList = bData?.bookings || [];
                   setOrgBookings(bookingsList);
 
                   const grossTotal = bookingsList.reduce((sum: number, b: any) => sum + (b.grand_total || 0), 0);
@@ -225,9 +229,9 @@ export default function PayoutSettlementsPanel() {
                   
                   setPayoutSummary({
                     organizer_id: qOrgId,
-                    organizer_name: matchedOrg.name,
-                    organizer_email: matchedOrg.email,
-                    status: bookingsList.length > 0 ? (bookingsList[0].payout_status || 'pending_approval') : 'none',
+                    organizer_name: matchedOrg.name || 'Unnamed Organizer',
+                    organizer_email: matchedOrg.email || '',
+                    status: bookingsList.length > 0 ? (bookingsList[0]?.payout_status || 'pending_approval') : 'none',
                     totalAmount: grossTotal,
                     netPayout: netTotal,
                     booking_count: bookingsList.length,
@@ -235,8 +239,9 @@ export default function PayoutSettlementsPanel() {
                   });
 
                   const pendingIds = bookingsList
-                    .filter((b: any) => b.payout_status === 'pending_approval' || !b.payout_status)
-                    .map((b: any) => b.id);
+                    .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status))
+                    .map((b: any) => b?.id)
+                    .filter(Boolean);
                   setSelectedBookings(pendingIds);
                 }
               }
@@ -346,14 +351,16 @@ export default function PayoutSettlementsPanel() {
     });
   };
 
-  const filteredOrganizers = organizers.filter(o => 
-    o.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    o.email?.toLowerCase().includes(searchQuery.toLowerCase())
+  const safeOrganizers = Array.isArray(organizers) ? organizers : [];
+  const filteredOrganizers = safeOrganizers.filter(o => 
+    (o?.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (o?.email || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const selectedNetTotal = orgBookings
-    .filter(b => selectedBookings.includes(b.id))
-    .reduce((sum, b) => sum + (b.net_payout || 0), 0);
+  const safeOrgBookings = Array.isArray(orgBookings) ? orgBookings : [];
+  const selectedNetTotal = safeOrgBookings
+    .filter(b => selectedBookings.includes(b?.id))
+    .reduce((sum, b) => sum + (b?.net_payout || 0), 0);
 
   const toggleBookingSelection = (id: string) => {
     setSelectedBookings(prev => 
@@ -363,28 +370,28 @@ export default function PayoutSettlementsPanel() {
 
   // Client-side table searches and status filters
   const filteredBookings = useMemo(() => {
-    let list = orgBookings;
+    let list = safeOrgBookings;
 
     if (bookingSearch.trim()) {
       const q = bookingSearch.toLowerCase();
       list = list.filter(b => 
-        String(b.booking_id || b.id || '').toLowerCase().includes(q) ||
-        String(b.user_name || '').toLowerCase().includes(q) ||
-        String(b.user_email || '').toLowerCase().includes(q) ||
-        String(b.user_phone || '').toLowerCase().includes(q)
+        String(b?.booking_id || b?.id || '').toLowerCase().includes(q) ||
+        String(b?.user_name || '').toLowerCase().includes(q) ||
+        String(b?.user_email || '').toLowerCase().includes(q) ||
+        String(b?.user_phone || '').toLowerCase().includes(q)
       );
     }
 
     if (statusFilter !== 'all') {
       list = list.filter(b => {
-        const s = (b.payout_status || 'pending_approval').toLowerCase();
+        const s = (b?.payout_status || 'pending_approval').toLowerCase();
         if (statusFilter === 'pending') return s === 'pending_approval';
         return s === statusFilter;
       });
     }
 
     return list;
-  }, [orgBookings, bookingSearch, statusFilter]);
+  }, [safeOrgBookings, bookingSearch, statusFilter]);
 
   return (
     <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b] w-full min-h-[760px] animate-fade-in flex-col">
@@ -582,7 +589,7 @@ export default function PayoutSettlementsPanel() {
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <span className="text-sm font-semibold text-[#455d69]">
-                Review: {selectedItem?.name || 'All Venues'} / {selectedOrg.name || selectedOrg.email}
+                Review: {selectedItem?.name || 'All Venues'} / {selectedOrg?.name || selectedOrg?.email || ''}
               </span>
             </div>
 
@@ -702,15 +709,26 @@ export default function PayoutSettlementsPanel() {
                       <input 
                         type="checkbox"
                         checked={
-                          selectedBookings.length > 0 &&
-                          selectedBookings.length === filteredBookings.filter(b => b.payout_status === 'pending_approval' || !b.payout_status).length
+                          (() => {
+                            const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status));
+                            return pending.length > 0 && pending.every(b => b && b.id && selectedBookings.includes(b.id));
+                          })()
                         }
                         onChange={() => {
-                          const pending = filteredBookings.filter(b => b.payout_status === 'pending_approval' || !b.payout_status);
-                          if (selectedBookings.length === pending.length && pending.length > 0) {
-                            setSelectedBookings([]);
+                          const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status));
+                          const allSelected = pending.length > 0 && pending.every(b => b && b.id && selectedBookings.includes(b.id));
+                          if (allSelected) {
+                            const pendingIds = pending.map(b => b?.id).filter(Boolean);
+                            setSelectedBookings(prev => prev.filter(id => !pendingIds.includes(id)));
                           } else {
-                            setSelectedBookings(pending.map(b => b.id));
+                            const pendingIds = pending.map(b => b?.id).filter(Boolean);
+                            setSelectedBookings(prev => {
+                              const next = [...prev];
+                              pendingIds.forEach(id => {
+                                if (!next.includes(id)) next.push(id);
+                              });
+                              return next;
+                            });
                           }
                         }}
                         className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
@@ -738,47 +756,51 @@ export default function PayoutSettlementsPanel() {
                       </td>
                     </tr>
                   ) : (
-                    filteredBookings.map(b => (
+                    (filteredBookings || []).map((b, index) => (
                       <tr 
-                        key={b.id}
+                        key={b?.id || index}
                         className={`border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors ${
-                          selectedBookings.includes(b.id) ? 'bg-[#eef3f6]/20' : ''
+                          b?.id && selectedBookings.includes(b.id) ? 'bg-[#eef3f6]/20' : ''
                         }`}
                       >
                         <td className="px-3 py-4 text-center">
                           <input 
                             type="checkbox"
-                            checked={selectedBookings.includes(b.id)}
-                            disabled={b.payout_status === 'approved' || b.payout_status === 'rejected'}
-                            onChange={() => toggleBookingSelection(b.id)}
+                            checked={b?.id ? selectedBookings.includes(b.id) : false}
+                            disabled={!b?.id || b?.payout_status === 'approved' || b?.payout_status === 'rejected'}
+                            onChange={() => b?.id && toggleBookingSelection(b.id)}
                             className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer disabled:opacity-50"
                           />
                         </td>
                         <td className="px-3 py-4 text-xs text-[#7b8f9c]">
-                          {(b.booking_id || b.id).toString().slice(-8).toUpperCase()}
+                          {String(b?.booking_id || b?.id || '').slice(-8).toUpperCase()}
                         </td>
                         <td className="px-3 py-4">
                           <div className="space-y-1">
-                            <p className="font-semibold text-[#23404d]">{b.user_name || 'Guest User'}</p>
-                            <p className="text-xs text-[#7b8f9c]">{b.user_email || '-'} / {b.user_phone || '-'}</p>
-                            <p className="text-xs text-[#7b8f9c]">Booked: {b.booked_at ? new Date(b.booked_at).toLocaleString() : 'N/A'}</p>
+                            <p className="font-semibold text-[#23404d]">{b?.user_name || 'Guest User'}</p>
+                            <p className="text-xs text-[#7b8f9c]">{b?.user_email || '-'} / {b?.user_phone || '-'}</p>
+                            <p className="text-xs text-[#7b8f9c]">Booked: {(() => {
+                              if (!b?.booked_at) return 'N/A';
+                              const d = new Date(b.booked_at);
+                              return Number.isNaN(d.getTime()) ? b.booked_at : d.toLocaleString();
+                            })()}</p>
                           </div>
                         </td>
                         <td className="px-3 py-4 text-right text-[#405864]">
-                          ₹{b.grand_total ? b.grand_total.toLocaleString('en-IN') : '0'}
+                          ₹{b?.grand_total ? b.grand_total.toLocaleString('en-IN') : '0'}
                         </td>
                         <td className="px-3 py-4 text-right font-semibold text-[#23404d]">
-                          ₹{b.net_payout ? b.net_payout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+                          ₹{b?.net_payout ? b.net_payout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                         </td>
                         <td className="px-3 py-4">
                           <span className={`inline-flex rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-                            b.payout_status === 'approved' 
+                            b?.payout_status === 'approved' 
                               ? 'bg-[#eef9f0] text-[#1d8a43]'
-                              : b.payout_status === 'rejected'
+                              : b?.payout_status === 'rejected'
                               ? 'bg-[#fff5f5] text-[#af4242]'
                               : 'bg-[#fffbf0] text-[#b38f36]'
                           }`}>
-                            {b.payout_status === 'pending_approval' ? 'Pending' : (b.payout_status || 'Pending')}
+                            {b?.payout_status === 'pending_approval' ? 'Pending' : (b?.payout_status || 'Pending')}
                           </span>
                         </td>
                       </tr>

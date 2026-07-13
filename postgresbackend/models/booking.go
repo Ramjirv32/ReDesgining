@@ -49,7 +49,7 @@ type Booking struct {
 	PaymentID      string          `gorm:"index;type:varchar(100)" json:"payment_id,omitempty"`
 	PaymentGateway string          `gorm:"type:varchar(100)" json:"payment_gateway,omitempty"`
 	Status         string          `gorm:"type:varchar(50);not null;default:'pending'" json:"status"`
-	BookedAt       time.Time       `gorm:"autoCreateTime" json:"booked_at"`
+	BookedAt       time.Time       `gorm:"column:created_at;autoCreateTime" json:"booked_at"`
 	TicpassApplied bool            `json:"ticpass_applied,omitempty"`
 
 	// Account & Tax fields
@@ -85,8 +85,6 @@ type Booking struct {
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
 	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
 	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
-
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (b *Booking) AfterFind(tx *gorm.DB) (err error) {
@@ -156,8 +154,6 @@ type PlayBooking struct {
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
 	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
 	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
-
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (pb *PlayBooking) AfterFind(tx *gorm.DB) (err error) {
@@ -225,6 +221,4 @@ type DiningBooking struct {
 	ManualPayout      bool       `json:"manual_payout,omitempty"`
 	SettlementID      string     `gorm:"type:varchar(50);index" json:"settlement_id,omitempty"`
 	UTRNumber         string     `gorm:"-" json:"utr_number,omitempty"`
-
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }

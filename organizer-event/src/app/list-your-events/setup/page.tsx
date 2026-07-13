@@ -7,6 +7,7 @@ import SetupSidebar from '@/app/list-your-events/list-your-Setups/SetupSidebar';
 import { ChevronDown, ChevronRight, Check, Lock } from 'lucide-react';
 import { getOrganizerSession } from '@/lib/auth/organizer';
 import { organizerApi } from '@/lib/api/organizer';
+import { eventsApi } from '@/lib/api/events';
 import { toast } from '@/components/ui/Toast';
 
 const categories = [
@@ -63,15 +64,19 @@ function AccountSetupContent() {
                         setPanFileName('(pre-filled from existing verification)');
                         setPrefilled(true);
                         setPanVerified(setup.panVerified ?? false);
+                        setSelectedCategory(setup.orgType ?? 'individual');
                         const setupData = {
                             prefilled: true,
-                            orgType: 'individual',
+                            orgType: setup.orgType ?? 'individual',
                             pan: setup.pan, panName: setup.panName ?? '',
                             panCardUrl: setup.panCardUrl ?? '', panFileName: '(pre-filled)',
                             bankAccountNo: setup.bankAccountNo ?? '', bankIfsc: setup.bankIfsc ?? '',
                             bankName: setup.bankName ?? '', accountHolder: setup.accountHolder ?? '',
                             gstNumber: setup.gstNumber ?? '',
+                            gstList: setup.gstList ?? [],
+                            noGst: setup.noGst ?? false,
                             backupEmail: setup.backupEmail ?? '', backupPhone: setup.backupPhone ?? '',
+                            backupVerified: setup.backupVerified ?? false,
                         };
                         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(setupData));
                         if (setup.panVerified && setup.panCardUrl) {
@@ -105,7 +110,7 @@ function AccountSetupContent() {
 
         setVerifying(true);
         try {
-            await organizerApi.verifyPAN(pan, panName);
+            await organizerApi.verifyPAN(pan, panName, 'events');
             setPanVerified(true);
             const existing = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
             sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, orgType: selectedCategory, pan, panName, panVerified: true }));
@@ -120,7 +125,7 @@ function AccountSetupContent() {
         if (!prefilled && !panVerified) {
             setVerifying(true);
             try {
-                await organizerApi.verifyPAN(pan, panName);
+                await organizerApi.verifyPAN(pan, panName, 'events');
                 setPanVerified(true);
                 const existing = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
                 sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, orgType: selectedCategory, pan, panName, panVerified: true }));
@@ -146,7 +151,40 @@ function AccountSetupContent() {
         }
 
         const existing = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, orgType: selectedCategory, pan, panName, panCardUrl, panFileName, panVerified: true }));
+        const updated = {
+            ...existing,
+            orgType: selectedCategory,
+            pan,
+            panName,
+            panCardUrl,
+            panFileName,
+            panVerified: true
+        };
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+        try {
+            await eventsApi.setup({
+                organizerId: '',
+                orgType: updated.orgType || 'individual',
+                phone: updated.phone || '',
+                pan: updated.pan || '',
+                panName: updated.panName || '',
+                panCardUrl: updated.panCardUrl || '',
+                bankAccountNo: updated.bankAccountNo || '',
+                bankIfsc: updated.bankIfsc || '',
+                bankName: updated.bankName || '',
+                accountHolder: updated.accountHolder || '',
+                gstNumber: updated.gstNumber || '',
+                gstList: updated.gstList || [],
+                noGst: updated.noGst || false,
+                backupEmail: updated.backupEmail || '',
+                backupPhone: updated.backupPhone || '',
+                backupVerified: updated.backupVerified || false,
+            });
+        } catch (err) {
+            console.error('Save intermediate PAN setup failed:', err);
+        }
+
         router.push('/list-your-events/setup/gst');
     };
 

@@ -44,20 +44,72 @@ func SaveSetup(setup *models.OrganizerSetup) error {
 	setup.BankName = strings.TrimSpace(setup.BankName)
 	setup.AccountHolder = strings.TrimSpace(setup.AccountHolder)
 
-	if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,100}$`, setup.AccountHolder); !matched {
-		return errors.New("invalid account holder name: must be 3-100 characters (letters, spaces, dots, &, -, or ())")
+	isSigning := setup.Signature != ""
+
+	// If signing, all bank details must be present and valid
+	if isSigning {
+		if setup.AccountHolder == "" || setup.BankAccountNo == "" || setup.BankIfsc == "" || setup.BankName == "" {
+			return errors.New("bank account details are required to complete onboarding")
+		}
 	}
 
-	if matched, _ := regexp.MatchString(`^[0-9]{9,18}$`, setup.BankAccountNo); !matched {
-		return errors.New("invalid bank account number: must be 9-18 digits (numbers only)")
+	// Validate bank details only if they are provided (not empty)
+	if setup.AccountHolder != "" {
+		if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,100}$`, setup.AccountHolder); !matched {
+			return errors.New("invalid account holder name: must be 3-100 characters (letters, spaces, dots, &, -, or ())")
+		}
 	}
 
-	if matched, _ := regexp.MatchString(`^[A-Z]{4}0[A-Z0-9]{6}$`, setup.BankIfsc); !matched {
-		return errors.New("invalid IFSC code format (e.g. HDFC0001234)")
+	if setup.BankAccountNo != "" {
+		if matched, _ := regexp.MatchString(`^[0-9]{9,18}$`, setup.BankAccountNo); !matched {
+			return errors.New("invalid bank account number: must be 9-18 digits (numbers only)")
+		}
 	}
 
-	if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,80}$`, setup.BankName); !matched {
-		return errors.New("invalid bank name: must be 3-80 characters (letters, spaces, dots, &, -, or ())")
+	if setup.BankIfsc != "" {
+		if matched, _ := regexp.MatchString(`^[A-Z]{4}0[A-Z0-9]{6}$`, setup.BankIfsc); !matched {
+			return errors.New("invalid IFSC code format (e.g. HDFC0001234)")
+		}
+	}
+
+	if setup.BankName != "" {
+		if matched, _ := regexp.MatchString(`^[A-Za-z .&()-]{3,80}$`, setup.BankName); !matched {
+			return errors.New("invalid bank name: must be 3-80 characters (letters, spaces, dots, &, -, or ())")
+		}
+	}
+
+	// Inherit verification/PAN/backup contact states from any other setup records of this organizer
+	var otherSetups []models.OrganizerSetup
+	if err := config.DB.Where("organizer_id = ?", setup.OrganizerID).Find(&otherSetups).Error; err == nil {
+		for _, other := range otherSetups {
+			// Inherit PAN details if the other record is verified and the current setup's PAN is empty or matches
+			if other.PANVerified && other.PAN != "" {
+				if setup.PAN == "" || setup.PAN == other.PAN {
+					setup.PAN = other.PAN
+					setup.PANName = other.PANName
+					setup.PANVerified = true
+					setup.VerifiedName = other.VerifiedName
+					if other.PANCardURL != "" && setup.PANCardURL == "" {
+						setup.PANCardURL = other.PANCardURL
+					}
+				}
+			}
+			if other.GSTFetched && !setup.GSTFetched {
+				if setup.PAN == "" || setup.PAN == other.PAN {
+					setup.GSTFetched = true
+					setup.FetchedGSTs = other.FetchedGSTs
+				}
+			}
+			if other.BackupVerified {
+				if other.BackupEmail != "" && setup.BackupEmail == "" {
+					setup.BackupEmail = other.BackupEmail
+				}
+				if other.BackupPhone != "" && setup.BackupPhone == "" {
+					setup.BackupPhone = other.BackupPhone
+				}
+				setup.BackupVerified = true
+			}
+		}
 	}
 
 	var existingAny models.OrganizerSetup
@@ -77,6 +129,30 @@ func SaveSetup(setup *models.OrganizerSetup) error {
 	return config.DB.Transaction(func(tx *gorm.DB) error {
 		var original models.OrganizerSetup
 		err = tx.Where("organizer_id = ? AND category = ?", setup.OrganizerID, setup.Category).First(&original).Error
+		if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
+			var baseSetup models.OrganizerSetup
+			if errBase := tx.Where("organizer_id = ? AND category = ?", setup.OrganizerID, "").First(&baseSetup).Error; errBase == nil {
+				original = baseSetup
+				original.Category = setup.Category
+				err = nil
+			}
+		}
+		
+		status := "draft"
+		if err == nil {
+			// If it's an update, let's preserve the existing status (e.g. if already pending or approved)
+			var org models.Organizer
+			if errOrg := tx.Where("id = ?", setup.OrganizerID).First(&org).Error; errOrg == nil {
+				if currentStatus, exists := org.CategoryStatus[setup.Category]; exists && currentStatus != "" {
+					status = currentStatus
+				}
+			}
+		}
+
+		if setup.Signature != "" {
+			status = "pending"
+		}
+
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				setup.ID = uuid.New().String()
@@ -95,6 +171,6 @@ func SaveSetup(setup *models.OrganizerSetup) error {
 			}
 		}
 
-		return UpdateCategoryStatusTx(tx, setup.OrganizerID, setup.Category, "pending")
+		return UpdateCategoryStatusTx(tx, setup.OrganizerID, setup.Category, status)
 	})
 }

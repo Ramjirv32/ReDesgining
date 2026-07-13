@@ -180,11 +180,13 @@ func VerifyPaymentWithCashfree(orderID string) (bool, error) {
 	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
 	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
 	if baseURL == "" {
-		baseURL = "https://api.cashfree.com/pg"
+		baseURL = defaultCashfreePaymentURL
 	}
-
-	if clientID == "" || clientSecret == "" {
-		return false, errors.New("cashfree credentials not configured")
+	if clientID == "" {
+		clientID = defaultCashfreeClientID
+	}
+	if clientSecret == "" {
+		clientSecret = defaultCashfreeClientSecret
 	}
 
 	url := fmt.Sprintf("%s/orders/%s", baseURL, orderID)
@@ -237,11 +239,13 @@ func VerifyCashfreePaymentAmount(orderID string, expectedAmount float64) (bool, 
 	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
 	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
 	if baseURL == "" {
-		baseURL = "https://api.cashfree.com/pg"
+		baseURL = defaultCashfreePaymentURL
 	}
-
-	if clientID == "" || clientSecret == "" {
-		return false, errors.New("cashfree credentials not configured")
+	if clientID == "" {
+		clientID = defaultCashfreeClientID
+	}
+	if clientSecret == "" {
+		clientSecret = defaultCashfreeClientSecret
 	}
 
 	url := fmt.Sprintf("%s/orders/%s", baseURL, orderID)
@@ -298,4 +302,3 @@ func VerifyCashfreePaymentAmount(orderID string, expectedAmount float64) (bool, 
 
 	return true, nil
 }
-

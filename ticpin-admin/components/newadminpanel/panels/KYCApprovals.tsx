@@ -31,7 +31,8 @@ type FilterDraft = {
 };
 
 function getPendingCategories(item: OrganizerListItem) {
-  return Object.entries(item.categoryStatus || {})
+  if (!item) return [];
+  return Object.entries(item?.categoryStatus || {})
     .filter(([, status]) => status === 'pending')
     .map(([category]) => category);
 }
@@ -89,8 +90,8 @@ export default function KYCApprovalsPanel() {
         status: 'pending',
       };
       const response = await newAdminApi.listOrganizers(pageNum, pageSize, filterObj);
-      setRequests(response.data || []);
-      setTotalRecords(response.total || 0);
+      setRequests(response?.data || []);
+      setTotalRecords(response?.total || 0);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to load KYC approvals');
     } finally {
@@ -124,12 +125,15 @@ export default function KYCApprovalsPanel() {
     setPanPreviewUrl('');
     try {
       const detail = await newAdminApi.getOrganizerDetail(organizerId);
+      if (!detail || !Array.isArray(detail.setups)) {
+        throw new Error('Organizer details or setups are missing/invalid');
+      }
       const firstPendingIndex = detail.setups.findIndex(setup => {
-        if (!setup.category) return false;
-        const status = detail.organizer.categoryStatus?.[setup.category];
+        if (!setup?.category) return false;
+        const status = detail.organizer?.categoryStatus?.[setup.category];
         return status === 'pending';
       });
-      const nextIndex = firstPendingIndex >= 0 ? firstPendingIndex : detail.setups.findIndex(s => s.category !== '');
+      const nextIndex = firstPendingIndex >= 0 ? firstPendingIndex : detail.setups.findIndex(s => s?.category !== '');
       const finalIndex = nextIndex >= 0 ? nextIndex : 0;
       setSelectedOrganizer(detail);
       setSelectedSetupIndex(finalIndex);
@@ -140,7 +144,7 @@ export default function KYCApprovalsPanel() {
   };
 
   const handleSaveChanges = async () => {
-    if (!selectedOrganizer || !editedSetup) return;
+    if (!selectedOrganizer || !editedSetup || !Array.isArray(selectedOrganizer.setups)) return;
 
     setSaving(true);
     setError(null);
@@ -150,13 +154,16 @@ export default function KYCApprovalsPanel() {
         index === selectedSetupIndex ? { ...setup, ...editedSetup } : setup
       );
 
-      await newAdminApi.updateOrganizer(selectedOrganizer.organizer.id, {
+      await newAdminApi.updateOrganizer(selectedOrganizer.organizer?.id, {
         organizer: selectedOrganizer.organizer,
         profile: selectedOrganizer.profile,
         setups: updatedSetups,
       });
 
-      const refreshed = await newAdminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
+      const refreshed = await newAdminApi.getOrganizerDetail(selectedOrganizer.organizer?.id);
+      if (!refreshed || !Array.isArray(refreshed.setups)) {
+        throw new Error('Organizer details or setups are missing/invalid after refresh');
+      }
       const nextIndex = Math.min(selectedSetupIndex, Math.max(0, refreshed.setups.length - 1));
       setSelectedOrganizer(refreshed);
       setSelectedSetupIndex(nextIndex);
@@ -170,7 +177,7 @@ export default function KYCApprovalsPanel() {
   };
 
   const handleApprovalAction = async (status: 'approved' | 'rejected') => {
-    if (!selectedOrganizer || !editedSetup) return;
+    if (!selectedOrganizer || !editedSetup || !Array.isArray(selectedOrganizer.setups)) return;
 
     setSaving(true);
     setError(null);
@@ -180,13 +187,13 @@ export default function KYCApprovalsPanel() {
         index === selectedSetupIndex ? { ...setup, ...editedSetup } : setup
       );
 
-      await newAdminApi.updateOrganizer(selectedOrganizer.organizer.id, {
+      await newAdminApi.updateOrganizer(selectedOrganizer.organizer?.id, {
         organizer: selectedOrganizer.organizer,
         profile: selectedOrganizer.profile,
         setups: updatedSetups,
       });
 
-      await newAdminApi.updateCategoryStatus(selectedOrganizer.organizer.id, editedSetup.category, status);
+      await newAdminApi.updateCategoryStatus(selectedOrganizer.organizer?.id, editedSetup.category, status);
 
       setMessage(`Category ${editedSetup.category} marked as ${status}`);
       setSelectedOrganizer(null);
@@ -200,7 +207,7 @@ export default function KYCApprovalsPanel() {
   };
 
   const handlePanPreview = async () => {
-    if (!selectedOrganizer) return;
+    if (!selectedOrganizer || !selectedOrganizer.organizer?.id) return;
     setPanLoading(true);
     setError(null);
     try {
@@ -215,13 +222,16 @@ export default function KYCApprovalsPanel() {
   };
 
   const handlePanReupload = async (file: File | null) => {
-    if (!selectedOrganizer || !file) return;
+    if (!selectedOrganizer || !selectedOrganizer.organizer?.id || !file) return;
     setSaving(true);
     setError(null);
     setMessage(null);
     try {
       await newAdminApi.uploadOrganizerPanCard(selectedOrganizer.organizer.id, file);
       const refreshed = await newAdminApi.getOrganizerDetail(selectedOrganizer.organizer.id);
+      if (!refreshed || !Array.isArray(refreshed.setups)) {
+        throw new Error('Organizer details or setups are missing/invalid after refresh');
+      }
       const nextIndex = Math.min(selectedSetupIndex, Math.max(0, refreshed.setups.length - 1));
       setSelectedOrganizer(refreshed);
       setSelectedSetupIndex(nextIndex);
@@ -236,7 +246,7 @@ export default function KYCApprovalsPanel() {
   };
 
   const handleAgreementReplace = async (file: File | null) => {
-    if (!selectedOrganizer || !editedSetup || !file) return;
+    if (!selectedOrganizer || !selectedOrganizer.organizer?.id || !editedSetup || !file || !Array.isArray(selectedOrganizer.setups)) return;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -269,7 +279,7 @@ export default function KYCApprovalsPanel() {
 
   const currentAgreementUrl =
     agreementPreviewUrl ||
-    (selectedOrganizer && editedSetup
+    (selectedOrganizer && selectedOrganizer.organizer?.id && editedSetup
       ? newAdminApi.getOrganizerAgreementPreviewUrl(selectedOrganizer.organizer.id, editedSetup.category)
       : '');
 
@@ -405,14 +415,14 @@ export default function KYCApprovalsPanel() {
                   pageItems.map((request, index) => {
                     const pendingCategories = getPendingCategories(request);
                     return (
-                      <tr key={request.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                      <tr key={request?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                         <td className="px-3 py-4 text-[#24404d]">{(page - 1) * pageSize + index + 1}</td>
                         <td className="px-3 py-4">
-                          <div className="font-semibold text-[#23404d]">{request.name || 'Unnamed Organizer'}</div>
-                          <div className="mt-1 text-xs text-[#7b8f9c]">{request.email}</div>
-                          <div className="mt-1 text-[10px] text-[#93a6b2] font-semibold uppercase tracking-wider">ID: {request.id}</div>
+                          <div className="font-semibold text-[#23404d]">{request?.name || 'Unnamed Organizer'}</div>
+                          <div className="mt-1 text-xs text-[#7b8f9c]">{request?.email || ''}</div>
+                          <div className="mt-1 text-[10px] text-[#93a6b2] font-semibold uppercase tracking-wider">ID: {request?.id || ''}</div>
                         </td>
-                        <td className="px-3 py-4 text-[#405864]">{request.phone || '-'}</td>
+                        <td className="px-3 py-4 text-[#405864]">{request?.phone || '-'}</td>
                         <td className="px-3 py-4">
                           <div className="flex flex-wrap gap-1.5 mt-1">
                             {pendingCategories.map(cat => (
@@ -425,7 +435,7 @@ export default function KYCApprovalsPanel() {
                             ))}
                           </div>
                         </td>
-                        <td className="px-3 py-4 text-[#405864]">{request.createdAt ? formatDateTimeTo12Hour(request.createdAt) : '—'}</td>
+                        <td className="px-3 py-4 text-[#405864]">{request?.createdAt ? formatDateTimeTo12Hour(request.createdAt) : '—'}</td>
                         <td className="px-3 py-4">
                           <span className="rounded-sm bg-[#fff5d8] border border-[#ffe09e] text-[#8b6c12] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide">
                             Pending
@@ -434,7 +444,7 @@ export default function KYCApprovalsPanel() {
                         <td className="px-3 py-4">
                           <button
                             type="button"
-                            onClick={() => void handleSelectOrganizer(request.id)}
+                            onClick={() => request?.id && handleSelectOrganizer(request.id)}
                             className="text-sm font-medium text-[#1f68b3] transition hover:text-[#0f4d89]"
                           >
                             Review
@@ -549,11 +559,11 @@ export default function KYCApprovalsPanel() {
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             <div className="rounded-sm border border-[#dce4e9] bg-[#f8fbfd] p-4 shrink-0">
               <div className="flex items-center gap-3">
-                {selectedOrganizer.profile.profilePhoto ? (
+                {selectedOrganizer?.profile?.profilePhoto ? (
                   <div className="h-12 w-12 rounded-full overflow-hidden border border-slate-200 shrink-0">
                     <Image
                       src={selectedOrganizer.profile.profilePhoto}
-                      alt={selectedOrganizer.organizer.name || selectedOrganizer.organizer.email}
+                      alt={selectedOrganizer?.organizer?.name || selectedOrganizer?.organizer?.email}
                       width={48}
                       height={48}
                       className="h-full w-full object-cover"
@@ -561,27 +571,27 @@ export default function KYCApprovalsPanel() {
                   </div>
                 ) : (
                   <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0f61ad]/10 text-base font-black text-[#0f61ad] shrink-0">
-                    {(selectedOrganizer.organizer.name || selectedOrganizer.organizer.email || 'A').charAt(0).toUpperCase()}
+                    {(selectedOrganizer?.organizer?.name || selectedOrganizer?.organizer?.email || 'A').charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-[#213844] truncate uppercase">
-                    {selectedOrganizer.organizer.name || 'Unnamed Organizer'}
+                    {selectedOrganizer?.organizer?.name || 'Unnamed Organizer'}
                   </h3>
                   <p className="text-xs text-[#58707d] truncate select-all">
-                    {selectedOrganizer.organizer.email}
+                    {selectedOrganizer?.organizer?.email || ''}
                   </p>
                 </div>
               </div>
             </div>
-
-            {selectedOrganizer.setups.filter(s => s.category !== '').length > 1 && (
+ 
+            {(selectedOrganizer?.setups?.filter(s => s?.category !== '') || []).length > 1 && (
               <div className="flex gap-1.5 pb-2 overflow-x-auto shrink-0 border-b border-slate-100">
                 {selectedOrganizer.setups.map((setup, index) => {
-                  if (!setup.category) return null;
+                  if (!setup?.category) return null;
                   return (
                     <button
-                      key={setup.id}
+                      key={setup?.id || index}
                       type="button"
                       onClick={() => {
                         setSelectedSetupIndex(index);
@@ -604,25 +614,25 @@ export default function KYCApprovalsPanel() {
 
             <div className="space-y-4">
               <div className="text-[10px] font-black uppercase tracking-widest text-[#728994] border-b border-slate-150 pb-1.5">
-                Attributes ({editedSetup.category?.toUpperCase() || 'GENERAL'})
+                Attributes ({editedSetup?.category?.toUpperCase() || 'GENERAL'})
               </div>
               <div className="space-y-4">
                 {([
-                  ['Category', editedSetup.category, true],
-                  ['Organisation Type', editedSetup.orgType],
-                  ['Phone', editedSetup.phone],
-                  ['Backup Email', editedSetup.backupEmail],
-                  ['Backup Phone', editedSetup.backupPhone],
-                  ['PAN Name', editedSetup.panName],
-                  ['PAN Number', editedSetup.pan],
-                  ['GST Number', editedSetup.gstNumber],
-                  ['Account Holder', editedSetup.accountHolder],
-                  ['Account Number', editedSetup.bankAccountNo],
-                  ['IFSC', editedSetup.bankIfsc],
-                  ['Bank Name', editedSetup.bankName],
-                  ['Signed At', editedSetup.signedAt, true],
-                  ['Signatory Email', editedSetup.signatoryEmail, true],
-                  ['Signed IP', editedSetup.signedIP, true],
+                  ['Category', editedSetup?.category, true],
+                  ['Organisation Type', editedSetup?.orgType],
+                  ['Phone', editedSetup?.phone],
+                  ['Backup Email', editedSetup?.backupEmail],
+                  ['Backup Phone', editedSetup?.backupPhone],
+                  ['PAN Name', editedSetup?.panName],
+                  ['PAN Number', editedSetup?.pan],
+                  ['GST Number', editedSetup?.gstNumber],
+                  ['Account Holder', editedSetup?.accountHolder],
+                  ['Account Number', editedSetup?.bankAccountNo],
+                  ['IFSC', editedSetup?.bankIfsc],
+                  ['Bank Name', editedSetup?.bankName],
+                  ['Signed At', editedSetup?.signedAt, true],
+                  ['Signatory Email', editedSetup?.signatoryEmail, true],
+                  ['Signed IP', editedSetup?.signedIP, true],
                 ] as [string, string | undefined, boolean?][]).map(([label, value, readonly]) => (
                   <div key={label} className="space-y-1">
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>

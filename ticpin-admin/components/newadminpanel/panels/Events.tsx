@@ -557,7 +557,10 @@ export default function EventsPanel() {
   const exportEventData = () => {
     const csvContent = "data:text/csv;charset=utf-8," 
       + ["Event ID,Name,Category,Sub Category,Date,Time,City,Venue,Price From,Capacity,Status,Featured,Organizer"].join(",") + "\n"
-      + filteredEvents.map((evt: any) => `"${evt.id}","${evt.name}","${evt.category}","${evt.sub_category}","${evt.date}","${evt.time}","${evt.city}","${evt.venue_name}",${evt.price_starts_from},${evt.total_tickets_available},"${evt.status}",${evt.is_featured},"${evt.organizer_name}"`).join("\n");
+      + (filteredEvents || []).map((evt: any) => {
+        if (!evt) return '';
+        return `"${evt.id || ''}","${evt.name || ''}","${evt.category || ''}","${evt.sub_category || ''}","${evt.date || ''}","${evt.time || ''}","${evt.city || ''}","${evt.venue_name || ''}",${evt.price_starts_from || 0},${evt.total_tickets_available || 0},"${evt.status || ''}",${!!evt.is_featured},"${evt.organizer_name || ''}"`;
+      }).filter(Boolean).join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -728,13 +731,13 @@ export default function EventsPanel() {
           <div className="space-y-4">
             {loading ? (
               <div className="p-12 text-center text-xs text-[#7b8f9c] font-bold bg-white border border-[#d3dde4] rounded-sm shadow-sm">Loading events database...</div>
-            ) : paginatedEvents.length === 0 ? (
+            ) : (paginatedEvents || []).length === 0 ? (
               <div className="p-12 text-center text-xs text-[#7b8f9c] font-bold bg-white border border-[#d3dde4] rounded-sm shadow-sm">No events match your current filter parameters.</div>
             ) : (
-              paginatedEvents.map((e: any) => (
+              (paginatedEvents || []).map((e: any, index: number) => e ? (
                 <div 
-                  key={e.id}
-                  onClick={() => handleSelectEvent(e.id)}
+                  key={e.id || index}
+                  onClick={() => e.id && handleSelectEvent(e.id)}
                   className={`flex flex-col md:flex-row bg-white border p-5 gap-4 transition-all duration-200 hover:shadow-sm cursor-pointer rounded-sm ${
                     activeEvent?.id === e.id 
                       ? 'border-[#2b5263] bg-[#f8fbfd] ring-1 ring-[#2b5263]/30' 
@@ -838,7 +841,7 @@ export default function EventsPanel() {
                     </button>
                   </div>
                 </div>
-              ))
+              ) : null)
             )}
           </div>
         </div>
@@ -1576,12 +1579,12 @@ export default function EventsPanel() {
                 </div>
 
                 <div className="space-y-3">
-                  {ticketCategories.map((cat, idx) => (
+                  {(ticketCategories || []).map((cat, idx) => cat ? (
                     <div key={cat.id || idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
                       {isEditing && (
                         <button 
                           type="button" 
-                          onClick={() => removeTicketCategory(cat.id)}
+                          onClick={() => cat.id && removeTicketCategory(cat.id)}
                           className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
                         >
                           <Trash className="w-4 h-4" />
@@ -1593,8 +1596,8 @@ export default function EventsPanel() {
                           <input 
                             type="text"
                             disabled={!isEditing}
-                            value={cat.name}
-                            onChange={e => updateTicketCategory(cat.id, 'name', e.target.value)}
+                            value={cat.name || ''}
+                            onChange={e => cat.id && updateTicketCategory(cat.id, 'name', e.target.value)}
                             className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
                           />
                         </div>
@@ -1685,7 +1688,7 @@ export default function EventsPanel() {
                         Sold: <span className="text-[#2a3e4b] font-bold">{cat.sold}</span> / {cat.capacity} seats locked
                       </div>
                     </div>
-                  ))}
+                  ) : null)}
                 </div>
 
                 <div className="flex items-center gap-2 mb-2 mt-4">

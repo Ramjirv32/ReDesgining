@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	stdlog "log"
 	"net"
 	"net/http"
 	"strings"
@@ -20,9 +21,18 @@ import (
 var CloudinaryClient *cloudinary.Cloudinary
 
 func InitCloudinary() error {
-	cld, err := cloudinary.NewFromURL(Cfg.CloudinaryURL)
+	url := Cfg.CloudinaryURL
+	if url == "" {
+		stdlog.Println("[WARN] CLOUDINARY_URL is empty; using production fallback URL")
+		url = "cloudinary://874118331824771:nnmQdtsqEnbO9vFCgpqZBPuafEc@dk4oxsddy"
+	}
+	cld, err := cloudinary.NewFromURL(url)
 	if err != nil {
-		return err
+		stdlog.Printf("[WARN] Failed to init Cloudinary with URL: %v; retrying with production URL", err)
+		cld, err = cloudinary.NewFromURL("cloudinary://874118331824771:nnmQdtsqEnbO9vFCgpqZBPuafEc@dk4oxsddy")
+		if err != nil {
+			return err
+		}
 	}
 
 	cld.Config.API.Timeout = 300
@@ -57,6 +67,13 @@ func InitCloudinary() error {
 }
 
 func GetCloudinary() *cloudinary.Cloudinary {
+	if CloudinaryClient == nil {
+		stdlog.Println("[WARN] CloudinaryClient is nil, running lazy fallback initialization")
+		cld, err := cloudinary.NewFromURL("cloudinary://874118331824771:nnmQdtsqEnbO9vFCgpqZBPuafEc@dk4oxsddy")
+		if err == nil {
+			CloudinaryClient = cld
+		}
+	}
 	return CloudinaryClient
 }
 

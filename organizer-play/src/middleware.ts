@@ -1,17 +1,22 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+function hasNonEmptyCookie(request: NextRequest, name: string): boolean {
+    const value = request.cookies.get(name)?.value?.trim();
+    return Boolean(value);
+}
+
 export function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl;
-    const orgSession =
-        request.cookies.get('ticpin_token') ??
-        request.cookies.get('__Host-ticpin_session') ??
-        request.cookies.get('ticpin_session') ??
-        request.cookies.get('ticpin_session_info');
+    const hasOrganizerSession =
+        hasNonEmptyCookie(request, 'ticpin_token') ||
+        hasNonEmptyCookie(request, '__Host-ticpin_session') ||
+        hasNonEmptyCookie(request, 'ticpin_session') ||
+        hasNonEmptyCookie(request, 'ticpin_session_info');
 
     // 1. Root dashboard redirect
     if (pathname === '/') {
-        if (!orgSession) {
+        if (!hasOrganizerSession) {
             return NextResponse.redirect(new URL('/list-your-play', request.url));
         }
         return NextResponse.next();
@@ -29,12 +34,12 @@ export function middleware(request: NextRequest) {
     const isEventsOrgRoute = pathname.startsWith('/list-your-play/setup') || pathname.startsWith('/play/create') || pathname.startsWith('/play/edit');
 
     // 3. Redirect logged-in organizers away from login pages to dashboard
-    if (orgSession && isEventsLoginRoute) {
+    if (hasOrganizerSession && isEventsLoginRoute) {
         return NextResponse.redirect(new URL('/', request.url));
     }
 
     // 4. Redirect unauthenticated organizers to their category's login page
-    if (!orgSession && isEventsOrgRoute) {
+    if (!hasOrganizerSession && isEventsOrgRoute) {
         const search = request.nextUrl.search || '';
         return NextResponse.redirect(new URL(`/list-your-play/Login?redirect=${encodeURIComponent(pathname + search)}`, request.url));
     }

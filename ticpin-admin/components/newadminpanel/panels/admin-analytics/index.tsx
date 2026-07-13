@@ -17,6 +17,7 @@ import {
 import { eventsApi } from '@/lib/api/events';
 import { playApi } from '@/lib/api/play';
 import { diningApi } from '@/lib/api/dining';
+import { formatDateTimeTo12Hour, formatTimeTo12Hour } from '@/lib/utils';
 import { BookingData, Verifier, Gate } from './types';
 import OverviewTab from './OverviewTab';
 import EventDetailsTab from './EventDetailsTab';

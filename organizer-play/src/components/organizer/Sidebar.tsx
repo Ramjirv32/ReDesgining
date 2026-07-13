@@ -22,9 +22,9 @@ export default function Sidebar({ activeTab }: SidebarProps) {
     const router = useRouter();
     const session = getOrganizerSession();
 
-    const handleLogout = () => {
-        clearOrganizerSession();
-        router.push('/');
+    const handleLogout = async () => {
+        await clearOrganizerSession();
+        router.replace('/list-your-play');
     };
 
     const navItems = [

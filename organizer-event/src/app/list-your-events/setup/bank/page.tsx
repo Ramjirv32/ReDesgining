@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { getOrganizerSession } from '@/lib/auth/organizer';
 import { organizerApi } from '@/lib/api/organizer';
+import { eventsApi } from '@/lib/api/events';
 import { toast } from '@/components/ui/Toast';
 
 const STORAGE_KEY = 'setup_events';
@@ -47,6 +48,9 @@ function BankDetailsContent() {
                         bankAccountNo: setup.bankAccountNo,
                         bankIfsc: setup.bankIfsc ?? '',
                         bankName: setup.bankName ?? '',
+                        gstList: setup.gstList ?? [],
+                        noGst: setup.noGst ?? false,
+                        backupVerified: setup.backupVerified ?? false,
                     }));
                 }
             })
@@ -84,7 +88,7 @@ function BankDetailsContent() {
         };
     }, [bankIfsc]);
 
-    const handleContinue = () => {
+    const handleContinue = async () => {
         if (!prefilled) {
             const nameTrimmed = accountHolder.trim();
             const accTrimmed = bankAccountNo.trim();
@@ -117,13 +121,37 @@ function BankDetailsContent() {
         }
         if (!certChecked) { toast.error('Please certify that the details are accurate.'); return; }
         const existing = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+        const updated = {
             ...existing,
             accountHolder: accountHolder.trim(),
             bankAccountNo: bankAccountNo.trim(),
             bankIfsc: bankIfsc.trim().toUpperCase(),
             bankName: bankName.trim(),
-        }));
+        };
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+        try {
+            await eventsApi.setup({
+                organizerId: '',
+                orgType: updated.orgType || 'individual',
+                phone: updated.phone || '',
+                pan: updated.pan || '',
+                panName: updated.panName || '',
+                panCardUrl: updated.panCardUrl || '',
+                bankAccountNo: updated.bankAccountNo || '',
+                bankIfsc: updated.bankIfsc || '',
+                bankName: updated.bankName || '',
+                accountHolder: updated.accountHolder || '',
+                gstNumber: updated.gstNumber || '',
+                gstList: updated.gstList || [],
+                noGst: updated.noGst || false,
+                backupEmail: updated.backupEmail || '',
+                backupPhone: updated.backupPhone || '',
+                backupVerified: updated.backupVerified || false,
+            });
+        } catch (err) {
+            console.error('Save intermediate bank setup failed:', err);
+        }
 
         toast.success('✅ Bank details validated successfully!');
         setTimeout(() => router.push(NEXT_ROUTE), 800);

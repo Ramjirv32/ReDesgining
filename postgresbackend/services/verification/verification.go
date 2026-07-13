@@ -25,6 +25,11 @@ import (
 //go:embed accountId_99798_public_key.pem
 var cashfreePublicKeyPEM []byte
 
+const (
+	defaultCashfreeClientID     = "CF1205067D886NCG141OC73AAR5P0"
+	defaultCashfreeClientSecret = "cfsk_ma_prod_73f20c5b67cf30edc26a08467e5270fd_07488959"
+)
+
 type PANVerificationResponse struct {
 	Status         string `json:"status"`
 	Message        string `json:"message"`
@@ -54,12 +59,15 @@ func getCashfreeHeaders(req *http.Request) error {
 		clientID = os.Getenv("CASHFREE_CLIENT_ID")
 	}
 	if clientID == "" {
-		return fmt.Errorf("missing CASHFREE_VERIFICATION_CLIENT_ID")
+		clientID = defaultCashfreeClientID
 	}
 
 	clientSecret := os.Getenv("CASHFREE_VERIFICATION_CLIENT_SECRET")
 	if clientSecret == "" {
 		clientSecret = os.Getenv("CASHFREE_CLIENT_SECRET")
+	}
+	if clientSecret == "" {
+		clientSecret = defaultCashfreeClientSecret
 	}
 
 	req.Header.Set("x-client-id", clientID)

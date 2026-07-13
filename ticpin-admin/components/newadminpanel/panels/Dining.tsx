@@ -189,36 +189,36 @@ export default function DiningPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {dinings.map(d => (
+                {dinings.map((d, index) => (
                   <tr 
-                    key={d.id} 
-                    onClick={() => handleSelectDining(d.id)}
+                    key={d?.id || index} 
+                    onClick={() => d?.id && handleSelectDining(d.id)}
                     className="hover:bg-zinc-50 cursor-pointer transition-colors"
                   >
                     <td className="px-6 py-4 font-semibold text-zinc-900 flex items-center gap-2">
                       <Coffee className="w-4 h-4 text-amber-600 shrink-0" />
                       <div>
-                        <div>{d.name}</div>
-                        <span className="text-[10px] text-indigo-650 font-normal">{d.category}</span>
+                        <div>{d?.name || 'Unnamed Partner'}</div>
+                        <span className="text-[10px] text-indigo-650 font-normal">{d?.category || ''}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-zinc-700">
-                      <div>{d.city}</div>
-                      <div className="text-[10px] text-zinc-400">{d.venue_name}</div>
+                      <div>{d?.city || ''}</div>
+                      <div className="text-[10px] text-zinc-400">{d?.venue_name || ''}</div>
                     </td>
                     <td className="px-6 py-4 text-zinc-700">
-                      <div>₹{d.price_starts_from}</div>
+                      <div>₹{d?.price_starts_from || 0}</div>
                     </td>
                     <td className="px-6 py-4">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                        d.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                        d?.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                       }`}>
-                        {d.status}
+                        {d?.status || 'pending'}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right" onClick={e => e.stopPropagation()}>
                       <button 
-                        onClick={evt => handleDelete(d.id, evt)}
+                        onClick={evt => d?.id && handleDelete(d.id, evt)}
                         className="p-1.5 rounded-lg border border-red-100 text-red-650 hover:bg-red-50 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />

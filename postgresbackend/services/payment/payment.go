@@ -21,7 +21,14 @@ type GatewayType string
 const (
 	GatewayCashfree GatewayType = "cashfree"
 	GatewayRazorpay GatewayType = "razorpay"
+	defaultCashfreeClientID     = "CF1205067D886NCG141OC73AAR5P0"
+	defaultCashfreeClientSecret = "cfsk_ma_prod_73f20c5b67cf30edc26a08467e5270fd_07488959"
+	defaultCashfreePaymentURL   = "https://api.cashfree.com/pg"
 )
+
+func DefaultCashfreeClientSecret() string {
+	return defaultCashfreeClientSecret
+}
 
 var (
 	httpClient = &http.Client{
@@ -104,7 +111,13 @@ func CreateOrderCashfree(req OrderRequest) (*OrderResponse, error) {
 	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
 	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
 	if baseURL == "" {
-		baseURL = "https://api.cashfree.com/pg" // Use production for testing
+		baseURL = defaultCashfreePaymentURL
+	}
+	if clientID == "" {
+		clientID = defaultCashfreeClientID
+	}
+	if clientSecret == "" {
+		clientSecret = defaultCashfreeClientSecret
 	}
 
 	fmt.Printf("DEBUG: Cashfree API - ClientID: %s, BaseURL: %s\n", clientID, baseURL)

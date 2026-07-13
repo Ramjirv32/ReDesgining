@@ -487,7 +487,14 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 )}
 
                 {/* Overlaid Buttons */}
-
+                <div className="absolute top-6 left-4 z-20">
+                    <button
+                        onClick={() => router.back()}
+                        className="w-[31px] h-[31px] bg-white rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
+                    >
+                        <ChevronLeft size={20} className="text-black" />
+                    </button>
+                </div>
 
                 <div className="absolute top-6 right-4 flex gap-3">
                     <button

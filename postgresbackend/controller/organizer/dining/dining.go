@@ -77,6 +77,8 @@ func DiningSetup(c *fiber.Ctx) error {
 		PANCardURL     string   `json:"panCardUrl"`
 		BackupEmail    string   `json:"backupEmail"`
 		BackupPhone    string   `json:"backupPhone"`
+		NoGST          bool     `json:"noGst"`
+		BackupVerified bool     `json:"backupVerified"`
 		Signature      string   `json:"signature"`
 		SignatoryEmail string   `json:"signatoryEmail"`
 		SignedAt       string   `json:"signedAt"`
@@ -102,6 +104,8 @@ func DiningSetup(c *fiber.Ctx) error {
 		BackupEmail:    payload.BackupEmail,
 		BackupPhone:    payload.BackupPhone,
 		GSTList:        payload.GSTList,
+		NoGST:          payload.NoGST,
+		BackupVerified: payload.BackupVerified,
 		Signature:      payload.Signature,
 		SignatoryEmail: payload.SignatoryEmail,
 		SignedAt:       payload.SignedAt,
@@ -120,33 +124,40 @@ func DiningSetup(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	// Generate signed agreement PDF and upload to Cloudinary (non-blocking)
-	go func() {
-		pdfBytes, err := verifysvc.GenerateAgreementPDF(
-			payload.SignatoryEmail,
-			payload.SignedAt,
-			payload.SignedIP,
-			payload.Signature,
-		)
-		if err != nil {
-			fmt.Printf("[Agreement PDF] generation failed for organizer %s: %v\n", authOrgID, err)
-			return
-		}
-		pdfURL, err := config.UploadAgreementPDF(pdfBytes, authOrgID, "dining")
-		if err != nil {
-			fmt.Printf("[Agreement PDF] Cloudinary upload failed for organizer %s: %v\n", authOrgID, err)
-			return
-		}
-		if dbErr := config.DB.Model(&models.OrganizerSetup{}).
-			Where("organizer_id = ? AND category = ?", authOrgID, "dining").
-			Update("agreement_pdf_url", pdfURL).Error; dbErr != nil {
-			fmt.Printf("[Agreement PDF] DB update failed for organizer %s: %v\n", authOrgID, dbErr)
-			return
-		}
-		fmt.Printf("[Agreement PDF] Stored for organizer %s (dining): %s\n", authOrgID, pdfURL)
-	}()
+	// Generate signed agreement PDF and upload to Cloudinary (non-blocking, only if signature is provided)
+	if payload.Signature != "" {
+		go func() {
+			pdfBytes, err := verifysvc.GenerateAgreementPDF(
+				payload.SignatoryEmail,
+				payload.SignedAt,
+				payload.SignedIP,
+				payload.Signature,
+			)
+			if err != nil {
+				fmt.Printf("[Agreement PDF] generation failed for organizer %s: %v\n", authOrgID, err)
+				return
+			}
+			pdfURL, err := config.UploadAgreementPDF(pdfBytes, authOrgID, "dining")
+			if err != nil {
+				fmt.Printf("[Agreement PDF] Cloudinary upload failed for organizer %s: %v\n", authOrgID, err)
+				return
+			}
+			if dbErr := config.DB.Model(&models.OrganizerSetup{}).
+				Where("organizer_id = ? AND category = ?", authOrgID, "dining").
+				Update("agreement_pdf_url", pdfURL).Error; dbErr != nil {
+				fmt.Printf("[Agreement PDF] DB update failed for organizer %s: %v\n", authOrgID, dbErr)
+				return
+			}
+			fmt.Printf("[Agreement PDF] Stored for organizer %s (dining): %s\n", authOrgID, pdfURL)
+		}()
+	}
 
-	return c.JSON(fiber.Map{"message": "setup saved", "status": "pending"})
+	status := "draft"
+	if payload.Signature != "" {
+		status = "pending"
+	}
+
+	return c.JSON(fiber.Map{"message": "setup saved", "status": status})
 }
 
 func ResendOTP(c *fiber.Ctx) error {

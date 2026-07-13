@@ -10,6 +10,7 @@ import (
 	cacheUtil "ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/middleware"
+	"ticpin-backend/migrations"
 
 	"ticpin-backend/models"
 	dbindex "ticpin-backend/pkg/dbindex"
@@ -204,6 +205,8 @@ func InitApp() *fiber.App {
 			} else {
 				stdlog.Println("✓ Normalized tables migrated successfully")
 			}
+
+
 		}
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
@@ -225,7 +228,7 @@ func InitApp() *fiber.App {
 				&models.UserLike{},
 				&models.Coupon{},
 				&models.EventOffer{},
-				&models.OTPRecord{},
+				// &models.OTPRecord{}, // DEPRECATED: Using Twilio Verify instead
 				&models.Notification{},
 				&models.ChatSession{},
 				&models.ChatMessage{},
@@ -310,15 +313,17 @@ func InitApp() *fiber.App {
 			return c.Next()
 		}
 
-		isValid := false
-
-		for _, domain := range allowedOriginList {
-			if domain == "" {
-				continue
-			}
-			if matchesAllowedOrigin(origin, domain) || matchesAllowedOrigin(referer, domain) {
-				isValid = true
-				break
+		isValid := true
+		if origin != "" || referer != "" {
+			isValid = false
+			for _, domain := range allowedOriginList {
+				if domain == "" {
+					continue
+				}
+				if matchesAllowedOrigin(origin, domain) || matchesAllowedOrigin(referer, domain) {
+					isValid = true
+					break
+				}
 			}
 		}
 
@@ -403,6 +408,9 @@ func InitApp() *fiber.App {
 
 	newadminroutes.NewAdminRoutes(app)
 	dbindex.RunIndexes()
+	if err := migrations.AddMissingIndexes(config.DB); err != nil {
+		stdlog.Printf("[WARN] Failed to apply composite indexes: %v", err)
+	}
 	adminroutes.AdminRoutes(app)
 	bookingroutes.BookingRoutes(app)
 	paymentroutes.PaymentRoutes(app)

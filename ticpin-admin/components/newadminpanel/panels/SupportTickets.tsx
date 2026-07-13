@@ -376,55 +376,55 @@ export default function SupportTicketsPanel() {
                 ) : (
                   sessions.map((session, index) => {
                     const sNo = (page - 1) * 10 + index + 1;
-                    const hasUnread = (session.unreadCount ?? 0) > 0;
+                    const hasUnread = (session?.unreadCount ?? 0) > 0;
                     return (
-                      <tr key={session.id} className={`hover:bg-[#fafcfd] transition-colors ${hasUnread ? 'bg-[#f4f7f9]/60' : ''}`}>
+                      <tr key={session?.id || index} className={`hover:bg-[#fafcfd] transition-colors ${hasUnread ? 'bg-[#f4f7f9]/60' : ''}`}>
                         <td className="px-4 py-4 text-[#24404d] text-center font-medium">{sNo}</td>
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-2">
-                            {session.userType === 'organizer' ? (
+                            {session?.userType === 'organizer' ? (
                               <span title="Organizer Account"><Building className="w-4 h-4 text-sky-600 shrink-0" /></span>
                             ) : (
                               <span title="User Customer"><User className="w-4 h-4 text-emerald-600 shrink-0" /></span>
                             )}
                             <div>
                               <div className="font-bold text-[#1f3644] flex items-center gap-1.5">
-                                {session.userName || 'Customer Support Request'}
+                                {session?.userName || 'Customer Support Request'}
                                 {hasUnread && (
                                   <span className="bg-rose-500 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-full">
                                     {session.unreadCount} new
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#718794] mt-0.5">{session.userEmail}</div>
+                              <div className="text-[11px] text-[#718794] mt-0.5">{session?.userEmail || ''}</div>
                             </div>
                           </div>
                         </td>
                         <td className="px-4 py-4 uppercase text-[11px] font-bold tracking-wider text-[#455d69]">
-                          {session.category}
+                          {session?.category || 'general'}
                         </td>
                         <td className="px-4 py-4 text-[#455d69] max-w-xs truncate font-medium">
-                          {session.lastMessage || <span className="italic text-slate-400">No message sent</span>}
+                          {session?.lastMessage || <span className="italic text-slate-400">No message sent</span>}
                         </td>
                         <td className="px-4 py-4 text-xs text-[#506774] font-medium">
-                          {formatDateTime(session.updatedAt || session.createdAt)}
+                          {formatDateTime(session?.updatedAt || session?.createdAt)}
                         </td>
                         <td className="px-4 py-4 text-center">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-sm text-[10px] font-extrabold uppercase tracking-wide border ${
-                            session.status === 'pending'
+                            session?.status === 'pending'
                               ? 'bg-amber-50 text-amber-700 border-amber-250'
-                              : session.status === 'active'
+                              : session?.status === 'active'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-250'
                               : 'bg-slate-50 text-slate-600 border-slate-200'
                           }`}>
-                            {session.status}
+                            {session?.status || 'closed'}
                           </span>
                         </td>
                         <td className="px-4 py-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            {session.status === 'pending' && (
+                            {session?.status === 'pending' && (
                               <button
-                                onClick={() => handleAcceptSession(session.sessionId)}
+                                onClick={() => session?.sessionId && handleAcceptSession(session.sessionId)}
                                 className="inline-flex h-8 items-center justify-center rounded-sm bg-emerald-600 px-3.5 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-sm"
                               >
                                 Accept Ticket
@@ -437,9 +437,9 @@ export default function SupportTicketsPanel() {
                               <MessageSquare className="w-3.5 h-3.5" />
                               Chat & Reply
                             </button>
-                            {session.status !== 'closed' && (
+                            {session?.status && session.status !== 'closed' && (
                               <button
-                                onClick={() => handleEndSession(session.sessionId)}
+                                onClick={() => session?.sessionId && handleEndSession(session.sessionId)}
                                 className="inline-flex h-8 items-center justify-center rounded-sm border border-rose-200 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 transition"
                                 title="Close & Resolve Session"
                               >
@@ -541,30 +541,30 @@ export default function SupportTicketsPanel() {
                   <span className="text-xs font-semibold">No messages in this correspondence.</span>
                 </div>
               ) : (
-                messages.map((m) => {
-                  const isAdmin = m.sender === 'admin';
-                  const isSystem = m.sender === 'system';
+                messages.map((m, index) => {
+                  const isAdmin = m?.sender === 'admin';
+                  const isSystem = m?.sender === 'system';
 
                   if (isSystem) {
                     return (
-                      <div key={m.id} className="flex justify-center my-2">
+                      <div key={m?.id || index} className="flex justify-center my-2">
                         <div className="bg-[#f0f4f7] border border-[#d3dde4] text-[#455d69] text-[11px] px-3.5 py-1.5 rounded-md text-center max-w-[85%] font-medium">
-                          {m.message}
+                          {m?.message || ''}
                         </div>
                       </div>
                     );
                   }
 
                   return (
-                    <div key={m.id} className={`flex ${isAdmin ? 'justify-end' : 'justify-start'}`}>
+                    <div key={m?.id || index} className={`flex ${isAdmin ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[75%] rounded-md px-3.5 py-2 text-xs shadow-sm flex flex-col gap-1 ${
                         isAdmin 
                           ? 'bg-[#264755] text-white rounded-tr-none' 
                           : 'bg-white border border-[#d3dde4] text-[#1f3644] rounded-tl-none'
                       }`}>
-                        <p className="leading-relaxed whitespace-pre-wrap font-medium">{m.message}</p>
+                        <p className="leading-relaxed whitespace-pre-wrap font-medium">{m?.message || ''}</p>
                         <span className={`text-[9px] self-end mt-0.5 ${isAdmin ? 'text-slate-300' : 'text-slate-400'}`}>
-                          {new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                          {m?.createdAt ? new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—'}
                         </span>
                       </div>
                     </div>

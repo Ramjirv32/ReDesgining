@@ -16,8 +16,8 @@ var indexDefs = []struct {
 	sql  string
 }{
 	// ── organizers ──────────────────────────────────────────────────────────
-	{"idx_organizers_email", "CREATE INDEX IF NOT EXISTS idx_organizers_email ON organizers(email)"},
-	{"idx_organizers_phone", "CREATE INDEX IF NOT EXISTS idx_organizers_phone ON organizers(phone)"},
+	{"idx_organizers_email", "CREATE UNIQUE INDEX IF NOT EXISTS idx_organizers_email ON organizers(email) WHERE email != ''"},
+	{"idx_organizers_phone", "CREATE UNIQUE INDEX IF NOT EXISTS idx_organizers_phone ON organizers(phone) WHERE phone != ''"},
 	{"idx_organizers_role", "CREATE INDEX IF NOT EXISTS idx_organizers_role ON organizers(role)"},
 	{"idx_organizers_created_at", "CREATE INDEX IF NOT EXISTS idx_organizers_created_at ON organizers(created_at DESC)"},
 	{"idx_organizers_is_verified", "CREATE INDEX IF NOT EXISTS idx_organizers_is_verified ON organizers(is_verified)"},
@@ -49,7 +49,6 @@ var indexDefs = []struct {
 
 	// ── profiles ─────────────────────────────────────────────────────────────
 	{"idx_profiles_user_id", "CREATE INDEX IF NOT EXISTS idx_profiles_user_id ON profiles(user_id)"},
-	{"idx_profiles_email", "CREATE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email)"},
 
 	// ── bookings ─────────────────────────────────────────────────────────────
 	{"idx_bookings_user_id", "CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON bookings(user_id)"},

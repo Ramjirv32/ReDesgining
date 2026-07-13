@@ -401,11 +401,10 @@ export default function OrganizerOverview() {
     document.body.removeChild(link);
   };
 
-  const handleLogout = () => {
-    import('@/lib/auth/organizer').then(({ clearOrganizerSession }) => {
-      clearOrganizerSession();
-      router.push('/list-your-play/Login');
-    });
+  const handleLogout = async () => {
+    const { clearOrganizerSession } = await import('@/lib/auth/organizer');
+    await clearOrganizerSession();
+    router.replace('/list-your-play/Login');
   };
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);

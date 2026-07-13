@@ -6,6 +6,7 @@ import SetupSidebar from '@/app/list-your-events/list-your-Setups/SetupSidebar';
 import { ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { organizerApi } from '@/lib/api/organizer';
+import { eventsApi } from '@/lib/api/events';
 import { toast } from '@/components/ui/Toast';
 
 const STORAGE_KEY = 'setup_events';
@@ -39,8 +40,11 @@ export default function GstSelectionPage() {
                             bankName: setup.bankName ?? '',
                             accountHolder: setup.accountHolder ?? '',
                             gstNumber: setup.gstNumber ?? '',
+                            gstList: setup.gstList ?? [],
+                            noGst: setup.noGst ?? false,
                             backupEmail: setup.backupEmail ?? '',
                             backupPhone: setup.backupPhone ?? '',
+                            backupVerified: setup.backupVerified ?? false,
                         };
                         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
                     } else {
@@ -81,7 +85,7 @@ export default function GstSelectionPage() {
 
             if (saved.pan) {
                 setLoading(true);
-                organizerApi.fetchGST(saved.pan)
+                organizerApi.fetchGST(saved.pan, 'events')
                     .then(res => {
                         if (res.status === 'SUCCESS' && res.data.gstin_list) {
                             const list = res.data.gstin_list;
@@ -133,7 +137,7 @@ export default function GstSelectionPage() {
         });
     };
 
-    const handleContinue = () => {
+    const handleContinue = async () => {
         if (selectedGsts.length === 0 && !noGst) {
             toast.error('Please select at least one GSTIN or check "I don\'t have GST"');
             return;
@@ -142,12 +146,37 @@ export default function GstSelectionPage() {
         let finalGsts = noGst ? [] : [...selectedGsts];
 
         const existing = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}');
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+        const updated = {
             ...existing,
             gstList: finalGsts,
             gstNumber: finalGsts[0] || '', // Fallback for backward compatibility
             noGst: noGst
-        }));
+        };
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+        try {
+            await eventsApi.setup({
+                organizerId: '',
+                orgType: updated.orgType || 'individual',
+                phone: updated.phone || '',
+                pan: updated.pan || '',
+                panName: updated.panName || '',
+                panCardUrl: updated.panCardUrl || '',
+                bankAccountNo: updated.bankAccountNo || '',
+                bankIfsc: updated.bankIfsc || '',
+                bankName: updated.bankName || '',
+                accountHolder: updated.accountHolder || '',
+                gstNumber: updated.gstNumber || '',
+                gstList: updated.gstList || [],
+                noGst: updated.noGst || false,
+                backupEmail: updated.backupEmail || '',
+                backupPhone: updated.backupPhone || '',
+                backupVerified: updated.backupVerified || false,
+            });
+        } catch (err) {
+            console.error('Save intermediate GST setup failed:', err);
+        }
+
         router.push('/list-your-events/setup/bank');
     };
 

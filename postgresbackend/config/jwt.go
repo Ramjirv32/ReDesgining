@@ -88,16 +88,10 @@ type SessionInfo struct {
 }
 
 func AdminAccessCookieName() string {
-	if IsProduction() {
-		return "__Host-ticpin-admin-access"
-	}
 	return "ticpin_admin_access"
 }
 
 func AdminSessionCookieName() string {
-	if IsProduction() {
-		return "__Host-ticpin-admin-session"
-	}
 	return "ticpin_admin_session"
 }
 
@@ -135,13 +129,25 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		categoryStatus = map[string]string{}
 	}
 
+	// FIX: Add Domain attribute for multi-subdomain support (events.ticpin.in, play.ticpin.in, etc)
+	domain := CookieDomain()
+
+	// CRITICAL FIX: SameSite must be set based on environment
+	// On production (HTTPS): SameSite=None; Secure=true (for cross-subdomain)
+	// On localhost (HTTP): SameSite=Lax; Secure=false (HTTP only)
+	sameSite := "Lax"
+	if IsProduction() {
+		sameSite = "None"
+	}
+
 	c.Cookie(&fiber.Cookie{
 		Name:     "ticpin_token",
 		Value:    token,
 		HTTPOnly: true,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   7 * 24 * 60 * 60,
 	})
 
@@ -159,8 +165,9 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		Value:    encoded,
 		HTTPOnly: false,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   7 * 24 * 60 * 60,
 	})
 
@@ -169,17 +176,76 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		Value:    "organizer",
 		HTTPOnly: false,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   7 * 24 * 60 * 60,
 	})
 	return nil
 }
 
 func ClearAuthCookies(c *fiber.Ctx) {
-	c.Cookie(&fiber.Cookie{Name: "ticpin_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "ticpin_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
+	// FIX: Add Domain attribute for multi-subdomain support
+	domain := CookieDomain()
+	expiredAt := time.Unix(0, 0)
+
+	sameSite := "Lax"
+	if IsProduction() {
+		sameSite = "None"
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "ticpin_token",
+		Value:    "",
+		HTTPOnly: true,
+		Secure:   IsProduction(),
+		SameSite: sameSite,
+		Path:     "/",
+		Domain:   domain,
+		MaxAge:   -1,
+		Expires:  expiredAt,
+	})
+	c.Cookie(&fiber.Cookie{
+		Name:     "ticpin_session",
+		Value:    "",
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: sameSite,
+		Path:     "/",
+		Domain:   domain,
+		MaxAge:   -1,
+		Expires:  expiredAt,
+	})
+	c.Cookie(&fiber.Cookie{
+		Name:     "active_role",
+		Value:    "",
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: sameSite,
+		Path:     "/",
+		Domain:   domain,
+		MaxAge:   -1,
+		Expires:  expiredAt,
+	})
+}
+
+/**
+ * Get cookiedomain. On localhost (dev), must be empty. On production, use .ticpin.in
+ * 
+ * LOCALHOST FIX: Next.js proxy at localhost:3000 proxies to backend at localhost:9000.
+ * The backend response Set-Cookie header should NOT include Domain for localhost to work!
+ */
+func CookieDomain() string {
+	env := Cfg.Env
+	if env == "development" || env == "staging" {
+		// For localhost development: NO domain
+		// Cookies will be tied to the exact hostname (localhost)
+		// This works because the Next.js proxy makes requests from localhost:3000 → localhost:3000
+		return ""
+	}
+	
+	// For production: .ticpin.in (works across all subdomains)
+	return ".ticpin.in"
 }
 
 func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categoryStatus map[string]string) error {
@@ -191,6 +257,9 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		categoryStatus = map[string]string{}
 	}
 
+	// FIX: Add Domain attribute for multi-subdomain support
+	domain := CookieDomain()
+
 	c.Cookie(&fiber.Cookie{
 		Name:     AdminAccessCookieName(),
 		Value:    token,
@@ -198,6 +267,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		Secure:   IsProduction(),
 		SameSite: "Strict",
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   12 * 60 * 60,
 	})
 
@@ -217,6 +287,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		Secure:   IsProduction(),
 		SameSite: "Strict",
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   12 * 60 * 60,
 	})
 
@@ -224,8 +295,11 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 }
 
 func ClearNewAdminAuthCookies(c *fiber.Ctx) {
-	c.Cookie(&fiber.Cookie{Name: AdminAccessCookieName(), Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Strict", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: AdminSessionCookieName(), Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Strict", Path: "/"})
+	// FIX: Add Domain attribute for multi-subdomain support
+	domain := CookieDomain()
+	
+	c.Cookie(&fiber.Cookie{Name: AdminAccessCookieName(), Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Strict", Path: "/", Domain: domain})
+	c.Cookie(&fiber.Cookie{Name: AdminSessionCookieName(), Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Strict", Path: "/", Domain: domain})
 }
 
 type UserClaims struct {
@@ -259,13 +333,22 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 		return err
 	}
 
+	// FIX: Add Domain attribute for multi-subdomain support
+	domain := CookieDomain()
+
+	sameSite := "Lax"
+	if IsProduction() {
+		sameSite = "None"
+	}
+
 	c.Cookie(&fiber.Cookie{
 		Name:     "ticpin_user_token",
 		Value:    token,
 		HTTPOnly: true,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 
@@ -281,8 +364,9 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 		Value:    encoded,
 		HTTPOnly: false,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 
@@ -291,17 +375,26 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 		Value:    "user",
 		HTTPOnly: false,
 		Secure:   IsProduction(),
-		SameSite: "Lax",
+		SameSite: sameSite,
 		Path:     "/",
+		Domain:   domain,
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 	return nil
 }
 
 func ClearUserAuthCookies(c *fiber.Ctx) {
-	c.Cookie(&fiber.Cookie{Name: "ticpin_user_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
-	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Lax", Path: "/"})
+	// FIX: Add Domain attribute for multi-subdomain support
+	domain := CookieDomain()
+	
+	sameSite := "Lax"
+	if IsProduction() {
+		sameSite = "None"
+	}
+
+	c.Cookie(&fiber.Cookie{Name: "ticpin_user_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
+	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
+	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 }
 
 func GetAdminEmail() string {

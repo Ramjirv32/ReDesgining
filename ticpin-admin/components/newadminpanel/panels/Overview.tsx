@@ -48,7 +48,7 @@ export default function OverviewPanel() {
   ]);
 
   const toggleTask = (id: number) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    setTasks((tasks || []).map(t => t && t.id === id ? { ...t, completed: !t.completed } : t).filter(Boolean) as any);
   };
 
   return (
@@ -297,26 +297,26 @@ export default function OverviewPanel() {
               Today's Administrative Tasks
             </h3>
             <div className="space-y-3">
-              {tasks.map(t => (
-                <div key={t.id} className="flex items-start gap-2.5">
+              {(tasks || []).map((t, idx) => t ? (
+                <div key={t.id || idx} className="flex items-start gap-2.5">
                   <input 
                     type="checkbox" 
-                    checked={t.completed} 
+                    checked={!!t.completed} 
                     onChange={() => toggleTask(t.id)}
                     className="w-4 h-4 rounded text-sky-600 mt-0.5 cursor-pointer focus:ring-sky-500 border-zinc-300"
                   />
                   <div className="flex-1 min-w-0">
                     <span className={`text-xs block leading-snug font-medium cursor-pointer ${t.completed ? 'line-through text-zinc-400' : 'text-slate-800'}`}>
-                      {t.text}
+                      {t.text || ''}
                     </span>
                     <span className={`inline-block px-1.5 py-0.2 mt-1 rounded text-[8px] font-bold uppercase ${
                       t.badge === 'Critical' ? 'bg-red-100 text-red-700' : t.badge === 'High' ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-650'
                     }`}>
-                      {t.badge}
+                      {t.badge || 'Normal'}
                     </span>
                   </div>
                 </div>
-              ))}
+              ) : null)}
             </div>
           </div>
         </div>

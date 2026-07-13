@@ -8,36 +8,68 @@ import { getOrganizerSession } from '@/lib/auth/organizer';
 export default function ListYourEventsPage() {
     const router = useRouter();
     const [hasCheckedSession, setHasCheckedSession] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        setHasCheckedSession(true);
+        // CRITICAL FIX: Add delay to allow cookies to persist from redirect
+        // Browser needs time to process Set-Cookie headers before checking
+        const timer = setTimeout(() => {
+            setHasCheckedSession(true);
+            setIsLoading(false);
+        }, 300); // 300ms for cookie persistence
+        
+        return () => clearTimeout(timer);
     }, []);
 
     useEffect(() => {
         if (!hasCheckedSession) return;
 
         const session = getOrganizerSession();
+        console.log('[ListYourEvents] Session check:', { session, hasCheckedSession });
+        
         if (session) {
-            if (session.categoryStatus?.events) {
+            const status = session.categoryStatus?.events;
+            console.log('[ListYourEvents] Redirecting based on status:', status);
+            
+            if (status === 'approved' || status === 'pending' || status === 'rejected') {
+                console.log('[ListYourEvents] Redirecting to home');
                 router.replace('/');
             } else {
+                console.log('[ListYourEvents] Redirecting to setup');
                 router.replace('/list-your-events/setup');
             }
+        } else {
+            console.log('[ListYourEvents] No session found, staying on page');
         }
+        // If no session, stay on page and let user click "Start journey" button
+        // This prevents redirect loops
     }, [hasCheckedSession, router]);
 
     const handleStart = () => {
         const session = getOrganizerSession();
         if (session) {
-            if (session.categoryStatus?.events) {
+            const status = session.categoryStatus?.events;
+            if (status === 'approved' || status === 'pending' || status === 'rejected') {
                 router.push('/');
             } else {
                 router.push('/list-your-events/setup');
             }
         } else {
+            // User not logged in, go to login page
             router.push('/list-your-events/Login');
         }
     };
+
+    if (isLoading) {
+        return (
+            <div className="overflow-hidden flex flex-col font-[family-name:var(--font-anek-latin)] h-[calc(100vh-80px)] bg-gradient-to-b from-[#F3EFFF] via-white to-white items-center justify-center">
+                <div className="text-center">
+                    <div className="h-12 w-12 border-4 border-gray-200 border-t-black rounded-full animate-spin mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading...</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div

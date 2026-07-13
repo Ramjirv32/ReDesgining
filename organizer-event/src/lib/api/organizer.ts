@@ -21,6 +21,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   // Check if response is ok BEFORE parsing JSON
   if (!res.ok) {
+    if (res.status === 401) {
+      if (typeof window !== 'undefined') {
+        const { clearOrganizerSession } = await import('@/lib/auth/organizer');
+        await clearOrganizerSession();
+        window.location.replace('/list-your-events/Login');
+      }
+    }
     try {
       const errorData = await res.json();
       throw new Error(errorData.error ?? `HTTP ${res.status}: ${res.statusText}`);
@@ -64,6 +71,9 @@ export interface ExistingSetup {
   panVerified?: boolean;
   verifiedName?: string;
   orgType?: string;
+  gstList?: string[];
+  noGst?: boolean;
+  backupVerified?: boolean;
 }
 
 export interface GPS {
@@ -159,15 +169,19 @@ export const organizerApi = {
   },
 
   /** POST /api/organizer/verification/verify-pan — verifies PAN card details */
-  verifyPAN: (pan: string, name: string) =>
+  verifyPAN: (pan: string, name: string, category?: string) =>
     request<{ status: string; message: string; data: any }>('/organizer/verification/verify-pan', {
       method: 'POST',
-      body: JSON.stringify({ pan, name }),
+      body: JSON.stringify({ pan, name, category }),
     }),
 
   /** GET /api/organizer/verification/fetch-gst — fetches associated GSTINs for a PAN */
-  fetchGST: (pan: string) =>
-    request<{ status: string; data: { gstin_list: any[] } }>(`/organizer/verification/fetch-gst?pan=${pan}`),
+  fetchGST: (pan: string, category?: string) =>
+    request<{ status: string; data: { gstin_list: any[] } }>(
+      category 
+        ? `/organizer/verification/fetch-gst?pan=${pan}&category=${category}`
+        : `/organizer/verification/fetch-gst?pan=${pan}`
+    ),
 
   /** POST /api/organizer/send-backup-otp — sends OTP to the backup contact */
   sendBackupOTP: (organizerId: string, identifier: string, category: string) =>

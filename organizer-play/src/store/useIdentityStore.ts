@@ -30,7 +30,7 @@ interface IdentityState {
     loginUser: (session: UserSession) => void;
     loginOrganizer: (session: OrganizerSession) => void;
     logoutUser: () => void;
-    logoutOrganizer: () => void;
+    logoutOrganizer: () => Promise<void>;
     switchRole: (role: 'user' | 'organizer') => Promise<void>;
     startSessionMonitor: () => void; // BUG FIX #3: Monitor session expiration
 }
@@ -87,8 +87,8 @@ export const useIdentityStore = create<IdentityState>()(
         set({ userSession: null, rememberedEmail: '' });
     },
 
-    logoutOrganizer: () => {
-        clearOrganizerSession();
+    logoutOrganizer: async () => {
+        await clearOrganizerSession();
         set({ organizerSession: null, rememberedEmail: '' });
     },
 
@@ -155,7 +155,7 @@ export const useIdentityStore = create<IdentityState>()(
                 const hasCookie = document.cookie.includes('ticpin_session_info');
                 if (!hasCookie) {
                     console.warn('[Auth] Organizer session expired (cookie missing)');
-                    clearOrganizerSession();
+                    void clearOrganizerSession();
                     set({ organizerSession: null, activeRole: 'guest' });
                     return;
                 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
 func RazorpayWebhook(c *fiber.Ctx) error {
@@ -170,17 +171,28 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			var booking models.Booking
 			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).
-						Where("status <> ?", "booked").
-						Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
-					if result.Error == nil && result.RowsAffected > 0 {
+					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+						result := tx.Model(&booking).
+							Where("status <> ?", "booked").
+							Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
+						if result.Error != nil {
+							return result.Error
+						}
+						if result.RowsAffected > 0 {
+							// Update reservation status to CONFIRMED
+							tx.Model(&models.EventReservation{}).
+								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", booking.EventID, booking.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
+								Order("created_at desc").Limit(1).
+								Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"})
+						}
+						return nil
+					})
+					if txErr == nil {
 						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
 						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 						go func() {
 							bookingservice.SendConfirmationEmail(orderID, "events")
 						}()
-					}
-					if result.Error == nil {
 						processedSuccessfully = true
 					}
 				} else {

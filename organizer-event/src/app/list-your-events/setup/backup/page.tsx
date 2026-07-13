@@ -5,6 +5,7 @@ import SetupSidebar from '@/app/list-your-events/list-your-Setups/SetupSidebar';
 import { ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { organizerApi } from '@/lib/api/organizer';
+import { eventsApi } from '@/lib/api/events';
 import { getOrganizerSession } from '@/lib/auth/organizer';
 import { toast } from '@/components/ui/Toast';
 
@@ -22,24 +23,62 @@ export default function BackupContactPage() {
     const [loginType, setLoginType] = useState<'email' | 'mobile'>('email');
 
     React.useEffect(() => {
-        const session = getOrganizerSession();
-        if (session?.email) {
-            setLoginType(session.email.includes('@') ? 'email' : 'mobile');
-        }
-
-        const saved = JSON.parse(sessionStorage.getItem('setup_events') ?? '{}');
-        const backupVal = session?.email.includes('@') ? saved.backupPhone : saved.backupEmail;
-
-        if (backupVal) {
-            setIdentifier(backupVal);
-            if (saved.prefilled) setPrefilled(true);
-            // Check if backup contact was already verified
-            if (saved.backupVerified) {
-                setShowOtp(false);
-                setOtp(['', '', '', '', '', '']);
+        const loadInitial = async () => {
+            const session = getOrganizerSession();
+            if (session?.email) {
+                setLoginType(session.email.includes('@') ? 'email' : 'mobile');
             }
-        }
-    }, []);
+
+            let saved = JSON.parse(sessionStorage.getItem('setup_events') ?? '{}');
+
+            if (!saved.pan && !saved.prefilled) {
+                try {
+                    const setup = await organizerApi.getExistingSetup('events');
+                    if (setup && setup.pan) {
+                        saved = {
+                            prefilled: true,
+                            orgType: setup.orgType || 'individual',
+                            pan: setup.pan,
+                            panName: setup.panName ?? '',
+                            panCardUrl: setup.panCardUrl ?? '',
+                            panFileName: '(pre-filled)',
+                            bankAccountNo: setup.bankAccountNo ?? '',
+                            bankIfsc: setup.bankIfsc ?? '',
+                            bankName: setup.bankName ?? '',
+                            accountHolder: setup.accountHolder ?? '',
+                            gstNumber: setup.gstNumber ?? '',
+                            gstList: setup.gstList ?? [],
+                            noGst: setup.noGst ?? false,
+                            backupEmail: setup.backupEmail ?? '',
+                            backupPhone: setup.backupPhone ?? '',
+                            backupVerified: setup.backupVerified ?? false,
+                        };
+                        sessionStorage.setItem('setup_events', JSON.stringify(saved));
+                    } else {
+                        router.replace('/list-your-events/setup');
+                        return;
+                    }
+                } catch (e) {
+                    router.replace('/list-your-events/setup');
+                    return;
+                }
+            }
+
+            const backupVal = session?.email.includes('@') ? saved.backupPhone : saved.backupEmail;
+
+            if (backupVal) {
+                setIdentifier(backupVal);
+                if (saved.prefilled) setPrefilled(true);
+                // Check if backup contact was already verified
+                if (saved.backupVerified) {
+                    setShowOtp(false);
+                    setOtp(['', '', '', '', '', '']);
+                }
+            }
+        };
+
+        loadInitial();
+    }, [router]);
 
     // Check if current contact is already verified
     const saved = JSON.parse(sessionStorage.getItem('setup_events') ?? '{}');
@@ -156,6 +195,29 @@ export default function BackupContactPage() {
                 updateObj.backupEmail = identifier;
             }
             sessionStorage.setItem('setup_events', JSON.stringify(updateObj));
+
+            try {
+                await eventsApi.setup({
+                    organizerId: '',
+                    orgType: updateObj.orgType || 'individual',
+                    phone: updateObj.phone || '',
+                    pan: updateObj.pan || '',
+                    panName: updateObj.panName || '',
+                    panCardUrl: updateObj.panCardUrl || '',
+                    bankAccountNo: updateObj.bankAccountNo || '',
+                    bankIfsc: updateObj.bankIfsc || '',
+                    bankName: updateObj.bankName || '',
+                    accountHolder: updateObj.accountHolder || '',
+                    gstNumber: updateObj.gstNumber || '',
+                    gstList: updateObj.gstList || [],
+                    noGst: updateObj.noGst || false,
+                    backupEmail: updateObj.backupEmail || '',
+                    backupPhone: updateObj.backupPhone || '',
+                    backupVerified: updateObj.backupVerified || false,
+                });
+            } catch (saveErr) {
+                console.error('Failed to save backup contact to database setup:', saveErr);
+            }
 
             toast.success(`Backup ${loginType === 'email' ? 'phone' : 'email'} verified successfully!`);
             setTimeout(() => router.push('/list-your-events/setup/agreement'), 800);

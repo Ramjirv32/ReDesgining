@@ -1,6 +1,7 @@
 package dining
 
 import (
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	cacheUtil "ticpin-backend/services/newadmin/cache"
@@ -11,10 +12,47 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	maxSearchLength = 255
+	maxLimitValue   = 1000
+)
+
+// validateAndSanitizeSearch validates search input length and sanitizes it
+func validateAndSanitizeSearch(search string) (string, error) {
+	if len(search) > maxSearchLength {
+		return "", fiber.NewError(400, "search string too long (max 255 chars)")
+	}
+	return strings.TrimSpace(search), nil
+}
+
+// validateLimit ensures limit is within acceptable bounds
+func validateLimit(limit int) int {
+	if limit < 1 {
+		limit = 20
+	}
+	if limit > maxLimitValue {
+		limit = maxLimitValue
+	}
+	return limit
+}
+
 func ListDinings(c *fiber.Ctx) error {
 	page := c.QueryInt("page", 1)
-	limit := c.QueryInt("limit", 20)
-	search := c.Query("search")
+	limit := validateLimit(c.QueryInt("limit", 20))
+	search := c.Query("search", "")
+	
+	// Validate and sanitize search input
+	var err error
+	if search != "" {
+		search, err = validateAndSanitizeSearch(search)
+		if err != nil {
+			return err
+		}
+	}
+	
+	if page < 1 {
+		page = 1
+	}
 	offset := (page - 1) * limit
 
 	var dinings []models.Dining
@@ -22,7 +60,8 @@ func ListDinings(c *fiber.Ctx) error {
 
 	db := config.DB.Model(&models.Dining{})
 	if search != "" {
-		db = db.Where("name ILIKE ? OR venue_name ILIKE ?", "%"+search+"%", "%"+search+"%")
+		likePattern := "%" + search + "%"
+		db = db.Where("LOWER(name) ILIKE ? OR LOWER(venue_name) ILIKE ?", likePattern, likePattern)
 	}
 
 	// Bug fix #1: clone the query before Count so LIMIT/OFFSET don't bleed in

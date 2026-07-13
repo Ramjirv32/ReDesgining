@@ -58,7 +58,8 @@ export default function ReceiptVerificationPanel() {
     setError(null);
     try {
       const res = await newAdminApi.getReceiptVerificationItems(category);
-      const unique = res.filter((item, i, self) => self.findIndex(t => t.id === item.id) === i);
+      const safeRes = Array.isArray(res) ? res : [];
+      const unique = safeRes.filter((item, i, self) => self.findIndex(t => t.id === item.id) === i);
       setItems(unique);
       if (unique.length > 0) setSelectedItemId(unique[0].id);
     } catch (err: any) {
@@ -77,7 +78,7 @@ export default function ReceiptVerificationPanel() {
     setError(null);
     try {
       const res = await newAdminApi.getReceiptVerificationBookings(category, selectedItemId);
-      setBookings(res || []);
+      setBookings(Array.isArray(res) ? res : []);
     } catch (err: any) {
       setError(err.message || 'Failed to load bookings');
     } finally {
@@ -102,19 +103,22 @@ export default function ReceiptVerificationPanel() {
     }
   };
 
+  const safeBookings = Array.isArray(bookings) ? bookings : [];
+
   const uniqueStates = useMemo(() =>
-    Array.from(new Set(bookings.map(b => b.organizer_state).filter(Boolean))),
-    [bookings]
+    Array.from(new Set((safeBookings || []).map(b => b?.organizer_state).filter(Boolean))),
+    [safeBookings]
   );
 
   const filteredBookings = useMemo(() => {
-    return bookings.filter(b => {
+    return (safeBookings || []).filter(b => {
+      if (!b) return false;
       const q = searchQuery.toLowerCase();
       const matchSearch = !q ||
-        b.booking_id?.toLowerCase().includes(q) ||
-        b.user_name?.toLowerCase().includes(q) ||
-        b.user_email?.toLowerCase().includes(q) ||
-        b.user_phone?.toLowerCase().includes(q);
+        (b.booking_id || '').toLowerCase().includes(q) ||
+        (b.user_name || '').toLowerCase().includes(q) ||
+        (b.user_email || '').toLowerCase().includes(q) ||
+        (b.user_phone || '').toLowerCase().includes(q);
       const isApproved = b.receipt_verification_status === 'approved';
       const matchStatus = statusFilter === 'all' ||
         (statusFilter === 'approved' && isApproved) ||
@@ -122,20 +126,20 @@ export default function ReceiptVerificationPanel() {
       const matchState = stateFilter === 'all' || b.organizer_state === stateFilter;
       return matchSearch && matchStatus && matchState;
     }).slice(0, limitFilter);
-  }, [bookings, searchQuery, statusFilter, stateFilter, limitFilter]);
+  }, [safeBookings, searchQuery, statusFilter, stateFilter, limitFilter]);
 
-  const totalCount = bookings.length;
-  const pendingCount = bookings.filter(b => b.receipt_verification_status !== 'approved').length;
-  const approvedCount = bookings.filter(b => b.receipt_verification_status === 'approved').length;
-  const totalRevenue = bookings
-    .filter(b => b.receipt_verification_status === 'approved')
+  const totalCount = safeBookings.length;
+  const pendingCount = safeBookings.filter(b => b && b.receipt_verification_status !== 'approved').length;
+  const approvedCount = safeBookings.filter(b => b && b.receipt_verification_status === 'approved').length;
+  const totalRevenue = safeBookings
+    .filter(b => b && b.receipt_verification_status === 'approved')
     .reduce((s, b) => s + (b.total_payable || 0), 0);
 
   // Dynamic PDF links based on current category + booking id
   const receiptUrl = (bookingId: string) =>
-    `${BACKEND_URL}/api/admin/receipt-verification/receipt/${category}/${bookingId}`;
+    newAdminApi.getReceiptPdfUrl(category, bookingId);
   const invoiceUrl = (bookingId: string) =>
-    `${BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}`;
+    newAdminApi.getInvoicePdfUrl(category, bookingId);
 
   return (
     <div className="flex h-full flex-col bg-[#eef3f6] font-sans text-[#2a3e4b] w-full">
@@ -323,51 +327,56 @@ export default function ReceiptVerificationPanel() {
                 </tr>
               </thead>
               <tbody className="bg-white text-[#405864]">
-                {filteredBookings.length === 0 ? (
+                {(filteredBookings || []).length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-14 text-center text-sm text-[#657c88]">
                       No bookings matched the current filters.
                     </td>
                   </tr>
-                ) : filteredBookings.map((b, idx) => {
+                ) : (filteredBookings || []).map((b, idx) => {
+                  if (!b) return null;
                   const isApproved = b.receipt_verification_status === 'approved';
                   const isProcessing = actionLoading === b.id;
                   const rUrl = receiptUrl(b.id);
                   const iUrl = invoiceUrl(b.id);
                   return (
-                    <tr key={b.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors">
+                    <tr key={b.id || idx} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors">
                       {/* S.No */}
                       <td className="px-3 py-4 text-[#24404d]">{idx + 1}</td>
 
                       {/* Booking / User */}
                       <td className="px-3 py-4">
-                        <p className="text-xs text-[#7b8f9c]">{b.booking_id}</p>
-                        <p className="font-semibold text-[#23404d] mt-1 leading-tight">{b.user_name}</p>
+                        <p className="text-xs text-[#7b8f9c]">{b.booking_id || ''}</p>
+                        <p className="font-semibold text-[#23404d] mt-1 leading-tight">{b.user_name || 'Guest User'}</p>
                         <p className="text-xs text-[#7b8f9c] mt-1">
-                          {new Date(b.booked_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          {(() => {
+                            if (!b.booked_at) return 'N/A';
+                            const d = new Date(b.booked_at);
+                            return Number.isNaN(d.getTime()) ? b.booked_at : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                          })()}
                         </p>
                       </td>
 
                       {/* Contact */}
                       <td className="px-3 py-4">
-                        <p className="text-[#405864] truncate max-w-[190px]">{b.user_email}</p>
-                        <p className="text-xs text-[#7b8f9c] mt-1">{b.user_phone}</p>
+                        <p className="text-[#405864] truncate max-w-[190px]">{b.user_email || '-'}</p>
+                        <p className="text-xs text-[#7b8f9c] mt-1">{b.user_phone || '-'}</p>
                       </td>
 
                       {/* GST Breakdown */}
                       <td className="px-3 py-4">
                         <div className="text-xs text-[#657c88] space-y-1 min-w-[140px]">
                           <div className="flex justify-between gap-3"><span>Base:</span><span className="text-[#213844]">₹{(b.ticket_price || b.order_amount || 0).toFixed(2)}</span></div>
-                          <div className="flex justify-between gap-3"><span>Platform (6%):</span><span className="text-[#213844]">₹{b.platform_fee?.toFixed(2)}</span></div>
+                          <div className="flex justify-between gap-3"><span>Platform (6%):</span><span className="text-[#213844]">₹{(b.platform_fee || 0).toFixed(2)}</span></div>
                           <div className="flex justify-between gap-3"><span>CGST+SGST:</span><span className="text-[#213844]">₹{((b.cgst||0)+(b.sgst||0)).toFixed(2)}</span></div>
-                          <div className="flex justify-between gap-3"><span>IGST:</span><span className="text-[#213844]">₹{b.igst?.toFixed(2)}</span></div>
+                          <div className="flex justify-between gap-3"><span>IGST:</span><span className="text-[#213844]">₹{(b.igst || 0).toFixed(2)}</span></div>
                         </div>
                       </td>
 
                       {/* Total Payable */}
                       <td className="px-3 py-4">
-                        <span className="font-semibold text-[#23404d]">₹{b.total_payable?.toFixed(2)}</span>
-                        <p className="text-xs text-[#7b8f9c] mt-1">GST: ₹{b.total_gst?.toFixed(2)}</p>
+                        <span className="font-semibold text-[#23404d]">₹{(b.total_payable || 0).toFixed(2)}</span>
+                        <p className="text-xs text-[#7b8f9c] mt-1">GST: ₹{(b.total_gst || 0).toFixed(2)}</p>
                       </td>
 
                       {/* Supply State */}

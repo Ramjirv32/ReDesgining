@@ -384,18 +384,18 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			yesterday := now.AddDate(0, 0, -1)
 			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, now.Location())
 			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, now.Location())
-			queryTx = queryTx.Where("booked_at >= ? AND booked_at <= ?", start, end)
+			queryTx = queryTx.Where("created_at >= ? AND created_at <= ?", start, end)
 		case "Prev3Days":
-			queryTx = queryTx.Where("booked_at >= ?", now.AddDate(0, 0, -3))
+			queryTx = queryTx.Where("created_at >= ?", now.AddDate(0, 0, -3))
 		case "LastWeek":
-			queryTx = queryTx.Where("booked_at >= ?", now.AddDate(0, 0, -7))
+			queryTx = queryTx.Where("created_at >= ?", now.AddDate(0, 0, -7))
 		case "Custom":
 			if fromDate != "" && toDate != "" {
 				tFrom, errFrom := time.Parse("2006-01-02", fromDate)
 				tTo, errTo := time.Parse("2006-01-02", toDate)
 				if errFrom == nil && errTo == nil {
 					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, tTo.Location())
-					queryTx = queryTx.Where("booked_at >= ? AND booked_at <= ?", tFrom, end)
+					queryTx = queryTx.Where("created_at >= ? AND created_at <= ?", tFrom, end)
 				}
 			}
 		}
@@ -447,18 +447,18 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			yesterday := now.AddDate(0, 0, -1)
 			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, now.Location())
 			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, now.Location())
-			qtyQuery = qtyQuery.Where("bookings.booked_at >= ? AND bookings.booked_at <= ?", start, end)
+			qtyQuery = qtyQuery.Where("bookings.created_at >= ? AND bookings.created_at <= ?", start, end)
 		case "Prev3Days":
-			qtyQuery = qtyQuery.Where("bookings.booked_at >= ?", now.AddDate(0, 0, -3))
+			qtyQuery = qtyQuery.Where("bookings.created_at >= ?", now.AddDate(0, 0, -3))
 		case "LastWeek":
-			qtyQuery = qtyQuery.Where("bookings.booked_at >= ?", now.AddDate(0, 0, -7))
+			qtyQuery = qtyQuery.Where("bookings.created_at >= ?", now.AddDate(0, 0, -7))
 		case "Custom":
 			if fromDate != "" && toDate != "" {
 				tFrom, errFrom := time.Parse("2006-01-02", fromDate)
 				tTo, errTo := time.Parse("2006-01-02", toDate)
 				if errFrom == nil && errTo == nil {
 					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, tTo.Location())
-					qtyQuery = qtyQuery.Where("bookings.booked_at >= ? AND bookings.booked_at <= ?", tFrom, end)
+					qtyQuery = qtyQuery.Where("bookings.created_at >= ? AND bookings.created_at <= ?", tFrom, end)
 				}
 			}
 		}
@@ -469,7 +469,7 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 	var bookings []models.Booking
 	offset := (page - 1) * limit
 	if err := queryTx.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").
-		Order("booked_at DESC").
+		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
 		Find(&bookings).Error; err != nil {

@@ -134,6 +134,10 @@ func VerifyOTP(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "session error"})
 	}
 
+	fmt.Printf("[AUTH DEBUG] SetAuthCookies called for %s (vertical: %s, isAdmin: %v)\n", identifier, vertical, isAdmin)
+	fmt.Printf("[AUTH DEBUG] CategoryStatus: %v\n", org.CategoryStatus)
+	fmt.Printf("[AUTH DEBUG] Response will include: ticpin_token, ticpin_session, active_role cookies\n")
+
 	return c.JSON(fiber.Map{
 		"id":             org.ID,
 		"email":          identifier,

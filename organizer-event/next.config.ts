@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
 
+  // Allow 192.168.1.5 for dev HMR (Hot Module Reload)
+  allowedDevOrigins: ['192.168.1.5', 'localhost', '127.0.0.1'],
+
   async rewrites() {
     return [
       {

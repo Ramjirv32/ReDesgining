@@ -32,7 +32,7 @@ func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error
 
 	if category == "event" {
 		var bookings []models.Booking
-		err = config.DB.Where("organizer_id = ? AND event_id = ? AND status IN ?", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).Order("booked_at DESC").Find(&bookings).Error
+		err = config.DB.Where("organizer_id = ? AND event_id = ? AND status IN ?", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).Order("created_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
 		}

@@ -152,6 +152,11 @@
       }
     },
     "outputFileTracingRoot": "/home/ramji/Desktop/FinalTickpinDesgin/organizer-event",
+    "allowedDevOrigins": [
+      "192.168.1.5",
+      "localhost",
+      "127.0.0.1"
+    ],
     "cacheComponents": false,
     "cacheLife": {
       "default": {
@@ -359,7 +364,7 @@
       "afterFiles": [
         {
           "source": "/backend/:path*",
-          "destination": "http://localhost:9000/:path*"
+          "destination": "https://go-backend.itzrvm2337.workers.dev/:path*"
         }
       ],
       "fallback": []

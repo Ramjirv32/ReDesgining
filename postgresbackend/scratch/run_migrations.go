@@ -7,6 +7,7 @@ import (
 	"ticpin-backend/models"
 
 	"github.com/joho/godotenv"
+	"gorm.io/gorm/logger"
 )
 
 func main() {
@@ -18,6 +19,7 @@ func main() {
 	if err := config.ConnectDB(); err != nil {
 		log.Fatal("Failed to connect to database:", err)
 	}
+	config.DB.Logger = logger.Default.LogMode(logger.Info)
 	if err := config.DB.Exec("SET search_path TO public;").Error; err != nil {
 		log.Fatal("Failed to set search path:", err)
 	}
@@ -122,10 +124,28 @@ func main() {
 		&models.Notification{},
 		&models.UserNotification{},
 		&models.PayoutSettlement{},
+		&models.SlotLock{},
+		&models.OTPRecord{},
+		&models.RefreshToken{},
 	); err != nil {
 		log.Fatalf("Normalization tables migration error: %v", err)
 	}
 	fmt.Println("✓ Normalization tables migrated successfully")
+
+	fmt.Println("Creating partial unique indexes for organizers (ignoring empty strings)...")
+	if err := config.DB.Exec("DROP INDEX IF EXISTS idx_organizers_phone;").Error; err != nil {
+		log.Fatalf("Failed to drop idx_organizers_phone: %v", err)
+	}
+	if err := config.DB.Exec("DROP INDEX IF EXISTS idx_organizers_email;").Error; err != nil {
+		log.Fatalf("Failed to drop idx_organizers_email: %v", err)
+	}
+	if err := config.DB.Exec("CREATE UNIQUE INDEX idx_organizers_phone ON organizers(phone) WHERE phone != '';").Error; err != nil {
+		log.Fatalf("Failed to create partial index on phone: %v", err)
+	}
+	if err := config.DB.Exec("CREATE UNIQUE INDEX idx_organizers_email ON organizers(email) WHERE email != '';").Error; err != nil {
+		log.Fatalf("Failed to create partial index on email: %v", err)
+	}
+	fmt.Println("✓ Partial unique indexes created successfully")
 
 	fmt.Println("🎉 Database migrations completed successfully!")
 }

@@ -36,10 +36,12 @@ export default function ListingCard({ listing, vertical, onDelete }: ListingCard
     const [deleting, setDeleting] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
-    const status = listing.status ?? 'pending';
+    const status = typeof listing.status === 'string' ? listing.status.toLowerCase() : 'pending';
     const statusCfg = STATUS_CONFIG[status] ?? { label: status, bg: 'bg-zinc-100', text: 'text-zinc-600', icon: AlertCircle };
+    const canAccessOverview = status === 'approved';
 
     const handleDashboard = () => {
+        if (!canAccessOverview) return;
         router.push(`/organizer/overview?id=${listing.id}&vertical=${vertical}`);
     };
 
@@ -101,9 +103,11 @@ export default function ListingCard({ listing, vertical, onDelete }: ListingCard
 
                     <button
                         onClick={handleDashboard}
-                        className="bg-black text-white px-6 h-[44px] md:h-[48px] rounded-[15px] flex items-center gap-2 text-[16px] font-medium transition-all"
+                        disabled={!canAccessOverview}
+                        className={`px-6 h-[44px] md:h-[48px] rounded-[15px] flex items-center gap-2 text-[16px] font-medium transition-all ${canAccessOverview ? 'bg-black text-white' : 'bg-zinc-200 text-zinc-500 cursor-not-allowed'}`}
+                        title={canAccessOverview ? 'Open event overview' : 'Event overview is available only after approval'}
                     >
-                        <Settings size={18} className="text-white" />
+                        <Settings size={18} className={canAccessOverview ? 'text-white' : 'text-zinc-500'} />
                         <span style={{ fontFamily: 'Anek Latin' }}>View  {vertical} Analytics</span>
                     </button>
 
@@ -136,10 +140,10 @@ export default function ListingCard({ listing, vertical, onDelete }: ListingCard
 
             <div className="md:absolute top-8 right-8">
                 <div
-                    className={`px-5 py-1.5 rounded-[12px] text-[14px] md:text-[18px] font-semibold min-w-[90px] md:min-w-[70px] h-[48px] flex items-center justify-center text-center ${status === 'pending' ? 'bg-[#F9C9A9] text-black' : 'bg-[#65B54E]/50 text-black'}`}
+                    className={`px-5 py-1.5 rounded-[12px] text-[14px] md:text-[18px] font-semibold min-w-[90px] md:min-w-[70px] h-[48px] flex items-center justify-center text-center ${statusCfg.bg} ${statusCfg.text}`}
                     style={{ fontFamily: 'Anek Latin' }}
                 >
-                    {status === 'pending' ? 'Under review' : 'Live'}
+                    {statusCfg.label}
                 </div>
             </div>
         </div>

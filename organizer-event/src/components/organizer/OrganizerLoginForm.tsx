@@ -25,6 +25,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
 
     const [emailVal, setEmailVal] = useState('');
     const [phoneVal, setPhoneVal] = useState('');
+    const [hasCheckedInitialSession, setHasCheckedInitialSession] = useState(false);
 
     useEffect(() => {
         const pendingEmail = sessionStorage.getItem('otp_pending_email');
@@ -74,16 +75,36 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
 
     useEffect(() => {
         const session = getOrganizerSession();
-        if (session) {
-            if (session.isAdmin) {
-                router.replace(redirect || '/admin');
-            } else {
-                router.replace(redirect || (session.vertical === vertical && session.categoryStatus?.[vertical]
-                    ? '/'
-                    : setupPath));
+        console.log('[LoginForm] Initial session check:', { 
+            hasSession: !!session,
+            sessionVertical: session?.vertical,
+            paramVertical: vertical
+        });
+        
+        // Only check session ONCE on mount, not on every render
+        if (!hasCheckedInitialSession) {
+            setHasCheckedInitialSession(true);
+            
+            if (session) {
+                // Only redirect if the session is for the SAME vertical
+                if (session.isAdmin) {
+                    console.log('[LoginForm] User is admin, redirecting to /admin');
+                    router.replace(redirect || '/admin');
+                } else if (session.vertical === vertical) {
+                    const categoryStatus = session.categoryStatus?.[vertical];
+                    console.log('[LoginForm] Category status:', categoryStatus);
+                    
+                    if (categoryStatus === 'approved' || categoryStatus === 'pending' || categoryStatus === 'rejected') {
+                        console.log('[LoginForm] User approved, redirecting to /');
+                        router.replace(redirect || '/');
+                    } else if (!categoryStatus || categoryStatus === 'not_applied') {
+                        console.log('[LoginForm] User needs setup, redirecting to setup');
+                        router.replace(redirect || setupPath);
+                    }
+                }
             }
         }
-    }, [router, vertical, setupPath, redirect]);
+    }, [hasCheckedInitialSession, vertical, setupPath, redirect, router]);
 
     const handleSendOTP = async () => {
         if (!identifier) {
@@ -210,20 +231,46 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
             const catStatus = res.categoryStatus ?? {};
             const isAdmin = !!res.isAdmin;
             const session = { id, email: identifier, vertical, isAdmin, categoryStatus: catStatus };
+            
+            console.log('[Auth] OTP Verified:', {
+                id,
+                email: identifier,
+                categoryStatus: catStatus,
+                isAdmin,
+                vertical
+            });
+            
+            // CRITICAL FIX: Save session and wait for cookies to be set
             saveOrganizerSession(session);
             useIdentityStore.getState().loginOrganizer(session);
+            
+            // Wait for cookie to be persisted before redirecting
+            await new Promise(resolve => setTimeout(resolve, 200));
+            
             const { clearOTPSentAt } = await import('@/lib/utils/otp-state');
             clearOTPSentAt(identifier, vertical);
 
+            // Debug: Check what we're redirecting to
+            let redirectTo = setupPath;
             if (isAdmin) {
-                router.replace(redirect || '/admin');
+                redirectTo = redirect || '/admin';
             } else if (catStatus[vertical]) {
-                router.replace(redirect || '/');
+                redirectTo = redirect || '/';
             } else {
-                router.replace(redirect || setupPath);
+                redirectTo = redirect || setupPath;
             }
+            
+            console.log('[Auth] Redirecting to:', redirectTo, {
+                isAdmin,
+                hasCategoryStatus: !!catStatus[vertical],
+                redirect
+            });
+            
+            router.replace(redirectTo);
         } catch (e: any) {
-            setError(e instanceof Error ? e.message : 'Invalid OTP');
+            const errorMsg = e instanceof Error ? e.message : 'Invalid OTP';
+            console.error('[Auth] Verification failed:', errorMsg);
+            setError(errorMsg);
         } finally {
             setLoading(false);
         }

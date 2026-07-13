@@ -155,19 +155,21 @@ export default function DiscountCouponsPanel() {
 
   const filteredCoupons = useMemo(() => {
     return coupons.filter(c => {
-      const matchesSearch = c.code.toLowerCase().includes(searchQuery.toLowerCase()) || 
-        (c.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+      const code = c?.code || '';
+      const desc = c?.description || '';
+      const matchesSearch = code.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        desc.toLowerCase().includes(searchQuery.toLowerCase());
       
-      const matchesCategory = categoryFilter === 'all' || c.category === categoryFilter;
+      const matchesCategory = categoryFilter === 'all' || c?.category === categoryFilter;
       
       const now = new Date();
-      const expiry = new Date(c.valid_until);
+      const expiry = c?.valid_until ? new Date(c.valid_until) : now;
       const isExpired = expiry < now;
       
       const matchesStatus = 
         statusFilter === 'all' || 
-        (statusFilter === 'active' && c.is_active && !isExpired) ||
-        (statusFilter === 'expired' && (isExpired || !c.is_active));
+        (statusFilter === 'active' && c?.is_active && !isExpired) ||
+        (statusFilter === 'expired' && (isExpired || !c?.is_active));
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
@@ -445,14 +447,14 @@ export default function DiscountCouponsPanel() {
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {listingOptions.map((listing) => {
-                              const id = listing.id || listing._id || '';
+                            {listingOptions.map((listing, index) => {
+                              const id = listing?.id || listing?._id || '';
                               const isSelected = selectedEntityIds.includes(id);
 
                               return (
                                 <div
-                                  key={id}
-                                  onClick={() => toggleListingSelection(id)}
+                                  key={id || index}
+                                  onClick={() => id && toggleListingSelection(id)}
                                   className={`flex items-center gap-3 p-3 rounded-sm border cursor-pointer transition select-none ${
                                     isSelected
                                       ? 'bg-emerald-50/70 border-emerald-400 text-emerald-800'
@@ -466,8 +468,8 @@ export default function DiscountCouponsPanel() {
                                     className="w-4 h-4 rounded-sm text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer pointer-events-none"
                                   />
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold truncate">{listing.name || listing.title}</p>
-                                    <p className="text-[10px] opacity-80 truncate">{listing.city || 'No Location'}</p>
+                                    <p className="text-xs font-bold truncate">{listing?.name || listing?.title || 'Unnamed'}</p>
+                                    <p className="text-[10px] opacity-80 truncate">{listing?.city || 'No Location'}</p>
                                   </div>
                                 </div>
                               );
@@ -512,12 +514,12 @@ export default function DiscountCouponsPanel() {
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {userOptions.map((user) => {
-                              const isSelected = selectedUserIds.includes(user.id);
+                            {userOptions.map((user, index) => {
+                              const isSelected = user?.id ? selectedUserIds.includes(user.id) : false;
                               return (
                                 <div
-                                  key={user.id}
-                                  onClick={() => toggleUserSelection(user.id)}
+                                  key={user?.id || index}
+                                  onClick={() => user?.id && toggleUserSelection(user.id)}
                                   className={`flex items-center gap-3 p-3 rounded-sm border cursor-pointer transition select-none ${
                                     isSelected
                                       ? 'bg-emerald-50/70 border-emerald-400 text-emerald-800'
@@ -531,8 +533,8 @@ export default function DiscountCouponsPanel() {
                                     className="w-4 h-4 rounded-sm text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer pointer-events-none"
                                   />
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold truncate">{user.name || 'No Name'}</p>
-                                    <p className="text-[10px] opacity-80 truncate">{user.phone || 'No phone'}</p>
+                                    <p className="text-xs font-bold truncate">{user?.name || 'No Name'}</p>
+                                    <p className="text-[10px] opacity-80 truncate">{user?.phone || 'No phone'}</p>
                                   </div>
                                 </div>
                               );
@@ -637,21 +639,21 @@ export default function DiscountCouponsPanel() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCoupons.map((c) => {
+                    filteredCoupons.map((c, index) => {
                       const now = new Date();
-                      const isExpired = new Date(c.valid_until) < now;
-                      const isActive = c.is_active && !isExpired;
+                      const isExpired = c?.valid_until ? new Date(c.valid_until) < now : true;
+                      const isActive = c?.is_active && !isExpired;
 
                       return (
-                        <tr key={c.id} className="hover:bg-[#f8fafb] transition">
+                        <tr key={c?.id || index} className="hover:bg-[#f8fafb] transition">
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-2">
                               <div className="p-1.5 bg-[#eef3f6] text-[#264755] rounded-sm">
                                 <Tag className="w-4 h-4" />
                               </div>
                               <div>
-                                <div className="font-mono font-bold text-xs text-[#213844] tracking-wide uppercase">{c.code}</div>
-                                {c.description && (
+                                <div className="font-mono font-bold text-xs text-[#213844] tracking-wide uppercase">{c?.code || 'UNNAMED'}</div>
+                                {c?.description && (
                                   <div className="text-[10px] text-[#657c88] font-semibold mt-0.5 max-w-[200px] truncate" title={c.description}>
                                     {c.description}
                                   </div>
@@ -661,19 +663,19 @@ export default function DiscountCouponsPanel() {
                           </td>
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center px-2 py-0.5 rounded-sm text-[10px] font-black uppercase bg-[#e1edf4] text-[#1b6b93]">
-                              {c.category}
+                              {c?.category || 'general'}
                             </span>
                           </td>
                           <td className="px-5 py-4 font-semibold text-xs text-[#213844]">
-                            {c.discount_type === 'percent' ? (
+                            {c?.discount_type === 'percent' ? (
                               <div className="flex items-center gap-1 text-teal-700">
                                 <Percent className="w-3.5 h-3.5" />
-                                <span>{c.discount_value}% Off</span>
+                                <span>{c?.discount_value || 0}% Off</span>
                               </div>
                             ) : (
                               <div className="flex items-center gap-1 text-blue-700">
                                 <CircleDollarSign className="w-3.5 h-3.5" />
-                                <span>₹{c.discount_value} Flat</span>
+                                <span>₹{c?.discount_value || 0} Flat</span>
                               </div>
                             )}
                           </td>
@@ -681,17 +683,17 @@ export default function DiscountCouponsPanel() {
                             <div className="w-full bg-[#edf1f4] rounded-sm h-2 max-w-[120px]">
                               <div 
                                 className="bg-[#264755] h-2 rounded-sm" 
-                                style={{ width: `${Math.min(100, (c.used_count / c.max_uses) * 100)}%` }}
+                                style={{ width: `${Math.min(100, ((c?.used_count || 0) / (c?.max_uses || 1)) * 100)}%` }}
                               ></div>
                             </div>
                             <span className="text-[10px] text-[#657c88] font-bold mt-1 block">
-                              {c.used_count} / {c.max_uses} ({Math.round(Math.min(100, (c.used_count / c.max_uses) * 100))}% Used)
+                              {c?.used_count || 0} / {c?.max_uses || 0} ({Math.round(Math.min(100, ((c?.used_count || 0) / (c?.max_uses || 1)) * 100))}% Used)
                             </span>
                           </td>
                           <td className="px-5 py-4 text-xs font-semibold text-[#506774]">
                             <div className="flex flex-col gap-0.5">
                               <span className="text-[10px] text-slate-400 font-bold uppercase">Valid Until</span>
-                              <span>{new Date(c.valid_until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                              <span>{c?.valid_until ? new Date(c.valid_until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
                             </div>
                           </td>
                           <td className="px-5 py-4">
@@ -709,7 +711,7 @@ export default function DiscountCouponsPanel() {
                           </td>
                           <td className="px-5 py-4 text-right">
                             <button 
-                              onClick={() => deleteCoupon(c.id)}
+                              onClick={() => c?.id && deleteCoupon(c.id)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition"
                               title="Delete Coupon"
                             >

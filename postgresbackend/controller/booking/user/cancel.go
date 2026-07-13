@@ -1,6 +1,7 @@
 package bookinguser
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"ticpin-backend/config"
@@ -254,7 +255,11 @@ func CancelBooking(c *fiber.Ctx) error {
 		updateFields["cancel_reason"] = cancellationReason
 	}
 
-	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+	// Add 30-second timeout to transaction to prevent indefinite hangs
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	txErr := config.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var res *gorm.DB
 		switch category {
 		case "events":
@@ -298,6 +303,11 @@ func CancelBooking(c *fiber.Ctx) error {
 
 		return nil
 	})
+
+	// Check for timeout
+	if ctx.Err() == context.DeadlineExceeded {
+		return c.Status(504).JSON(fiber.Map{"error": "booking cancellation timeout - please try again"})
+	}
 
 	if txErr != nil {
 		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})

@@ -322,12 +322,9 @@ export const adminApi = {
 
     /** POST /api/organizer/logout — clear session cookie */
     logout: async () => {
-        try {
-            await fetch('/backend/api/organizer/logout', { method: 'POST', credentials: 'include' });
-        } catch (_e) { }
         if (typeof window !== 'undefined') {
             const { clearOrganizerSession } = await import('@/lib/auth/organizer');
-            clearOrganizerSession();
+            await clearOrganizerSession();
         }
     },
 

@@ -142,7 +142,7 @@ func getLocalAvailability(eventID string) (map[string]int, error) {
 	err := config.DB.Table("booking_tickets").
 		Select("booking_tickets.category, SUM(booking_tickets.quantity) as total").
 		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
-		Where("bookings.event_id = ? AND bookings.status IN ? AND bookings.deleted_at IS NULL", eventID, bookingstatus.SaleStatuses()).
+		Where("bookings.event_id = ? AND bookings.status IN ?", eventID, bookingstatus.SaleStatuses()).
 		Group("booking_tickets.category").
 		Scan(&sums).Error
 	if err != nil {
@@ -253,7 +253,7 @@ func NotifyEventScheduleChange(eventID string, eventName string, newStart time.T
 
 func Create(e *models.Event) error {
 	var org models.Organizer
-	if err := config.DB.Select("is_verified", "event_status").Where("id = ?", e.OrganizerID).First(&org).Error; err != nil {
+	if err := config.DB.Select("id", "is_verified", "event_status", "play_status", "dining_status").Where("id = ?", e.OrganizerID).First(&org).Error; err != nil {
 		return errors.New("organizer not found")
 	}
 	if !org.IsVerified {

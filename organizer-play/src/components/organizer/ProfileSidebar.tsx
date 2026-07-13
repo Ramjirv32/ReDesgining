@@ -23,9 +23,9 @@ export default function ProfileSidebar({ isOpen, onClose, firstItemLabel, active
     const router = useRouter();
     const session = getOrganizerSession();
 
-    const handleLogout = () => {
-        clearOrganizerSession();
-        router.push('/');
+    const handleLogout = async () => {
+        await clearOrganizerSession();
+        router.replace('/list-your-play');
     };
 
     const dashboardInfo = { label: 'All Venues', path: '/' };

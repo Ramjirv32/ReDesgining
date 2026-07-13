@@ -8,27 +8,37 @@ import { getOrganizerSession } from '@/lib/auth/organizer';
 
 export default function ListYourPlayPage() {
     const router = useRouter();
+    const [hasCheckedSession, setHasCheckedSession] = useState(false);
 
     useEffect(() => {
+        setHasCheckedSession(true);
+    }, []);
+
+    useEffect(() => {
+        if (!hasCheckedSession) return;
+
         const session = getOrganizerSession();
         if (session) {
-            if (session.categoryStatus?.play) {
+            const status = session.categoryStatus?.play;
+            if (status === 'approved' || status === 'pending' || status === 'rejected') {
                 router.replace('/');
             } else {
                 router.replace('/list-your-play/setup');
             }
         }
-    }, [router]);
+    }, [hasCheckedSession, router]);
 
     const handleStart = () => {
         const session = getOrganizerSession();
         if (session) {
-            if (session.categoryStatus?.play) {
+            const status = session.categoryStatus?.play;
+            if (status === 'approved' || status === 'pending' || status === 'rejected') {
                 router.push('/');
             } else {
                 router.push('/list-your-play/setup');
             }
         } else {
+            // FIX: User not logged in, go to login page
             router.push('/list-your-play/Login');
         }
     };

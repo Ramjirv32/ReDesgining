@@ -106,7 +106,7 @@ func ListEventBookings(eventID string, page, limit int, search, status string) (
 	}
 
 	var bookings []models.Booking
-	err := db.Order("booked_at desc").
+	err := db.Order("created_at desc").
 		Limit(limit).
 		Offset((page - 1) * limit).
 		Find(&bookings).Error

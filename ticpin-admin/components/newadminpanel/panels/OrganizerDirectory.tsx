@@ -89,9 +89,9 @@ export default function OrganizerDirectoryPanel() {
     setLoading(true);
     try {
       const response = await newAdminApi.listOrganizers(pageNum, pageSize, appliedFilters);
-      setOrganizers(response.data || []);
-      setTotalRecords(response.total || 0);
-      setTotalPages(response.totalPages || Math.ceil((response.total || 0) / pageSize) || 1);
+      setOrganizers(response?.data || []);
+      setTotalRecords(response?.total || 0);
+      setTotalPages(response?.totalPages || Math.ceil((response?.total || 0) / pageSize) || 1);
       setPage(pageNum);
     } catch (err) {
       console.error('Failed to load organizers', err);
@@ -152,12 +152,13 @@ export default function OrganizerDirectoryPanel() {
 
   // Get count stats helper
   const getOrganizerCounts = (orgId: string, vertical: string) => {
-    const orgListings = allListings.filter(l => 
-      (l.organizer_id === orgId) && 
-      (vertical === 'all' ? true : (l as any).vertical === vertical)
+    const safeListings = Array.isArray(allListings) ? allListings : [];
+    const orgListings = safeListings.filter(l => 
+      l && (l.organizer_id === orgId) && 
+      (vertical === 'all' ? true : (l as any)?.vertical === vertical)
     );
     const total = orgListings.length;
-    const active = orgListings.filter(l => l.status === 'approved').length;
+    const active = orgListings.filter(l => l?.status === 'approved').length;
     return { total, active };
   };
 
@@ -344,30 +345,30 @@ export default function OrganizerDirectoryPanel() {
                 ) : (
                   organizers.map((org, index) => {
                     const sNo = (page - 1) * pageSize + index + 1;
-                    const counts = getOrganizerCounts(org.id, appliedFilters.vertical);
+                    const counts = getOrganizerCounts(org?.id || '', appliedFilters.vertical);
                     
                     return (
-                      <tr key={org.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] text-sm">
+                      <tr key={org?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] text-sm">
                         <td className="px-3 py-4 text-[#24404d] text-center">{sNo}</td>
                         <td className="px-3 py-4">
                           <div className="flex items-center gap-1.5 font-semibold text-[#1f3644]">
-                            {org.name || 'Not Configured'}
-                            {org.isVerified && <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
+                            {org?.name || 'Not Configured'}
+                            {org?.isVerified && <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
                           </div>
                         </td>
                         <td className="px-3 py-4 text-[#455d69]">
-                          <div className="font-semibold">{org.email}</div>
-                          <div className="text-[11px] text-[#718794] mt-0.5">{org.phone || 'No phone'}</div>
+                          <div className="font-semibold">{org?.email || ''}</div>
+                          <div className="text-[11px] text-[#718794] mt-0.5">{org?.phone || 'No phone'}</div>
                         </td>
                         <td className="px-3 py-4 text-center text-[#24404d] font-semibold">{counts.total}</td>
                         <td className="px-3 py-4 text-center text-emerald-600 font-bold">{counts.active}</td>
                         <td className="px-3 py-4 text-[#455d69]">
-                          {org.createdAt ? formatDateTimeTo12Hour(org.createdAt) : '—'}
+                          {org?.createdAt ? formatDateTimeTo12Hour(org.createdAt) : '—'}
                         </td>
                         <td className="px-3 py-4">
                           <div className="flex flex-wrap gap-1.5">
                             {['events', 'play', 'dining'].map(v => {
-                              const status = org.categoryStatus?.[v];
+                              const status = org?.categoryStatus?.[v];
                               if (!status) return null;
                               return (
                                 <span 
@@ -389,20 +390,20 @@ export default function OrganizerDirectoryPanel() {
                         <td className="px-3 py-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">
                             <button
-                              onClick={() => setKycOrgId(org.id)}
+                              onClick={() => org?.id && setKycOrgId(org.id)}
                               className="inline-flex h-8 items-center justify-center rounded-sm bg-[#264755] px-3 text-xs font-bold text-white transition hover:bg-[#203e4b]"
                             >
                               KYC Details
                             </button>
                             <button 
-                              onClick={() => setEditOrgId(org.id)}
+                              onClick={() => org?.id && setEditOrgId(org.id)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#d4dbe0] text-[#506774] hover:bg-[#f6f9fb] transition"
                               title="Edit / Alter Setup"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
                             <button 
-                              onClick={() => handleDelete(org.id)}
+                              onClick={() => org?.id && handleDelete(org.id)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition"
                               title="Delete Merchant"
                             >
@@ -565,7 +566,7 @@ function KYCSecurePanel({
   if (!detail) return null;
 
   // Find category setup
-  const setup = detail.setups?.find(s => s.category.toLowerCase() === category.toLowerCase()) || detail.setups?.[0];
+  const setup = detail.setups?.find(s => s?.category && s.category.toLowerCase() === category.toLowerCase()) || detail.setups?.[0];
 
   return (
     <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b] w-full">
@@ -616,18 +617,18 @@ function KYCSecurePanel({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                   {[
-                    { label: 'Bank Account Holder', value: setup.accountHolder, field: 'Holder Name' },
-                    { label: 'Bank Institution Name', value: setup.bankName, field: 'Bank Name' },
-                    { label: 'Account Number', value: setup.bankAccountNo, field: 'Account Number' },
-                    { label: 'IFSC Code', value: setup.bankIfsc, field: 'IFSC Code' },
-                    { label: 'PAN Identity Code', value: setup.pan, field: 'PAN Code' },
-                    { label: 'PAN Card Name', value: setup.panName, field: 'PAN Name' },
-                    { label: 'GSTIN Number', value: setup.gstNumber || 'N/A', field: 'GSTIN' },
-                    { label: 'Backup Contact Phone', value: setup.phone, field: 'Contact Phone' },
-                    { label: 'PAN Card Document', value: setup.panCardUrl, field: 'PAN Card Doc', isUrl: true },
+                    { label: 'Bank Account Holder', value: setup?.accountHolder, field: 'Holder Name' },
+                    { label: 'Bank Institution Name', value: setup?.bankName, field: 'Bank Name' },
+                    { label: 'Account Number', value: setup?.bankAccountNo, field: 'Account Number' },
+                    { label: 'IFSC Code', value: setup?.bankIfsc, field: 'IFSC Code' },
+                    { label: 'PAN Identity Code', value: setup?.pan, field: 'PAN Code' },
+                    { label: 'PAN Card Name', value: setup?.panName, field: 'PAN Name' },
+                    { label: 'GSTIN Number', value: setup?.gstNumber || 'N/A', field: 'GSTIN' },
+                    { label: 'Backup Contact Phone', value: setup?.phone, field: 'Contact Phone' },
+                    { label: 'PAN Card Document', value: setup?.panCardUrl, field: 'PAN Card Doc', isUrl: true },
                     {
                       label: 'Merchant Agreement',
-                      value: setup.signature || setup.agreementPdfUrl ? newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category) : '',
+                      value: setup?.signature || setup?.agreementPdfUrl ? newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category) : '',
                       field: 'Agreement Doc',
                       isUrl: true,
                     }
@@ -824,7 +825,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Display Full Name</label>
                     <input 
                       type="text" 
-                      value={detail.organizer.name || ''} 
+                      value={detail?.organizer?.name || ''} 
                       onChange={e => handleOrgChange('name', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -833,7 +834,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Registered Email</label>
                     <input 
                       type="email" 
-                      value={detail.organizer.email || ''} 
+                      value={detail?.organizer?.email || ''} 
                       onChange={e => handleOrgChange('email', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -842,7 +843,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Phone Number</label>
                     <input 
                       type="text" 
-                      value={detail.organizer.phone || ''} 
+                      value={detail?.organizer?.phone || ''} 
                       onChange={e => handleOrgChange('phone', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -858,7 +859,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">District</label>
                     <input 
                       type="text" 
-                      value={detail.profile?.district || ''} 
+                      value={detail?.profile?.district || ''} 
                       onChange={e => handleProfileChange('district', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -867,7 +868,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">State</label>
                     <input 
                       type="text" 
-                      value={detail.profile?.state || ''} 
+                      value={detail?.profile?.state || ''} 
                       onChange={e => handleProfileChange('state', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -876,7 +877,7 @@ function EditOrganizerPanel({
                     <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Country</label>
                     <input 
                       type="text" 
-                      value={detail.profile?.country || ''} 
+                      value={detail?.profile?.country || ''} 
                       onChange={e => handleProfileChange('country', e.target.value)}
                       className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                     />
@@ -886,7 +887,7 @@ function EditOrganizerPanel({
                   <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Street / Address Line</label>
                   <input 
                     type="text" 
-                    value={detail.profile?.address || ''} 
+                    value={detail?.profile?.address || ''} 
                     onChange={e => handleProfileChange('address', e.target.value)}
                     className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                   />
@@ -894,15 +895,15 @@ function EditOrganizerPanel({
               </div>
 
               {/* Section 3: Setups Category Modifiers */}
-              {detail.setups && detail.setups.length > 0 && (
+              {Array.isArray(detail?.setups) && detail.setups.length > 0 && (
                 <div className="space-y-4">
                   <h4 className="text-[10px] font-black uppercase tracking-widest text-[#728994] border-b border-[#edf1f4] pb-1.5">C. Financial Onboarding Setups</h4>
                   <div className="grid grid-cols-1 gap-6">
-                    {detail.setups.map((setup, idx) => (
-                      <div key={setup.id} className="p-5 border border-[#dce4e9] rounded-sm bg-[#f8fbfd] space-y-4">
+                    {(detail.setups || []).map((setup, idx) => (
+                      <div key={setup?.id || idx} className="p-5 border border-[#dce4e9] rounded-sm bg-[#f8fbfd] space-y-4">
                         <div className="flex justify-between items-center">
                           <span className="px-3 py-1 bg-white border border-[#d4dbe0] text-[#506774] rounded-sm text-[9px] font-black uppercase tracking-wider">
-                            {setup.category ? `${setup.category} Setup` : 'Onboarding / Initial Setup'}
+                            {setup?.category ? `${setup.category} Setup` : 'Onboarding / Initial Setup'}
                           </span>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -910,7 +911,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Holder Name</label>
                             <input 
                               type="text" 
-                              value={setup.accountHolder || ''} 
+                              value={setup?.accountHolder || ''} 
                               onChange={e => handleSetupChange(idx, 'accountHolder', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -919,7 +920,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Bank Name</label>
                             <input 
                               type="text" 
-                              value={setup.bankName || ''} 
+                              value={setup?.bankName || ''} 
                               onChange={e => handleSetupChange(idx, 'bankName', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -928,7 +929,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Account Number</label>
                             <input 
                               type="text" 
-                              value={setup.bankAccountNo || ''} 
+                              value={setup?.bankAccountNo || ''} 
                               onChange={e => handleSetupChange(idx, 'bankAccountNo', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -937,7 +938,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">IFSC Code</label>
                             <input 
                               type="text" 
-                              value={setup.bankIfsc || ''} 
+                              value={setup?.bankIfsc || ''} 
                               onChange={e => handleSetupChange(idx, 'bankIfsc', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -946,7 +947,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">PAN ID</label>
                             <input 
                               type="text" 
-                              value={setup.pan || ''} 
+                              value={setup?.pan || ''} 
                               onChange={e => handleSetupChange(idx, 'pan', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -955,7 +956,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">GSTIN</label>
                             <input 
                               type="text" 
-                              value={setup.gstNumber || ''} 
+                              value={setup?.gstNumber || ''} 
                               onChange={e => handleSetupChange(idx, 'gstNumber', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
@@ -964,7 +965,7 @@ function EditOrganizerPanel({
                             <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Backup Email</label>
                             <input 
                               type="email" 
-                              value={setup.backupEmail || ''} 
+                              value={setup?.backupEmail || ''} 
                               onChange={e => handleSetupChange(idx, 'backupEmail', e.target.value)}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />

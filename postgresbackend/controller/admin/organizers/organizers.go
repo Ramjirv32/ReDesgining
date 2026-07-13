@@ -66,7 +66,7 @@ func GetOrganizerByID(c *fiber.Ctx) error {
 	}
 
 	var organizer models.Organizer
-	err := config.DB.Where("id = ?", organizerID).First(&organizer).Error
+	err := config.DB.Where("id = ? AND deleted_at IS NULL", organizerID).First(&organizer).Error
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "Organizer not found"})
 	}
@@ -94,7 +94,7 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 	id := c.Params("id")
 
 	var org models.Organizer
-	err := config.DB.Where("id = ?", id).First(&org).Error
+	err := config.DB.Where("id = ? AND deleted_at IS NULL", id).First(&org).Error
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "not found"})
 	}
@@ -443,7 +443,7 @@ func secureSetupPANCardInDB(setup *models.OrganizerSetup) {
 
 	// Try checking if parent organizer already has a secured public ID
 	var org models.Organizer
-	if err := config.DB.Select("pan_card_public_id").Where("id = ?", setup.OrganizerID).First(&org).Error; err == nil {
+	if err := config.DB.Select("pan_card_public_id").Where("id = ? AND deleted_at IS NULL", setup.OrganizerID).First(&org).Error; err == nil {
 		if org.PANCardPublicID != "" {
 			setup.PANCardURL = org.PANCardPublicID
 			config.DB.Model(setup).Update("pan_card_url", org.PANCardPublicID)

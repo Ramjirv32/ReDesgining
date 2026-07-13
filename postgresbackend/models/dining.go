@@ -1,6 +1,9 @@
 package models
 
 import (
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -107,5 +110,50 @@ func (d *Dining) AfterFind(tx *gorm.DB) (err error) {
 	_ = tx.Model(d).Association("Payment").Find(&d.Payment)
 	_ = tx.Model(d).Association("PointsOfContact").Find(&d.PointsOfContact)
 	_ = tx.Model(d).Association("SalesNotifications").Find(&d.SalesNotifications)
+	return nil
+}
+
+func (d *Dining) UnmarshalJSON(data []byte) error {
+	type Alias Dining
+	aux := &struct {
+		Date interface{} `json:"date"`
+		*Alias
+	}{
+		Alias: (*Alias)(d),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+
+	if aux.Date != nil {
+		s, ok := aux.Date.(string)
+		if ok {
+			s = strings.TrimSpace(s)
+			if s != "" && s != "null" {
+				layouts := []string{
+					time.RFC3339,
+					"2006-01-02T15:04:05Z07:00",
+					"2006-01-02T15:04:05",
+					"2006-01-02",
+					"2006-01-02 15:04:05",
+				}
+				var parsedTime time.Time
+				var parseErr error
+				for _, layout := range layouts {
+					if t, err := time.Parse(layout, s); err == nil {
+						parsedTime = t
+						parseErr = nil
+						break
+					} else {
+						parseErr = err
+					}
+				}
+				if parseErr != nil {
+					return fmt.Errorf("cannot parse time %q: %v", s, parseErr)
+				}
+				d.Date = parsedTime
+			}
+		}
+	}
 	return nil
 }

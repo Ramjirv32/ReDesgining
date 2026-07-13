@@ -195,34 +195,34 @@ export default function PlayPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {plays.map(p => (
+                {plays.map((p, index) => (
                   <tr 
-                    key={p.id} 
-                    onClick={() => handleSelectPlay(p.id)}
+                    key={p?.id || index} 
+                    onClick={() => p?.id && handleSelectPlay(p.id)}
                     className="hover:bg-zinc-50 cursor-pointer transition-colors"
                   >
                     <td className="px-6 py-4 font-semibold text-zinc-900">
-                      <div>{p.name}</div>
-                      <span className="text-[10px] text-indigo-650 font-normal">{p.category}</span>
+                      <div>{p?.name || 'Unnamed Arena'}</div>
+                      <span className="text-[10px] text-indigo-650 font-normal">{p?.category || ''}</span>
                     </td>
                     <td className="px-6 py-4 text-zinc-700">
-                      <div>{p.city}</div>
-                      <div className="text-[10px] text-zinc-400">{p.venue_name}</div>
+                      <div>{p?.city || ''}</div>
+                      <div className="text-[10px] text-zinc-400">{p?.venue_name || ''}</div>
                     </td>
                     <td className="px-6 py-4 text-zinc-700">
-                      <div>₹{p.price_per_slot}</div>
-                      <div className="text-[10px] text-zinc-400">Weekend: ₹{p.weekend_price}</div>
+                      <div>₹{p?.price_per_slot || 0}</div>
+                      <div className="text-[10px] text-zinc-400">Weekend: ₹{p?.weekend_price || 0}</div>
                     </td>
                     <td className="px-6 py-4">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                        p.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                        p?.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                       }`}>
-                        {p.status}
+                        {p?.status || 'pending'}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right" onClick={e => e.stopPropagation()}>
                       <button 
-                        onClick={evt => handleDelete(p.id, evt)}
+                        onClick={evt => p?.id && handleDelete(p.id, evt)}
                         className="p-1.5 rounded-lg border border-red-100 text-red-650 hover:bg-red-50 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />

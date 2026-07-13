@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Plus, Ticket, Clock, ChevronRight, XCircle, RefreshCw } from 'lucide-react';
 import { getOrganizerSession, saveOrganizerSession } from '@/lib/auth/organizer';
 import { organizerApi } from '@/lib/api/organizer';
@@ -28,45 +28,82 @@ function DashboardContent() {
     }, [activeTab]);
 
     useEffect(() => {
-        setHasMounted(true);
-        const s = getOrganizerSession();
-        if (!s) {
+        let isActive = true;
 
-            setLoading(false);
-            return;
-        }
-        setSession(s);
+        const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+        const updateSession = (nextSession: NonNullable<ReturnType<typeof getOrganizerSession>>) => {
+            if (!isActive) return;
+            setSession(nextSession);
+            saveOrganizerSession(nextSession);
+        };
 
-        const syncStatus = async () => {
-            try {
-                const me = await organizerApi.getMe();
-                const updatedSession = { ...s, categoryStatus: me.categoryStatus };
-                setSession(updatedSession);
-                saveOrganizerSession(updatedSession);
-            } catch {
+        const syncStatus = async (baseSession: NonNullable<ReturnType<typeof getOrganizerSession>>) => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const me = await organizerApi.getMe();
+                    updateSession({ ...baseSession, categoryStatus: me.categoryStatus });
+                    return true;
+                } catch { }
+
                 try {
                     const { categoryStatus } = await organizerApi.getStatus();
-                    const updatedSession = { ...s, categoryStatus };
-                    setSession(updatedSession);
-                    saveOrganizerSession(updatedSession);
-                } catch {
-                    import('@/lib/auth/organizer').then(({ clearOrganizerSession }) => {
-                        clearOrganizerSession();
-                        router.replace('/list-your-events');
-                    });
+                    updateSession({ ...baseSession, categoryStatus });
+                    return true;
+                } catch { }
+
+                if (attempt === 0) {
+                    await sleep(150);
                 }
-            } finally {
+            }
+
+            return false;
+        };
+
+        const bootstrap = async () => {
+            const s = getOrganizerSession();
+            if (!isActive) return;
+
+            if (!s) {
+                setLoading(false);
+                return;
+            }
+
+            setSession(s);
+
+            const synced = await syncStatus(s);
+            if (!synced) {
+                // Keep the verified local session and let the dashboard render.
+                // A transient auth-refresh failure right after login should not
+                // bounce organizers back to the onboarding landing page.
+                console.warn('[Organizer] Session refresh failed on dashboard bootstrap; using local session.');
+            }
+
+            if (isActive) {
                 setLoading(false);
             }
         };
 
-        syncStatus();
+        setHasMounted(true);
+        bootstrap();
+
+        return () => {
+            isActive = false;
+        };
     }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // If no session after loading complete, redirect to login
+    // If no session after loading complete, redirect to login.
+    // If they have a session, allow them to stay on dashboard.
+    // The dashboard shows "Become an Organizer" button if unverified (no status).
+    // Users can manually navigate to setup page if they click the button.
     useEffect(() => {
-        if (!session && hasMounted && !loading) {
-            router.replace('/list-your-events');
+        if (hasMounted && !loading) {
+            if (!session) {
+                router.replace('/list-your-events');
+            }
+            // NOTE: No forced redirect to setup page anymore.
+            // Verified organizers (approved/pending/rejected) see their content.
+            // Unverified organizers see "Become an Organizer" button on dashboard.
+            // Manual navigation is now allowed.
         }
     }, [session, hasMounted, loading, router]);
 

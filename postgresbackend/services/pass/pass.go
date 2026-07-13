@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"ticpin-backend/config"
@@ -169,7 +170,10 @@ func UseDiningVoucher(passID string) (*models.TicpinPass, error) {
 }
 
 func useBenefitWithTransaction(passID, benefitType string) (*models.TicpinPass, error) {
-	tx := config.DB.Begin()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	tx := config.DB.WithContext(ctx).Begin()
 	defer func() {
 		if r := recover(); r != nil {
 			tx.Rollback()
@@ -205,6 +209,12 @@ func useBenefitWithTransaction(passID, benefitType string) (*models.TicpinPass, 
 	if err != nil {
 		tx.Rollback()
 		return nil, err
+	}
+
+	// Check for timeout
+	if ctx.Err() == context.DeadlineExceeded {
+		tx.Rollback()
+		return nil, errors.New("pass benefit transaction timeout")
 	}
 
 	err = tx.Commit().Error

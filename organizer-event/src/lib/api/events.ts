@@ -39,6 +39,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   });
   const data = await res.json();
   if (!res.ok) {
+    if (res.status === 401) {
+      if (typeof window !== 'undefined') {
+        const { clearOrganizerSession } = await import('@/lib/auth/organizer');
+        await clearOrganizerSession();
+        window.location.replace('/list-your-events/Login');
+      }
+    }
     // FIX #7: Map error codes to user-friendly messages
     const errorCode = data.errorCode || 'unknown_error';
     const userMessage = errorCodeMap[errorCode] || data.error || 'Something went wrong. Please try again.';

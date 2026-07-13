@@ -23,7 +23,7 @@ type PayoutRequest struct {
 	RequestedAt    time.Time `json:"requested_at"`
 }
 
-func applyDateFilter(query *gorm.DB, dateFilter string, startDateStr string, endDateStr string) *gorm.DB {
+func applyDateFilter(query *gorm.DB, timeCol string, dateFilter string, startDateStr string, endDateStr string) *gorm.DB {
 	if dateFilter != "all" {
 		now := time.Now()
 		var start time.Time
@@ -38,11 +38,11 @@ func applyDateFilter(query *gorm.DB, dateFilter string, startDateStr string, end
 			if startDateStr != "" && endDateStr != "" {
 				s, _ := time.Parse("2006-01-02", startDateStr)
 				e, _ := time.Parse("2006-01-02", endDateStr)
-				query = query.Where("booked_at >= ? AND booked_at <= ?", s, e.Add(24*time.Hour))
+				query = query.Where(timeCol+" >= ? AND "+timeCol+" <= ?", s, e.Add(24*time.Hour))
 			}
 		}
 		if dateFilter != "custom" && !start.IsZero() {
-			query = query.Where("booked_at >= ?", start)
+			query = query.Where(timeCol+" >= ?", start)
 		}
 	}
 	return query
@@ -97,7 +97,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		if itemID != "" {
 			query = query.Where("event_id = ?", itemID)
 		}
-		query = applyDateFilter(query, dateFilter, startDateStr, endDateStr)
+		query = applyDateFilter(query, "created_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
 				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
@@ -114,7 +114,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		if itemID != "" {
 			query = query.Where("play_id = ?", itemID)
 		}
-		query = applyDateFilter(query, dateFilter, startDateStr, endDateStr)
+		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
 				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
@@ -131,7 +131,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		if itemID != "" {
 			query = query.Where("dining_id = ?", itemID)
 		}
-		query = applyDateFilter(query, dateFilter, startDateStr, endDateStr)
+		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
 				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
@@ -371,7 +371,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 	if itemID != "" {
 		queryE = queryE.Where("event_id = ?", itemID)
 	}
-	queryE = applyDateFilter(queryE, dateFilter, startDateStr, endDateStr)
+	queryE = applyDateFilter(queryE, "created_at", dateFilter, startDateStr, endDateStr)
 	if err := queryE.Find(&bE).Error; err == nil {
 		for _, b := range bE {
 			results = append(results, fiber.Map{
@@ -395,7 +395,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 	if itemID != "" {
 		queryP = queryP.Where("play_id = ?", itemID)
 	}
-	queryP = applyDateFilter(queryP, dateFilter, startDateStr, endDateStr)
+	queryP = applyDateFilter(queryP, "booked_at", dateFilter, startDateStr, endDateStr)
 	if err := queryP.Find(&bP).Error; err == nil {
 		for _, b := range bP {
 			results = append(results, fiber.Map{
@@ -419,7 +419,7 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 	if itemID != "" {
 		queryD = queryD.Where("dining_id = ?", itemID)
 	}
-	queryD = applyDateFilter(queryD, dateFilter, startDateStr, endDateStr)
+	queryD = applyDateFilter(queryD, "booked_at", dateFilter, startDateStr, endDateStr)
 	if err := queryD.Find(&bD).Error; err == nil {
 		for _, b := range bD {
 			results = append(results, fiber.Map{

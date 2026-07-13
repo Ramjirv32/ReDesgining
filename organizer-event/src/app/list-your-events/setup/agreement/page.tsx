@@ -34,8 +34,11 @@ export default function AgreementPage() {
                             bankName: setup.bankName ?? '',
                             accountHolder: setup.accountHolder ?? '',
                             gstNumber: setup.gstNumber ?? '',
+                            gstList: setup.gstList ?? [],
+                            noGst: setup.noGst ?? false,
                             backupEmail: setup.backupEmail ?? '',
                             backupPhone: setup.backupPhone ?? '',
+                            backupVerified: setup.backupVerified ?? false,
                         };
                         sessionStorage.setItem('setup_events', JSON.stringify(saved));
                     } else {
@@ -69,6 +72,8 @@ export default function AgreementPage() {
                 backupEmail: data.backupEmail,
                 backupPhone: data.backupPhone,
                 gstList: data.gstList ?? [],
+                noGst: data.noGst ?? false,
+                backupVerified: data.backupVerified ?? false,
                 signature,
                 signatoryEmail,
                 signedAt,
@@ -76,7 +81,7 @@ export default function AgreementPage() {
             });
             updateSessionCategoryStatus('events', 'pending');
             sessionStorage.removeItem('setup_events');
-            router.push('/');
+            window.location.href = '/';
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Something went wrong';
             if (msg === 'pan_already_used' || msg.includes('already registered')) {

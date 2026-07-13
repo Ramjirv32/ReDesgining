@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Plus, Ticket, Clock, ChevronRight, XCircle, RefreshCw } from 'lucide-react';
 import { getOrganizerSession, saveOrganizerSession } from '@/lib/auth/organizer';
 import { organizerApi } from '@/lib/api/organizer';
@@ -28,45 +28,78 @@ function DashboardContent() {
     }, [activeTab]);
 
     useEffect(() => {
-        setHasMounted(true);
-        const s = getOrganizerSession();
-        if (!s) {
+        let isActive = true;
 
-            setLoading(false);
-            return;
-        }
-        setSession(s);
+        const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+        const updateSession = (nextSession: NonNullable<ReturnType<typeof getOrganizerSession>>) => {
+            if (!isActive) return;
+            setSession(nextSession);
+            saveOrganizerSession(nextSession);
+        };
 
-        const syncStatus = async () => {
-            try {
-                const me = await organizerApi.getMe();
-                const updatedSession = { ...s, categoryStatus: me.categoryStatus };
-                setSession(updatedSession);
-                saveOrganizerSession(updatedSession);
-            } catch {
+        const syncStatus = async (baseSession: NonNullable<ReturnType<typeof getOrganizerSession>>) => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const me = await organizerApi.getMe();
+                    updateSession({ ...baseSession, categoryStatus: me.categoryStatus });
+                    return true;
+                } catch { }
+
                 try {
                     const { categoryStatus } = await organizerApi.getStatus();
-                    const updatedSession = { ...s, categoryStatus };
-                    setSession(updatedSession);
-                    saveOrganizerSession(updatedSession);
-                } catch {
-                    import('@/lib/auth/organizer').then(({ clearOrganizerSession }) => {
-                        clearOrganizerSession();
-                        router.replace('/list-your-play');
-                    });
+                    updateSession({ ...baseSession, categoryStatus });
+                    return true;
+                } catch { }
+
+                if (attempt === 0) {
+                    await sleep(150);
                 }
-            } finally {
+            }
+
+            return false;
+        };
+
+        const bootstrap = async () => {
+            const s = getOrganizerSession();
+            if (!isActive) return;
+
+            if (!s) {
+                setLoading(false);
+                return;
+            }
+
+            setSession(s);
+
+            const synced = await syncStatus(s);
+            if (!synced) {
+                console.warn('[Organizer Play] Session refresh failed on dashboard bootstrap; using local session.');
+            }
+
+            if (isActive) {
                 setLoading(false);
             }
         };
 
-        syncStatus();
+        setHasMounted(true);
+        bootstrap();
+
+        return () => {
+            isActive = false;
+        };
     }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // If no session after loading complete, redirect to login
+    // If no session after loading complete, redirect to login.
+    // If they have a session, but onboarding status is not approved, pending, or rejected, redirect to setup.
     useEffect(() => {
-        if (!session && hasMounted && !loading) {
-            router.replace('/list-your-play');
+        if (hasMounted && !loading) {
+            if (!session) {
+                router.replace('/list-your-play');
+            } else {
+                const status = session.categoryStatus?.play;
+                if (status !== 'approved' && status !== 'pending' && status !== 'rejected') {
+                    router.replace('/list-your-play/setup');
+                }
+            }
         }
     }, [session, hasMounted, loading, router]);
 

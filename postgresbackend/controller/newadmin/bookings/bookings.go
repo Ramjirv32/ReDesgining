@@ -1,12 +1,28 @@
 package bookings
 
 import (
+	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 )
+
+// mapBookingStatus maps database internal booking statuses to the status values expected by the admin dashboard UI ("Successful", "Cancelled", "Failed")
+func mapBookingStatus(dbStatus string) string {
+	normalized := strings.ToLower(strings.TrimSpace(dbStatus))
+	switch normalized {
+	case "booked", "confirmed", "completed", "checked_in", "checked_out":
+		return "Successful"
+	case "cancelled", "refunded", "pending_refund", "refund_failed":
+		return "Cancelled"
+	default:
+		return "Failed"
+	}
+}
 
 // GetOrganizersByVertical returns organizers filtered by their category vertical
 func GetOrganizersByVertical(c *fiber.Ctx) error {
@@ -141,11 +157,15 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 
 		db.Session(&gorm.Session{NewDB: true}).Count(&total)
 
-		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
+		if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 
-		for _, b := range eventBookings {
+		for i := range eventBookings {
+			b := &eventBookings[i]
+			bookingsvc.PopulateTaxesAndBranding(b)
+			mappedStatus := mapBookingStatus(b.Status)
+
 			bookings = append(bookings, fiber.Map{
 				"id":                        b.ID,
 				"bookingId":                 b.BookingID,
@@ -154,8 +174,9 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userEmail":                 b.UserEmail,
 				"userPhone":                 b.UserPhone,
 				"grandTotal":                b.GrandTotal,
-				"status":                    b.Status,
+				"status":                    mappedStatus,
 				"bookedAt":                  b.BookedAt,
+				"date":                      b.BookedAt.Format("2006-01-02 15:04"),
 				"tickets":                   b.Tickets,
 				"refundAmount":              b.RefundAmount,
 				"penaltyAmount":             b.PenaltyAmount,
@@ -168,7 +189,22 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"ticketPrice":               b.TicketPrice,
 				"platformFee":               b.PlatformFee,
 				"totalGST":                  b.TotalGST,
+				"totalGst":                  b.TotalGST,
 				"discountAmount":            b.DiscountAmount,
+				"orderAmount":               b.OrderAmount,
+				"bookingFee":                b.BookingFee,
+				"couponCode":                b.CouponCode,
+				"paymentId":                 b.PaymentID,
+				"paymentGateway":            b.PaymentGateway,
+				"orderId":                   b.OrderID,
+				"transactionId":             b.TransactionID,
+				"commissionRate":            b.CommissionRate,
+				"netPayout":                 b.NetPayout,
+				"address":                   b.Address,
+				"city":                      b.City,
+				"state":                     b.State,
+				"pincode":                   b.Pincode,
+				"nationality":               b.Nationality,
 			})
 		}
 
@@ -191,6 +227,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 		}
 
 		for _, b := range playBookings {
+			mappedStatus := mapBookingStatus(b.Status)
 			bookings = append(bookings, fiber.Map{
 				"id":                b.ID,
 				"bookingId":         b.BookingID,
@@ -199,7 +236,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userEmail":         b.UserEmail,
 				"userPhone":         b.UserPhone,
 				"grandTotal":        b.GrandTotal,
-				"status":            b.Status,
+				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
 				"tickets":           b.Tickets,
 				"refundAmount":      b.RefundAmount,
@@ -214,8 +251,24 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"payoutStatus":      b.PayoutStatus,
 				"payoutRequestedAt": b.PayoutRequestedAt,
 				"totalGST":          b.TotalGST,
+				"totalGst":          b.TotalGST,
 				"discountAmount":    b.DiscountAmount,
 				"netPayout":         b.NetPayout,
+				"orderAmount":       b.OrderAmount,
+				"bookingFee":        b.BookingFee,
+				"couponCode":        b.CouponCode,
+				"paymentId":         b.PaymentID,
+				"paymentGateway":    b.PaymentGateway,
+				"orderId":           b.OrderID,
+				"transactionId":     b.PaymentID,
+				"platformFee":       b.BookingFee,
+				"ticketPrice":       b.OrderAmount,
+				"commissionRate":    b.CommissionRate,
+				"address":           b.Address,
+				"city":              b.City,
+				"state":             b.State,
+				"pincode":           b.Pincode,
+				"nationality":       b.Nationality,
 			})
 		}
 
@@ -238,6 +291,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 		}
 
 		for _, b := range diningBookings {
+			mappedStatus := mapBookingStatus(b.Status)
 			bookings = append(bookings, fiber.Map{
 				"id":                b.ID,
 				"bookingId":         b.BookingID,
@@ -246,7 +300,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userEmail":         b.UserEmail,
 				"userPhone":         b.UserPhone,
 				"grandTotal":        b.GrandTotal,
-				"status":            b.Status,
+				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
 				"refundAmount":      b.RefundAmount,
 				"penaltyAmount":     b.PenaltyAmount,
@@ -260,8 +314,31 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"payoutStatus":      b.PayoutStatus,
 				"payoutRequestedAt": b.PayoutRequestedAt,
 				"totalGST":          b.TotalGST,
+				"totalGst":          b.TotalGST,
 				"discountAmount":    b.DiscountAmount,
 				"netPayout":         b.NetPayout,
+				"orderAmount":       b.OrderAmount,
+				"bookingFee":        b.BookingFee,
+				"couponCode":        b.CouponCode,
+				"paymentId":         b.PaymentID,
+				"paymentGateway":    b.PaymentGateway,
+				"orderId":           b.OrderID,
+				"transactionId":     b.PaymentID,
+				"platformFee":       b.BookingFee,
+				"ticketPrice":       b.OrderAmount,
+				"commissionRate":    b.CommissionRate,
+				"address":           b.Address,
+				"city":              b.City,
+				"state":             b.State,
+				"pincode":           b.Pincode,
+				"nationality":       b.Nationality,
+				"tickets": []fiber.Map{
+					{
+						"category": fmt.Sprintf("Dining - %d Guests", b.Guests),
+						"price":    b.OrderAmount,
+						"quantity": 1,
+					},
+				},
 			})
 		}
 
@@ -292,6 +369,7 @@ func GetBookingDetails(c *fiber.Ctx) error {
 		if err := config.DB.Preload("Tickets").Where("id = ?", bookingID).First(&booking).Error; err != nil {
 			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 		}
+		bookingsvc.PopulateTaxesAndBranding(&booking)
 		return c.JSON(booking)
 
 	case "play":

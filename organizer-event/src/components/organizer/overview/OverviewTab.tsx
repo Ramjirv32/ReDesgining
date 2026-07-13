@@ -20,6 +20,7 @@ import { Ticket, BarChart2, Eye, Gem, RefreshCw, AlertCircle } from 'lucide-reac
 interface OverviewTabProps {
   eventId: string;
   listingName?: string;
+  listing?: Record<string, unknown> | null;
 }
 
 // Chart Colors defined in target design
@@ -75,21 +76,109 @@ interface DashboardData {
   }>;
 }
 
-export default function OverviewTab({ eventId, listingName }: OverviewTabProps) {
+export default function OverviewTab({ eventId, listingName, listing }: OverviewTabProps) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+
+  const buildFallbackDashboardData = (safeListing: OverviewTabProps['listing']): DashboardData => {
+    const rawTicketCategories = Array.isArray(safeListing?.ticket_categories)
+      ? safeListing.ticket_categories as Array<Record<string, unknown>>
+      : [];
+
+    const earnings = rawTicketCategories.map((ticket) => {
+      const price = Number(ticket.price ?? 0);
+      return {
+        category: String(ticket.name ?? 'Ticket'),
+        price,
+        basePrice: price,
+        ticketGst: 0,
+        qty: 0,
+        gross: 0,
+        platformFee: 0,
+        platformGst: 0,
+        orgRevenue: 0,
+      };
+    });
+
+    const location = [
+      safeListing?.city,
+      safeListing?.venue_name,
+      safeListing?.venue_address,
+    ].filter(Boolean).join(', ');
+
+    const startDate = typeof safeListing?.event_date === 'string'
+      ? safeListing.event_date
+      : typeof safeListing?.start_date === 'string'
+        ? safeListing.start_date
+        : typeof safeListing?.event_start_date === 'string'
+          ? safeListing.event_start_date
+          : '';
+    const endDate = typeof safeListing?.event_end_date === 'string'
+      ? safeListing.event_end_date
+      : typeof safeListing?.end_date === 'string'
+        ? safeListing.end_date
+        : startDate;
+
+    const duration = startDate
+      ? endDate && endDate !== startDate
+        ? `${startDate} to ${endDate}`
+        : startDate
+      : 'TBA';
+
+    return {
+      eventName: String(safeListing?.name ?? listingName ?? 'Active Listing'),
+      stats: {
+        totalTicketsSold: 0,
+        overallCapacity: 0,
+        pageViews: 0,
+        totalRevenue: 0,
+      },
+      dailySales: [],
+      details: {
+        duration,
+        location: location || 'TBA',
+        approvalStatus: String(safeListing?.status ?? 'Approved'),
+        verifierStaff: 0,
+        platformFeeRate: '6%',
+        payoutAction: 'Available after live metrics restore',
+      },
+      demographics: [],
+      conversion: {
+        bookedTickets: 0,
+        onlyViewed: 0,
+      },
+      locations: location ? [{ city: location, count: 0 }] : [],
+      earnings,
+    };
+  };
 
   const fetchDashboardData = async (bypassCache = false) => {
     setLoading(true);
     setError(null);
+    setWarning(null);
     try {
       const url = `/backend/api/organizer/overview/dashboard?eventId=${encodeURIComponent(eventId)}${bypassCache ? '&bypassCache=true' : ''}`;
       const res = await fetch(url, {
         credentials: 'include'
       });
       if (!res.ok) {
-        throw new Error('Failed to fetch dashboard statistics from server');
+        let backendMessage = 'Failed to fetch dashboard statistics from server';
+        try {
+          const failureJson = await res.json();
+          backendMessage = failureJson?.error || backendMessage;
+        } catch {
+          try {
+            const failureText = await res.text();
+            if (failureText) {
+              backendMessage = failureText;
+            }
+          } catch {
+            // Keep generic message when the backend response cannot be parsed.
+          }
+        }
+        throw new Error(backendMessage);
       }
       const json = await res.json();
       if (json && json.success) {
@@ -98,7 +187,8 @@ export default function OverviewTab({ eventId, listingName }: OverviewTabProps) 
         throw new Error(json?.error || 'Failed to retrieve overview statistics');
       }
     } catch (err: any) {
-      setError(err.message || 'Something went wrong while connecting to backend');
+      setData(buildFallbackDashboardData(listing));
+      setWarning(err.message || 'Live overview analytics are temporarily unavailable.');
     } finally {
       setLoading(false);
     }
@@ -161,6 +251,16 @@ export default function OverviewTab({ eventId, listingName }: OverviewTabProps) 
 
   return (
     <div className="space-y-[12px] animate-fadeIn text-[#1c1525] font-sans pb-2">
+      {warning && (
+        <div className="flex items-start gap-3 rounded-[15px] border border-amber-200 bg-amber-50 px-4 py-3 text-left">
+          <AlertCircle className="mt-0.5 text-amber-600 shrink-0" size={18} />
+          <div>
+            <p className="text-[12px] font-semibold text-amber-900">Live analytics temporarily unavailable</p>
+            <p className="text-[11px] text-amber-800">{warning}</p>
+          </div>
+        </div>
+      )}
+
       {/* Header Info */}
       <div className="relative">
         <h1 className="text-[18px] font-bold text-[#1c1525] text-center">Overview</h1>

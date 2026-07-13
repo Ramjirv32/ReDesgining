@@ -151,14 +151,14 @@ func GenerateAgreementPDF(signatoryEmail, signedAt, ipAddress, signatureBase64 s
 		}
 	}
 
-	pdf.Ln(18)
+	pdf.Ln(4)
 	
-	// Right side: Ticpin Details
+	// Left side below IP: Ticpin Details
 	pdf.SetFont("Arial", "B", 9)
-	pdf.CellFormat(180, 5, "VELRONA TECHNOLOGIES PRIVATE LIMITED", "", 1, "R", false, 0, "")
+	pdf.CellFormat(180, 5, "VELRONA TECHNOLOGIES PRIVATE LIMITED", "", 1, "L", false, 0, "")
 	pdf.SetFont("Arial", "", 8)
-	pdf.CellFormat(180, 4, "1st Floor, 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore - 641016", "", 1, "R", false, 0, "")
-	pdf.CellFormat(180, 4, "CIN: U73100TZ2025PTC035834", "", 1, "R", false, 0, "")
+	pdf.CellFormat(180, 4, "1st Floor, 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore - 641016", "", 1, "L", false, 0, "")
+	pdf.CellFormat(180, 4, "CIN: U73100TZ2025PTC035834", "", 1, "L", false, 0, "")
 
 	var buf bytes.Buffer
 	err := pdf.Output(&buf)

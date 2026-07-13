@@ -1,6 +1,9 @@
 package models
 
 import (
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -138,4 +141,49 @@ type Play struct {
 	CreatedAt            time.Time                `json:"createdAt"`
 	UpdatedAt            time.Time                `json:"updatedAt"`
 	DeletedAt            gorm.DeletedAt           `gorm:"index" json:"-"`
+}
+
+func (p *Play) UnmarshalJSON(data []byte) error {
+	type Alias Play
+	aux := &struct {
+		Date interface{} `json:"date"`
+		*Alias
+	}{
+		Alias: (*Alias)(p),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+
+	if aux.Date != nil {
+		s, ok := aux.Date.(string)
+		if ok {
+			s = strings.TrimSpace(s)
+			if s != "" && s != "null" {
+				layouts := []string{
+					time.RFC3339,
+					"2006-01-02T15:04:05Z07:00",
+					"2006-01-02T15:04:05",
+					"2006-01-02",
+					"2006-01-02 15:04:05",
+				}
+				var parsedTime time.Time
+				var parseErr error
+				for _, layout := range layouts {
+					if t, err := time.Parse(layout, s); err == nil {
+						parsedTime = t
+						parseErr = nil
+						break
+					} else {
+						parseErr = err
+					}
+				}
+				if parseErr != nil {
+					return fmt.Errorf("cannot parse time %q: %v", s, parseErr)
+				}
+				p.Date = parsedTime
+			}
+		}
+	}
+	return nil
 }

@@ -33,30 +33,63 @@ function getCookieRaw(name: string): string | null {
 function setCookieRaw(name: string, value: string, days: number) {
   if (typeof document === 'undefined') return;
   const maxAge = days * 24 * 60 * 60;
-  document.cookie = `${name}=${value}; path=/; SameSite=Lax; Max-Age=${maxAge}`;
+  
+  // FIX: For multi-subdomain setup, set cookie with parent domain
+  // This makes cookies accessible from all subdomains (events.ticpin.in, play.ticpin.in, etc)
+  const host = window.location.hostname;
+  
+  // Determine cookie domain
+  let cookieDomain = '';
+  if (!host.startsWith('localhost') && host.includes('.')) {
+    // For play.ticpin.in → .ticpin.in (accessible from all subdomains)
+    cookieDomain = '; domain=.' + host.split('.').slice(-2).join('.');
+  }
+  
+  document.cookie = `${name}=${value}; path=/${cookieDomain}; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 function deleteCookie(name: string) {
   if (typeof document === 'undefined') return;
-  const expires = "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-  document.cookie = `${name}=${expires}; path=/; SameSite=Lax`;
-  document.cookie = `${name}=${expires}; path=/; SameSite=Lax; Secure`;
-  document.cookie = `${name}=${expires}; path=/; SameSite=Strict`;
-  document.cookie = `${name}=${expires}; path=/; SameSite=Strict; Secure`;
-  document.cookie = `${name}=${expires}; path=/`;
-
+  
   const host = window.location.hostname;
-  document.cookie = `${name}=${expires}; path=/; domain=${host}; SameSite=Lax`;
-  document.cookie = `${name}=${expires}; path=/; domain=${host}; SameSite=Lax; Secure`;
-  document.cookie = `${name}=${expires}; path=/; domain=.${host}; SameSite=Lax`;
-  document.cookie = `${name}=${expires}; path=/; domain=.${host}; SameSite=Lax; Secure`;
-
-  const parts = host.split('.');
-  if (parts.length > 2) {
-    const parentDomain = '.' + parts.slice(-2).join('.');
-    document.cookie = `${name}=${expires}; path=/; domain=${parentDomain}; SameSite=Lax`;
-    document.cookie = `${name}=${expires}; path=/; domain=${parentDomain}; SameSite=Lax; Secure`;
+  const expires = new Date(0).toUTCString();
+  
+  // FIX: For multi-subdomain sites (events.ticpin.in, play.ticpin.in, etc)
+  // Cookies are set with parent domain (.ticpin.in) so they work across all subdomains
+  // We must clear them from the parent domain, not the current subdomain
+  
+  const combinations: { domain: string; sameSite: 'Lax' | 'Strict' }[] = [
+    // 1. No domain (for localhost or special cases)
+    { domain: '', sameSite: 'Lax' },
+    { domain: '', sameSite: 'Strict' },
+  ];
+  
+  // 2. Current full domain (e.g., play.ticpin.in)
+  if (!host.startsWith('localhost')) {
+    combinations.push(
+      { domain: host, sameSite: 'Lax' },
+      { domain: host, sameSite: 'Strict' }
+    );
   }
+  
+  // 3. Parent domain (e.g., .ticpin.in) - CRITICAL FOR MULTI-SUBDOMAIN SETUP
+  if (host.includes('.')) {
+    const parentDomain = '.' + host.split('.').slice(-2).join('.');
+    combinations.push(
+      { domain: parentDomain, sameSite: 'Lax' },
+      { domain: parentDomain, sameSite: 'Strict' }
+    );
+  }
+  
+  // Delete with all combinations
+  combinations.forEach(combo => {
+    const cookieString = combo.domain
+      ? `${name}=; expires=${expires}; path=/; domain=${combo.domain}; SameSite=${combo.sameSite}`
+      : `${name}=; expires=${expires}; path=/; SameSite=${combo.sameSite}`;
+    
+    document.cookie = cookieString;
+    document.cookie = `${cookieString}; Secure`;
+  });
 }
 
 // ── Public API ─────────────────────────────────────────────────────
@@ -86,8 +119,8 @@ export function saveOrganizerSession(session: OrganizerSession): void {
   window.dispatchEvent(new Event('organizer-auth-change'));
 }
 
-/** Clear both cookies and sessionStorage. Fires backend logout to clear HttpOnly cookie. */
-export function clearOrganizerSession(): void {
+/** Clear both cookies and sessionStorage, then clear the HttpOnly auth cookie on the server. */
+export async function clearOrganizerSession(): Promise<void> {
   if (typeof window === 'undefined') return;
 
   // Log what we're clearing
@@ -142,19 +175,24 @@ export function clearOrganizerSession(): void {
   localStorage.removeItem('organizer_preferences');
   console.debug('[Auth] Cleared organizer_preferences from localStorage');
 
-  // Fire-and-forget — clears the HttpOnly token on the server
-  fetch('/backend/api/auth/logout/organizer', { method: 'POST', credentials: 'include' })
-    .catch(err => console.error('[Auth] Organizer Logout API call failed:', err));
-
-  // Clear readable UI cookies. HttpOnly auth cookies are cleared by the backend logout endpoint.
+  // Clear readable UI cookies first so client-side auth checks drop immediately.
   deleteCookie('ticpin_session_info');
+  deleteCookie('ticpin_session');
   deleteCookie('active_role');
+  console.debug('[Auth] Cleared client-side session cookies');
 
+  try {
+    await fetch('/backend/api/auth/logout/organizer', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+  } catch (err) {
+    console.error('[Auth] Organizer Logout API call failed:', err);
+  }
+
+  // Notify listeners after local and server-side logout cleanup completes.
   window.dispatchEvent(new Event('organizer-auth-change'));
-
-  setTimeout(() => {
-    window.location.reload();
-  }, 100);
 }
 
 /** Updates a single category status inside the stored session cookie */

@@ -45,6 +45,7 @@ export default function OrganizerOverview() {
   const [listing, setListing] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isAuthorized, setIsAuthorized] = useState(false);
 
   // States for sub-features
   const [bookings, setBookings] = useState<BookingData[]>([]);
@@ -88,32 +89,37 @@ export default function OrganizerOverview() {
 
   const fetchListingDetails = useCallback(async () => {
     if (!id) {
-      setError('No listing ID provided.');
+      setIsAuthorized(false);
       setLoading(false);
+      router.replace('/');
       return;
     }
     setLoading(true);
     setError('');
     try {
       const data = await eventsApi.getById(id) as any;
+      const status = typeof data?.status === 'string' ? data.status.toLowerCase() : '';
 
-      if (data) {
+      if (data && status === 'approved') {
+        setIsAuthorized(true);
         setListing(data);
         setEditName(data.name || '');
         setEditCity(data.city || '');
         setEditStatus(data.status || 'pending');
       } else {
+        setIsAuthorized(false);
         setListing(null);
-        setError('Listing details not found.');
+        router.replace('/');
       }
     } catch (err: any) {
       console.warn('Listing API failed:', err);
+      setIsAuthorized(false);
       setListing(null);
-      setError(err.message || 'Listing details not found.');
+      router.replace('/');
     } finally {
       setLoading(false);
     }
-  }, [id, vertical]);
+  }, [id, router]);
 
   const fetchBookings = useCallback(async () => {
     if (!id) return;
@@ -401,11 +407,10 @@ export default function OrganizerOverview() {
     document.body.removeChild(link);
   };
 
-  const handleLogout = () => {
-    import('@/lib/auth/organizer').then(({ clearOrganizerSession }) => {
-      clearOrganizerSession();
-      router.push('/list-your-events/Login');
-    });
+  const handleLogout = async () => {
+    const { clearOrganizerSession } = await import('@/lib/auth/organizer');
+    await clearOrganizerSession();
+    router.replace('/list-your-events/Login');
   };
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -417,6 +422,10 @@ export default function OrganizerOverview() {
         <p className="text-zinc-600 font-medium">Loading Overview Dashboard...</p>
       </div>
     );
+  }
+
+  if (!isAuthorized) {
+    return null;
   }
 
   if (error || !listing) {
@@ -590,7 +599,7 @@ export default function OrganizerOverview() {
           <div className="w-full">
             {/* SECTION 1: OVERVIEW & ANALYTICS */}
             {activeSection === 'overview' && (
-              <OverviewTab eventId={id || ''} listingName={listing?.name} />
+              <OverviewTab eventId={id || ''} listingName={listing?.name} listing={listing} />
             )}
 
             {/* SECTION 2: EVENT DETAILS & CONTROL */}

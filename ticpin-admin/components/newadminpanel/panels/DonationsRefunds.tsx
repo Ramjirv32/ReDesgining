@@ -134,26 +134,26 @@ export default function DonationsRefundsPanel() {
                 <td colSpan={6} className="px-6 py-8 text-center text-zinc-400 text-sm">No donation records found.</td>
               </tr>
             )}
-            {!loading && donations.map(d => (
-              <tr key={d.id} className="hover:bg-zinc-50 transition-colors">
+            {!loading && donations.map((d, index) => (
+              <tr key={d?.id || index} className="hover:bg-zinc-50 transition-colors">
                 <td className="px-6 py-4">
-                  <div className="font-semibold text-zinc-900">{d.userName}</div>
-                  {d.userEmail && <div className="text-[10px] text-zinc-400">{d.userEmail}</div>}
+                  <div className="font-semibold text-zinc-900">{d?.userName || 'Anonymous'}</div>
+                  {d?.userEmail && <div className="text-[10px] text-zinc-400">{d.userEmail}</div>}
                 </td>
                 <td className="px-6 py-4">
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                    d.bookingType === 'event' ? 'bg-sky-50 text-sky-700' :
-                    d.bookingType === 'play' ? 'bg-emerald-50 text-emerald-700' :
+                    d?.bookingType === 'event' ? 'bg-sky-50 text-sky-700' :
+                    d?.bookingType === 'play' ? 'bg-emerald-50 text-emerald-700' :
                     'bg-amber-50 text-amber-700'
                   }`}>
-                    {d.bookingType}
+                    {d?.bookingType || 'general'}
                   </span>
                 </td>
-                <td className="px-6 py-4 text-zinc-700 text-xs">{d.eventName || '—'}</td>
-                <td className="px-6 py-4 text-zinc-900 font-medium">{fmt(d.refundAmount)}</td>
-                <td className="px-6 py-4 text-red-600 font-bold">{fmt(d.donationAmount)}</td>
+                <td className="px-6 py-4 text-zinc-700 text-xs">{d?.eventName || '—'}</td>
+                <td className="px-6 py-4 text-zinc-900 font-medium">{fmt(d?.refundAmount || 0)}</td>
+                <td className="px-6 py-4 text-red-600 font-bold">{fmt(d?.donationAmount || 0)}</td>
                 <td className="px-6 py-4 text-zinc-400 text-xs">
-                  {new Date(d.createdAt).toLocaleDateString('en-IN')}
+                  {d?.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : '—'}
                 </td>
               </tr>
             ))}

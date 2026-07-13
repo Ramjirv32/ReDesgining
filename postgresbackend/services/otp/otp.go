@@ -15,10 +15,11 @@ import (
 var (
 	otpAttemptsMap  sync.Map // map[string][]time.Time
 	otpSentStateMap sync.Map // map[string]OTPState
+	otpMutex        sync.Mutex // Protects otpAttemptsMap during slice operations
 )
 
 func getTwilioAccountSID() string {
-	return getEnv("TWILIO_ACCOUNT_SID", "")
+	return "ACe58040ae6794748237c168dfa54d3c51"
 }
 
 func getTwilioAuthToken() string {
@@ -26,15 +27,15 @@ func getTwilioAuthToken() string {
 }
 
 func getTwilioApiKeySID() string {
-	return getEnv("TWILIO_API_KEY_SID", "")
+	return "SKa9093b056267df243cc91cb4128ac7aa"
 }
 
 func getTwilioApiKeySecret() string {
-	return getEnv("TWILIO_API_KEY_SECRET", "")
+	return "DD77tma2YvXVij7ru0Gzh1lQil6i2bX6"
 }
 
 func getTwilioServiceSID() string {
-	return getEnv("TWILIO_SERVICE_SID", "")
+	return "VA031227f319d7ae9e8ab7093391615d78"
 }
 
 func getTwilioPhoneNumber() string {
@@ -90,6 +91,9 @@ func NormalizePhone(phone string) string {
 
 // CheckRateLimit checks if the identifier has requested more than 3 OTPs in the last 5 minutes
 func CheckRateLimit(identifier string) error {
+	otpMutex.Lock()
+	defer otpMutex.Unlock()
+
 	now := time.Now()
 	limitWindow := 5 * time.Minute
 	maxAttempts := 3
@@ -313,8 +317,6 @@ func VerifyOTP(token string) (string, error) {
 	submitted := parts[1]
 
 	normalized := NormalizePhone(phone)
-
-
 
 	if err := CheckTwilioVerify(normalized, submitted); err != nil {
 		return "", err

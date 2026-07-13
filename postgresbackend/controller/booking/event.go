@@ -1,6 +1,7 @@
 package bookingctrl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,11 +121,39 @@ func CreateEventBooking(c *fiber.Ctx) error {
 				}
 
 				now := time.Now()
-				config.DB.Model(&existing).Updates(map[string]interface{}{
-					"status":     "booked",
-					"payment_id": req.PaymentID,
-					"booked_at":  &now,
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Model(&existing).Updates(map[string]interface{}{
+						"status":     "booked",
+						"payment_id": req.PaymentID,
+						"booked_at":  &now,
+					}).Error; err != nil {
+						return err
+					}
+
+					eventId := existing.EventID
+					userId := existing.UserID
+					if req.ReservationID != "" {
+						if err := tx.Model(&models.EventReservation{}).
+							Where("id = ? AND event_id = ? AND user_id = ?", req.ReservationID, eventId, userId).
+							Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"}).Error; err != nil {
+							return err
+						}
+					} else {
+						// Fallback: find any active pending reservation for this user and event and link it
+						var reservation models.EventReservation
+						if err := tx.Where(
+							"event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?",
+							eventId, userId, []string{"PENDING", "PENDING_PAYMENT"},
+						).Order("created_at desc").First(&reservation).Error; err == nil {
+							tx.Model(&reservation).Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
+						}
+					}
+					return nil
 				})
+
+				if txErr != nil {
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to confirm booking: " + txErr.Error()})
+				}
 
 				// Send confirmation email in background
 				go func(id string) {
@@ -334,7 +363,11 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		}
 	}
 
-	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+	// Add 30-second timeout to transaction to prevent indefinite hangs
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	txErr := config.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Acquire exclusive advisory lock for the event
 		lockKeyStr := fmt.Sprintf("event_booking:%s", req.EventID)
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
@@ -469,6 +502,11 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 	if txErr != nil {
 		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
+	}
+
+	// Check for timeout
+	if ctx.Err() == context.DeadlineExceeded {
+		return c.Status(504).JSON(fiber.Map{"error": "booking creation timeout - please try again"})
 	}
 
 	bookingSuccess = true

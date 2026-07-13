@@ -7,7 +7,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? 'Something went wrong');
+  if (!res.ok) {
+    if (res.status === 401) {
+      if (typeof window !== 'undefined') {
+        const { clearOrganizerSession } = await import('@/lib/auth/organizer');
+        await clearOrganizerSession();
+        window.location.replace('/list-your-events/Login');
+      }
+    }
+    throw new Error(data.error ?? 'Something went wrong');
+  }
   return data as T;
 }
 
@@ -39,6 +48,8 @@ export interface SetupPayload {
   backupEmail?: string;
   backupPhone?: string;
   gstList?: string[];
+  noGst?: boolean;
+  backupVerified?: boolean;
   signature?: string;
   signatoryEmail?: string;
   signedAt?: string;
