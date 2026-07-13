@@ -21,7 +21,7 @@
     "afterFiles": [
       {
         "source": "/backend/:path*",
-        "destination": "https://go-backend.itzrvm2337.workers.dev/:path*",
+        "destination": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io/:path*",
         "regex": "^/backend(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
       }
     ],

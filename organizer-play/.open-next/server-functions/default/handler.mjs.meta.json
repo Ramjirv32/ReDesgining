@@ -3659,7 +3659,7 @@
       "format": "cjs"
     },
     ".open-next/server-functions/default/node_modules/.pnpm/next@16.2.9_@babel+core@7.29.7_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/next/dist/server/load-manifest.external.js": {
-      "bytes": 270556,
+      "bytes": 270626,
       "imports": [
         {
           "path": "path",
@@ -7123,7 +7123,7 @@
       "format": "esm"
     },
     ".open-next/server-functions/default/index.mjs": {
-      "bytes": 103533,
+      "bytes": 103603,
       "imports": [
         {
           "path": "node:module",
@@ -8399,7 +8399,7 @@
           "bytesInOutput": 680
         },
         ".open-next/server-functions/default/node_modules/.pnpm/next@16.2.9_@babel+core@7.29.7_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/next/dist/server/load-manifest.external.js": {
-          "bytesInOutput": 237331
+          "bytesInOutput": 237401
         },
         ".open-next/cloudflare-templates/shims/throw.js": {
           "bytesInOutput": 215
@@ -9005,10 +9005,10 @@
           "bytesInOutput": 5072
         },
         ".open-next/server-functions/default/index.mjs": {
-          "bytesInOutput": 70512
+          "bytesInOutput": 70582
         }
       },
-      "bytes": 4305470
+      "bytes": 4305610
     }
   }
 }

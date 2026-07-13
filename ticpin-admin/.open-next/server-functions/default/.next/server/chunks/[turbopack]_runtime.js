@@ -952,8 +952,8 @@ module.exports = (sourcePath)=>({
       case "server/chunks/ssr/_136cqck._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_136cqck._.js");
       case "server/chunks/ssr/_13rm3-x._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_13rm3-x._.js");
       case "server/chunks/ssr/_14eib1-._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_14eib1-._.js");
+      case "server/chunks/ssr/_14pqgzj._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_14pqgzj._.js");
       case "server/chunks/ssr/_167q4np._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_167q4np._.js");
-      case "server/chunks/ssr/_16nr47e._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_16nr47e._.js");
       case "server/chunks/ssr/_1e4m7wk._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_1e4m7wk._.js");
       case "server/chunks/ssr/_1j5obnq._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_1j5obnq._.js");
       case "server/chunks/ssr/_1l3-tzm._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_1l3-tzm._.js");
@@ -993,7 +993,7 @@ module.exports = (sourcePath)=>({
       case "server/chunks/_next-internal_server_app_favicon_ico_route_actions_0g2jjls.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/_next-internal_server_app_favicon_ico_route_actions_0g2jjls.js");
       case "server/chunks/ssr/0k5d_next_dist_esm_build_templates_app-page_05682-v.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/0k5d_next_dist_esm_build_templates_app-page_05682-v.js");
       case "server/chunks/ssr/[root-of-the-server]__0rolufp._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__0rolufp._.js");
-      case "server/chunks/ssr/_0dmd7cl._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_0dmd7cl._.js");
+      case "server/chunks/ssr/_130-z5s._.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_130-z5s._.js");
       case "server/chunks/ssr/_next-internal_server_app_page_actions_0hhsz1j.js": return require("/home/ramji/Desktop/FinalTickpinDesgin/ticpin-admin/.open-next/server-functions/default/.next/server/chunks/ssr/_next-internal_server_app_page_actions_0hhsz1j.js");
       default:
         throw new Error(`Not found ${chunkPath}`);

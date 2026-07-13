@@ -8,7 +8,6 @@ tmp_build
 tmp_main
 node_modules
 db_dumps
-cache
 uploads
 scratch
 tests

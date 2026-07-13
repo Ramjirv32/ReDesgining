@@ -217,6 +217,17 @@ func ClearAuthCookies(c *fiber.Ctx) {
 		Expires:  expiredAt,
 	})
 	c.Cookie(&fiber.Cookie{
+		Name:     "ticpin_session_info",
+		Value:    "",
+		HTTPOnly: false,
+		Secure:   IsProduction(),
+		SameSite: sameSite,
+		Path:     "/",
+		Domain:   domain,
+		MaxAge:   -1,
+		Expires:  expiredAt,
+	})
+	c.Cookie(&fiber.Cookie{
 		Name:     "active_role",
 		Value:    "",
 		HTTPOnly: false,
@@ -394,6 +405,7 @@ func ClearUserAuthCookies(c *fiber.Ctx) {
 
 	c.Cookie(&fiber.Cookie{Name: "ticpin_user_token", Value: "", MaxAge: -1, HTTPOnly: true, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
+	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session_info", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 }
 
