@@ -40,5 +40,6 @@ func BookingRoutes(app *fiber.App) {
 	app.Post("/api/booking/unlock-all", bookingctrl.UnlockAllSlots)
 	app.Get("/api/booking/lock/status", bookingctrl.GetUserActiveLocks)
 
+
 	app.Post("/api/coupons/validate", middleware.RequireUserAuth, admincoupon.ValidateCoupon)
 }

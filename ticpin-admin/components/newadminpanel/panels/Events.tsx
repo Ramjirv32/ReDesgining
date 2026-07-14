@@ -1,20 +1,24 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { 
   Search, Plus, Trash2, Edit2, Save, X, Calendar, MapPin, Tag, 
   ImageIcon, Users, Award, CheckCircle2,
-  XCircle, AlertCircle, Info, Download, Trash, Upload
+  XCircle, AlertCircle, Info, Download, Trash, Upload, Loader2
 } from 'lucide-react';
-import { newAdminApi, uploadMedia } from '@/lib/api/admin';
+import { newAdminApi, uploadAdminMedia } from '@/lib/api/admin';
 
 export default function EventsPanel() {
+  const router = useRouter();
   const [events, setEvents] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const [activeEvent, setActiveEvent] = useState<any>(null);
@@ -101,6 +105,82 @@ export default function EventsPanel() {
     { id: 2, name: 'General Admission', price: 890, capacity: 250, sold: 180, image_url: '', has_image: false },
     { id: 3, name: 'Early Bird Ticket', price: 650, capacity: 100, sold: 100, image_url: '', has_image: false }
   ]);
+
+  useEffect(() => {
+    const isLayout = sessionStorage.getItem('is-layout-based') === 'true';
+    if (isLayout) {
+      try {
+        const draftFormStr = sessionStorage.getItem('admin-event-draft-formState');
+        const draftIsCreating = sessionStorage.getItem('admin-event-draft-is-creating') === 'true';
+        const draftActiveStr = sessionStorage.getItem('admin-event-draft-active');
+        const layoutJsonStr = sessionStorage.getItem('ticket-layout-json') || '';
+        const layoutCatsStr = sessionStorage.getItem('ticket-layout-categories');
+
+        if (draftFormStr) {
+          const parsedForm = JSON.parse(draftFormStr);
+          parsedForm.is_layout_based = true;
+          parsedForm.layout_json = layoutJsonStr;
+          setFormState(parsedForm);
+        } else {
+          setFormState((prev: any) => ({
+            ...prev,
+            is_layout_based: true,
+            layout_json: layoutJsonStr
+          }));
+        }
+
+        if (layoutCatsStr) {
+          const parsedCats = JSON.parse(layoutCatsStr);
+          const mappedCats = parsedCats.map((cat: any, idx: number) => ({
+            id: idx + 1,
+            name: cat.name,
+            price: parseFloat(cat.price) || 0,
+            capacity: parseInt(cat.capacity) || 0,
+            sold: 0,
+            image_url: cat.image_url || '',
+            has_image: !!cat.image_url,
+          }));
+          setTicketCategories(mappedCats);
+        }
+
+        setIsCreating(draftIsCreating);
+        if (draftActiveStr) {
+          setActiveEvent(JSON.parse(draftActiveStr));
+        }
+        setIsEditing(true);
+        setEditorTab('tickets');
+      } catch (e) {
+        console.error("Error restoring admin event layout draft:", e);
+      } finally {
+        sessionStorage.removeItem('is-layout-based');
+        sessionStorage.removeItem('ticket-layout-json');
+        sessionStorage.removeItem('ticket-layout-categories');
+        sessionStorage.removeItem('admin-event-draft-formState');
+        sessionStorage.removeItem('admin-event-draft-is-creating');
+        sessionStorage.removeItem('admin-event-draft-active');
+        sessionStorage.removeItem('ticket-editor-return-url');
+      }
+    }
+  }, []);
+
+  const handleNavigateToLayoutEditor = () => {
+    sessionStorage.setItem('admin-event-draft-formState', JSON.stringify(formState));
+    sessionStorage.setItem('admin-event-draft-is-creating', String(isCreating));
+    if (activeEvent) {
+      sessionStorage.setItem('admin-event-draft-active', JSON.stringify(activeEvent));
+    } else {
+      sessionStorage.removeItem('admin-event-draft-active');
+    }
+    
+    if (formState.layout_json) {
+      sessionStorage.setItem('ticket-layout-json', formState.layout_json);
+    } else {
+      sessionStorage.removeItem('ticket-layout-json');
+    }
+    
+    sessionStorage.setItem('ticket-editor-return-url', window.location.pathname);
+    router.push('/ticket-layout-editor');
+  };
 
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -414,6 +494,7 @@ export default function EventsPanel() {
 
   const handleSave = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
+    setSaving(true);
     try {
       const payload = prepareEventPayload(formState, ticketCategories);
 
@@ -430,6 +511,8 @@ export default function EventsPanel() {
       fetchEvents();
     } catch (err: any) {
       alert(err.message || 'Failed to save event');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -448,6 +531,7 @@ export default function EventsPanel() {
 
   const handleQuickStatus = async (status: string) => {
     if (!activeEvent) return;
+    setUpdatingStatus(status);
     try {
       await newAdminApi.updateEventStatus(activeEvent.id, status);
       setFormState((prev: any) => ({ ...prev, status }));
@@ -457,6 +541,8 @@ export default function EventsPanel() {
       await fetchEvents();
     } catch (err: any) {
       alert(err.message || 'Failed to update event status');
+    } finally {
+      setUpdatingStatus(null);
     }
   };
 
@@ -479,7 +565,7 @@ export default function EventsPanel() {
   const handleMediaUpload = async (key: string, file: File) => {
     setUploading(prev => ({ ...prev, [key]: true }));
     try {
-      const url = await uploadMedia(file);
+      const url = await uploadAdminMedia(file);
       if (key === 'portrait') {
         setFormState((prev: any) => ({ ...prev, portrait_image_url: url }));
       } else if (key === 'landscape') {
@@ -509,9 +595,31 @@ export default function EventsPanel() {
     }
   };
 
+  const handleMultipleMediaUpload = async (files: File[]) => {
+    setUploading(prev => ({ ...prev, 'gallery-add': true }));
+    const uploadedUrls: string[] = [];
+    for (const file of files) {
+      try {
+        const url = await uploadAdminMedia(file);
+        uploadedUrls.push(url);
+      } catch (err: any) {
+        alert(`Upload failed for file "${file.name}": ` + (err.message || err));
+      }
+    }
+    if (uploadedUrls.length > 0) {
+      setFormState((prev: any) => ({
+        ...prev,
+        gallery_urls: [...(prev.gallery_urls || []), ...uploadedUrls]
+      }));
+    }
+    setUploading(prev => ({ ...prev, 'gallery-add': false }));
+  };
+
   const handleArtistImageUpload = async (artistIdx: number, file: File) => {
+    const key = `artist-${artistIdx}`;
+    setUploading(prev => ({ ...prev, [key]: true }));
     try {
-      const url = await uploadMedia(file);
+      const url = await uploadAdminMedia(file);
       setFormState((prev: any) => {
         const updated = [...prev.artists];
         updated[artistIdx] = { ...updated[artistIdx], image_url: url };
@@ -519,6 +627,8 @@ export default function EventsPanel() {
       });
     } catch (err: any) {
       alert('Artist image upload failed: ' + (err.message || err));
+    } finally {
+      setUploading(prev => ({ ...prev, [key]: false }));
     }
   };
 
@@ -943,23 +1053,26 @@ export default function EventsPanel() {
                 <button 
                   type="button"
                   onClick={() => handleQuickStatus('approved')}
-                  className="px-2.5 py-1 bg-[#eef9f0] text-[#1d8a43] hover:bg-[#e2f5e7] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#b9dfcc] cursor-pointer"
+                  disabled={updatingStatus !== null}
+                  className="px-2.5 py-1 bg-[#eef9f0] text-[#1d8a43] hover:bg-[#e2f5e7] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#b9dfcc] cursor-pointer disabled:opacity-50"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                  {updatingStatus === 'approved' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Approve
                 </button>
                 <button 
                   type="button"
                   onClick={() => handleQuickStatus('rejected')}
-                  className="px-2.5 py-1 bg-[#fff5f5] text-[#af4242] hover:bg-[#ffebeb] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#efc6c6] cursor-pointer"
+                  disabled={updatingStatus !== null}
+                  className="px-2.5 py-1 bg-[#fff5f5] text-[#af4242] hover:bg-[#ffebeb] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#efc6c6] cursor-pointer disabled:opacity-50"
                 >
-                  <XCircle className="w-3.5 h-3.5" /> Reject
+                  {updatingStatus === 'rejected' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />} Reject
                 </button>
                 <button 
                   type="button"
                   onClick={() => handleQuickStatus('pending')}
-                  className="px-2.5 py-1 bg-[#fffbf0] text-[#a27b0f] hover:bg-[#fff7d6] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#f5ebc3] cursor-pointer"
+                  disabled={updatingStatus !== null}
+                  className="px-2.5 py-1 bg-[#fffbf0] text-[#a27b0f] hover:bg-[#fff7d6] rounded-sm font-semibold transition-all flex items-center gap-1 border border-[#f5ebc3] cursor-pointer disabled:opacity-50"
                 >
-                  <AlertCircle className="w-3.5 h-3.5" /> Set Pending
+                  {updatingStatus === 'pending' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <AlertCircle className="w-3.5 h-3.5" />} Set Pending
                 </button>
               </div>
             </div>
@@ -1460,10 +1573,13 @@ export default function EventsPanel() {
                     type="file"
                     id="upload-gallery-add"
                     accept="image/*"
+                    multiple
                     className="hidden"
                     onChange={e => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleMediaUpload('gallery-add', f);
+                      const files = Array.from(e.target.files || []);
+                      if (files.length > 0) {
+                        void handleMultipleMediaUpload(files);
+                      }
                       e.currentTarget.value = '';
                     }}
                   />
@@ -1704,6 +1820,20 @@ export default function EventsPanel() {
                     <span className="text-[9px] text-[#7b8f9c] font-semibold">Enable seat selection layout map</span>
                   </div>
                 </div>
+
+                {formState.is_layout_based && (
+                  <div className="mb-4">
+                    <button
+                      type="button"
+                      disabled={!isEditing}
+                      onClick={handleNavigateToLayoutEditor}
+                      className="inline-flex items-center gap-2 bg-[#1b303b] hover:bg-[#2b4250] text-white rounded-sm h-10 px-4 text-xs font-bold transition shadow-sm disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Design Venue Map Layout
+                    </button>
+                  </div>
+                )}
 
                 <div>
                   <div className="flex justify-between items-center mb-1">
@@ -2143,10 +2273,11 @@ export default function EventsPanel() {
                               {isEditing && (
                                 <button
                                   type="button"
+                                  disabled={!!uploading[`artist-${idx}`]}
                                   onClick={() => document.getElementById(`upload-artist-${idx}`)?.click()}
-                                  className="text-[10px] text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none"
+                                  className="text-[10px] text-[#1f68b3] hover:underline cursor-pointer bg-transparent border-none disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                  Upload
+                                  {uploading[`artist-${idx}`] ? 'Uploading...' : 'Upload'}
                                 </button>
                               )}
                             </div>
@@ -2258,9 +2389,10 @@ export default function EventsPanel() {
                   <button 
                     type="button"
                     onClick={handleSave}
-                    className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
+                    disabled={saving}
+                    className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm disabled:opacity-50"
                   >
-                    <Save className="w-4 h-4" /> Save
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
                   </button>
                   <button 
                     type="button" 

@@ -162,7 +162,7 @@ func GetEventInventory(eventID string) (EventInventory, error) {
 	if err := config.DB.Table("booking_tickets").
 		Select("booking_tickets.*").
 		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
-		Where("bookings.event_id = ? AND LOWER(bookings.status) NOT IN ?", eventID, []string{"cancelled", "canceled"}).
+		Where("bookings.event_id = ? AND bookings.status NOT IN ?", eventID, []string{"cancelled", "canceled"}).
 		Find(&tickets).Error; err != nil {
 		return EventInventory{}, err
 	}

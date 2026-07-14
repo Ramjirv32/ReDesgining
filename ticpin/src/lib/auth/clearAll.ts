@@ -21,7 +21,7 @@ export function clearAllData(): void {
             document.cookie = `${name}=${expires}; path=/; domain=.${host}; SameSite=None; Secure`;
 
             const parts = host.split('.');
-            if (parts.length > 2) {
+            if (parts.length >= 2) {
                 const parentDomain = '.' + parts.slice(-2).join('.');
                 document.cookie = `${name}=${expires}; path=/; domain=${parentDomain}; SameSite=Lax`;
                 document.cookie = `${name}=${expires}; path=/; domain=${parentDomain}; SameSite=Lax; Secure`;

@@ -473,11 +473,15 @@ export const adminApi = {
 
     /** POST /api/admin/organizers/:id/pan-card */
     uploadOrganizerPanCard: async (id: string, file: File) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const form = new FormData();
         form.append('pan_card', file);
         const res = await fetch(`${ADMIN_BASE}/organizers/${id}/pan-card`, {
             method: 'POST',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: form,
         });
         const data = await res.json();
@@ -604,9 +608,13 @@ export const adminApi = {
             }
         }
 
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const res = await fetch(`${ADMIN_BASE}/offers`, {
             method: 'POST',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: formData,
         });
         const data = await res.json();
@@ -635,9 +643,13 @@ export const adminApi = {
             formData.append('image', payload.image);
         }
 
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const res = await fetch(`${ADMIN_BASE}/offers/${id}`, {
             method: 'PUT',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: formData,
         });
         const data = await res.json();
@@ -776,9 +788,13 @@ export const adminApi = {
 export async function uploadMedia(file: File): Promise<string> {
     const form = new FormData();
     form.append('file', file);
+    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
     const res = await fetch(`${ORG_BASE}/upload-media`, {
         method: 'POST',
         credentials: 'include',
+        headers: {
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
         body: form,
     });
     const data = await res.json();
@@ -789,9 +805,13 @@ export async function uploadMedia(file: File): Promise<string> {
 export async function uploadAdminMedia(file: File): Promise<string> {
     const form = new FormData();
     form.append('file', file);
+    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
     const res = await fetch(`${NEW_ADMIN_BASE}/upload-media`, {
         method: 'POST',
         credentials: 'include',
+        headers: {
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
         body: form,
     });
     const data = await res.json();
@@ -984,11 +1004,15 @@ export const newAdminApi = {
         }>(`/newadmin/organizers/${id}/pan-card`),
 
     uploadOrganizerPanCard: async (id: string, file: File) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const form = new FormData();
         form.append('pan_card', file);
         const res = await fetch(`${ADMIN_BASE}/newadmin/organizers/${id}/pan-card`, {
             method: 'POST',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: form,
         });
         const data = await res.json();
@@ -1080,9 +1104,13 @@ export const newAdminApi = {
             }
         }
 
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const res = await fetch(`${NEW_ADMIN_BASE}/offers`, {
             method: 'POST',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: formData,
         });
         const data = await res.json();
@@ -1091,6 +1119,7 @@ export const newAdminApi = {
     },
     listOffers: () => adminRequest<OfferRecord[]>('/newadmin/offers'),
     updateOffer: async (id: string, payload: Partial<CreateOfferPayload> & { is_active?: boolean }): Promise<{ message: string }> => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const formData = new FormData();
         if (payload.title) formData.append('title', payload.title);
         if (payload.description) formData.append('description', payload.description);
@@ -1105,6 +1134,9 @@ export const newAdminApi = {
         const res = await fetch(`${NEW_ADMIN_BASE}/offers/${id}`, {
             method: 'PUT',
             credentials: 'include',
+            headers: {
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            },
             body: formData,
         });
         const data = await res.json();

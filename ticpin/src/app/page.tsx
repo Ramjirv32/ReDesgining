@@ -4,9 +4,9 @@ import { SERVER_BACKEND_API_BASE } from '@/lib/server-backend';
 async function getMobileHomeData() {
     try {
         const [eventsRes, diningsRes, playsRes] = await Promise.all([
-            fetch(`${SERVER_BACKEND_API_BASE}/events`, { next: { revalidate: 120 } }),
-            fetch(`${SERVER_BACKEND_API_BASE}/dining`, { next: { revalidate: 120 } }),
-            fetch(`${SERVER_BACKEND_API_BASE}/play`, { next: { revalidate: 120 } }),
+            fetch(`${SERVER_BACKEND_API_BASE}/events`, { next: { revalidate: 150 } }),
+            fetch(`${SERVER_BACKEND_API_BASE}/dining`, { next: { revalidate: 150 } }),
+            fetch(`${SERVER_BACKEND_API_BASE}/play`, { next: { revalidate: 150 } }),
         ]);
 
         const [eventsJson, diningsJson, playsJson] = await Promise.all([

@@ -31,19 +31,24 @@ export function exportLayoutJson(doc: LayoutDocument): string {
 }
 
 export function importLayoutJson(json: string): LayoutDocument {
-  const parsed = JSON.parse(json);
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("Invalid layout JSON");
+  if (!json || json.trim() === "") {
+    return emptyLayout();
   }
-  if (!Array.isArray(parsed.elements)) {
-    throw new Error("Invalid layout: missing elements");
+  try {
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== "object") {
+      return emptyLayout();
+    }
+    const elements = Array.isArray(parsed.elements) ? parsed.elements : [];
+    return {
+      ...emptyLayout(),
+      ...parsed,
+      elements: elements.map(normalizeElement),
+    };
+  } catch (e) {
+    console.error("importLayoutJson failed to parse:", e);
+    return emptyLayout();
   }
-
-  return {
-    ...emptyLayout(),
-    ...parsed,
-    elements: parsed.elements.map(normalizeElement),
-  };
 }
 
 function normalizeElement(input: unknown): LayoutElement {

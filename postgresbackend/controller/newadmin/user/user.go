@@ -61,7 +61,7 @@ func ListUsers(c *fiber.Ctx) error {
 	db := config.DB.Model(&models.User{}).Where("deleted_at IS NULL")
 	if search != "" {
 		likePattern := "%" + search + "%"
-		db = db.Where("LOWER(name) ILIKE ? OR phone ILIKE ?", likePattern, likePattern)
+		db = db.Where("name ILIKE ? OR phone ILIKE ?", likePattern, likePattern)
 	}
 
 	// Fix: clone before Count to prevent LIMIT/OFFSET bleed

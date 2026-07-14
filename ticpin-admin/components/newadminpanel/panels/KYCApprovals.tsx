@@ -724,6 +724,7 @@ export default function KYCApprovalsPanel() {
                   disabled={saving}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-sm bg-[#0bb35f] hover:bg-[#0a9d54] px-4 py-2.5 text-xs font-bold text-white transition shadow-sm disabled:opacity-50"
                 >
+                  {saving ? <Loader2 className="h-4.5 w-4.5 animate-spin" /> : null}
                   Approve KYC
                 </button>
                 <button
@@ -732,6 +733,7 @@ export default function KYCApprovalsPanel() {
                   disabled={saving}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-sm bg-[#c84d4d] hover:bg-[#b54141] px-4 py-2.5 text-xs font-bold text-white transition shadow-sm disabled:opacity-50"
                 >
+                  {saving ? <Loader2 className="h-4.5 w-4.5 animate-spin" /> : null}
                   Reject KYC
                 </button>
               </div>
