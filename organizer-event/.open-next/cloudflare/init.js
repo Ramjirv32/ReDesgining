@@ -47,7 +47,7 @@ function initRuntime() {
   };
   Object.assign(globalThis, {
     Request: CustomRequest,
-    __BUILD_TIMESTAMP_MS__: 1783962918161,
+    __BUILD_TIMESTAMP_MS__: 1784288414263,
     __NEXT_BASE_PATH__: "",
     __ASSETS_RUN_WORKER_FIRST__: true,
     __TRAILING_SLASH__: false,

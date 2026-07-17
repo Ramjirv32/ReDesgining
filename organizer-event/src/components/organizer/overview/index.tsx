@@ -8,6 +8,7 @@ import {
   Users,
   QrCode,
   IndianRupee,
+  Activity,
   ArrowLeft,
   RefreshCw,
   Settings,
@@ -26,12 +27,14 @@ import EventDetailsTab from './EventDetailsTab';
 import AttendeesTab from './AttendeesTab';
 import GateControlTab from './GateControlTab';
 import FinancialsTab from './FinancialsTab';
+import { getOrganizerSession } from '@/lib/auth/organizer';
 
 export default function OrganizerOverview() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const id = searchParams.get('id');
   const vertical = 'events';
+  const [hasCheckedSession, setHasCheckedSession] = useState(false);
 
   const tabParam = searchParams.get('tab') || 'overview';
   const activeSection = (tabParam === 'my-events' ? 'manage' : (tabParam === 'gate-control' ? 'gate' : tabParam)) as 'overview' | 'manage' | 'attendees' | 'gate' | 'financials';
@@ -86,6 +89,15 @@ export default function OrganizerOverview() {
     accentLight: 'rgba(83, 49, 234, 0.15)',
     buttonColor: 'bg-[#5331EA] text-white hover:bg-[#4223ca]',
   };
+
+  useEffect(() => {
+    const session = getOrganizerSession();
+    if (!session) {
+      router.replace(`/list-your-events/Login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return;
+    }
+    setHasCheckedSession(true);
+  }, [router]);
 
   const fetchListingDetails = useCallback(async () => {
     if (!id) {
@@ -415,6 +427,15 @@ export default function OrganizerOverview() {
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
+  if (!hasCheckedSession) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-zinc-50 font-[family-name:var(--font-anek-latin)]">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-zinc-900 mb-4"></div>
+        <p className="text-zinc-600 font-medium">Initializing Organizer Portal...</p>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-white font-sans">
@@ -450,10 +471,7 @@ export default function OrganizerOverview() {
       {/* Top Navbar */}
       <header className="h-[60px] bg-white border-b border-[#edeef4] px-6 flex items-center justify-between shrink-0 z-20">
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => router.push(`/?category=${vertical}`)}>
-          <div className="bg-[#5331EA] text-white p-1.5 rounded-lg font-bold text-lg tracking-tight">
-            Ticpin
-          </div>
-          <span className="font-bold text-lg tracking-tight hidden sm:block">Organizer</span>
+          <span className="font-bold text-lg tracking-tight">Organizer</span>
         </div>
 
         <div className="flex items-center gap-4 relative">
@@ -509,23 +527,29 @@ export default function OrganizerOverview() {
         {/* Sidebar Navigation */}
         <aside className="w-[200px] bg-white border-r border-[#edeef4] py-[12px] px-[10px] flex flex-col shrink-0">
           <nav className="flex-1 space-y-[6px]">
-            {/* ANALYTICS & INSIGHTS */}
-            <div>
-              <div className="text-[10px] font-bold text-[#b3b2c2] tracking-[.6px] mt-[10px] mb-[4px] mx-[6px] uppercase">
-                Analytics & Insights
-              </div>
-              {[
-                { id: 'overview', label: 'Dashboard Home', icon: LayoutDashboard },
-                { id: 'manage', label: 'My Events', icon: Calendar },
-                { id: 'attendees', label: 'Attendees', icon: Users },
-                { id: 'gate', label: 'Gate Control', icon: QrCode },
-              ].map((sec) => {
+          {/* ANALYTICS & INSIGHTS */}
+          <div>
+            <div className="text-[10px] font-bold text-[#b3b2c2] tracking-[.6px] mt-[10px] mb-[4px] mx-[6px] uppercase">
+              Analytics & Insights
+            </div>
+            {[
+              { id: 'overview', label: 'Dashboard Home', icon: LayoutDashboard },
+              { id: 'manage', label: 'My Events', icon: Calendar },
+              { id: 'attendees', label: 'Attendees', icon: Users },
+              { id: 'gate', label: 'Gate Control', icon: QrCode },
+              { id: 'analytics', label: 'Revenue Analytics', icon: Activity },
+              { id: 'tickets', label: 'Ticket Overview', icon: IndianRupee },
+            ].map((sec) => {
                 const Icon = sec.icon;
                 const isActive = activeSection === sec.id;
                 return (
                   <button
                     key={sec.id}
-                    onClick={() => setActiveSection(sec.id as any)}
+                    onClick={() => {
+                      if (sec.id === 'analytics') { router.push('/organizer/analytics'); return; }
+                      if (sec.id === 'tickets') { router.push('/organizer/tickets'); return; }
+                      setActiveSection(sec.id as any);
+                    }}
                     className={`w-full flex items-center gap-[8px] px-[10px] py-[7px] rounded-[6px] text-[12.5px] font-medium transition-all duration-200 ${isActive
                         ? 'bg-[#5331EA] text-white font-semibold'
                         : 'text-[#5b596e] hover:bg-[#f6f5fb]'

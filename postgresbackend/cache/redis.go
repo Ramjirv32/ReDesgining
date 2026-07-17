@@ -152,6 +152,68 @@ func StopHealthCheck() {
 	}
 }
 
+// ScanKeys scans keys in a cluster-safe manner across all masters if clustered, or normal scan if single node.
+func ScanKeys(ctx context.Context, pattern string) ([]string, error) {
+	var keys []string
+	if !isRedisConnected || redisClient == nil {
+		return nil, nil
+	}
+
+	if cc, ok := redisClient.(*redis.ClusterClient); ok {
+		err := cc.ForEachMaster(ctx, func(ctx context.Context, client *redis.Client) error {
+			var cursor uint64
+			for {
+				var nodeKeys []string
+				var scanErr error
+				nodeKeys, cursor, scanErr = client.Scan(ctx, cursor, pattern, 100).Result()
+				if scanErr != nil {
+					return scanErr
+				}
+				if len(nodeKeys) > 0 {
+					keys = append(keys, nodeKeys...)
+				}
+				if cursor == 0 {
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		var cursor uint64
+		for {
+			var nodeKeys []string
+			var err error
+			nodeKeys, cursor, err = redisClient.Scan(ctx, cursor, pattern, 100).Result()
+			if err != nil {
+				return nil, err
+			}
+			if len(nodeKeys) > 0 {
+				keys = append(keys, nodeKeys...)
+			}
+			if cursor == 0 {
+				break
+			}
+		}
+	}
+
+	// De-duplicate keys from different cluster masters
+	if len(keys) > 0 {
+		seen := make(map[string]bool)
+		var uniqueKeys []string
+		for _, k := range keys {
+			if !seen[k] {
+				seen[k] = true
+				uniqueKeys = append(uniqueKeys, k)
+			}
+		}
+		return uniqueKeys, nil
+	}
+	return keys, nil
+}
+
 // CheckAndFlushOnDBChange compares current Database URI against the sys:last_db_uri key in Redis.
 // If it is different or doesn't exist, it flushes Redis cache and updates the key.
 func CheckAndFlushOnDBChange(dbURI string) {
@@ -167,21 +229,12 @@ func CheckAndFlushOnDBChange(dbURI string) {
 		fmt.Printf("[Cache-Sync] Database change detected (Last: %q, Current: %q). Flushing Redis...\n", lastURI, dbURI)
 
 		// Delete only keys that belong to our namespace (tt:*)
-		var cursor uint64
-		for {
-			var keys []string
-			keys, cursor, err = redisClient.Scan(ctx, cursor, fmt.Sprintf("%s:*", redisKeyPrefix), 100).Result()
-			if err != nil {
-				fmt.Printf("[Cache-Sync] Scan error while flushing: %v\n", err)
-				break
-			}
-			if len(keys) > 0 {
-				if delErr := redisClient.Del(ctx, keys...).Err(); delErr != nil {
-					fmt.Printf("[Cache-Sync] Error deleting keys: %v\n", delErr)
-				}
-			}
-			if cursor == 0 {
-				break
+		keys, scanErr := ScanKeys(ctx, fmt.Sprintf("%s:*", redisKeyPrefix))
+		if scanErr != nil {
+			fmt.Printf("[Cache-Sync] Scan error while flushing: %v\n", scanErr)
+		} else if len(keys) > 0 {
+			if delErr := redisClient.Del(ctx, keys...).Err(); delErr != nil {
+				fmt.Printf("[Cache-Sync] Error deleting keys: %v\n", delErr)
 			}
 		}
 

@@ -131,6 +131,7 @@ export default function GateControlTab({
       const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ eventId, gate: nextGate })
       });
       const data = await res.json();
@@ -151,6 +152,7 @@ export default function GateControlTab({
       const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ eventId })
       });
       const data = await res.json();
@@ -211,7 +213,9 @@ export default function GateControlTab({
               page: String(currentPage),
               limit: String(Math.max(itemsPerPage, flowItemsPerPage))
           });
-          const res = await fetch(`/backend/api/organizer/overview/gatecontrol?${queryParams.toString()}`);
+          const res = await fetch(`/backend/api/organizer/overview/gatecontrol?${queryParams.toString()}`, {
+              credentials: 'include'
+          });
           if (res.ok) {
               const result = await res.json();
               if (result.success && result.data) {
@@ -778,6 +782,7 @@ export default function GateControlTab({
                       const res = await fetch('/backend/api/organizer/overview/gatecontrol/manual-verify', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
                         body: JSON.stringify({ eventId, bookingId: verifyBookingId })
                       });
                       const data = await res.json();

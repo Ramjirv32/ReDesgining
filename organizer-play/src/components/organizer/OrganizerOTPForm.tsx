@@ -26,6 +26,13 @@ interface Props {
 
 function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
     const router = useRouter();
+    const redirectAfterLogin = (targetUrl: string) => {
+        if (typeof window !== 'undefined') {
+            window.location.replace(targetUrl);
+            return;
+        }
+        router.replace(targetUrl);
+    };
     const [email, setEmail] = useState('');
     const [loginType, setLoginType] = useState<'email' | 'mobile'>('email');
 
@@ -70,11 +77,27 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
     };
 
     const handleChange = (index: number, value: string) => {
-        if (!/^\d*$/.test(value)) return;
-        const next = [...otp];
-        next[index] = value.slice(-1);
-        setOtp(next);
-        if (value && index < 5) inputRefs.current[index + 1]?.focus();
+        const cleanValue = value.replace(/\D/g, '');
+        if (cleanValue.length > 1) {
+            const digits = cleanValue.slice(0, 6);
+            setOtp(prev => {
+                const next = [...prev];
+                digits.split('').forEach((char, i) => {
+                    if (index + i < 6) next[index + i] = char;
+                });
+                return next;
+            });
+            const nextFocus = Math.min(index + digits.length, 5);
+            inputRefs.current[nextFocus]?.focus();
+            return;
+        }
+
+        setOtp(prev => {
+            const next = [...prev];
+            next[index] = cleanValue;
+            return next;
+        });
+        if (cleanValue && index < 5) inputRefs.current[index + 1]?.focus();
     };
 
     const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
@@ -88,10 +111,15 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
         e.preventDefault();
         const data = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
         if (!data) return;
-        const next = [...otp];
-        data.split('').forEach((char, i) => { next[i] = char; });
-        setOtp(next);
-        inputRefs.current[Math.min(data.length, 5)]?.focus();
+        setOtp(prev => {
+            const next = [...prev];
+            data.split('').forEach((char, i) => {
+                if (i < 6) next[i] = char;
+            });
+            return next;
+        });
+        const nextFocus = Math.min(data.length, 5);
+        inputRefs.current[nextFocus]?.focus();
     };
 
     const handleVerify = async () => {
@@ -110,11 +138,11 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
             clearOTPSentAt(email, vertical);
 
             if (isAdmin) {
-                router.replace('/admin');
+                redirectAfterLogin('/admin');
             } else if (catStatus[vertical]) {
-                router.replace('/');
+                redirectAfterLogin('/');
             } else {
-                router.replace(setupPath);
+                redirectAfterLogin(setupPath);
             }
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Invalid OTP');

@@ -83,8 +83,8 @@ type BookingsResponse struct {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const (
-	myEventsCacheTTL = 24 * time.Hour
-	bookingsCacheTTL = 24 * time.Hour
+	myEventsCacheTTL = 10 * time.Second
+	bookingsCacheTTL = 10 * time.Second
 )
 
 func myEventsCacheKey(organizerID string) string {

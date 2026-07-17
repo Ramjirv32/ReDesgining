@@ -8,7 +8,6 @@ export default function EventsOTPPage() {
         <OrganizerOTPForm
             vertical="events"
             api={eventsApi}
-            setupPath="/list-your-events/setup"
             loginPath="/list-your-events/Login"
         />
     );

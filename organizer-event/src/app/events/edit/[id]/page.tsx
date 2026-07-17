@@ -292,8 +292,20 @@ export default function EditEventPage() {
             });
             googleMapInstance.current = map;
 
-            // Automatically fetch current location if no address set
-            if (!venueAddress && navigator.geolocation) {
+            // If address exists, try to find it on map - DON'T overwrite it
+            if (venueAddress) {
+                const geocoder = new window.google.maps.Geocoder();
+                geocoder.geocode({ address: venueAddress }, (results: any, status: any) => {
+                    if (status === 'OK' && results[0]) {
+                        const loc = results[0].geometry.location;
+                        map.setCenter(loc);
+                        map.setZoom(17);
+                        placeMarker(loc);
+                        // DON'T call updateLocationDetails here - it would overwrite saved address
+                    }
+                });
+            } else if (navigator.geolocation) {
+                // Only fetch current location if no address is set
                 navigator.geolocation.getCurrentPosition(
                     (position) => {
                         const pos = { lat: position.coords.latitude, lng: position.coords.longitude };
@@ -303,17 +315,6 @@ export default function EditEventPage() {
                         reverseGeocode(pos);
                     }
                 );
-            } else if (venueAddress) {
-                // If address exists, try to find it on map
-                const geocoder = new window.google.maps.Geocoder();
-                geocoder.geocode({ address: venueAddress }, (results: any, status: any) => {
-                    if (status === 'OK' && results[0]) {
-                        const loc = results[0].geometry.location;
-                        map.setCenter(loc);
-                        map.setZoom(17);
-                        placeMarker(loc);
-                    }
-                });
             }
 
             const input = document.getElementById('map-search') as HTMLInputElement;
@@ -435,15 +436,15 @@ export default function EditEventPage() {
                 if (d.ticket_open_date) {
                     const dt = new Date(d.ticket_open_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setTicketOpenDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setTicketOpenHour(h12);
-                        setTicketOpenMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setTicketOpenMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setTicketOpenAmpm(ampm);
                     }
                 }
@@ -451,15 +452,15 @@ export default function EditEventPage() {
                 if (d.ticket_close_date) {
                     const dt = new Date(d.ticket_close_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setTicketCloseDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setTicketCloseHour(h12);
-                        setTicketCloseMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setTicketCloseMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setTicketCloseAmpm(ampm);
                     }
                 }
@@ -467,16 +468,16 @@ export default function EditEventPage() {
                 if (d.event_end_date) {
                     const dt = new Date(d.event_end_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setEventEndDate(`${y}-${m}-${dayVal}`);
                         setOriginalEventEndDate(dt);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setEventEndHour(h12);
-                        setEventEndMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setEventEndMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setEventEndAmpm(ampm);
                     }
                 }
@@ -799,10 +800,14 @@ export default function EditEventPage() {
     };
 
     const makeUploadInput = (key: EventMediaKind, accept: string, multi = false) => (
-        <input type="file" accept={accept} className="hidden" id={`upload-${key}`}
+        <input type="file" accept={accept} className="hidden" multiple={multi} id={`upload-${key}`}
             onChange={e => {
-                const f = e.target.files?.[0];
-                if (f) void handleUpload(key, f, multi);
+                const files = e.target.files;
+                if (files && multi) {
+                    Array.from(files).forEach(f => void handleUpload(key, f, multi));
+                } else if (files?.[0]) {
+                    void handleUpload(key, files[0], false);
+                }
                 e.currentTarget.value = '';
             }} />
     );
@@ -948,7 +953,12 @@ export default function EditEventPage() {
             setSubmitMsg('✅ Event updated successfully!');
             setTimeout(() => router.push('/?category=events'), 1800);
         } catch (err) {
-            setSubmitMsg(err instanceof Error ? err.message : 'Update failed.');
+            const rawMsg = err instanceof Error ? err.message : 'Update failed.';
+            if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
+                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+            } else {
+                setSubmitMsg(rawMsg);
+            }
         } finally {
             setSubmitLoading(false);
         }

@@ -24,9 +24,17 @@ export default function MobileLogin() {
 
     const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
+    const redirectAfterLogin = (targetUrl: string) => {
+        if (typeof window !== 'undefined') {
+            window.location.replace(targetUrl);
+            return;
+        }
+        router.replace(targetUrl);
+    };
+
     useEffect(() => {
         if (userSession) {
-            router.replace(redirectUrl);
+            redirectAfterLogin(redirectUrl);
         }
     }, [userSession, redirectUrl, router]);
 
@@ -109,11 +117,27 @@ export default function MobileLogin() {
     };
 
     const handleOtpChange = (index: number, value: string) => {
-        if (isNaN(Number(value))) return;
-        const newOtp = [...otp];
-        newOtp[index] = value.substring(value.length - 1);
-        setOtp(newOtp);
-        if (value && index < 5) otpRefs.current[index + 1]?.focus();
+        const cleanValue = value.replace(/\D/g, '');
+        if (cleanValue.length > 1) {
+            const digits = cleanValue.slice(0, 6);
+            setOtp(prev => {
+                const next = [...prev];
+                digits.split('').forEach((char, i) => {
+                    if (index + i < 6) next[index + i] = char;
+                });
+                return next;
+            });
+            const nextFocus = Math.min(index + digits.length, 5);
+            otpRefs.current[nextFocus]?.focus();
+            return;
+        }
+
+        setOtp(prev => {
+            const next = [...prev];
+            next[index] = cleanValue;
+            return next;
+        });
+        if (cleanValue && index < 5) otpRefs.current[index + 1]?.focus();
     };
 
     const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -127,10 +151,15 @@ export default function MobileLogin() {
         e.preventDefault();
         const data = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
         if (!data) return;
-        const next = [...otp];
-        data.split('').forEach((char, i) => { next[i] = char; });
-        setOtp(next);
-        otpRefs.current[Math.min(data.length, 5)]?.focus();
+        setOtp(prev => {
+            const next = [...prev];
+            data.split('').forEach((char, i) => {
+                if (i < 6) next[i] = char;
+            });
+            return next;
+        });
+        const nextFocus = Math.min(data.length, 5);
+        otpRefs.current[nextFocus]?.focus();
     };
 
     const handleVerifyOtp = async (e?: React.FormEvent) => {
@@ -166,7 +195,7 @@ export default function MobileLogin() {
             // toast.success('Logged in successfully');
             
             // Redirect back
-            router.replace(redirectUrl);
+            redirectAfterLogin(redirectUrl);
         } catch (err: any) {
             console.error('Verification Error:', err);
             setError('Verification failed');

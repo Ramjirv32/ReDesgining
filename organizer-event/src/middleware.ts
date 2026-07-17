@@ -10,7 +10,9 @@ export function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl;
     const hasOrganizerSession =
         hasNonEmptyCookie(request, 'ticpin_token') ||
-        hasNonEmptyCookie(request, 'ticpin_session');
+        hasNonEmptyCookie(request, '__Host-ticpin_session') ||
+        hasNonEmptyCookie(request, 'ticpin_session') ||
+        hasNonEmptyCookie(request, 'ticpin_session_info');
 
     // 1. Root dashboard redirect
     if (pathname === '/') {
@@ -29,7 +31,12 @@ export function middleware(request: NextRequest) {
     const isEventsLoginRoute = pathname === '/list-your-events/Login' || pathname === '/list-your-events/Signin' || pathname === '/list-your-events/otp';
 
     // Protected setup and editor routes
-    const isEventsOrgRoute = pathname.startsWith('/list-your-events/setup') || pathname.startsWith('/events/create') || pathname.startsWith('/events/edit');
+    const isEventsOrgRoute =
+        pathname.startsWith('/list-your-events/setup') ||
+        pathname.startsWith('/events/create') ||
+        pathname.startsWith('/events/edit') ||
+        pathname.startsWith('/ticket-layout-editor');
+    const isOrganizerAreaRoute = pathname.startsWith('/organizer/overview') || pathname.startsWith('/organizer/profile');
 
     // 3. Redirect logged-in organizers away from login pages to dashboard
     if (hasOrganizerSession && isEventsLoginRoute) {
@@ -37,7 +44,7 @@ export function middleware(request: NextRequest) {
     }
 
     // 4. Redirect unauthenticated organizers to their category's login page
-    if (!hasOrganizerSession && isEventsOrgRoute) {
+    if (!hasOrganizerSession && (isEventsOrgRoute || isOrganizerAreaRoute)) {
         const search = request.nextUrl.search || '';
         return NextResponse.redirect(new URL(`/list-your-events/Login?redirect=${encodeURIComponent(pathname + search)}`, request.url));
     }
@@ -53,5 +60,6 @@ export const config = {
         '/list-your-events/:path*',
         '/events/create/:path*',
         '/events/edit/:path*',
+        '/ticket-layout-editor/:path*',
     ],
 };

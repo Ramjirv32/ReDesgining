@@ -26,12 +26,14 @@ import EventDetailsTab from './EventDetailsTab';
 import AttendeesTab from './AttendeesTab';
 import GateControlTab from './GateControlTab';
 import FinancialsTab from './FinancialsTab';
+import { getOrganizerSession } from '@/lib/auth/organizer';
 
 export default function OrganizerOverview() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const id = searchParams.get('id');
   const vertical = 'events';
+  const [hasCheckedSession, setHasCheckedSession] = useState(false);
 
   const tabParam = searchParams.get('tab') || 'overview';
   const activeSection = (tabParam === 'my-events' ? 'manage' : (tabParam === 'gate-control' ? 'gate' : tabParam)) as 'overview' | 'manage' | 'attendees' | 'gate' | 'financials';
@@ -85,6 +87,15 @@ export default function OrganizerOverview() {
     accentLight: 'rgba(83, 49, 234, 0.15)',
     buttonColor: 'bg-[#5331EA] text-white hover:bg-[#4223ca]',
   };
+
+  useEffect(() => {
+    const session = getOrganizerSession();
+    if (!session) {
+      router.replace(`/list-your-play/Login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return;
+    }
+    setHasCheckedSession(true);
+  }, [router]);
 
   const fetchListingDetails = useCallback(async () => {
     if (!id) {
@@ -408,6 +419,15 @@ export default function OrganizerOverview() {
   };
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+
+  if (!hasCheckedSession) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-zinc-50 font-[family-name:var(--font-anek-latin)]">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-zinc-900 mb-4"></div>
+        <p className="text-zinc-600 font-medium">Initializing Organizer Portal...</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

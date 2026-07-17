@@ -138,7 +138,7 @@ func deserializeByKey(key string, data []byte) (interface{}, error) {
 }
 
 const (
-	TTLShort  = 5 * time.Minute
-	TTLMedium = 15 * time.Minute
-	TTLLong   = 1 * time.Hour
+	TTLShort  = 10 * time.Second
+	TTLMedium = 10 * time.Second
+	TTLLong   = 10 * time.Second
 )

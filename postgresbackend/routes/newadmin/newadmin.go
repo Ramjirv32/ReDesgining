@@ -37,6 +37,8 @@ func NewAdminRoutes(app *fiber.App) {
 	newadminbookings.RegisterRoutes(admin)
 
 	admin.Get("/organizers", adminorgs.ListOrganizers)
+	admin.Post("/organizers", adminorgs.CreateOrganizer)
+	admin.Get("/agreements", adminorgs.ListAgreements)
 	admin.Get("/organizers/:id", adminorgs.GetOrganizerDetail)
 	admin.Put("/organizers/:id/status", adminorgs.UpdateCategoryStatus)
 	admin.Put("/organizers/:id", adminorgs.UpdateOrganizer)

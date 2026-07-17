@@ -59,6 +59,7 @@ export default function OrganizerDirectoryPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [kycOrgId, setKycOrgId] = useState<string | null>(null);
   const [editOrgId, setEditOrgId] = useState<string | null>(null);
+  const [createMode, setCreateMode] = useState<boolean>(false);
 
   // Fetch all listings to count them client-side
   const fetchAllListings = useCallback(async () => {
@@ -182,6 +183,15 @@ export default function OrganizerDirectoryPanel() {
     );
   }
 
+  if (createMode) {
+    return (
+      <CreateOrganizerPanel 
+        onClose={() => setCreateMode(false)}
+        onRefresh={() => { fetchOrganizers(page); fetchAllListings(); }}
+      />
+    );
+  }
+
   const showingStart = totalRecords === 0 ? 0 : (page - 1) * pageSize + 1;
   const showingEnd = totalRecords === 0 ? 0 : Math.min(page * pageSize, totalRecords);
 
@@ -192,6 +202,12 @@ export default function OrganizerDirectoryPanel() {
         <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-[22px] font-semibold tracking-tight">Organizer Directory</h1>
+            <button
+              onClick={() => setCreateMode(true)}
+              className="inline-flex h-10 items-center justify-center rounded-sm bg-[#0bb35f] hover:bg-[#0a9d54] px-4 text-sm font-semibold text-white transition"
+            >
+              + Create Organizer
+            </button>
           </div>
         </div>
 
@@ -624,7 +640,8 @@ function KYCSecurePanel({
                     { label: 'PAN Identity Code', value: setup?.pan, field: 'PAN Code' },
                     { label: 'PAN Card Name', value: setup?.panName, field: 'PAN Name' },
                     { label: 'GSTIN Number', value: setup?.gstNumber || 'N/A', field: 'GSTIN' },
-                    { label: 'Backup Contact Phone', value: setup?.phone, field: 'Contact Phone' },
+                    { label: 'Backup Contact Phone', value: setup?.backupPhone, field: 'Backup Phone' },
+                    { label: 'Backup Contact Email', value: setup?.backupEmail, field: 'Backup Email' },
                     { label: 'PAN Card Document', value: setup?.panCardUrl, field: 'PAN Card Doc', isUrl: true },
                     {
                       label: 'Merchant Agreement',
@@ -970,6 +987,15 @@ function EditOrganizerPanel({
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
                             />
                           </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Backup Phone</label>
+                            <input 
+                              type="text" 
+                              value={setup?.backupPhone || ''} 
+                              onChange={e => handleSetupChange(idx, 'backupPhone', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -995,6 +1021,569 @@ function EditOrganizerPanel({
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin text-white mr-2" /> : null}
                 Apply Alters
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreateOrganizerPanel({
+  onClose,
+  onRefresh
+}: {
+  onClose: () => void;
+  onRefresh: () => void;
+}) {
+  const [organizer, setOrganizer] = useState({
+    name: '',
+    email: '',
+    phone: '',
+  });
+
+  const [profile, setProfile] = useState({
+    address: '',
+    street: '',
+    city: '',
+    district: '',
+    state: '',
+    country: 'India',
+  });
+
+  const [selectedVerticals, setSelectedVerticals] = useState({
+    events: false,
+    play: false,
+    dining: false,
+  });
+
+  const [setups, setSetups] = useState<Record<string, any>>({
+    events: {
+      category: 'events',
+      orgType: 'individual',
+      phone: '',
+      bankAccountNo: '',
+      bankIfsc: '',
+      bankName: '',
+      accountHolder: '',
+      gstNumber: '',
+      pan: '',
+      panName: '',
+      panCardUrl: '',
+      backupEmail: '',
+      backupPhone: '',
+      panVerified: false,
+      verifiedName: '',
+      backupVerified: false,
+      signature: '',
+      signatoryEmail: '',
+      signedAt: '',
+      signedIP: '',
+      agreementPdfUrl: '',
+    },
+    play: {
+      category: 'play',
+      orgType: 'individual',
+      phone: '',
+      bankAccountNo: '',
+      bankIfsc: '',
+      bankName: '',
+      accountHolder: '',
+      gstNumber: '',
+      pan: '',
+      panName: '',
+      panCardUrl: '',
+      backupEmail: '',
+      backupPhone: '',
+      panVerified: false,
+      verifiedName: '',
+      backupVerified: false,
+      signature: '',
+      signatoryEmail: '',
+      signedAt: '',
+      signedIP: '',
+      agreementPdfUrl: '',
+    },
+    dining: {
+      category: 'dining',
+      orgType: 'individual',
+      phone: '',
+      bankAccountNo: '',
+      bankIfsc: '',
+      bankName: '',
+      accountHolder: '',
+      gstNumber: '',
+      pan: '',
+      panName: '',
+      panCardUrl: '',
+      backupEmail: '',
+      backupPhone: '',
+      panVerified: false,
+      verifiedName: '',
+      backupVerified: false,
+      signature: '',
+      signatoryEmail: '',
+      signedAt: '',
+      signedIP: '',
+      agreementPdfUrl: '',
+    },
+  });
+
+  const [activeSetupTab, setActiveSetupTab] = useState<'events' | 'play' | 'dining'>('events');
+  const [saving, setSaving] = useState(false);
+
+  const handleOrgChange = (field: string, val: string) => {
+    setOrganizer(prev => ({ ...prev, [field]: val }));
+  };
+
+  const handleProfileChange = (field: string, val: string) => {
+    setProfile(prev => ({ ...prev, [field]: val }));
+  };
+
+  const handleSetupChange = (vertical: 'events' | 'play' | 'dining', field: string, val: any) => {
+    setSetups(prev => ({
+      ...prev,
+      [vertical]: {
+        ...prev[vertical],
+        [field]: val
+      }
+    }));
+  };
+
+  const handleSave = async () => {
+    if (!organizer.email && !organizer.phone) {
+      alert('Either Email or Phone number is required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const selectedCategories: string[] = [];
+      const payloadSetups: any[] = [];
+      if (selectedVerticals.events) {
+        selectedCategories.push('events');
+        payloadSetups.push(setups.events);
+      }
+      if (selectedVerticals.play) {
+        selectedCategories.push('play');
+        payloadSetups.push(setups.play);
+      }
+      if (selectedVerticals.dining) {
+        selectedCategories.push('dining');
+        payloadSetups.push(setups.dining);
+      }
+
+      const payload = {
+        organizer: {
+          ...organizer,
+          organizerCategory: selectedCategories,
+        },
+        profile,
+        setups: payloadSetups,
+      };
+
+      await newAdminApi.createOrganizer(payload);
+      alert('Organizer account successfully created');
+      onRefresh();
+      onClose();
+    } catch (err: any) {
+      alert(err.message || 'Failed to create record');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b] w-full">
+      <div className="min-w-0 flex-1">
+        {/* Back navigation & Header */}
+        <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm flex items-center justify-between">
+          <div>
+            <button 
+              onClick={onClose}
+              className="text-xs text-sky-200 hover:text-white font-bold mb-1 flex items-center gap-1 uppercase tracking-wider outline-none"
+            >
+              ← Back to Organizer Directory
+            </button>
+            <h1 className="text-[22px] font-semibold tracking-tight">Create Organizer Account</h1>
+          </div>
+          <div className="text-xs text-slate-300 font-normal">
+            <span>Home</span> &gt; <span>Organizer Directory</span> &gt; <span className="text-white font-semibold">New Organizer</span>
+          </div>
+        </div>
+
+        <div className="border-x border-b border-[#d5dee5] bg-[#eef3f6] p-6 space-y-6">
+          <div className="bg-white border border-[#d5dee5] rounded-sm shadow-sm overflow-hidden flex flex-col w-full max-w-4xl mx-auto">
+            {/* Header */}
+            <div className="p-6 border-b border-[#edf1f4] flex justify-between items-center shrink-0">
+              <div>
+                <h3 className="font-bold text-[#213844] text-base uppercase tracking-wide">Register New Merchant</h3>
+                <p className="text-[#657c88] text-xs mt-0.5 font-semibold">Input primary details, vertical category permissions, and financial information.</p>
+              </div>
+            </div>
+
+            {/* Form Container */}
+            <div className="p-6 space-y-6">
+              {/* Section 1: Main Login Profile */}
+              <div className="space-y-4">
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-[#728994] border-b border-[#edf1f4] pb-1.5">A. Core Credentials</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Display Full Name (Auto-synced with PAN Name)</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. John Doe"
+                      value={organizer.name} 
+                      onChange={e => handleOrgChange('name', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Primary Email Address</label>
+                    <input 
+                      type="email" 
+                      placeholder="e.g. john@example.com"
+                      value={organizer.email} 
+                      onChange={e => handleOrgChange('email', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Phone Number</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. 9876543210"
+                      value={organizer.phone} 
+                      onChange={e => handleOrgChange('phone', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1 justify-end pb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591] mb-2">Category Verticals Enablement</label>
+                    <div className="flex items-center gap-4 text-xs font-semibold">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={selectedVerticals.events} 
+                          onChange={e => setSelectedVerticals(prev => ({ ...prev, events: e.target.checked }))}
+                        />
+                        Events
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={selectedVerticals.play} 
+                          onChange={e => setSelectedVerticals(prev => ({ ...prev, play: e.target.checked }))}
+                        />
+                        Play
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={selectedVerticals.dining} 
+                          onChange={e => setSelectedVerticals(prev => ({ ...prev, dining: e.target.checked }))}
+                        />
+                        Dining
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Address profile fields */}
+              <div className="space-y-4">
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-[#728994] border-b border-[#edf1f4] pb-1.5">B. Contact & Business Addresses</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">District</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Chennai"
+                      value={profile.district} 
+                      onChange={e => handleProfileChange('district', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">State</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Tamil Nadu"
+                      value={profile.state} 
+                      onChange={e => handleProfileChange('state', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col space-y-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Country</label>
+                    <input 
+                      type="text" 
+                      value={profile.country} 
+                      onChange={e => handleProfileChange('country', e.target.value)}
+                      className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col space-y-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Street / Address Line</label>
+                  <input 
+                    type="text" 
+                    placeholder="e.g. 123 Main Street"
+                    value={profile.address} 
+                    onChange={e => handleProfileChange('address', e.target.value)}
+                    className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Section 3: Setups Category Modifiers */}
+              {(selectedVerticals.events || selectedVerticals.play || selectedVerticals.dining) && (
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-[#728994] border-b border-[#edf1f4] pb-1.5">C. Financial Onboarding Setups</h4>
+                  
+                  {/* Category Tabs switcher */}
+                  <div className="flex border-b border-[#edf1f4]">
+                    {selectedVerticals.events && (
+                      <button 
+                        type="button" 
+                        onClick={() => setActiveSetupTab('events')}
+                        className={`px-4 py-2 text-xs font-bold uppercase border-b-2 transition ${activeSetupTab === 'events' ? 'border-[#264755] text-[#264755]' : 'border-transparent text-[#718794]'}`}
+                      >
+                        Events Setup
+                      </button>
+                    )}
+                    {selectedVerticals.play && (
+                      <button 
+                        type="button" 
+                        onClick={() => setActiveSetupTab('play')}
+                        className={`px-4 py-2 text-xs font-bold uppercase border-b-2 transition ${activeSetupTab === 'play' ? 'border-[#264755] text-[#264755]' : 'border-transparent text-[#718794]'}`}
+                      >
+                        Play Setup
+                      </button>
+                    )}
+                    {selectedVerticals.dining && (
+                      <button 
+                        type="button" 
+                        onClick={() => setActiveSetupTab('dining')}
+                        className={`px-4 py-2 text-xs font-bold uppercase border-b-2 transition ${activeSetupTab === 'dining' ? 'border-[#264755] text-[#264755]' : 'border-transparent text-[#718794]'}`}
+                      >
+                        Dining Setup
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Render active setup tab */}
+                  {['events', 'play', 'dining'].map(v => {
+                    if (v !== activeSetupTab) return null;
+                    const setup = setups[v];
+                    return (
+                      <div key={v} className="p-5 border border-[#dce4e9] rounded-sm bg-[#f8fbfd] space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Holder Name</label>
+                            <input 
+                              type="text" 
+                              value={setup.accountHolder} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'accountHolder', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Bank Name</label>
+                            <input 
+                              type="text" 
+                              value={setup.bankName} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'bankName', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Account Number</label>
+                            <input 
+                              type="text" 
+                              value={setup.bankAccountNo} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'bankAccountNo', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">IFSC Code</label>
+                            <input 
+                              type="text" 
+                              value={setup.bankIfsc} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'bankIfsc', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">PAN Card Number</label>
+                            <input 
+                              type="text" 
+                              value={setup.pan} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'pan', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">PAN Card Name</label>
+                            <input 
+                              type="text" 
+                              value={setup.panName} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'panName', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">GSTIN Number</label>
+                            <input 
+                              type="text" 
+                              value={setup.gstNumber} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'gstNumber', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">PAN Card Image URL</label>
+                            <input 
+                              type="text" 
+                              placeholder="https://cloudinary.com/..."
+                              value={setup.panCardUrl} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'panCardUrl', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Backup Email</label>
+                            <input 
+                              type="email" 
+                              value={setup.backupEmail} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'backupEmail', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Backup Phone</label>
+                            <input 
+                              type="text" 
+                              value={setup.backupPhone} 
+                              onChange={e => handleSetupChange(activeSetupTab, 'backupPhone', e.target.value)}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-4 text-xs font-semibold md:col-span-2 pt-2 border-t border-[#edf1f4]">
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input 
+                                type="checkbox" 
+                                checked={setup.panVerified} 
+                                onChange={e => handleSetupChange(activeSetupTab, 'panVerified', e.target.checked)}
+                              />
+                              PAN Identity Checked / Verified
+                            </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input 
+                                type="checkbox" 
+                                checked={setup.backupVerified} 
+                                onChange={e => handleSetupChange(activeSetupTab, 'backupVerified', e.target.checked)}
+                              />
+                              Backup Contacts Verified
+                            </label>
+                          </div>
+
+                          <div className="flex flex-col space-y-1 md:col-span-2 pt-2 border-t border-[#edf1f4]">
+                            <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">PAN Verified Full Name (Auto-updates organizer name if set)</label>
+                            <input 
+                              type="text" 
+                              placeholder="e.g. John Doe & Co"
+                              value={setup.verifiedName} 
+                              onChange={e => {
+                                handleSetupChange(activeSetupTab, 'verifiedName', e.target.value);
+                                if (e.target.value) {
+                                  handleOrgChange('name', e.target.value);
+                                }
+                              }}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                            />
+                          </div>
+
+                          {/* Agreement info */}
+                          <div className="flex flex-col space-y-4 md:col-span-2 pt-2 border-t border-[#edf1f4]">
+                            <h5 className="text-[10px] font-bold uppercase tracking-wide text-[#718794]">Merchant Agreement Details</h5>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                              <div className="flex flex-col space-y-1">
+                                <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Signature Metadata</label>
+                                <input 
+                                  type="text" 
+                                  value={setup.signature} 
+                                  onChange={e => handleSetupChange(activeSetupTab, 'signature', e.target.value)}
+                                  className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                                />
+                              </div>
+                              <div className="flex flex-col space-y-1">
+                                <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Signatory Email</label>
+                                <input 
+                                  type="email" 
+                                  value={setup.signatoryEmail} 
+                                  onChange={e => handleSetupChange(activeSetupTab, 'signatoryEmail', e.target.value)}
+                                  className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                                />
+                              </div>
+                              <div className="flex flex-col space-y-1">
+                                <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Signed At</label>
+                                <input 
+                                  type="text" 
+                                  placeholder="e.g. 2026-07-16 10:30:00"
+                                  value={setup.signedAt} 
+                                  onChange={e => handleSetupChange(activeSetupTab, 'signedAt', e.target.value)}
+                                  className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                                />
+                              </div>
+                              <div className="flex flex-col space-y-1">
+                                <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Signed IP</label>
+                                <input 
+                                  type="text" 
+                                  placeholder="e.g. 192.168.1.1"
+                                  value={setup.signedIP} 
+                                  onChange={e => handleSetupChange(activeSetupTab, 'signedIP', e.target.value)}
+                                  className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-col space-y-1">
+                              <label className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Agreement PDF URL</label>
+                              <input 
+                                type="text" 
+                                value={setup.agreementPdfUrl} 
+                                onChange={e => handleSetupChange(activeSetupTab, 'agreementPdfUrl', e.target.value)}
+                                className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] bg-white text-[#1f3644] font-semibold"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 bg-[#fbfcfd] border-t border-[#edf1f4] flex justify-end gap-3 shrink-0">
+              <button 
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-10 items-center justify-center rounded-sm border border-[#d4dbe0] px-6 text-sm font-semibold text-[#506774] transition hover:bg-[#f6f9fb]"
+              >
+                Cancel
+              </button>
+              <button 
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex h-10 items-center justify-center rounded-sm bg-[#0bb35f] hover:bg-[#0a9d54] px-6 text-sm font-semibold text-white transition disabled:opacity-60"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin text-white mr-2" /> : null}
+                Create Account
               </button>
             </div>
           </div>

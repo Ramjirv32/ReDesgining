@@ -25,8 +25,8 @@ type Organizer struct {
 	OTPContextSentAt  map[string]time.Time `gorm:"serializer:json;type:jsonb" json:"-"`
 	BackupOTP         string               `gorm:"type:varchar(20)" json:"-"`
 	BackupOTPExpiry   time.Time            `json:"-"`
-	BackupIdentifier  string               `gorm:"type:varchar(255)" json:"-"`
-	BackupType        string               `gorm:"type:varchar(50)" json:"-"`
+	BackupIdentifier  string               `gorm:"type:varchar(255)" json:"backupIdentifier"`
+	BackupType        string               `gorm:"type:varchar(50)" json:"backupType"`
 	IsVerified        bool                 `json:"isVerified"`
 	PANCardPublicID   string               `gorm:"type:varchar(255)" json:"pan_card_public_id"`
 	PANCardUploadedAt *time.Time           `json:"pan_card_uploaded_at"`

@@ -321,8 +321,8 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 		Earnings:     earningsList,
 	}
 
-	// Cache the result for 24 hours
-	cache.GlobalCache.Set(cacheKey, res, 24*time.Hour)
+	// Cache the result for 10 seconds
+	cache.GlobalCache.Set(cacheKey, res, 10*time.Second)
 
 	return res, nil
 }

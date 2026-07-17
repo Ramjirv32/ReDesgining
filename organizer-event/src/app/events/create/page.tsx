@@ -551,12 +551,16 @@ const CreateEventPage = () => {
         finally { setUploading(u => ({ ...u, [key]: false })); }
     };
 
-    const makeUploadInput = (key: EventMediaKind, accept: string) => (
-        <input type="file" accept={accept} className="hidden"
+    const makeUploadInput = (key: EventMediaKind, accept: string, multi = false) => (
+        <input type="file" accept={accept} className="hidden" multiple={multi}
             id={`upload-${key}`}
             onChange={e => {
-                const f = e.target.files?.[0];
-                if (f) void handleUpload(key, f);
+                const files = e.target.files;
+                if (files && multi) {
+                    Array.from(files).forEach(f => void handleUpload(key, f));
+                } else if (files?.[0]) {
+                    void handleUpload(key, files[0]);
+                }
                 e.currentTarget.value = '';
             }} />
     );
@@ -764,7 +768,12 @@ const CreateEventPage = () => {
             sessionStorage.removeItem('ticket-editor-return-url');
             setTimeout(() => router.push('/?category=events'), 2000);
         } catch (err) {
-            setSubmitMsg(err instanceof Error ? err.message : 'Submission failed.');
+            const rawMsg = err instanceof Error ? err.message : 'Submission failed.';
+            if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
+                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+            } else {
+                setSubmitMsg(rawMsg);
+            }
         } finally {
             setSubmitLoading(false);
         }
@@ -901,7 +910,7 @@ const CreateEventPage = () => {
                     {makeUploadInput('portrait', 'image/*')}
                     {makeUploadInput('landscape', 'image/*')}
                     {makeUploadInput('video', 'video/*')}
-                    {makeUploadInput('gallery', 'image/*,video/*')}
+                    {makeUploadInput('gallery', 'image/*,video/*', true)}
 
                     {/* Title Section */}
                     <div className="mb-12">

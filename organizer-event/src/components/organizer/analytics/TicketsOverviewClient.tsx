@@ -52,9 +52,7 @@ export default function TicketsOverviewClient() {
         const fetchTicketsData = async () => {
             try {
                 const res = await fetch('/backend/api/organizer/tickets/overview', {
-                    headers: {
-                        'Authorization': `Bearer ${session.id}`
-                    }
+                    credentials: 'include'
                 });
                 if (res.ok) {
                     const json = await res.json();

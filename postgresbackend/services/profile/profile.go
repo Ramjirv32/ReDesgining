@@ -54,6 +54,21 @@ func GetByUserID(userID string) (*models.Profile, error) {
 		return &p, nil
 	}
 
+	// Self-healing: if the user exists but has no profile record, create one on-the-fly!
+	var u models.User
+	if errUser := config.DB.Where("id = ?", userID).First(&u).Error; errUser == nil {
+		p = models.Profile{
+			ID:        uuid.New().String(),
+			UserID:    u.ID,
+			Name:      "Member",
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		}
+		if errCreate := config.DB.Create(&p).Error; errCreate == nil {
+			return &p, nil
+		}
+	}
+
 	phonesToTry := []string{userID}
 	if len(userID) == 10 {
 		phonesToTry = append(phonesToTry, "+91"+userID)
@@ -66,6 +81,17 @@ func GetByUserID(userID string) (*models.Profile, error) {
 		if err := config.DB.Where("phone = ?", ph).First(&u).Error; err == nil {
 			err = config.DB.Where("user_id = ?", u.ID).First(&p).Error
 			if err == nil {
+				return &p, nil
+			}
+			// Self-healing: if user exists by phone but profile does not, create one on-the-fly!
+			p = models.Profile{
+				ID:        uuid.New().String(),
+				UserID:    u.ID,
+				Name:      "Member",
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+			}
+			if errCreate := config.DB.Create(&p).Error; errCreate == nil {
 				return &p, nil
 			}
 		}

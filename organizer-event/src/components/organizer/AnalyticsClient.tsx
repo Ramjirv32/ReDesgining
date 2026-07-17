@@ -3,7 +3,7 @@
 import React from 'react';
 import OrganizerHeader from '@/components/organizer/OrganizerHeader';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { TrendingUp, IndianRupee, Users, Activity, Clock, CheckCircle, Calendar, DollarSign, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { TrendingUp, IndianRupee, Users, Activity, Clock, CheckCircle, Calendar, DollarSign, ArrowUpRight } from 'lucide-react';
 
 interface AnalyticsData {
     totalCollectedAmount: number;
@@ -35,7 +35,7 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
         setLoading(true);
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/organizer/analytics?filter=${newFilter}`, {
-                headers: { 'Authorization': `Bearer ${organizerId}` }
+                credentials: 'include'
             });
             const result = await res.json();
             if (result.chartData && result.chartData.length > 0) {
@@ -114,39 +114,31 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                                 <GradientMetricCard
                                     title="Net Revenue"
                                     value={`₹${data?.totalNetRevenue?.toLocaleString('en-IN') || 0}`}
-                                    change="+12.5%"
-                                    positive={true}
                                     gradient="from-[#5331EA] to-[#866BFF]"
                                     icon={<TrendingUp size={24} className="text-white" />}
                                 />
                                 <GradientMetricCard
                                     title="Total Collected"
                                     value={`₹${data?.totalCollectedAmount?.toLocaleString('en-IN') || 0}`}
-                                    change="+8.2%"
-                                    positive={true}
                                     gradient="from-[#5331EA] to-[#866BFF]"
                                     icon={<IndianRupee size={24} className="text-white" />}
                                 />
                                 <GradientMetricCard
                                     title="Total Refunded"
                                     value={`₹${data?.totalRefundedAmount?.toLocaleString('en-IN') || 0}`}
-                                    change="-2.1%"
-                                    positive={false}
-                                    gradient="from-[#5331EA] to-[#866BFF]"
+                                    gradient="from-[#866BFF] to-[#E7C200]"
                                     icon={<Activity size={24} className="text-white" />}
                                 />
                                 <GradientMetricCard
                                     title="Total Bookings"
                                     value={`${data?.totalBookings || 0}`}
-                                    change="+15.3%"
-                                    positive={true}
                                     gradient="from-[#5331EA] to-[#866BFF]"
                                     icon={<Users size={24} className="text-white" />}
                                 />
                             </div>
 
-                            {/* Payout Metrics */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            {/* Payout Metrics — 4 cards, all real data */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                 <MetricCard
                                     title="Total Payouts"
                                     value={`₹${data?.totalPayoutAmount?.toLocaleString('en-IN') || 0}`}
@@ -167,6 +159,14 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                                     icon={<CheckCircle size={24} className="text-[#5331EA]" />}
                                     bgColor="bg-[#EEEDFC]"
                                     borderColor="border-[#5331EA]/30"
+                                />
+                                <MetricCard
+                                    title="Rejected Payouts"
+                                    value={`₹${data?.rejected_payout_amount?.toLocaleString('en-IN') || 0}`}
+                                    icon={<Activity size={24} className="text-red-500" />}
+                                    bgColor="bg-red-50"
+                                    borderColor="border-red-200"
+                                    isNegative={true}
                                 />
                             </div>
 
@@ -280,41 +280,50 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                                     </div>
                                 </div>
 
-                                {/* Performance Summary */}
+                                {/* Performance Summary — real computed values only */}
                                 <div className="bg-[#EEEDFC] p-8 rounded-[32px] shadow-sm border border-[#5331EA]/20">
                                     <h3 className="text-xl font-bold text-black mb-6">Performance Summary</h3>
                                     <div className="space-y-6">
                                         <div className="flex items-center justify-between p-4 bg-white rounded-xl shadow-sm">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-full bg-[#5331EA]/10 flex items-center justify-center">
-                                                    <TrendingUp size={20} className="text-[#5331EA]" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm text-zinc-600">Growth Rate</p>
-                                                    <p className="text-lg font-bold text-black">+12.5%</p>
-                                                </div>
-                                            </div>
-                                            <ArrowUpRight className="text-[#5331EA]" size={24} />
-                                        </div>
-                                        <div className="flex items-center justify-between p-4 bg-white rounded-xl shadow-sm">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-[#5331EA]/10 flex items-center justify-center">
                                                     <DollarSign size={20} className="text-[#5331EA]" />
                                                 </div>
                                                 <div>
-                                                    <p className="text-sm text-zinc-600">Avg. Revenue/Booking</p>
-                                                    <p className="text-lg font-bold text-black">₹{data?.totalBookings ? Math.round(data.totalNetRevenue / data.totalBookings).toLocaleString('en-IN') : 0}</p>
+                                                    <p className="text-sm text-zinc-600">Avg. Revenue / Booking</p>
+                                                    <p className="text-lg font-bold text-black">
+                                                        ₹{data?.totalBookings ? Math.round(data.totalNetRevenue / data.totalBookings).toLocaleString('en-IN') : 0}
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="flex items-center justify-between p-4 bg-white rounded-xl shadow-sm">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-full bg-[#E7C200]/20 flex items-center justify-center">
-                                                    <Users size={20} className="text-[#E7C200]" />
+                                                    <Activity size={20} className="text-[#E7C200]" />
                                                 </div>
                                                 <div>
-                                                    <p className="text-sm text-zinc-600">Conversion Rate</p>
-                                                    <p className="text-lg font-bold text-black">24.8%</p>
+                                                    <p className="text-sm text-zinc-600">Refund Rate</p>
+                                                    <p className="text-lg font-bold text-black">
+                                                        {data?.totalCollectedAmount
+                                                            ? ((data.totalRefundedAmount / data.totalCollectedAmount) * 100).toFixed(1)
+                                                            : '0.0'}%
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center justify-between p-4 bg-white rounded-xl shadow-sm">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-[#5331EA]/10 flex items-center justify-center">
+                                                    <CheckCircle size={20} className="text-[#5331EA]" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm text-zinc-600">Payout Settlement Rate</p>
+                                                    <p className="text-lg font-bold text-black">
+                                                        {data?.totalPayoutAmount
+                                                            ? ((data.approvedPayoutAmount / data.totalPayoutAmount) * 100).toFixed(1)
+                                                            : '0.0'}%
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
@@ -347,23 +356,17 @@ function MetricCard({ title, value, icon, bgColor, borderColor, isNegative }: { 
     );
 }
 
-function GradientMetricCard({ title, value, change, positive, gradient, icon }: { 
-    title: string, 
-    value: string, 
-    change: string, 
-    positive: boolean, 
-    gradient: string, 
-    icon: React.ReactNode 
+function GradientMetricCard({ title, value, gradient, icon }: {
+    title: string,
+    value: string,
+    gradient: string,
+    icon: React.ReactNode
 }) {
     return (
         <div className={`bg-gradient-to-br ${gradient} p-6 rounded-[24px] shadow-lg text-white flex flex-col gap-4 transition-transform hover:-translate-y-1`}>
             <div className="flex items-center justify-between">
                 <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center">
                     {icon}
-                </div>
-                <div className={`flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${positive ? 'bg-white/20' : 'bg-red-500/30'}`}>
-                    {positive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                    {change}
                 </div>
             </div>
             <div>

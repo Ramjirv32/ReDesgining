@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-    User, 
-    Settings,
-    LogOut, 
+import {
+    User,
+    BarChart2,
+    Ticket,
+    LogOut,
     X,
-    Camera
 } from 'lucide-react';
 import { clearOrganizerSession, getOrganizerSession } from '@/lib/auth/organizer';
 import Link from 'next/link';
@@ -67,15 +67,11 @@ export default function UserSidebar({ isOpen, onClose }: UserSidebarProps) {
     };
 
     const userItems = [
-        { 
-            label: 'Profile', 
-            icon: User, 
-            path: '/organizer/profile',
-            onClick: () => {
-                router.push('/organizer/profile');
-                onClose();
-            }
-        }
+        {
+            label: 'Profile',
+            icon: User,
+            onClick: () => { router.push('/organizer/profile'); onClose(); }
+        },
     ];
 
     return (

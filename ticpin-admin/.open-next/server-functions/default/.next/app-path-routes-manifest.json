@@ -3,5 +3,6 @@
   "/_global-error/page": "/_global-error",
   "/_not-found/page": "/_not-found",
   "/favicon.ico/route": "/favicon.ico",
-  "/page": "/"
+  "/page": "/",
+  "/ticket-layout-editor/page": "/ticket-layout-editor"
 }

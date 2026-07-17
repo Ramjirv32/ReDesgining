@@ -8,6 +8,7 @@ import (
 	"ticpin-backend/models"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func Create(user *models.User) error {
@@ -28,7 +29,24 @@ func Login(phone string) (*models.User, error) {
 		Phone:     phone,
 		CreatedAt: time.Now(),
 	}
-	err = config.DB.Create(&u).Error
+
+	err = config.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&u).Error; err != nil {
+			return err
+		}
+		p := models.Profile{
+			ID:        uuid.New().String(),
+			UserID:    u.ID,
+			Name:      "Member",
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		}
+		if err := tx.Create(&p).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+
 	if err != nil {
 		return nil, err
 	}

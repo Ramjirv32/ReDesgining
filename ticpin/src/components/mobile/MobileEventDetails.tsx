@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, Calendar, X, Check, Ticket } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, Calendar, X, Check, Ticket, Car, Droplets, Utensils, Activity, Wifi } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useUserSession } from '@/lib/auth/user';
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -70,14 +70,48 @@ interface MobileEventDetailsProps {
         };
         faqs?: { question: string; answer: string }[];
         terms?: string;
+        event_instructions?: string;
         ticket_open_date?: string;
         ticket_close_date?: string;
         event_end_date?: string;
         is_sales_paused?: boolean;
         is_canceled?: boolean;
+        card_video_url?: string;
     };
     offers: OfferRecord[];
 }
+
+const getAmenityIcon = (name: string) => {
+    const normalized = name.toLowerCase();
+    const iconClass = "w-5 h-5 text-[#8E8E93] shrink-0";
+    
+    // Parking
+    if (normalized.includes('parking')) {
+        return <Car className={iconClass} />;
+    }
+    // Washrooms
+    if (normalized.includes('washroom') || normalized.includes('restroom') || normalized.includes('toilet')) {
+        return <Droplets className={iconClass} />;
+    }
+    // Water
+    if (normalized.includes('water') || normalized.includes('drinking')) {
+        return <Droplets className={iconClass} />;
+    }
+    // Food / Stalls / Dining
+    if (normalized.includes('food') || normalized.includes('stall') || normalized.includes('eat') || normalized.includes('canteen') || normalized.includes('beverage')) {
+        return <Utensils className={iconClass} />;
+    }
+    // Medical / First Aid
+    if (normalized.includes('medical') || normalized.includes('first aid') || normalized.includes('aid') || normalized.includes('doctor')) {
+        return <Activity className={iconClass} />;
+    }
+    // Wi-Fi
+    if (normalized.includes('wifi') || normalized.includes('internet') || normalized.includes('wi-fi')) {
+        return <Wifi className={iconClass} />;
+    }
+    // Default fallback icon
+    return <Check className={iconClass} />;
+};
 
 export default function MobileEventDetails({ event, offers }: MobileEventDetailsProps) {
     const router = useRouter();
@@ -127,8 +161,205 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
     const [showFullDesc, setShowFullDesc] = useState(false);
     const [isTimelineOpen, setIsTimelineOpen] = useState(false);
     const [isThingsToKnowOpen, setIsThingsToKnowOpen] = useState(false);
+    const [isFaqOpen, setIsFaqOpen] = useState(false);
+    const [isTermsOpen, setIsTermsOpen] = useState(false);
+    const [isAiChatOpen, setIsAiChatOpen] = useState(false);
     const [isLiked, setIsLiked] = useState(false);
     const [animateLike, setAnimateLike] = useState(false);
+    const [activeSlide, setActiveSlide] = useState(0);
+    const topCarouselRef = useRef<HTMLDivElement>(null);
+
+    const aiChatSheetRef = useRef<HTMLDivElement>(null);
+    const aiChatListRef = useRef<HTMLDivElement>(null);
+    const [aiChatTouchStart, setAiChatTouchStart] = useState<number | null>(null);
+    const [aiChatTouchTranslation, setAiChatTouchTranslation] = useState<number>(0);
+
+    const [messages, setMessages] = useState<{ id: string; sender: 'user' | 'assistant'; text: string }[]>([
+        {
+            id: 'welcome',
+            sender: 'assistant',
+            text: `Hi! I'm your AI assistant for ${event.name}. Ask me anything about tickets, venue, timing, amenities, or guidelines!`
+        }
+    ]);
+    const [inputText, setInputText] = useState('');
+    const [isSending, setIsSending] = useState(false);
+
+    const defaultQuestions = useMemo(() => {
+        const questions = [
+            "What are the ticket prices?",
+            "Where is the venue?",
+            "What time do gates open?"
+        ];
+        if (event.guide?.is_kid_friendly !== undefined) {
+            questions.push("Is this event kid friendly?");
+        } else {
+            questions.push("Are there age limits?");
+        }
+        return questions;
+    }, [event]);
+
+    const handleAiChatTouchStart = (e: React.TouchEvent) => {
+        const isAtTop = aiChatListRef.current ? aiChatListRef.current.scrollTop === 0 : true;
+        if (isAtTop) {
+            setAiChatTouchStart(e.targetTouches[0].clientY);
+        }
+    };
+
+    const handleAiChatTouchMove = (e: React.TouchEvent) => {
+        if (aiChatTouchStart === null) return;
+        const currentY = e.targetTouches[0].clientY;
+        const diff = currentY - aiChatTouchStart;
+        if (diff > 0) {
+            setAiChatTouchTranslation(diff);
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+        } else {
+            setAiChatTouchTranslation(0);
+        }
+    };
+
+    const handleAiChatTouchEnd = () => {
+        if (aiChatTouchTranslation > 100) {
+            setIsAiChatOpen(false);
+        }
+        setAiChatTouchStart(null);
+        setAiChatTouchTranslation(0);
+    };
+
+    const handleSendMessage = async (textToSend: string) => {
+        if (!textToSend.trim() || isSending) return;
+
+        const userMsg = {
+            id: Math.random().toString(),
+            sender: 'user' as const,
+            text: textToSend
+        };
+
+        setMessages(prev => [...prev, userMsg]);
+        setInputText('');
+        setIsSending(true);
+
+        const eventContext = `
+You are the Event Information Assistant for the event "${event.name}".
+Your task is to answer user queries using the following event details:
+- Event Name: ${event.name}
+- Category: ${event.category || event.event_category || 'TBA'}
+- Description: ${event.description || 'None'}
+- Date: ${event.date || 'TBA'}
+- Time: ${displayTime}
+- Duration: ${event.duration || 'TBA'} (Event ends around ${displayEndTime})
+- Venue: ${event.venue_name || 'TBA'} (${event.venue_address || 'TBA'}, ${event.city || ''})
+- Artists Performing: ${event.artists ? event.artists.map(a => a.name).join(', ') : event.artist_details ? event.artist_details.map(a => a.name).join(', ') : 'TBA'}
+- Ticket Categories & Prices: ${event.ticket_categories ? event.ticket_categories.map(c => `${c.name}: ₹${c.price || 'TBA'}`).join(', ') : 'TBA'}
+- Ticket Sales Open: ${event.ticket_open_date || 'TBA'}
+- Ticket Sales Close: ${event.ticket_close_date || 'TBA'}
+- Language: ${event.language || 'TBA'}
+- Age Limit: ${event.age_limit || 'TBA'}
+- Guide details:
+  * Kid Friendly: ${event.guide?.is_kid_friendly ? 'Yes' : 'No'}
+  * Pet Friendly: ${event.guide?.is_pet_friendly ? 'Yes' : 'No'}
+  * Minimum Age: ${event.guide?.min_age || 'TBA'}
+  * Ticket required above age: ${event.guide?.ticket_required_above_age || 'TBA'}
+  * Gates Open: ${displayGatesOpenTime}
+  * Facilities/Amenities: ${event.guide?.facilities ? event.guide.facilities.join(', ') : 'None specified'}
+- FAQs: ${event.faqs ? event.faqs.map(f => `Q: ${f.question} A: ${f.answer}`).join(' | ') : 'None'}
+- Terms & Conditions: ${event.terms || event.event_instructions || 'Standard terms apply.'}
+
+Rules:
+1. ONLY answer questions related to this specific event.
+2. If the user asks about anything else, politely decline and say you can only help with information about this event.
+3. Be concise, polite, and helpful.
+4. CRITICAL: Never say "based on the provided details", "not specified", "TBA", or "the details do not mention". Answer directly, elegantly, and professionally.
+`;
+
+        const lastMsgs = messages.filter(m => m.id !== 'welcome').slice(-3);
+        const historyForApi = [
+            { sender: 'user' as const, text: eventContext },
+            { sender: 'assistant' as const, text: 'Understood. I will answer queries specifically about this event based on the details provided.' },
+            ...lastMsgs.map(m => ({
+                sender: m.sender,
+                text: m.text
+            }))
+        ];
+
+        try {
+            const response = await fetch('/api/chat/groq', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    message: textToSend,
+                    conversationHistory: historyForApi,
+                    isEventQuery: true
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to get response');
+            }
+
+            const reader = response.body?.getReader();
+            const decoder = new TextDecoder();
+            
+            const assistantMsgId = Math.random().toString();
+            setMessages(prev => [...prev, { id: assistantMsgId, sender: 'assistant' as const, text: '' }]);
+
+            let accumulatedText = '';
+            
+            if (reader) {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const data = line.slice(6);
+                            if (data === '[DONE]') continue;
+                            try {
+                                const parsed = JSON.parse(data);
+                                const content = parsed.choices?.[0]?.delta?.content || '';
+                                accumulatedText += content;
+                                setMessages(prev => prev.map(m => 
+                                    m.id === assistantMsgId ? { ...m, text: accumulatedText } : m
+                                ));
+                            } catch (e) {}
+                        }
+                    }
+                }
+            } else {
+                throw new Error('No reader available');
+            }
+
+        } catch (err) {
+            console.error('AI Chat Error:', err);
+            setMessages(prev => [
+                ...prev,
+                { id: Math.random().toString(), sender: 'assistant' as const, text: 'Sorry, I encountered an error while processing your request. Please try again.' }
+            ]);
+        } finally {
+            setIsSending(false);
+        }
+    };
+
+    useEffect(() => {
+        if (aiChatListRef.current) {
+            aiChatListRef.current.scrollTop = aiChatListRef.current.scrollHeight;
+        }
+    }, [messages, messages[messages.length - 1]?.text]);
+
+    const handleCarouselScroll = () => {
+        if (topCarouselRef.current) {
+            const { scrollLeft, clientWidth } = topCarouselRef.current;
+            if (clientWidth > 0) {
+                const slideIndex = Math.round(scrollLeft / clientWidth);
+                setActiveSlide(slideIndex);
+            }
+        }
+    };
 
     const thingsSheetRef = useRef<HTMLDivElement>(null);
     const [thingsTouchStart, setThingsTouchStart] = useState<number | null>(null);
@@ -196,9 +427,77 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
         setTimelineTouchTranslation(0);
     };
 
+    const faqSheetRef = useRef<HTMLDivElement>(null);
+    const faqListRef = useRef<HTMLDivElement>(null);
+    const [faqTouchStart, setFaqTouchStart] = useState<number | null>(null);
+    const [faqTouchTranslation, setFaqTouchTranslation] = useState<number>(0);
+
+    const handleFaqTouchStart = (e: React.TouchEvent) => {
+        const isAtTop = faqListRef.current ? faqListRef.current.scrollTop === 0 : true;
+        if (isAtTop) {
+            setFaqTouchStart(e.targetTouches[0].clientY);
+        }
+    };
+
+    const handleFaqTouchMove = (e: React.TouchEvent) => {
+        if (faqTouchStart === null) return;
+        const currentY = e.targetTouches[0].clientY;
+        const diff = currentY - faqTouchStart;
+        if (diff > 0) {
+            setFaqTouchTranslation(diff);
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+        } else {
+            setFaqTouchTranslation(0);
+        }
+    };
+
+    const handleFaqTouchEnd = () => {
+        if (faqTouchTranslation > 100) {
+            setIsFaqOpen(false);
+        }
+        setFaqTouchStart(null);
+        setFaqTouchTranslation(0);
+    };
+
+    const termsSheetRef = useRef<HTMLDivElement>(null);
+    const termsListRef = useRef<HTMLDivElement>(null);
+    const [termsTouchStart, setTermsTouchStart] = useState<number | null>(null);
+    const [termsTouchTranslation, setTermsTouchTranslation] = useState<number>(0);
+
+    const handleTermsTouchStart = (e: React.TouchEvent) => {
+        const isAtTop = termsListRef.current ? termsListRef.current.scrollTop === 0 : true;
+        if (isAtTop) {
+            setTermsTouchStart(e.targetTouches[0].clientY);
+        }
+    };
+
+    const handleTermsTouchMove = (e: React.TouchEvent) => {
+        if (termsTouchStart === null) return;
+        const currentY = e.targetTouches[0].clientY;
+        const diff = currentY - termsTouchStart;
+        if (diff > 0) {
+            setTermsTouchTranslation(diff);
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+        } else {
+            setTermsTouchTranslation(0);
+        }
+    };
+
+    const handleTermsTouchEnd = () => {
+        if (termsTouchTranslation > 100) {
+            setIsTermsOpen(false);
+        }
+        setTermsTouchStart(null);
+        setTermsTouchTranslation(0);
+    };
+
     // Prevent background scrolling when bottom sheets are open
     useEffect(() => {
-        if (isTimelineOpen || isThingsToKnowOpen) {
+        if (isTimelineOpen || isThingsToKnowOpen || isFaqOpen || isTermsOpen) {
             document.body.style.overflow = 'hidden';
             document.body.style.height = '100vh';
         } else {
@@ -209,7 +508,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
             document.body.style.overflow = '';
             document.body.style.height = '';
         };
-    }, [isTimelineOpen, isThingsToKnowOpen]);
+    }, [isTimelineOpen, isThingsToKnowOpen, isFaqOpen, isTermsOpen]);
 
     // Check if liked on mount, and handle pending like if exists
     useEffect(() => {
@@ -367,8 +666,17 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
             let m = parseInt(mStr, 10);
             if (isNaN(h) || isNaN(m)) return formatTime(event.time) || 'TBA';
 
-            // Subtract gates open before value (default 30 mins)
-            const subtractMins = event.guide?.gates_open_before_value || 30;
+            let subtractMins = 0;
+            if (event.guide?.gates_open_before) {
+                const val = event.guide.gates_open_before_value ?? 0;
+                const unit = (event.guide.gates_open_before_unit || 'Minutes').toLowerCase();
+                if (unit.startsWith('hour')) {
+                    subtractMins = val * 60;
+                } else {
+                    subtractMins = val;
+                }
+            }
+
             let totalMins = h * 60 + m - subtractMins;
             if (totalMins < 0) totalMins += 24 * 60;
 
@@ -382,7 +690,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
         } catch {
             return formatTime(event.time) || 'TBA';
         }
-    }, [event.time, event.guide?.gates_open_before_value]);
+    }, [event.time, event.guide?.gates_open_before, event.guide?.gates_open_before_value, event.guide?.gates_open_before_unit]);
 
     const displayEndTime = useMemo(() => {
         if (!event.time) return 'TBA';
@@ -462,11 +770,39 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
             {/* 1. Top Image Section - 10.1 1 */}
             <div className="fixed top-0 left-0 w-full aspect-[3/4] bg-[#110D2C] z-0">
                 {event.portrait_image_url || event.landscape_image_url ? (
-                    <img
-                        src={(event.portrait_image_url || event.landscape_image_url!).startsWith('.') ? (event.portrait_image_url || event.landscape_image_url!).substring(1) : (event.portrait_image_url || event.landscape_image_url!)}
-                        alt={event.name}
-                        className="w-full h-full object-cover"
-                    />
+                    event.card_video_url ? (
+                        <div
+                            ref={topCarouselRef}
+                            onScroll={handleCarouselScroll}
+                            className="w-full h-full flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
+                        >
+                            {/* Slide 1: Image */}
+                            <div className="w-full h-full flex-shrink-0 snap-center relative">
+                                <img
+                                    src={(event.portrait_image_url || event.landscape_image_url!).startsWith('.') ? (event.portrait_image_url || event.landscape_image_url!).substring(1) : (event.portrait_image_url || event.landscape_image_url!)}
+                                    alt={event.name}
+                                    className="w-full h-full object-cover"
+                                />
+                            </div>
+                            {/* Slide 2: Video */}
+                            <div className="w-full h-full flex-shrink-0 snap-center relative">
+                                <video
+                                    src={event.card_video_url.startsWith('.') ? event.card_video_url.substring(1) : event.card_video_url}
+                                    loop
+                                    muted
+                                    autoPlay
+                                    playsInline
+                                    className="w-full h-full object-cover"
+                                />
+                            </div>
+                        </div>
+                    ) : (
+                        <img
+                            src={(event.portrait_image_url || event.landscape_image_url!).startsWith('.') ? (event.portrait_image_url || event.landscape_image_url!).substring(1) : (event.portrait_image_url || event.landscape_image_url!)}
+                            alt={event.name}
+                            className="w-full h-full object-cover"
+                        />
+                    )
                 ) : (
                     <div className="w-full h-full p-6 flex flex-col items-center justify-center relative bg-[#110D2C]">
                         {/* Reusing the fancy background from MobileHome */}
@@ -496,7 +832,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                     </button>
                 </div>
 
-                <div className="absolute top-6 right-4 flex gap-3">
+                <div className="absolute top-6 right-4 flex gap-3 z-20">
                     <button
                         onClick={handleLikeToggle}
                         className={`w-[31px] h-[31px] bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-300 ${animateLike ? 'scale-125 rotate-12 bg-red-50' : 'active:scale-90'
@@ -515,17 +851,19 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 </div>
 
                 {/* Progress Indicators - Ellipse 32, 33 */}
-                <div className="absolute bottom-[24px] left-0 right-0 flex justify-center gap-1.5 z-20">
-                    <div className="w-1 h-1 rounded-full bg-white shadow-sm" />
-                    <div className="w-1 h-1 rounded-full bg-[#686868]" />
-                </div>
+                {event.card_video_url && (
+                    <div className="absolute bottom-[24px] left-0 right-0 flex justify-center gap-1.5 z-20">
+                        <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeSlide === 0 ? 'bg-white scale-125' : 'bg-white/50'}`} />
+                        <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeSlide === 1 ? 'bg-white scale-125' : 'bg-white/50'}`} />
+                    </div>
+                )}
             </div>
 
             {/* 2. Content Section - Rectangle 320 */}
             <div className="relative z-10 w-full bg-white rounded-t-[15px] px-6 pt-6 pb-[115px] mt-[calc(100vw*4/3-11px)] min-h-[calc(100vh-100vw*4/3+11px)] shadow-sm">
                 {/* Event Name & Date */}
                 <div className="mb-6">
-                    <h1 className="text-[20px] font-semibold text-black mb-1 uppercase tracking-tight" style={{ lineHeight: '22px' }}>
+                    <h1 className="text-[20px] font-semibold text-black mb-1  tracking-tight" style={{ lineHeight: '22px' }}>
                         {event.name}
                     </h1>
                     <p className="text-[15px] font-medium text-[#5331EA]" style={{ lineHeight: '16px' }}>
@@ -553,7 +891,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                                         return firstPart || event.city || 'Venue TBA';
                                     })()}
                                 </p>
-                                <p className="text-[10px] font-medium text-[#686868] uppercase tracking-wider break-words mt-1">{event.venue_address || 'Location TBA'}</p>
+                                <p className="text-[10px] font-medium text-[#686868]  tracking-wider break-words mt-1">{event.venue_address || 'Location TBA'}</p>
                             </div>
                         </div>
                         <ChevronRight size={18} className="text-[#686868] shrink-0 mt-3" />
@@ -570,7 +908,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                             </div>
                             <div className="flex-1 min-w-0">
                                 <p className="text-[15px] font-medium text-black leading-tight">Gates Open: {displayGatesOpenTime}</p>
-                                <p className="text-[10px] font-medium text-[#686868] uppercase tracking-wider mt-1">View full schedule & timeline</p>
+                                <p className="text-[10px] font-medium text-[#686868]  tracking-wider mt-1">View full schedule & timeline</p>
                             </div>
                         </div>
                         <ChevronRight size={18} className="text-[#686868] shrink-0 mt-3" />
@@ -578,19 +916,19 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 </div>
 
                 {/* About the event */}
-                <div className="mb-6">
+                <div className="mb-8">
                     <h2 className="text-[20px] font-semibold text-black mb-2" style={{ lineHeight: '22px' }}>About the event</h2>
 
                     {processedDesc.plain && (
                         <div
-                            className={`text-[14px] text-zinc-600 font-medium leading-relaxed mb-4 ${!showFullDesc && processedDesc.isLong ? 'line-clamp-4' : ''}`}
+                            className={`text-[14px] text-zinc-600 font-medium leading-relaxed mb-2 ${!showFullDesc && processedDesc.isLong ? 'line-clamp-4' : ''}`}
                             dangerouslySetInnerHTML={{ __html: processedDesc.html }}
                         />
                     )}
                     {processedDesc.isLong && (
                         <button
                             onClick={() => setShowFullDesc(!showFullDesc)}
-                            className="text-[15px] font-semibold text-black flex items-center gap-1 leading-none mt-2"
+                            className="text-[15px] font-semibold text-black flex items-center gap-1 leading-none mt-1"
                         >
                             {showFullDesc ? 'Show less' : 'Read more'}
                             <ChevronRight size={12} className="text-black transform translate-y-[0.5px]" />
@@ -599,80 +937,80 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 </div>
 
                 {/* Things to Know */}
-                <div className="mb-6 mt-[-15px]">
-                    <h2 className="text-[20px] font-semibold text-black mb-6" style={{ lineHeight: '22px' }}>Things to Know</h2>
-                    <div className="space-y-4 mb-4">
-                        <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 bg-[#E4E4E4] rounded-[10px] flex items-center justify-center shrink-0">
-                                <Ticket size={20} className="text-black opacity-70" />
-                            </div>
-                            <p className="text-[15px] font-medium text-black">
-                                {ticketRequiredAboveAge !== null && ticketRequiredAboveAge !== undefined
-                                    ? (ticketRequiredAboveAge === 0 ? 'Ticket required for all' : `Ticket needed for ages ${ticketRequiredAboveAge} and above`)
-                                    : 'Ticket needed for ages 3 and above'}
-                            </p>
+                {(ticketRequiredAboveAge !== null || minAge !== null || event.guide?.is_kid_friendly !== undefined || event.guide?.is_pet_friendly !== undefined || languages || (event.guide?.facilities && event.guide.facilities.length > 0)) && (
+                    <div className="mb-8">
+                        <h2 className="text-[20px] font-semibold text-black mb-3" style={{ lineHeight: '22px' }}>Things to Know</h2>
+                        <div className="space-y-4 mb-2">
+                            {ticketRequiredAboveAge !== null && ticketRequiredAboveAge !== undefined && (
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 bg-[#E4E4E4] rounded-[10px] flex items-center justify-center shrink-0">
+                                        <Ticket size={20} className="text-black opacity-70" />
+                                    </div>
+                                    <p className="text-[15px] font-medium text-black">
+                                        {ticketRequiredAboveAge === 0 ? 'Ticket required for all' : `Ticket needed for ages ${ticketRequiredAboveAge} and above`}
+                                    </p>
+                                </div>
+                            )}
+                            {ticketRequiredAboveAge === null && minAge !== null && minAge !== undefined && (
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 bg-[#E4E4E4] rounded-[10px] flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-black opacity-70" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-[15px] font-medium text-black">
+                                        {minAge === 0 ? 'Entry allowed for all ages' : `Entry allowed for ages ${minAge}+`}
+                                    </p>
+                                </div>
+                            )}
+                            {ticketRequiredAboveAge === null && minAge === null && event.guide?.is_kid_friendly !== undefined && (
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 bg-[#E4E4E4] rounded-[10px] flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-black opacity-70" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                            <circle cx="12" cy="12" r="10" />
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-[15px] font-medium text-black">
+                                        {event.guide.is_kid_friendly ? 'Kid friendly' : 'Not kid friendly'}
+                                    </p>
+                                </div>
+                            )}
                         </div>
+                        <button
+                            onClick={() => setIsThingsToKnowOpen(true)}
+                            className="text-[15px] font-semibold text-black flex items-center gap-1 leading-none"
+                        >
+                            Read more
+                            <ChevronRight size={12} className="text-black transform translate-y-[0.5px]" />
+                        </button>
                     </div>
-                    <button
-                        onClick={() => setIsThingsToKnowOpen(true)}
-                        className="text-[15px] font-semibold text-black flex items-center gap-1 leading-none"
-                    >
-                        Read more
-                        <ChevronRight size={12} className="text-black transform translate-y-[0.5px]" />
-                    </button>
-                </div>
+                )}
 
                 {/* More Section */}
-                <div className="space-y-4 mb-6 mt-[-15px]">
+                <div className="space-y-4 mb-6 mt-8">
                     <h2 className="text-[20px] font-semibold text-black" style={{ lineHeight: '22px' }}>More</h2>
                     <div className="space-y-4">
-                        {/* FAQs Accordion */}
+                        {/* FAQs Drawer Button */}
                         <div>
                             <button
-                                onClick={() => toggleAccordion('faqs')}
+                                onClick={() => setIsFaqOpen(true)}
                                 className="w-full h-[61px] border border-[#686868] rounded-[15px] flex items-center justify-between px-5 active:scale-[0.99] transition-all"
                             >
                                 <span className="text-[15px] font-semibold text-black">Frequently Asked Questions</span>
-                                {openAccordion === 'faqs' ? <ChevronUp size={20} className="text-[#686868]" /> : <ChevronDown size={20} className="text-[#686868]" />}
+                                <ChevronRight size={20} className="text-[#686868]" />
                             </button>
-                            {openAccordion === 'faqs' && (
-                                <div className="mt-2 px-2 space-y-3">
-                                    {event.faqs && event.faqs.length > 0 ? (
-                                        event.faqs.map((faq, idx) => (
-                                            <div key={idx} className="bg-[#F5F5F5] rounded-[10px] p-4">
-                                                <p className="text-[14px] font-semibold text-black mb-1">{faq.question}</p>
-                                                <p className="text-[13px] text-zinc-600">{faq.answer}</p>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <div className="bg-[#F5F5F5] rounded-[10px] p-4">
-                                            <p className="text-[13px] text-zinc-600">No FAQ available</p>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
                         </div>
 
-                        {/* Terms Accordion */}
+                        {/* Terms Drawer Button */}
                         <div>
                             <button
-                                onClick={() => toggleAccordion('terms')}
+                                onClick={() => setIsTermsOpen(true)}
                                 className="w-full h-[61px] border border-[#686868] rounded-[15px] flex items-center justify-between px-5 active:scale-[0.99] transition-all"
                             >
                                 <span className="text-[15px] font-semibold text-black">Event Terms & Conditions</span>
-                                {openAccordion === 'terms' ? <ChevronUp size={20} className="text-[#686868]" /> : <ChevronDown size={20} className="text-[#686868]" />}
+                                <ChevronRight size={20} className="text-[#686868]" />
                             </button>
-                            {openAccordion === 'terms' && (
-                                <div className="mt-2 px-2">
-                                    <div className="bg-[#F5F5F5] rounded-[10px] p-4">
-                                        {event.terms ? (
-                                            <p className="text-[13px] text-zinc-600 whitespace-pre-wrap">{event.terms}</p>
-                                        ) : (
-                                            <p className="text-[13px] text-zinc-600">Event terms and conditions apply</p>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     </div>
                 </div>
@@ -680,7 +1018,10 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 {/* Ask Anything AI */}
                 <div className="flex justify-center mb-6">
                     <div className="p-[1px] bg-gradient-to-r from-[#866BFF] to-[#B26BE9] rounded-full">
-                        <button className="flex items-center justify-center gap-2 px-6 h-[44px] w-[170px] bg-white rounded-full active:scale-95 transition-all">
+                        <button 
+                            onClick={() => setIsAiChatOpen(true)}
+                            className="flex items-center justify-center gap-2 px-6 h-[44px] w-[170px] bg-white rounded-full active:scale-95 transition-all"
+                        >
                             <img src="/mobile_icons/event clicking/Vector.svg" className="w-[20px] h-[20px]" alt="AI" />
                             <span className="text-[17px] font-semibold bg-gradient-to-r from-[#866BFF] to-[#B26BE9] bg-clip-text text-transparent whitespace-nowrap">Ask anything</span>
                         </button>
@@ -689,7 +1030,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
             </div>
 
             {/* Sticky Footer */}
-            {!isTimelineOpen && !isThingsToKnowOpen && (
+            {!isTimelineOpen && !isThingsToKnowOpen && !isFaqOpen && !isTermsOpen && !isAiChatOpen && (
                 <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-48px)] h-[83px] bg-[#F5F5F5] rounded-[40px] flex items-center justify-between px-8 z-[100]">
                     <div className="flex items-center gap-1.5">
                         <span className="text-[18px] font-semibold text-black uppercase">{displayPrice}</span>
@@ -829,114 +1170,322 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
 
                         <div className="space-y-6">
                             {/* EVENT INFO Section */}
-                            <div>
-                                <h4 className="text-[11px] font-bold text-zinc-400 tracking-wider uppercase mb-3" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                    EVENT INFO
-                                </h4>
-                                <div className="space-y-4">
-                                    {/* Ticket Required Age */}
-                                    <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                        <Ticket size={20} className="text-black shrink-0" />
-                                        <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                            {ticketRequiredAboveAge !== null && ticketRequiredAboveAge !== undefined
-                                                ? (ticketRequiredAboveAge === 0 ? 'Ticket required for all' : `Ticket needed for ages ${ticketRequiredAboveAge} and above`)
-                                                : 'Ticket needed for ages 3 and above'}
-                                        </span>
-                                    </div>
+                            {(ticketRequiredAboveAge !== null || minAge !== null || event.guide?.is_kid_friendly !== undefined || event.guide?.is_pet_friendly !== undefined || languages) && (
+                                <div>
+                                    <h4 className="text-[11px] font-bold text-zinc-400 tracking-wider uppercase mb-3" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        EVENT INFO
+                                    </h4>
+                                    <div className="space-y-4">
+                                        {/* Ticket Required Age */}
+                                        {ticketRequiredAboveAge !== null && ticketRequiredAboveAge !== undefined && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <Ticket size={20} className="text-black shrink-0" />
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    {ticketRequiredAboveAge === 0 ? 'Ticket required for all' : `Ticket needed for ages ${ticketRequiredAboveAge} and above`}
+                                                </span>
+                                            </div>
+                                        )}
 
-                                    {/* Min Age Entry */}
-                                    <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                        <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
-                                        </svg>
-                                        <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                            {minAge !== null && minAge !== undefined
-                                                ? (minAge === 0 ? 'Entry allowed for all ages' : `Entry allowed for all ages`)
-                                                : 'Entry allowed for all ages'}
-                                        </span>
-                                    </div>
+                                        {/* Min Age Entry */}
+                                        {minAge !== null && minAge !== undefined && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                                                </svg>
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    {minAge === 0 ? 'Entry allowed for all ages' : `Entry allowed for ages ${minAge}+`}
+                                                </span>
+                                            </div>
+                                        )}
 
-                                    {/* Kid Friendly */}
-                                    <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                        <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                            <circle cx="12" cy="12" r="10" />
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
-                                        </svg>
-                                        <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                            {event.guide?.is_kid_friendly !== undefined
-                                                ? (event.guide.is_kid_friendly ? 'Kid friendly' : 'Not kid friendly')
-                                                : 'Kid friendly'}
-                                        </span>
-                                    </div>
+                                        {/* Kid Friendly */}
+                                        {event.guide?.is_kid_friendly !== undefined && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <circle cx="12" cy="12" r="10" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
+                                                </svg>
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    {event.guide.is_kid_friendly ? 'Kid friendly' : 'Not kid friendly'}
+                                                </span>
+                                            </div>
+                                        )}
 
-                                    {/* Pet Friendly */}
-                                    <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                        <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                            <circle cx="12" cy="12" r="10" />
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 8l8 8" />
-                                        </svg>
-                                        <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                            {event.guide?.is_pet_friendly !== undefined
-                                                ? (event.guide.is_pet_friendly ? 'Pets allowed' : 'Pets not allowed')
-                                                : 'Pets not allowed'}
-                                        </span>
-                                    </div>
+                                        {/* Pet Friendly */}
+                                        {event.guide?.is_pet_friendly !== undefined && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <circle cx="12" cy="12" r="10" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 8l8 8" />
+                                                </svg>
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    {event.guide.is_pet_friendly ? 'Pets allowed' : 'Pets not allowed'}
+                                                </span>
+                                            </div>
+                                        )}
 
-                                    {/* Language */}
-                                    {languages && (
-                                        <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                            <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 0c-.439 1.891-1.357 3.598-2.622 5.053M12 20a8 8 0 100-16 8 8 0 000 16z" />
-                                            </svg>
-                                            <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                Language: {languages}
-                                            </span>
-                                        </div>
-                                    )}
+                                        {/* Language */}
+                                        {languages && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 0c-.439 1.891-1.357 3.598-2.622 5.053M12 20a8 8 0 100-16 8 8 0 000 16z" />
+                                                </svg>
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    Language: {languages}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
+                            )}
 
                             {/* AMENITIES Section */}
-                            <div>
-                                <h4 className="text-[11px] font-bold text-zinc-400 tracking-wider uppercase mb-3" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                    AMENITIES
-                                </h4>
-                                <div className="space-y-4">
-                                    {event.guide?.facilities && event.guide.facilities.length > 0 ? (
-                                        event.guide.facilities.map((fac, idx) => (
-                                            <div key={idx} className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
-                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                                </svg>
-                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                    {fac}
-                                                </span>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <>
-                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100">
-                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 3h12l-2 16a2 2 0 01-2 2h-4a2 2 0 01-2-2L6 3z" />
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 8h12" />
-                                                </svg>
-                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                    Free water stations
-                                                </span>
-                                            </div>
-                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100">
-                                                <svg className="w-5 h-5 text-black shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18c0-2-2-4-6-4s-6 2-6 4M12 4a2 2 0 100-4 2 2 0 000 4z" />
-                                                </svg>
-                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                    Washrooms available
-                                                </span>
-                                            </div>
-                                        </>
-                                    )}
+                            {event.guide?.facilities && event.guide.facilities.length > 0 && (
+                                <div>
+                                    <h4 className="text-[11px] font-bold text-zinc-400 tracking-wider uppercase mb-3" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        AMENITIES
+                                    </h4>
+                                    {event.guide.facilities.map((fac, idx) => (
+                                        <div key={idx} className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                            {getAmenityIcon(fac)}
+                                            <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                {fac}
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 3. Frequently Asked Questions Bottom Sheet */}
+            {isFaqOpen && (
+                <div className="fixed inset-0 z-50 flex items-end justify-center">
+                    {/* Backdrop */}
+                    <div
+                        className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300"
+                        onClick={() => setIsFaqOpen(false)}
+                    />
+
+                    {/* Sheet Content */}
+                    <div
+                        ref={faqSheetRef}
+                        onTouchStart={handleFaqTouchStart}
+                        onTouchMove={handleFaqTouchMove}
+                        onTouchEnd={handleFaqTouchEnd}
+                        style={{
+                            transform: `translateY(${faqTouchTranslation}px)`,
+                            transition: faqTouchStart === null ? 'transform 0.3s ease-out' : 'none'
+                        }}
+                        className="relative w-full bg-white rounded-t-[30px] p-6 pb-10 z-10 max-h-[85vh] shadow-2xl transition-all animate-in slide-in-from-bottom"
+                    >
+                        {/* Drag indicator / top bar */}
+                        <div className="w-12 h-1.5 bg-zinc-200 rounded-full mx-auto mb-6" />
+
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-[20px] font-semibold text-black tracking-tight" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                Frequently Asked Questions
+                            </h3>
+                            <button
+                                onClick={() => setIsFaqOpen(false)}
+                                className="w-[30px] h-[30px] rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                            >
+                                <X size={16} className="text-black" />
+                            </button>
+                        </div>
+
+                        {/* Scrollable list */}
+                        <div ref={faqListRef} className="space-y-4 overflow-y-auto max-h-[60vh] pr-1 pb-6">
+                            {event.faqs && event.faqs.length > 0 ? (
+                                event.faqs.map((faq, idx) => (
+                                    <div key={idx} className="bg-[#F5F5F5] rounded-[15px] p-5">
+                                        <p className="text-[15px] font-bold text-black mb-1.5" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{faq.question}</p>
+                                        <p className="text-[14px] font-medium text-zinc-600 leading-relaxed" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{faq.answer}</p>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="bg-[#F5F5F5] rounded-[15px] p-5 text-center">
+                                    <p className="text-[14px] font-medium text-zinc-500" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>No FAQ available</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 4. Event Terms & Conditions Bottom Sheet */}
+            {isTermsOpen && (
+                <div className="fixed inset-0 z-50 flex items-end justify-center">
+                    {/* Backdrop */}
+                    <div
+                        className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300"
+                        onClick={() => setIsTermsOpen(false)}
+                    />
+
+                    {/* Sheet Content */}
+                    <div
+                        ref={termsSheetRef}
+                        onTouchStart={handleTermsTouchStart}
+                        onTouchMove={handleTermsTouchMove}
+                        onTouchEnd={handleTermsTouchEnd}
+                        style={{
+                            transform: `translateY(${termsTouchTranslation}px)`,
+                            transition: termsTouchStart === null ? 'transform 0.3s ease-out' : 'none'
+                        }}
+                        className="relative w-full bg-white rounded-t-[30px] p-6 pb-10 z-10 max-h-[85vh] shadow-2xl transition-all animate-in slide-in-from-bottom"
+                    >
+                        {/* Drag indicator / top bar */}
+                        <div className="w-12 h-1.5 bg-zinc-200 rounded-full mx-auto mb-6" />
+
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-[20px] font-semibold text-black tracking-tight" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                Event Terms & Conditions
+                            </h3>
+                            <button
+                                onClick={() => setIsTermsOpen(false)}
+                                className="w-[30px] h-[30px] rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                            >
+                                <X size={16} className="text-black" />
+                            </button>
+                        </div>
+
+                        {/* Scrollable list */}
+                        <div ref={termsListRef} className="space-y-4 overflow-y-auto max-h-[60vh] pr-1 pb-6">
+                            <div className="bg-[#F5F5F5] rounded-[15px] p-5">
+                                {event.terms || event.event_instructions ? (
+                                    <p className="text-[14px] font-medium text-zinc-600 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        {event.terms || event.event_instructions}
+                                    </p>
+                                ) : (
+                                    <p className="text-[14px] font-medium text-zinc-600" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        Event terms and conditions apply. Please check with the organizer or venue for specific guidelines.
+                                    </p>
+                                ) }
                             </div>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 5. Ask AI Bottom Sheet */}
+            {isAiChatOpen && (
+                <div className="fixed inset-0 z-[120] flex items-end justify-center">
+                    {/* Backdrop */}
+                    <div
+                        className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300"
+                        onClick={() => setIsAiChatOpen(false)}
+                    />
+
+                    {/* Sheet Content */}
+                    <div
+                        ref={aiChatSheetRef}
+                        onTouchStart={handleAiChatTouchStart}
+                        onTouchMove={handleAiChatTouchMove}
+                        onTouchEnd={handleAiChatTouchEnd}
+                        style={{
+                            transform: `translateY(${aiChatTouchTranslation}px)`,
+                            transition: aiChatTouchStart === null ? 'transform 0.3s ease-out' : 'none'
+                        }}
+                        className="relative w-full bg-white rounded-t-[30px] p-6 pb-10 z-10 h-[85vh] flex flex-col shadow-2xl transition-all animate-in slide-in-from-bottom"
+                    >
+                        {/* Drag indicator / top bar */}
+                        <div className="w-12 h-1.5 bg-zinc-200 rounded-full mx-auto mb-4" />
+
+                        <div className="flex justify-between items-center mb-4">
+                            <div className="flex items-center gap-2">
+                                <div className="p-1 bg-gradient-to-r from-[#866BFF] to-[#B26BE9] rounded-full">
+                                    <div className="bg-white p-1 rounded-full">
+                                        <img src="/mobile_icons/event clicking/Vector.svg" className="w-[16px] h-[16px]" alt="AI" />
+                                    </div>
+                                </div>
+                                <h3 className="text-[18px] font-semibold text-black tracking-tight" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                    Ask AI - Event Guide
+                                </h3>
+                            </div>
+                            <button
+                                onClick={() => setIsAiChatOpen(false)}
+                                className="w-[30px] h-[30px] rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                            >
+                                <X size={16} className="text-black" />
+                            </button>
+                        </div>
+
+                        {/* Scrollable message area */}
+                        <div 
+                            ref={aiChatListRef} 
+                            className="flex-1 overflow-y-auto pr-1 pb-4 space-y-4 scrollbar-hide"
+                        >
+                            {messages.map((msg) => (
+                                <div
+                                    key={msg.id}
+                                    className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                                >
+                                    <div
+                                        className={`max-w-[80%] rounded-[20px] px-4 py-3 text-[14px] leading-relaxed font-medium ${
+                                            msg.sender === 'user'
+                                                ? 'bg-gradient-to-r from-[#866BFF] to-[#B26BE9] text-white rounded-tr-none'
+                                                : 'bg-[#F2F2F7] text-black rounded-tl-none'
+                                        }`}
+                                        style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}
+                                    >
+                                        {msg.text || (
+                                            <div className="flex items-center gap-1 py-1">
+                                                <div className="w-1.5 h-1.5 bg-zinc-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                                                <div className="w-1.5 h-1.5 bg-zinc-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                                                <div className="w-1.5 h-1.5 bg-zinc-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Default Suggestions pills */}
+                        {defaultQuestions.length > 0 && (
+                            <div className="mb-4">
+                                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>Suggested Questions</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {defaultQuestions.map((q, idx) => (
+                                        <button
+                                            key={idx}
+                                            onClick={() => handleSendMessage(q)}
+                                            className="px-3.5 py-2 bg-zinc-50 border border-zinc-200 text-zinc-700 rounded-full text-[13px] font-semibold active:scale-95 transition-all text-left"
+                                            style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}
+                                        >
+                                            {q}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Input Area */}
+                        <form 
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                handleSendMessage(inputText);
+                            }}
+                            className="flex items-center gap-2 border border-zinc-200 rounded-full p-1 pl-4 bg-zinc-50"
+                        >
+                            <input
+                                type="text"
+                                value={inputText}
+                                onChange={(e) => setInputText(e.target.value)}
+                                placeholder="Ask about this event..."
+                                disabled={isSending}
+                                className="flex-1 bg-transparent border-0 outline-none text-[14px] font-medium text-black placeholder-zinc-400 disabled:opacity-50 py-1.5"
+                                style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}
+                            />
+                            <button
+                                type="submit"
+                                disabled={isSending || !inputText.trim()}
+                                className="w-8 h-8 rounded-full bg-gradient-to-r from-[#866BFF] to-[#B26BE9] flex items-center justify-center text-white active:scale-90 disabled:opacity-40 transition-all shrink-0"
+                            >
+                                <ChevronUp size={20} />
+                            </button>
+                        </form>
                     </div>
                 </div>
             )}

@@ -19,6 +19,7 @@ import (
 	cldapi "github.com/cloudinary/cloudinary-go/v2/api"
 	cldadmin "github.com/cloudinary/cloudinary-go/v2/api/admin"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 )
 
 func ListOrganizers(c *fiber.Ctx) error {
@@ -127,6 +128,13 @@ func GetOrganizerDetail(c *fiber.Ctx) error {
 		secureSetupPANCardInDB(&setups[i])
 		secureAgreementInDB(&setups[i])
 
+		if setups[i].BackupEmail == "" && org.BackupType == "email" {
+			setups[i].BackupEmail = org.BackupIdentifier
+		}
+		if setups[i].BackupPhone == "" && org.BackupType == "phone" {
+			setups[i].BackupPhone = org.BackupIdentifier
+		}
+
 		if setups[i].AgreementPDFURL != "" {
 			signedURL, err := config.GenerateSignedAgreementURL(setups[i].AgreementPDFURL, 5)
 			if err == nil {
@@ -204,8 +212,63 @@ func UpdateOrganizer(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
 	}
 
+	// Validate primary contact details
+	if payload.Organizer.Email == "" && payload.Organizer.Phone == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Either Email or Phone number is required"})
+	}
+
+	// Uniqueness checks for email and phone
+	if payload.Organizer.Email != "" {
+		var duplicate models.Organizer
+		errDup := config.DB.Where("email = ? AND id != ?", payload.Organizer.Email, id).First(&duplicate).Error
+		if errDup == nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Email already in use by another organizer"})
+		}
+	}
+	if payload.Organizer.Phone != "" {
+		var duplicate models.Organizer
+		errDup := config.DB.Where("phone = ? AND id != ?", payload.Organizer.Phone, id).First(&duplicate).Error
+		if errDup == nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Phone number already in use by another organizer"})
+		}
+	}
+
+	// Enforce name as the PAN card/verified name
+	panName := ""
+	for _, s := range payload.Setups {
+		if s.VerifiedName != "" {
+			panName = s.VerifiedName
+		} else if s.PANName != "" {
+			panName = s.PANName
+		}
+	}
+	if panName != "" {
+		payload.Organizer.Name = panName
+		payload.Profile.Name = panName
+	}
+
+	// Setup backup details if provided
+	if payload.Organizer.Email != "" && payload.Organizer.Phone == "" {
+		// primary is email
+		for _, s := range payload.Setups {
+			if s.BackupPhone != "" {
+				payload.Organizer.BackupIdentifier = s.BackupPhone
+				payload.Organizer.BackupType = "phone"
+			}
+		}
+	} else if payload.Organizer.Phone != "" && payload.Organizer.Email == "" {
+		// primary is phone
+		for _, s := range payload.Setups {
+			if s.BackupEmail != "" {
+				payload.Organizer.BackupIdentifier = s.BackupEmail
+				payload.Organizer.BackupType = "email"
+			}
+		}
+	}
+
 	// Update all organizer fields from payload
 	payload.Organizer.ID = id
+	payload.Organizer.UpdatedAt = time.Now()
 	config.DB.Model(&models.Organizer{}).Where("id = ?", id).Updates(&payload.Organizer)
 
 	var existingProfile models.OrganizerProfile
@@ -213,15 +276,26 @@ func UpdateOrganizer(c *fiber.Ctx) error {
 	if err == nil {
 		payload.Profile.ID = existingProfile.ID
 		payload.Profile.OrganizerID = id
+		payload.Profile.UpdatedAt = time.Now()
 		config.DB.Save(&payload.Profile)
 	} else {
+		payload.Profile.ID = uuid.New().String()
 		payload.Profile.OrganizerID = id
+		payload.Profile.CreatedAt = time.Now()
+		payload.Profile.UpdatedAt = time.Now()
 		config.DB.Create(&payload.Profile)
 	}
 
 	for _, s := range payload.Setups {
 		if s.ID != "" {
+			s.UpdatedAt = time.Now()
 			config.DB.Model(&models.OrganizerSetup{}).Where("id = ?", s.ID).Updates(&s)
+		} else {
+			s.ID = uuid.New().String()
+			s.OrganizerID = id
+			s.CreatedAt = time.Now()
+			s.UpdatedAt = time.Now()
+			config.DB.Create(&s)
 		}
 	}
 
@@ -550,4 +624,201 @@ func secureAgreementInDB(setup *models.OrganizerSetup) {
 
 	setup.AgreementPDFURL = publicID
 	config.DB.Model(setup).Update("agreement_pdf_url", publicID)
+}
+
+func ListAgreements(c *fiber.Ctx) error {
+	type Result struct {
+		ID              string    `json:"id"`
+		OrganizerID     string    `json:"organizerId"`
+		Category        string    `json:"category"`
+		OrgType         string    `json:"orgType"`
+		Signature       string    `json:"signature"`
+		AgreementPDFURL string    `json:"agreementPdfUrl"`
+		SignedAt        string    `json:"signedAt"`
+		OrganizerName   string    `json:"orgName"`
+		UpdatedAt       time.Time `json:"updatedAt"`
+	}
+
+	var results []Result
+	err := config.DB.Table("organizer_setups").
+		Select("organizer_setups.id, organizer_setups.organizer_id, organizer_setups.category, organizer_setups.org_type, organizer_setups.signature, organizer_setups.agreement_pdf_url, organizer_setups.signed_at, organizers.name as organizer_name, organizer_setups.updated_at").
+		Joins("left join organizers on organizers.id = organizer_setups.organizer_id").
+		Where("organizer_setups.deleted_at IS NULL").
+		Scan(&results).Error
+
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch agreements: " + err.Error()})
+	}
+
+	type AgreementItem struct {
+		ID              string `json:"id"`
+		OrganizerID     string `json:"organizerId"`
+		OrgName         string `json:"orgName"`
+		Version         string `json:"version"`
+		Status          string `json:"status"`
+		SignedAt        string `json:"signedAt"`
+		DocType         string `json:"docType"`
+		Category        string `json:"category"`
+		Signature       string `json:"signature"`
+		AgreementPDFURL string `json:"agreementPdfUrl"`
+	}
+
+	items := make([]AgreementItem, 0)
+	for _, r := range results {
+		status := "Draft Sent"
+		signedAtStr := "Pending Signature"
+		if r.Signature != "" || r.AgreementPDFURL != "" {
+			status = "Signed"
+			if r.SignedAt != "" {
+				signedAtStr = r.SignedAt
+				if idx := strings.Index(signedAtStr, ","); idx != -1 {
+					signedAtStr = signedAtStr[:idx]
+				}
+			} else {
+				signedAtStr = r.UpdatedAt.Format("2006-01-02")
+			}
+		}
+
+		docType := "Vendor Partnership Contract"
+		switch r.Category {
+		case "play":
+			docType = "Standard Turf Agreement"
+		case "dining":
+			docType = "Restaurant Partnership Contract"
+		case "events":
+			docType = "Ticketing Service Agreement"
+		}
+
+		orgName := r.OrganizerName
+		if orgName == "" {
+			orgName = "Unnamed Organizer"
+		}
+
+		items = append(items, AgreementItem{
+			ID:              r.ID,
+			OrganizerID:     r.OrganizerID,
+			OrgName:         orgName,
+			Version:         "v1.0",
+			Status:          status,
+			SignedAt:        signedAtStr,
+			DocType:         docType,
+			Category:        r.Category,
+			Signature:       r.Signature,
+			AgreementPDFURL: r.AgreementPDFURL,
+		})
+	}
+
+	return c.JSON(items)
+}
+
+func CreateOrganizer(c *fiber.Ctx) error {
+	var payload struct {
+		Organizer models.Organizer        `json:"organizer"`
+		Profile   models.OrganizerProfile `json:"profile"`
+		Setups    []models.OrganizerSetup `json:"setups"`
+	}
+
+	if err := c.BodyParser(&payload); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
+	}
+
+	// Validate primary contact details
+	if payload.Organizer.Email == "" && payload.Organizer.Phone == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Either Email or Phone number is required"})
+	}
+
+	// Uniqueness checks for email and phone
+	if payload.Organizer.Email != "" {
+		var duplicate models.Organizer
+		errDup := config.DB.Where("email = ?", payload.Organizer.Email).First(&duplicate).Error
+		if errDup == nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Email already in use by another organizer"})
+		}
+	}
+	if payload.Organizer.Phone != "" {
+		var duplicate models.Organizer
+		errDup := config.DB.Where("phone = ?", payload.Organizer.Phone).First(&duplicate).Error
+		if errDup == nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Phone number already in use by another organizer"})
+		}
+	}
+
+	// Enforce name as the PAN card/verified name
+	panName := ""
+	for _, s := range payload.Setups {
+		if s.VerifiedName != "" {
+			panName = s.VerifiedName
+		} else if s.PANName != "" {
+			panName = s.PANName
+		}
+	}
+	if panName != "" {
+		payload.Organizer.Name = panName
+		payload.Profile.Name = panName
+	} else if payload.Organizer.Name == "" {
+		payload.Organizer.Name = "New Organizer"
+		payload.Profile.Name = "New Organizer"
+	}
+
+	// Setup backup details if provided
+	if payload.Organizer.Email != "" && payload.Organizer.Phone == "" {
+		// primary is email
+		for _, s := range payload.Setups {
+			if s.BackupPhone != "" {
+				payload.Organizer.BackupIdentifier = s.BackupPhone
+				payload.Organizer.BackupType = "phone"
+			}
+		}
+	} else if payload.Organizer.Phone != "" && payload.Organizer.Email == "" {
+		// primary is phone
+		for _, s := range payload.Setups {
+			if s.BackupEmail != "" {
+				payload.Organizer.BackupIdentifier = s.BackupEmail
+				payload.Organizer.BackupType = "email"
+			}
+		}
+	}
+
+	// Generate ID
+	orgID := uuid.New().String()
+	payload.Organizer.ID = orgID
+	payload.Organizer.Role = "organizer"
+	payload.Organizer.CreatedAt = time.Now()
+	payload.Organizer.UpdatedAt = time.Now()
+
+	// Save Organizer
+	if err := config.DB.Create(&payload.Organizer).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create organizer: " + err.Error()})
+	}
+
+	// Save Profile
+	payload.Profile.ID = uuid.New().String()
+	payload.Profile.OrganizerID = orgID
+	payload.Profile.CreatedAt = time.Now()
+	payload.Profile.UpdatedAt = time.Now()
+	if err := config.DB.Create(&payload.Profile).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create organizer profile: " + err.Error()})
+	}
+
+	// Save Setups
+	for i := range payload.Setups {
+		payload.Setups[i].ID = uuid.New().String()
+		payload.Setups[i].OrganizerID = orgID
+		payload.Setups[i].CreatedAt = time.Now()
+		payload.Setups[i].UpdatedAt = time.Now()
+		if err := config.DB.Create(&payload.Setups[i]).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "Failed to create setup: " + err.Error()})
+		}
+	}
+
+	// Create Verification record
+	_ = verifysvc.CreateOrganizerVerification(orgID)
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("organizer")
+
+	return c.JSON(fiber.Map{
+		"message":     "organizer created successfully",
+		"organizerId": orgID,
+	})
 }

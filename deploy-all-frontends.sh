@@ -12,8 +12,8 @@ export CLOUDFLARE_API_TOKEN=cfut_CbnUa5ohL5DSaBfX5LosyKhMOc2Y96ROO2ig9Ca436d569d
 export CLOUDFLARE_ACCOUNT_ID=edf373d1f4b386b52e61bd6297cae228
 
 # Production backend URL
-export NEXT_PUBLIC_BACKEND_URL=https://go-backend.itzrvm2337.workers.dev
-export BACKEND_URL=https://go-backend.itzrvm2337.workers.dev
+export NEXT_PUBLIC_BACKEND_URL=https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io
+export BACKEND_URL=https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io
 
 echo ""
 echo "╔════════════════════════════════════════════════════════╗"
@@ -65,5 +65,5 @@ echo "Deployed Services:"
 echo "  • Organizer Event:  https://events.ticpin.in"
 echo "  • User Frontend:    https://ticpin.in"
 echo "  • Admin Frontend:   https://admin.ticpin.in"
-echo "  • Backend API:      https://go-backend.itzrvm2337.workers.dev"
+echo "  • Backend API:      https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io"
 echo ""

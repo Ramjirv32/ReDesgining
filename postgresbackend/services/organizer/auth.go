@@ -6,6 +6,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	otp "ticpin-backend/services/otp"
 	verifysvc "ticpin-backend/services/verification"
 	"time"
 
@@ -31,8 +32,9 @@ func GetByIdentifier(identifier string) (*models.Organizer, error) {
 		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
 		args = []interface{}{identifier, identifier}
 	} else {
+		normalized := otp.NormalizePhone(identifier)
 		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
-		args = []interface{}{identifier, identifier}
+		args = []interface{}{normalized, normalized}
 	}
 
 	var org models.Organizer
@@ -49,12 +51,14 @@ func CreateByIdentifier(identifier string) (*models.Organizer, error) {
 	var existing models.Organizer
 	var query string
 	var args []interface{}
+	var normalized string
 	if isEmail {
 		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
 		args = []interface{}{identifier, identifier}
 	} else {
+		normalized = otp.NormalizePhone(identifier)
 		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
-		args = []interface{}{identifier, identifier}
+		args = []interface{}{normalized, normalized}
 	}
 	if err := config.DB.Where(query, args...).First(&existing).Error; err == nil {
 		return nil, errors.New("organizer already exists")
@@ -79,7 +83,7 @@ func CreateByIdentifier(identifier string) (*models.Organizer, error) {
 	if isEmail {
 		newOrg.Email = identifier
 	} else {
-		newOrg.Phone = identifier
+		newOrg.Phone = normalized
 	}
 
 	if err := config.DB.Create(&newOrg).Error; err != nil {
@@ -93,12 +97,14 @@ func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 	isEmail := strings.Contains(identifier, "@")
 	var query string
 	var args []interface{}
+	var normalized string
 	if isEmail {
 		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
 		args = []interface{}{identifier, identifier}
 	} else {
+		normalized = otp.NormalizePhone(identifier)
 		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
-		args = []interface{}{identifier, identifier}
+		args = []interface{}{normalized, normalized}
 	}
 
 	var org models.Organizer
@@ -126,7 +132,7 @@ func GetOrCreateByIdentifier(identifier string) (*models.Organizer, error) {
 	if isEmail {
 		newOrg.Email = identifier
 	} else {
-		newOrg.Phone = identifier
+		newOrg.Phone = normalized
 	}
 
 	if err := config.DB.Create(&newOrg).Error; err != nil {

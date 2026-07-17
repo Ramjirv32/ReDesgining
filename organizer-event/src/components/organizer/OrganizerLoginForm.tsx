@@ -73,6 +73,14 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
     const searchParams = useSearchParams();
     const redirect = searchParams.get('redirect');
 
+    const redirectAfterLogin = (targetUrl: string) => {
+        if (typeof window !== 'undefined') {
+            window.location.replace(targetUrl);
+            return;
+        }
+        router.replace(targetUrl);
+    };
+
     useEffect(() => {
         const session = getOrganizerSession();
         console.log('[LoginForm] Initial session check:', { 
@@ -89,17 +97,17 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                 // Only redirect if the session is for the SAME vertical
                 if (session.isAdmin) {
                     console.log('[LoginForm] User is admin, redirecting to /admin');
-                    router.replace(redirect || '/admin');
+                        redirectAfterLogin(redirect || '/admin');
                 } else if (session.vertical === vertical) {
                     const categoryStatus = session.categoryStatus?.[vertical];
                     console.log('[LoginForm] Category status:', categoryStatus);
                     
                     if (categoryStatus === 'approved' || categoryStatus === 'pending' || categoryStatus === 'rejected') {
                         console.log('[LoginForm] User approved, redirecting to /');
-                        router.replace(redirect || '/');
+                            redirectAfterLogin(redirect || '/');
                     } else if (!categoryStatus || categoryStatus === 'not_applied') {
                         console.log('[LoginForm] User needs setup, redirecting to setup');
-                        router.replace(redirect || setupPath);
+                            redirectAfterLogin(redirect || setupPath);
                     }
                 }
             }
@@ -266,7 +274,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                 redirect
             });
             
-            router.replace(redirectTo);
+            redirectAfterLogin(redirectTo);
         } catch (e: any) {
             const errorMsg = e instanceof Error ? e.message : 'Invalid OTP';
             console.error('[Auth] Verification failed:', errorMsg);

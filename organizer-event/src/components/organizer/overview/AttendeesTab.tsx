@@ -159,7 +159,9 @@ export default function AttendeesTab({
                 limit: String(itemsPerPage)
             });
 
-            const res = await fetch(`/backend/api/organizer/overview/attendees?${queryParams.toString()}`);
+            const res = await fetch(`/backend/api/organizer/overview/attendees?${queryParams.toString()}`, {
+                credentials: 'include'
+            });
             if (res.ok) {
                 const result = await res.json();
                 if (result.success && result.data) {
@@ -213,6 +215,7 @@ export default function AttendeesTab({
                 headers: {
                     'Content-Type': 'application/json'
                 },
+                credentials: 'include',
                 body: JSON.stringify({
                     bookingId: cleanId,
                     gate: 'Main Gate'

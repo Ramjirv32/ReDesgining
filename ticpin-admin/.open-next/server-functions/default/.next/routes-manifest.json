@@ -61,6 +61,12 @@
       "regex": "^/favicon\\.ico(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/favicon\\.ico(?:/)?$"
+    },
+    {
+      "page": "/ticket-layout-editor",
+      "regex": "^/ticket\\-layout\\-editor(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/ticket\\-layout\\-editor(?:/)?$"
     }
   ],
   "dataRoutes": [],

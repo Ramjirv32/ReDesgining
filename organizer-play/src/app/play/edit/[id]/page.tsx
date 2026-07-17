@@ -435,15 +435,15 @@ export default function EditEventPage() {
                 if (d.ticket_open_date) {
                     const dt = new Date(d.ticket_open_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setTicketOpenDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setTicketOpenHour(h12);
-                        setTicketOpenMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setTicketOpenMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setTicketOpenAmpm(ampm);
                     }
                 }
@@ -451,15 +451,15 @@ export default function EditEventPage() {
                 if (d.ticket_close_date) {
                     const dt = new Date(d.ticket_close_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setTicketCloseDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setTicketCloseHour(h12);
-                        setTicketCloseMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setTicketCloseMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setTicketCloseAmpm(ampm);
                     }
                 }
@@ -467,16 +467,16 @@ export default function EditEventPage() {
                 if (d.event_end_date) {
                     const dt = new Date(d.event_end_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getFullYear();
-                        const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getDate().toString().padStart(2, '0');
+                        const y = dt.getUTCFullYear();
+                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
+                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
                         setEventEndDate(`${y}-${m}-${dayVal}`);
                         setOriginalEventEndDate(dt);
-                        const h24 = dt.getHours();
+                        const h24 = dt.getUTCHours();
                         const ampm = h24 >= 12 ? 'PM' : 'AM';
                         const h12 = (h24 % 12 || 12).toString();
                         setEventEndHour(h12);
-                        setEventEndMinute(dt.getMinutes().toString().padStart(2, '0'));
+                        setEventEndMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
                         setEventEndAmpm(ampm);
                     }
                 }

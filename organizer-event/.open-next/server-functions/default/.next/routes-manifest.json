@@ -140,6 +140,12 @@
       "namedRegex": "^/organizer(?:/)?$"
     },
     {
+      "page": "/organizer/analytics",
+      "regex": "^/organizer/analytics(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer/analytics(?:/)?$"
+    },
+    {
       "page": "/organizer/dashboard",
       "regex": "^/organizer/dashboard(?:/)?$",
       "routeKeys": {},
@@ -156,6 +162,12 @@
       "regex": "^/organizer/profile(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/organizer/profile(?:/)?$"
+    },
+    {
+      "page": "/organizer/tickets",
+      "regex": "^/organizer/tickets(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/organizer/tickets(?:/)?$"
     },
     {
       "page": "/profile",

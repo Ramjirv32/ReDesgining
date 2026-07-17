@@ -62,7 +62,7 @@ type AttendeesResponse struct {
 // Cache Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-const attendeesCacheTTL = 24 * time.Hour
+const attendeesCacheTTL = 10 * time.Second
 
 func attendeesCacheKey(organizerID, eventID, query, category, gate, verifier, datePeriod, fromDate, toDate, timePeriod string, startMin, endMin, page, limit int) string {
 	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d",

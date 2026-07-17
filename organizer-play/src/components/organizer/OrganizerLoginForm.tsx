@@ -72,13 +72,21 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
     const searchParams = useSearchParams();
     const redirect = searchParams.get('redirect');
 
+    const redirectAfterLogin = (targetUrl: string) => {
+        if (typeof window !== 'undefined') {
+            window.location.replace(targetUrl);
+            return;
+        }
+        router.replace(targetUrl);
+    };
+
     useEffect(() => {
         const session = getOrganizerSession();
         if (session) {
             if (session.isAdmin) {
-                router.replace(redirect || '/admin');
+                redirectAfterLogin(redirect || '/admin');
             } else {
-                router.replace(redirect || (session.vertical === vertical && session.categoryStatus?.[vertical]
+                redirectAfterLogin(redirect || (session.vertical === vertical && session.categoryStatus?.[vertical]
                     ? '/'
                     : setupPath));
             }
@@ -216,11 +224,11 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
             clearOTPSentAt(identifier, vertical);
 
             if (isAdmin) {
-                router.replace(redirect || '/admin');
+                redirectAfterLogin(redirect || '/admin');
             } else if (catStatus[vertical]) {
-                router.replace(redirect || '/');
+                redirectAfterLogin(redirect || '/');
             } else {
-                router.replace(redirect || setupPath);
+                redirectAfterLogin(redirect || setupPath);
             }
         } catch (e: any) {
             setError(e instanceof Error ? e.message : 'Invalid OTP');

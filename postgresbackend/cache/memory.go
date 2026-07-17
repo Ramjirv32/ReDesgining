@@ -81,7 +81,8 @@ func (c *TTLCache) Set(key string, value interface{}, ttl time.Duration) {
 
 		jsonBytes, err := json.Marshal(value)
 		if err == nil {
-			err = redisClient.Set(ctx, key, string(jsonBytes), ttl).Err()
+			redisKey := fmt.Sprintf("%s:%s", redisKeyPrefix, key)
+			err = redisClient.Set(ctx, redisKey, string(jsonBytes), ttl).Err()
 			if err == nil {
 				return // Successfully set in Redis
 			}
@@ -119,7 +120,8 @@ func (c *TTLCache) Get(key string) (interface{}, bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), redisTimeout)
 		defer cancel()
 
-		valStr, err := redisClient.Get(ctx, key).Result()
+		redisKey := fmt.Sprintf("%s:%s", redisKeyPrefix, key)
+		valStr, err := redisClient.Get(ctx, redisKey).Result()
 		if err == nil {
 			decoded, decodeErr := deserializeByKey(key, []byte(valStr))
 			if decodeErr == nil {
@@ -155,7 +157,8 @@ func (c *TTLCache) Delete(key string) {
 	if isRedisConnected {
 		ctx, cancel := context.WithTimeout(context.Background(), redisTimeout)
 		defer cancel()
-		if err := redisClient.Del(ctx, key).Err(); err != nil {
+		redisKey := fmt.Sprintf("%s:%s", redisKeyPrefix, key)
+		if err := redisClient.Del(ctx, redisKey).Err(); err != nil {
 			fmt.Printf("Redis Delete error for key %s: %v\n", key, err)
 		}
 	}
@@ -171,21 +174,13 @@ func (c *TTLCache) DeletePattern(pattern string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		var cursor uint64
-		for {
-			keys, nextCursor, err := redisClient.Scan(ctx, cursor, pattern, 100).Result()
-			if err != nil {
-				fmt.Printf("Redis Scan error for pattern %s: %v\n", pattern, err)
-				break
-			}
-			if len(keys) > 0 {
-				if err := redisClient.Del(ctx, keys...).Err(); err != nil {
-					fmt.Printf("Redis Del error for scanned keys: %v\n", err)
-				}
-			}
-			cursor = nextCursor
-			if cursor == 0 {
-				break
+		redisPattern := fmt.Sprintf("%s:%s", redisKeyPrefix, pattern)
+		keys, scanErr := ScanKeys(ctx, redisPattern)
+		if scanErr != nil {
+			fmt.Printf("Redis Scan error for pattern %s: %v\n", pattern, scanErr)
+		} else if len(keys) > 0 {
+			if err := redisClient.Del(ctx, keys...).Err(); err != nil {
+				fmt.Printf("Redis Del error for scanned keys: %v\n", err)
 			}
 		}
 	}
@@ -206,23 +201,13 @@ func (c *TTLCache) DeleteByPrefix(prefix string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		var cursor uint64
-		for {
-			keys, nextCursor, err := redisClient.Scan(ctx, cursor, prefix+"*", 100).Result()
-			if err != nil {
-				fmt.Printf("Redis Scan error for prefix %s: %v\n", prefix, err)
-				break
-			}
-			if len(keys) > 0 {
-				for _, k := range keys {
-					if err := redisClient.Del(ctx, k).Err(); err != nil {
-						fmt.Printf("Redis Del error for key %s: %v\n", k, err)
-					}
-				}
-			}
-			cursor = nextCursor
-			if cursor == 0 {
-				break
+		redisPattern := fmt.Sprintf("%s:%s*", redisKeyPrefix, prefix)
+		keys, scanErr := ScanKeys(ctx, redisPattern)
+		if scanErr != nil {
+			fmt.Printf("Redis Scan error for prefix %s: %v\n", prefix, scanErr)
+		} else if len(keys) > 0 {
+			if err := redisClient.Del(ctx, keys...).Err(); err != nil {
+				fmt.Printf("Redis Del error for scanned keys: %v\n", err)
 			}
 		}
 	}

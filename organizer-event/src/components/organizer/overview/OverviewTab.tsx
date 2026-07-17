@@ -277,41 +277,8 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
       </div>
 
       {/* Stat cards row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[12px]">
-        {/* Card 1: Total Tickets Sold */}
-        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D3CBF5]/30 text-[#5331EA] flex items-center justify-center text-[16px] shrink-0">
-            <Ticket size={16} />
-          </div>
-          <div>
-            <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Total Tickets Sold</div>
-            <div className="text-[17px] font-bold text-[#1c1525] leading-none">{stats.totalTicketsSold.toLocaleString()}</div>
-          </div>
-        </div>
-
-        {/* Card 2: Overall Capacity */}
-        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D97706]/10 text-[#D97706] flex items-center justify-center text-[16px] shrink-0">
-            <BarChart2 size={16} />
-          </div>
-          <div>
-            <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Overall Capacity</div>
-            <div className="text-[17px] font-bold text-[#D97706] leading-none">{stats.overallCapacity}%</div>
-          </div>
-        </div>
-
-        {/* Card 3: Page Views */}
-        <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
-          <div className="w-[36px] h-[36px] rounded-[8px] bg-[#D3CBF5]/30 text-[#5331EA] flex items-center justify-center text-[16px] shrink-0">
-            <Eye size={16} />
-          </div>
-          <div>
-            <div className="text-[11px] text-[#8a8a9a] mb-[1px]">Page Views</div>
-            <div className="text-[17px] font-bold text-[#1c1525] leading-none">{stats.pageViews.toLocaleString()}</div>
-          </div>
-        </div>
-
-        {/* Card 4: Total Revenue */}
+      <div className="grid grid-cols-1 gap-[12px]">
+        {/* Card: Total Revenue */}
         <div className="bg-white rounded-[15px] p-[12px_14px] flex items-center gap-[10px] border border-[#AEAEAE]/60">
           <div className="w-[36px] h-[36px] rounded-[8px] bg-[#0AC655]/10 text-[#0AC655] flex items-center justify-center text-[16px] shrink-0">
             <Gem size={16} />
@@ -323,17 +290,13 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
         </div>
       </div>
 
-      {/* Row 2: Daily ticket sales (LineChart) + Event Summary Details */}
+      {/* Row 2: Daily revenue (LineChart) + Event Summary Details */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-[12px]">
-        {/* Daily Ticket Sales Line Chart */}
+        {/* Daily Revenue Line Chart */}
         <div className="lg:col-span-2 bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col justify-between">
           <div className="text-[13px] font-bold mb-[10px] flex items-center justify-between">
-            <span>Daily ticket sales and revenue — last 30 days</span>
+            <span>Daily revenue — last 30 days</span>
             <div className="flex gap-[12px] text-[10px] text-[#8a8a9a] font-medium">
-              <span className="flex items-center">
-                <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#5331EA' }}></span>
-                Ticket Sales
-              </span>
               <span className="flex items-center">
                 <span className="inline-block w-[7px] h-[7px] rounded-full mr-[4px]" style={{ background: '#0AC655' }}></span>
                 Revenue
@@ -347,7 +310,6 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
                 <XAxis dataKey="date" stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <YAxis stroke="#8a8a9a" fontSize={10} tickLine={false} />
                 <Tooltip />
-                <Line type="monotone" dataKey="sales" stroke="#5331EA" strokeWidth={2} dot={false} fill="rgba(83,49,234,0.08)" />
                 <Line type="monotone" dataKey="revenue" stroke="#0AC655" strokeWidth={2} dot={false} fill="rgba(10,198,85,0.06)" />
               </LineChart>
             </ResponsiveContainer>

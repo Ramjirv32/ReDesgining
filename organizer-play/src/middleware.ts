@@ -31,7 +31,12 @@ export function middleware(request: NextRequest) {
     const isEventsLoginRoute = pathname === '/list-your-play/Login' || pathname === '/list-your-play/Signin' || pathname === '/list-your-play/otp';
 
     // Protected setup and editor routes
-    const isEventsOrgRoute = pathname.startsWith('/list-your-play/setup') || pathname.startsWith('/play/create') || pathname.startsWith('/play/edit');
+    const isEventsOrgRoute =
+        pathname.startsWith('/list-your-play/setup') ||
+        pathname.startsWith('/play/create') ||
+        pathname.startsWith('/play/edit') ||
+        pathname.startsWith('/ticket-layout-editor');
+    const isOrganizerAreaRoute = pathname.startsWith('/organizer/overview') || pathname.startsWith('/organizer/profile');
 
     // 3. Redirect logged-in organizers away from login pages to dashboard
     if (hasOrganizerSession && isEventsLoginRoute) {
@@ -39,7 +44,7 @@ export function middleware(request: NextRequest) {
     }
 
     // 4. Redirect unauthenticated organizers to their category's login page
-    if (!hasOrganizerSession && isEventsOrgRoute) {
+    if (!hasOrganizerSession && (isEventsOrgRoute || isOrganizerAreaRoute)) {
         const search = request.nextUrl.search || '';
         return NextResponse.redirect(new URL(`/list-your-play/Login?redirect=${encodeURIComponent(pathname + search)}`, request.url));
     }
@@ -55,5 +60,6 @@ export const config = {
         '/list-your-play/:path*',
         '/play/create/:path*',
         '/play/edit/:path*',
+        '/ticket-layout-editor/:path*',
     ],
 };

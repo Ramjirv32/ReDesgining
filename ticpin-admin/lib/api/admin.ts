@@ -975,6 +975,8 @@ export const newAdminApi = {
 
     getOrganizerDetail: (id: string) =>
         adminRequest<OrganizerDetail>(`/newadmin/organizers/${id}`),
+    listAgreements: () =>
+        adminRequest<any[]>('/newadmin/agreements'),
 
     updateCategoryStatus: (
         id: string,
@@ -990,6 +992,11 @@ export const newAdminApi = {
     updateOrganizer: (id: string, payload: any) =>
         adminRequest<{ message: string }>(`/newadmin/organizers/${id}`, {
             method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
+    createOrganizer: (payload: any) =>
+        adminRequest<{ message: string; organizerId: string }>('/newadmin/organizers', {
+            method: 'POST',
             body: JSON.stringify(payload),
         }),
 

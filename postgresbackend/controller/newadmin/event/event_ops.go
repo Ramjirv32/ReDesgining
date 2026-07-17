@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"ticpin-backend/models"
+	cacheUtil "ticpin-backend/services/newadmin/cache"
 	eventsvc "ticpin-backend/services/newadmin/event"
 
 	"github.com/gofiber/fiber/v2"
@@ -71,6 +72,7 @@ func UpdateEventStatusNew(c *fiber.Ctx) error {
 		}
 		return c.Status(status).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "event status updated", "data": event})
 }
 
@@ -87,6 +89,7 @@ func UpdateEventSales(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "event sales controls updated", "data": event})
 }
 
@@ -102,6 +105,7 @@ func ReplaceEventTicketCategories(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "ticket categories updated", "data": inventory})
 }
 
@@ -125,6 +129,7 @@ func CreateEventGate(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "gate created", "data": gate})
 }
 
@@ -133,6 +138,7 @@ func DeleteEventGate(c *fiber.Ctx) error {
 	if err := eventsvc.DeleteEventGate(c.Params("id"), c.Params("gateId"), adminID, adminEmail, c.IP()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "gate deleted"})
 }
 
@@ -158,6 +164,7 @@ func CreateEventVerifier(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{
 		"message":  "verifier created",
 		"data":     verifier,
@@ -170,5 +177,6 @@ func DeleteEventVerifier(c *fiber.Ctx) error {
 	if err := eventsvc.DeleteEventVerifier(c.Params("id"), c.Params("phone"), adminID, adminEmail, c.IP()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "verifier deleted"})
 }

@@ -67,7 +67,7 @@ type GateControlResponse struct {
 // Cache Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-const gateCacheTTL = 24 * time.Hour
+const gateCacheTTL = 10 * time.Second
 
 func gateCacheKey(organizerID, eventID, query, gate, status string, page, limit int) string {
 	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%d|%d", organizerID, eventID, query, gate, status, page, limit)

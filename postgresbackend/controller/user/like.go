@@ -33,13 +33,13 @@ func ToggleLike(c *fiber.Ctx) error {
 	switch targetType {
 	case "event":
 		query = query.Where("event_id = ?", targetID)
-		newLike.EventID = targetID
+		newLike.EventID = &targetID
 	case "dining":
 		query = query.Where("dining_id = ?", targetID)
-		newLike.DiningID = targetID
+		newLike.DiningID = &targetID
 	case "play":
 		query = query.Where("play_id = ?", targetID)
-		newLike.PlayID = targetID
+		newLike.PlayID = &targetID
 	default:
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid type"})
 	}
@@ -122,12 +122,12 @@ func GetLikedEvents(c *fiber.Ctx) error {
 	playIDs := []string{}
 
 	for _, l := range likes {
-		if l.EventID != "" {
-			eventIDs = append(eventIDs, l.EventID)
-		} else if l.DiningID != "" {
-			diningIDs = append(diningIDs, l.DiningID)
-		} else if l.PlayID != "" {
-			playIDs = append(playIDs, l.PlayID)
+		if l.EventID != nil && *l.EventID != "" {
+			eventIDs = append(eventIDs, *l.EventID)
+		} else if l.DiningID != nil && *l.DiningID != "" {
+			diningIDs = append(diningIDs, *l.DiningID)
+		} else if l.PlayID != nil && *l.PlayID != "" {
+			playIDs = append(playIDs, *l.PlayID)
 		}
 	}
 

@@ -53,7 +53,7 @@ function parsePlayList(payload: unknown): PlayVenue[] {
 export async function fetchPlayVenues(query = ''): Promise<PlayVenue[]> {
     const suffix = query ? `?${query}` : '';
     const response = await fetch(`${SERVER_BACKEND_API_BASE}/play${suffix}`, {
-        next: { revalidate: 150 }
+        next: { revalidate: 10 }
     });
 
     if (!response.ok) {

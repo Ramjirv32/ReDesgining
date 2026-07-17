@@ -31,7 +31,7 @@ interface Booking {
   receipt_verification_status: string;
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://go-backend.itzrvm2337.workers.dev';
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io';
 
 export default function ReceiptVerificationPanel() {
   const [category, setCategory] = useState<Category>('events');

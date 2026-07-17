@@ -11,8 +11,6 @@ interface OTPApi {
         _id?: string;
         id?: string;
         email: string;
-        isAdmin?: boolean;
-        categoryStatus?: Record<string, string>;
     }>;
     resendOTP: (email: string) => Promise<unknown>;
 }
@@ -20,12 +18,18 @@ interface OTPApi {
 interface Props {
     vertical: 'play' | 'events' | 'dining';
     api: OTPApi;
-    setupPath: string;
     loginPath: string;
 }
 
-function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
+function OTPContent({ vertical, api, loginPath }: Props) {
     const router = useRouter();
+    const redirectAfterLogin = (targetUrl: string) => {
+        if (typeof window !== 'undefined') {
+            window.location.replace(targetUrl);
+            return;
+        }
+        router.replace(targetUrl);
+    };
     const [email, setEmail] = useState('');
     const [loginType, setLoginType] = useState<'email' | 'mobile'>('email');
 
@@ -70,11 +74,27 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
     };
 
     const handleChange = (index: number, value: string) => {
-        if (!/^\d*$/.test(value)) return;
-        const next = [...otp];
-        next[index] = value.slice(-1);
-        setOtp(next);
-        if (value && index < 5) inputRefs.current[index + 1]?.focus();
+        const cleanValue = value.replace(/\D/g, '');
+        if (cleanValue.length > 1) {
+            const digits = cleanValue.slice(0, 6);
+            setOtp(prev => {
+                const next = [...prev];
+                digits.split('').forEach((char, i) => {
+                    if (index + i < 6) next[index + i] = char;
+                });
+                return next;
+            });
+            const nextFocus = Math.min(index + digits.length, 5);
+            inputRefs.current[nextFocus]?.focus();
+            return;
+        }
+
+        setOtp(prev => {
+            const next = [...prev];
+            next[index] = cleanValue;
+            return next;
+        });
+        if (cleanValue && index < 5) inputRefs.current[index + 1]?.focus();
     };
 
     const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
@@ -88,10 +108,15 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
         e.preventDefault();
         const data = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
         if (!data) return;
-        const next = [...otp];
-        data.split('').forEach((char, i) => { next[i] = char; });
-        setOtp(next);
-        inputRefs.current[Math.min(data.length, 5)]?.focus();
+        setOtp(prev => {
+            const next = [...prev];
+            data.split('').forEach((char, i) => {
+                if (i < 6) next[i] = char;
+            });
+            return next;
+        });
+        const nextFocus = Math.min(data.length, 5);
+        inputRefs.current[nextFocus]?.focus();
     };
 
     const handleVerify = async () => {
@@ -101,40 +126,20 @@ function OTPContent({ vertical, api, setupPath, loginPath }: Props) {
         try {
             const res = await api.verifyOTP(email, code);
             const id = (res._id ?? res.id ?? '').toString();
-            const catStatus = res.categoryStatus ?? {};
-            const isAdmin = !!res.isAdmin;
-            const session = { id, email, vertical, isAdmin, categoryStatus: catStatus };
-            
-            console.log('[OTPForm] OTP verified:', { id, email, vertical, isAdmin, categoryStatus: catStatus });
-            
+            const session = { id, email, vertical, isAdmin: false };
+
             saveOrganizerSession(session);
             useIdentityStore.getState().loginOrganizer(session);
-            
-            // CRITICAL: Wait for cookies to persist before redirecting
+
+            // Wait for cookies to persist before redirecting
             await new Promise(resolve => setTimeout(resolve, 250));
-            
+
             const { clearOTPSentAt } = await import('@/lib/utils/otp-state');
             clearOTPSentAt(email, vertical);
 
-            // FIX: Check correct status values
-            const categoryStatusForVertical = catStatus[vertical];
-            console.log('[OTPForm] Category status for vertical:', { vertical, status: categoryStatusForVertical });
-
-            if (isAdmin) {
-                console.log('[OTPForm] Redirecting to /admin');
-                router.replace('/admin');
-            } else if (categoryStatusForVertical === 'approved' || categoryStatusForVertical === 'pending' || categoryStatusForVertical === 'rejected') {
-                // Only go to home if APPROVED, PENDING, or REJECTED
-                console.log('[OTPForm] Status is approved/pending/rejected, redirecting to /');
-                router.replace('/');
-            } else {
-                // For any other status (including not_applied, empty, etc), go to setup
-                console.log('[OTPForm] Status is', categoryStatusForVertical, ', redirecting to setup');
-                router.replace(setupPath);
-            }
+            redirectAfterLogin('/');
         } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : 'Invalid OTP';
-            console.error('[OTPForm] Error:', msg);
             setError(msg);
         } finally { setLoading(false); }
     };

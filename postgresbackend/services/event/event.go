@@ -706,34 +706,6 @@ func Update(id string, organizerID string, update *models.Event) error {
 			}
 		}
 	}
-	// Guide fields updates
-	if update.Guide.MinAge > 0 {
-		original.Guide.MinAge = update.Guide.MinAge
-	}
-	if len(update.Guide.Languages) > 0 {
-		original.Guide.Languages = update.Guide.Languages
-	}
-	if update.Guide.TicketRequiredAboveAge > 0 {
-		original.Guide.TicketRequiredAboveAge = update.Guide.TicketRequiredAboveAge
-	}
-	if update.Guide.VenueType != "" {
-		original.Guide.VenueType = update.Guide.VenueType
-	}
-	if update.Guide.AudienceType != "" {
-		original.Guide.AudienceType = update.Guide.AudienceType
-	}
-	original.Guide.IsKidFriendly = update.Guide.IsKidFriendly
-	original.Guide.IsPetFriendly = update.Guide.IsPetFriendly
-	original.Guide.GatesOpenBefore = update.Guide.GatesOpenBefore
-	if update.Guide.GatesOpenBeforeValue > 0 {
-		original.Guide.GatesOpenBeforeValue = update.Guide.GatesOpenBeforeValue
-	}
-	if update.Guide.GatesOpenBeforeUnit != "" {
-		original.Guide.GatesOpenBeforeUnit = update.Guide.GatesOpenBeforeUnit
-	}
-	if len(update.Guide.Facilities) > 0 {
-		original.Guide.Facilities = update.Guide.Facilities
-	}
 	if update.Description != "" {
 		original.Description = update.Description
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	otp "ticpin-backend/services/otp"
 	organizer "ticpin-backend/services/organizer"
 
 	"github.com/gofiber/fiber/v2"
@@ -43,8 +44,9 @@ func Login(c *fiber.Ctx) error {
 		query = "email = ? OR (backup_identifier = ? AND backup_type = 'email')"
 		args = []interface{}{req.Email, req.Email}
 	} else {
+		normalized := otp.NormalizePhone(req.Email)
 		query = "phone = ? OR (backup_identifier = ? AND backup_type = 'phone')"
-		args = []interface{}{req.Email, req.Email}
+		args = []interface{}{normalized, normalized}
 	}
 
 	err := config.DB.Where(query, args...).First(&org).Error

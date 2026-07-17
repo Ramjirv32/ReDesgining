@@ -333,7 +333,8 @@ export default function EventsPanel() {
     try {
       const d = new Date(dateStr);
       const pad = (n: number) => n.toString().padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      // Use UTC methods to preserve the original UTC time without timezone conversion
+      return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
     } catch {
       return '';
     }
@@ -933,6 +934,13 @@ export default function EventsPanel() {
                         className="block text-[11px] font-bold text-[#1f68b3] hover:underline hover:text-[#0f4d89] cursor-pointer"
                       >
                         🎫 Add Ticket Tier
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(evt) => handleDelete(e.id, evt)}
+                        className="block text-[11px] font-bold text-red-600 hover:underline hover:text-red-800 cursor-pointer"
+                      >
+                        🗑️ Delete Event
                       </button>
                       <div className="text-[10px] text-[#7b8f9c] font-semibold mt-1">
                         KYC: <span className="font-bold text-emerald-600">{e.organizer_kyc_status || 'Approved'}</span>
@@ -2406,13 +2414,22 @@ export default function EventsPanel() {
                   </button>
                 </>
               ) : (
-                <button 
-                  type="button" 
-                  onClick={() => setIsEditing(true)}
-                  className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
-                >
-                  <Edit2 className="w-4 h-4" /> Edit Event
-                </button>
+                <>
+                  <button 
+                    type="button" 
+                    onClick={() => setIsEditing(true)}
+                    className="flex-1 py-2.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
+                  >
+                    <Edit2 className="w-4 h-4" /> Edit Event
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={(e) => handleDelete(activeEvent.id, e)}
+                    className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-sm font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer text-sm"
+                  >
+                    <Trash2 className="w-4 h-4" /> Delete Event
+                  </button>
+                </>
               )}
             </div>
 

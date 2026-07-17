@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { importLayoutJson, emptyLayout } from '@/layout-editor/features/layout-builder/lib/layoutSerializer';
 import type { LayoutDocument } from '@/layout-editor/features/layout-builder/types/layout.types';
 import { useRouter } from 'next/navigation';
+import { getOrganizerSession } from '@/lib/auth/organizer';
 
 // Dynamically import LayoutBuilder to avoid canvas/Konva SSR errors
 const LayoutBuilder = dynamic(
@@ -16,8 +17,19 @@ export default function TicketLayoutEditorPage() {
     const router = useRouter();
     const [initialLayout, setInitialLayout] = useState<LayoutDocument | null>(null);
     const [loading, setLoading] = useState(true);
+    const [isAuthorized, setIsAuthorized] = useState(false);
 
     useEffect(() => {
+        const session = getOrganizerSession();
+        if (!session) {
+            router.replace(`/list-your-events/Login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+            return;
+        }
+        setIsAuthorized(true);
+    }, [router]);
+
+    useEffect(() => {
+        if (!isAuthorized) return;
         // Read layout from sessionStorage if editing existing layout
         const savedJson = sessionStorage.getItem('ticket-layout-json');
         if (savedJson) {
@@ -32,7 +44,7 @@ export default function TicketLayoutEditorPage() {
             setInitialLayout(emptyLayout());
         }
         setLoading(false);
-    }, []);
+    }, [isAuthorized]);
 
     const handleSave = (layout: LayoutDocument) => {
         // 1. Serialize and save the layout elements JSON
@@ -89,7 +101,7 @@ export default function TicketLayoutEditorPage() {
         router.push(returnUrl);
     };
 
-    if (loading || !initialLayout) {
+    if (!isAuthorized || loading || !initialLayout) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-background">
                 <div className="text-center space-y-4">

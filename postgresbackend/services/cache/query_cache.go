@@ -20,7 +20,7 @@ type QueryCache struct {
 // NewQueryCache creates a new query cache instance
 func NewQueryCache(redisClient *redis.Client, ttl time.Duration) *QueryCache {
 	if ttl == 0 {
-		ttl = 5 * time.Minute // Default TTL
+		ttl = 10 * time.Second // Default TTL
 	}
 	return &QueryCache{
 		redis: redisClient,
@@ -127,7 +127,7 @@ func (qc *QueryCache) SetWithTTL(ctx context.Context, key string, value interfac
 // CacheEventByID caches event details
 func (qc *QueryCache) CacheEventByID(ctx context.Context, eventID string, event interface{}) error {
 	key := qc.CacheKey("event", eventID)
-	return qc.SetWithTTL(ctx, key, event, 10*time.Minute)
+	return qc.SetWithTTL(ctx, key, event, 10*time.Second)
 }
 
 // GetEventByID retrieves cached event or fetches from DB
@@ -154,7 +154,7 @@ func (qc *QueryCache) GetEventByID(ctx context.Context, eventID string, db *gorm
 // CachePlayByID caches play/venue details
 func (qc *QueryCache) CachePlayByID(ctx context.Context, playID string, play interface{}) error {
 	key := qc.CacheKey("play", playID)
-	return qc.SetWithTTL(ctx, key, play, 10*time.Minute)
+	return qc.SetWithTTL(ctx, key, play, 10*time.Second)
 }
 
 // GetPlayByID retrieves cached play or fetches from DB
@@ -182,7 +182,7 @@ func (qc *QueryCache) GetPlayByID(ctx context.Context, playID string, db *gorm.D
 // CacheDiningByID caches dining/restaurant details
 func (qc *QueryCache) CacheDiningByID(ctx context.Context, diningID string, dining interface{}) error {
 	key := qc.CacheKey("dining", diningID)
-	return qc.SetWithTTL(ctx, key, dining, 10*time.Minute)
+	return qc.SetWithTTL(ctx, key, dining, 10*time.Second)
 }
 
 // InvalidateEventCache clears event-related caches
