@@ -71,5 +71,6 @@ func ValidateEnvironment() error {
 		_ = os.Setenv("USE_FIREBASE", "true")
 	}
 
+	fmt.Println("✅ All environment variables loaded successfully")
 	return nil
 }
