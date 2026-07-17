@@ -21,6 +21,12 @@ import (
 func main() {
 	// Load environment variables from .env file
 	_ = godotenv.Load()
+
+	// Enforce that all required environment variables are loaded
+	if err := config.ValidateEnvironment(); err != nil {
+		stdlog.Fatalf("Environment Configuration Error: %v", err)
+	}
+
 	config.InitConfig()
 	config.InitFirebase()
 	cache.InitRedis()
