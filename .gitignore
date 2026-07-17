@@ -7,6 +7,17 @@ Secure key API.txt
 API.txt
 *.zip
 
+# Postgresbackend compiled binaries/logs/env
+postgresbackend/d
+postgresbackend/k
+postgresbackend/main
+postgresbackend/server
+postgresbackend/ticpin-backend
+postgresbackend/*.log
+postgresbackend/.env
+postgresbackend/.env.local
+postgresbackend/.wrangler/
+
 # Frontend
 ticpin/node_modules/
 ticpin/.next/
@@ -34,3 +45,11 @@ yarn-debug.log*
 yarn-error.log*
 
 # Dependenciesticpin/
+
+# Cloudflare Wrangler and OpenNext build artifacts
+.wrangler/
+.open-next/
+**/tmp/
+**/dist/
+node_modules/
+.next/
