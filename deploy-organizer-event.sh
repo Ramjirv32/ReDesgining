@@ -12,13 +12,41 @@ echo "=========================================="
 # Change to project directory
 cd /home/ramji/Desktop/FinalTickpinDesgin/organizer-event
 
-# Set Cloudflare credentials
-export CLOUDFLARE_API_TOKEN=cfut_CbnUa5ohL5DSaBfX5LosyKhMOc2Y96ROO2ig9Ca436d569d2
-export CLOUDFLARE_ACCOUNT_ID=edf373d1f4b386b52e61bd6297cae228
+# Function to load environment variables from a .env file
+load_env() {
+    local env_file="$1"
+    if [ -f "$env_file" ]; then
+        echo "Loading environment variables from $env_file..."
+        while IFS= read -r line || [ -n "$line" ]; do
+            # Skip comments and empty lines
+            [[ "$line" =~ ^#.*$ ]] && continue
+            [[ -z "$line" ]] && continue
+            
+            # Extract key and value
+            key=$(echo "$line" | cut -d= -f1)
+            val=$(echo "$line" | cut -d= -f2-)
+            
+            # Strip quotes if present
+            val="${val%\"}"
+            val="${val#\"}"
+            val="${val%\'}"
+            val="${val#\'}"
+            
+            export "$key"="$val"
+        done < "$env_file"
+    fi
+}
 
-# Set production backend URLs
-export NEXT_PUBLIC_BACKEND_URL=https://go-backend.itzrvm2337.workers.dev
-export BACKEND_URL=https://go-backend.itzrvm2337.workers.dev
+# Load root and local .env files
+load_env "/home/ramji/Desktop/FinalTickpinDesgin/.env"
+load_env "/home/ramji/Desktop/FinalTickpinDesgin/organizer-event/.env"
+
+# Set credentials with fallbacks
+export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-cfut_CbnUa5ohL5DSaBfX5LosyKhMOc2Y96ROO2ig9Ca436d569d2}"
+export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-edf373d1f4b386b52e61bd6297cae228}"
+export NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-https://go-backend.itzrvm2337.workers.dev}"
+export BACKEND_URL="${BACKEND_URL:-https://go-backend.itzrvm2337.workers.dev}"
+
 
 echo ""
 echo "Step 1: Building organizer-event..."
