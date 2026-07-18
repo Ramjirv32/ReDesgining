@@ -11,8 +11,9 @@ echo "========================================================"
 echo ""
 
 # Set Cloudflare credentials
-export CLOUDFLARE_ACCOUNT_ID="edf373d1f4b386b52e61bd6297cae228"
-export CLOUDFLARE_API_TOKEN="cfut_CbnUa5ohL5DSaBfX5LosyKhMOc2Y96ROO2ig9Ca436d569d2"
+export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-edf373d1f4b386b52e61bd6297cae228}"
+# Do not hardcode secret token
+export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN}"
 
 echo "✅ Cloudflare credentials set"
 echo ""

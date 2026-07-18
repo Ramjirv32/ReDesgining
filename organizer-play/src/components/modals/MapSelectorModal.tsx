@@ -16,7 +16,7 @@ declare global {
     }
 }
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+const GOOGLE_MAPS_API_KEY = "google-map-key";
 
 export default function MapSelectorModal({ isOpen, onClose, onSelect, initialAddress }: MapSelectorModalProps) {
     const mapRef = useRef<HTMLDivElement>(null);
@@ -242,7 +242,7 @@ export default function MapSelectorModal({ isOpen, onClose, onSelect, initialAdd
                                     </p>
                                 )}
                             </div>
-                            
+
                             <div className="flex items-center gap-3">
                                 <button
                                     onClick={onClose}

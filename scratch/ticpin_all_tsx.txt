@@ -27345,7 +27345,7 @@ declare global {
     }
 }
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+const GOOGLE_MAPS_API_KEY = "google-map-key";
 
 export default function MapSelector({ onSelect, initialAddress, className = "" }: MapSelectorProps) {
     const mapRef = useRef<HTMLDivElement>(null);
@@ -38443,7 +38443,7 @@ import { toast } from '@/components/ui/Toast';
 import { useLocationStore } from '@/store/useLocationStore';
 
 
-const API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+const API_KEY = "google-map-key";
 
 interface LocationModalProps {
     isOpen: boolean;
@@ -38832,7 +38832,7 @@ declare global {
     }
 }
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+const GOOGLE_MAPS_API_KEY = "google-map-key";
 
 export default function MapSelectorModal({ isOpen, onClose, onSelect, initialAddress }: MapSelectorModalProps) {
     const mapRef = useRef<HTMLDivElement>(null);
@@ -50623,7 +50623,7 @@ export default function PlayReviewPage() {
                 try {
                     const lat = pos.coords.latitude;
                     const lng = pos.coords.longitude;
-                    const API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+                    const API_KEY = "google-map-key";
                     const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${API_KEY}`;
 
                     const res = await fetch(url);

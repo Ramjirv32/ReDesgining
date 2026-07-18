@@ -273,9 +273,11 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			}
 		}
 
-		// Validate key using constant-time bcrypt comparison
-		if err := bcrypt.CompareHashAndPassword([]byte(verifier.Password), []byte(inputPassword)); err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "invalid verifier password key"})
+		// Validate key (try plaintext comparison, then fallback to bcrypt for existing hashes)
+		if verifier.Password != inputPassword {
+			if err := bcrypt.CompareHashAndPassword([]byte(verifier.Password), []byte(inputPassword)); err != nil {
+				return c.Status(400).JSON(fiber.Map{"error": "invalid verifier password key"})
+			}
 		}
 
 		token, err := GenerateScannerToken(normalized, normalized, "verifier")
@@ -360,17 +362,12 @@ func CreateVerifier(c *fiber.Ctx) error {
 	}
 	plainPassword := string(passwordBytes)
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(plainPassword), bcrypt.DefaultCost)
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "failed to secure verifier credentials"})
-	}
-
 	newVerifier := models.Verifier{
 		Phone:       normalized,
 		Name:        name,
 		OrganizerID: claims.ID,
 		Gate:        gate,
-		Password:    string(hashedPassword),
+		Password:    plainPassword,
 		CreatedAt:   time.Now(),
 	}
 
@@ -413,8 +410,8 @@ func ListVerifiers(c *fiber.Ctx) error {
 		OrganizerID string    `json:"organizerId"`
 		Name        string    `json:"name"`
 		Gate        string    `json:"gate"`
-		// Password intentionally omitted — never returned after creation
-		CreatedAt time.Time `json:"createdAt"`
+		Password    string    `json:"password"`
+		CreatedAt   time.Time `json:"createdAt"`
 	}
 
 	resp := make([]VerifierResponse, len(verifiers))
@@ -424,6 +421,7 @@ func ListVerifiers(c *fiber.Ctx) error {
 			OrganizerID: v.OrganizerID,
 			Name:        v.Name,
 			Gate:        v.Gate,
+			Password:    v.Password,
 			CreatedAt:   v.CreatedAt,
 		}
 	}
@@ -905,11 +903,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		updates["name"] = newName
 	}
 	if password != "" {
-		newHash, errHash := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-		if errHash != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to secure new password"})
-		}
-		updates["password"] = string(newHash)
+		updates["password"] = password
 	}
 
 	errUpdate := config.DB.Model(&models.Verifier{}).Where("phone = ? AND organizer_id = ?", normalizedOld, claims.ID).Updates(updates).Error

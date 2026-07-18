@@ -139,6 +139,11 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		var existing models.PlayBooking
 		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
 		if err == nil {
+			// Bug #3 Fix: verify user ownership on idempotency path
+			authUserID, _ := c.Locals("userId").(string)
+			if authUserID != "" && existing.UserID != "" && existing.UserID != authUserID {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+			}
 			if existing.Status == "booked" {
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "play booking already confirmed",
@@ -174,7 +179,9 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 							})
 							// Trigger confirmation email in background
 							go func(id string) {
-								_ = bookingsvc.SendConfirmationEmail(id, "play")
+								if err := bookingsvc.SendConfirmationEmail(id, "play"); err != nil {
+									fmt.Printf("❌ Failed to send play confirmation email (ticpass path): %v\n", err)
+								}
 							}(existing.ID)
 
 							return c.Status(200).JSON(fiber.Map{
@@ -227,7 +234,9 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 				// Trigger confirmation email in background
 				go func(id string) {
-					_ = bookingsvc.SendConfirmationEmail(id, "play")
+					if err := bookingsvc.SendConfirmationEmail(id, "play"); err != nil {
+						fmt.Printf("❌ Failed to send play confirmation email: %v\n", err)
+					}
 				}(existing.ID)
 
 				return c.Status(200).JSON(fiber.Map{
@@ -273,20 +282,9 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	fifteenMinutesAgo := time.Now().Add(-15 * time.Minute)
 	config.DB.Where("created_at < ?", fifteenMinutesAgo).Delete(&models.SlotLock{})
 
-	// Clean up orphaned locks for this specific play, date, and slot combination ONLY if we're booking the same slot
-	if req.Date != "" && req.Slot != "" {
-		var locks []models.SlotLock
-		err := config.DB.Where("play_id = ? AND date = ? AND slot = ?", req.PlayID, req.Date, req.Slot).Find(&locks).Error
-		if err == nil {
-			for _, lock := range locks {
-				var booking models.PlayBooking
-				err := config.DB.Where("id = ?", lock.BookingID).First(&booking).Error
-				if err != nil || (booking.Status == "cancelled" || booking.Status == "failed" || booking.Status == "refunded") {
-					config.DB.Delete(&lock)
-				}
-			}
-		}
-	}
+	// Bug #4 Fix: removed unsafe orphaned lock cleanup that caused race conditions.
+	// Expired locks are handled by the 15-minute TTL cleanup above.
+	// Only delete locks for explicitly cancelled bookings (already handled in path above).
 
 	if req.PlayID == "" || req.Date == "" || req.Slot == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "play_id, date and slot are required"})
@@ -532,7 +530,9 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
-			_ = bookingsvc.SendConfirmationEmail(id, "play")
+			if err := bookingsvc.SendConfirmationEmail(id, "play"); err != nil {
+				fmt.Printf("❌ Failed to send play confirmation email (new booking): %v\n", err)
+			}
 		}(booking.ID)
 	}
 

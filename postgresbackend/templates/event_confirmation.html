@@ -101,9 +101,7 @@
 
                                         <div align="center" style="margin: 20px 0 16px 0;">
                                             <div style="width: 160px; height: 160px; border-radius: 12px; overflow: hidden; border: 1.5px solid #AEAEAE; padding: 12px; background-color: #ffffff; display: inline-block;">
-                                                <a href="https://ticpin.in/qr-verify/{{.BookingID}}" style="text-decoration: none; display: block;">
-                                                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=https://ticpin.in/qr-verify/{{.BookingID}}" width="160" height="160" style="display: block; border: 0;" alt="Scan to Verify" />
-                                                </a>
+                                                <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data={{.BookingID}}" width="160" height="160" style="display: block; border: 0;" alt="Scan to Verify" />
                                             </div>
                                         </div>
 

@@ -5,6 +5,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/utils"
 	"time"
 
 	"github.com/google/uuid"
@@ -115,7 +116,30 @@ func GetByID(id string, bypassCache bool) (*models.Play, error) {
 			Preload("SalesNotifications").
 			Where("name = ?", id).First(&p).Error
 		if err != nil {
-			return nil, err
+			var list []struct {
+				ID   string
+				Name string
+			}
+			if listErr := config.DB.Model(&models.Play{}).Select("id", "name").Find(&list).Error; listErr == nil {
+				targetSlug := utils.Slugify(id)
+				for _, item := range list {
+					if utils.Slugify(item.Name) == targetSlug {
+						err = config.DB.Preload("Courts").
+							Preload("Guide").
+							Preload("PricingPlans").
+							Preload("CustomAvailabilities").
+							Preload("FAQs").
+							Preload("Payment").
+							Preload("PointsOfContact").
+							Preload("SalesNotifications").
+							Where("id = ?", item.ID).First(&p).Error
+						break
+					}
+				}
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 

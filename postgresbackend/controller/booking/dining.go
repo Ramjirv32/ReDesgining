@@ -61,6 +61,11 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	if req.OrderID != "" || req.PaymentID != "" {
 		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
 		if err == nil {
+			// Bug #18 Fix: verify user ownership on idempotency path
+			authUserID, _ := c.Locals("userId").(string)
+			if authUserID != "" && existing.UserID != "" && existing.UserID != authUserID {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+			}
 			// 1. If it exists and status is already booked, just return it (Idempotency)
 			if existing.Status == "booked" {
 				return c.Status(200).JSON(fiber.Map{
@@ -380,7 +385,9 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
-			_ = bookingService.SendConfirmationEmail(id, "dining")
+			if err := bookingService.SendConfirmationEmail(id, "dining"); err != nil {
+				fmt.Printf(" Failed to send dining confirmation email: %v\n", err)
+			}
 		}(booking.ID)
 	}
 

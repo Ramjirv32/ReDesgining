@@ -10,7 +10,6 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 
-	"github.com/golang-jwt/jwt/v5"
 )
 
 // generateShortToken generates a 10-digit random token string
@@ -67,6 +66,14 @@ func SendConfirmationEmail(orderID string, category string) error {
 		dayStr := b.BookedAt.Format("Monday")
 		dateStr := b.BookedAt.Format("02")
 		monthStr := b.BookedAt.Format("January")
+		// Bug #11 Fix: use actual slot date, not booking creation date
+		if b.Date != "" {
+			if slotDate, err := time.Parse("2006-01-02", b.Date); err == nil {
+				dayStr = slotDate.Format("Monday")
+				dateStr = slotDate.Format("02")
+				monthStr = slotDate.Format("January")
+			}
+		}
 		timeStr := b.Slot
 
 		playName := play.Name
@@ -95,8 +102,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 		}
 
 		go func() {
-			err := config.SendBookingConfirmation(b.UserEmail, "play", playData)
-			if err != nil {
+			if err := config.SendBookingConfirmation(b.UserEmail, "play", playData); err != nil {
 				fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
 			} else {
 				fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
@@ -208,15 +214,6 @@ func SendConfirmationEmail(orderID string, category string) error {
 			config.DB.Create(&tokenRow)
 		}
 
-		claims := jwt.MapClaims{
-			"bookingId": b.BookingID,
-			"eventId":   b.EventID,
-			"token":     tokenRow.Token,
-			"iat":       time.Now().Unix(),
-		}
-		secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-		signedPayload, _ := secureToken.SignedString(config.JWTSecret())
-
 		eventData := config.BookingEmailData{
 			Day:             dayStr,
 			Date:            dateStr,
@@ -232,7 +229,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 			UserPhone:       b.UserPhone,
 			Offer:           b.CouponCode,
 			EventImageURL:   eventImage,
-			QRPayload:       signedPayload,
+			QRPayload:       b.BookingID,
 		}
 
 		go func() {

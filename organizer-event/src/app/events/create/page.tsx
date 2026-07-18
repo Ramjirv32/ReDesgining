@@ -268,7 +268,7 @@ const CreateEventPage = () => {
     const mapRef = useRef<HTMLDivElement>(null);
     const googleMapInstance = useRef<any>(null);
     const markerInstance = useRef<any>(null);
-    const API_KEY = "AIzaSyC2gFDSPGY7wtSFHzYwzbPkP6tcq61Lmt8";
+    const API_KEY = "google-map-key";
 
     // Session check on mount (SSR-safe)
     useEffect(() => {
@@ -322,7 +322,7 @@ const CreateEventPage = () => {
         const initMap = () => {
             if (!mapRef.current) return;
             const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // India
-            
+
             const map = new window.google.maps.Map(mapRef.current, {
                 center: defaultCenter,
                 zoom: 5,
@@ -389,7 +389,7 @@ const CreateEventPage = () => {
 
         const updateLocationDetails = (place: any) => {
             setVenueAddress(place.formatted_address || '');
-            const cityObj = place.address_components?.find((c: any) => 
+            const cityObj = place.address_components?.find((c: any) =>
                 c.types.includes('locality') || c.types.includes('administrative_area_level_2')
             );
             if (cityObj) setSelections(prev => ({ ...prev, city: cityObj.long_name }));
@@ -429,7 +429,7 @@ const CreateEventPage = () => {
             }
 
             const endDateObj = new Date(startDateObj.getTime() + durationMinutes * 60 * 1000);
-            
+
             const endYear = endDateObj.getFullYear();
             const endMonth = (endDateObj.getMonth() + 1).toString().padStart(2, '0');
             const endDay = endDateObj.getDate().toString().padStart(2, '0');
@@ -637,6 +637,18 @@ const CreateEventPage = () => {
         sessionStorage.setItem('event-create-draft', JSON.stringify(draft));
     };
 
+    const scrollToField = (elementId: string) => {
+        setTimeout(() => {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                element.focus();
+                element.classList.add('ring-2', 'ring-red-500');
+                setTimeout(() => element.classList.remove('ring-2', 'ring-red-500'), 2000);
+            }
+        }, 100);
+    };
+
     const handleNavigateToLayoutEditor = () => {
         saveDraftToSessionStorage();
         sessionStorage.setItem('ticket-editor-return-url', '/events/create');
@@ -646,11 +658,58 @@ const CreateEventPage = () => {
     const handleSubmit = async () => {
         const session = getOrganizerSession();
         if (!session) return;
-        if (!eventName.trim()) { setSubmitMsg('Event name is required.'); return; }
-        if (selections.category === 'Select Category') { setSubmitMsg('Please select a category.'); return; }
-        if (selections.city === 'Select City') { setSubmitMsg('Please select a city.'); return; }
-        if (!portraitUrl || !landscapeUrl) { setSubmitMsg('Please upload both portrait and landscape card images.'); return; }
-        if (pocs.length === 0) { setSubmitMsg('Please add at least one Point of Contact.'); return; }
+
+        // Validate required fields with scroll-to-field
+        if (!eventName.trim()) {
+            setSubmitMsg('❌ Event name is required. Please scroll to the top and fill it in.');
+            scrollToField('create-event-name-input');
+            return;
+        }
+        if (selections.category === 'Select Category') {
+            setSubmitMsg('❌ Please select a category.');
+            scrollToField('create-category-dropdown');
+            return;
+        }
+        if (selections.city === 'Select City') {
+            setSubmitMsg('❌ Please select a city.');
+            scrollToField('create-city-dropdown');
+            return;
+        }
+        if (!eventDate) {
+            setSubmitMsg('❌ Event date is required. Please choose an event date.');
+            scrollToField('create-event-date-input');
+            return;
+        }
+        if (!eventTime || eventTime === '00:00') {
+            setSubmitMsg('❌ Event time is required. Please set an event time.');
+            scrollToField('create-event-time-start');
+            return;
+        }
+        if (!duration) {
+            setSubmitMsg('❌ Event duration is required. Please enter a duration.');
+            scrollToField('create-event-duration-input');
+            return;
+        }
+        if (!ticketOpenDate) {
+            setSubmitMsg('❌ Ticket open date is required. Please set the ticket opening date.');
+            scrollToField('create-ticket-open-date-input');
+            return;
+        }
+        if (!ticketCloseDate) {
+            setSubmitMsg('❌ Ticket close date is required. Please set the ticket closing date.');
+            scrollToField('create-ticket-close-date-input');
+            return;
+        }
+        if (!portraitUrl || !landscapeUrl) {
+            setSubmitMsg('❌ Please upload both portrait and landscape card images.');
+            scrollToField('create-portrait-upload');
+            return;
+        }
+        if (pocs.length === 0) {
+            setSubmitMsg('❌ Please add at least one Point of Contact.');
+            scrollToField('create-poc-section');
+            return;
+        }
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
@@ -928,6 +987,7 @@ const CreateEventPage = () => {
                             Event name
                         </label>
                         <input
+                            id="create-event-name-input"
                             type="text"
                             placeholder="Your event's name"
                             value={eventName}
@@ -1007,7 +1067,7 @@ const CreateEventPage = () => {
                                 <div className="space-y-2">
                                     <label className="text-[20px] font-medium text-[#686868] ml-[1px]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Category <span style={{ color: '#5331EA' }}>*</span></label>
                                     <div className="relative w-full">
-                                        <div onClick={() => toggleDropdown('category')} className="relative border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[8px] cursor-pointer bg-transparent">
+                                        <div id="create-category-dropdown" onClick={() => toggleDropdown('category')} className="relative border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[8px] cursor-pointer bg-transparent">
                                             <span className={`text-[20px] ${selections.category === 'Select Category' ? 'text-[#686868]' : 'text-black'}`}>{selections.category}</span>
                                             {openDropdown === 'category' ? <ChevronUp className="absolute right-6 text-black" size={24} /> : <ChevronDown className="absolute right-6 text-black" size={24} />}
                                         </div>
@@ -1081,7 +1141,7 @@ const CreateEventPage = () => {
                                 <div className="space-y-2">
                                     <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>City</label>
                                     <div className="relative w-full">
-                                        <div onClick={() => toggleDropdown('city')} className="relative border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[8px] cursor-pointer bg-transparent">
+                                        <div id="create-city-dropdown" onClick={() => toggleDropdown('city')} className="relative border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[8px] cursor-pointer bg-transparent">
                                             <span className={`text-[20px] ${selections.city === 'Select City' ? 'text-[#686868]' : 'text-black'}`}>{selections.city}</span>
                                             {openDropdown === 'city' ? <ChevronUp className="absolute right-6 text-black" size={24} /> : <ChevronDown className="absolute right-6 text-black" size={24} />}
                                         </div>
@@ -1154,10 +1214,10 @@ const CreateEventPage = () => {
                                             )}
                                             <div ref={mapRef} className="w-full h-full" />
                                             <div className="absolute top-4 left-4 right-4 z-10">
-                                                <input 
+                                                <input
                                                     id="map-search"
-                                                    type="text" 
-                                                    placeholder="Search for your venue location..." 
+                                                    type="text"
+                                                    placeholder="Search for your venue location..."
                                                     className="w-full h-[54px] px-6 bg-white border border-[#AEAEAE] rounded-[10px] shadow-lg text-[18px] outline-none focus:border-black"
                                                 />
                                             </div>
@@ -1188,6 +1248,7 @@ const CreateEventPage = () => {
                                         <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Event Date</label>
                                         <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[10px]">
                                             <input
+                                                id="create-event-date-input"
                                                 type="date"
                                                 value={eventDate}
                                                 min={getTodayDate()}
@@ -1201,11 +1262,12 @@ const CreateEventPage = () => {
                                         <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[10px] gap-3">
                                             {/* Hours */}
                                             <select
+                                                id="create-event-time-start"
                                                 value={timeParts.hours}
                                                 onChange={e => handleTimeChange(e.target.value, timeParts.minutes, timeParts.ampm)}
                                                 className="bg-transparent outline-none text-[20px] text-black w-[60px]"
                                             >
-                                                {['12','1','2','3','4','5','6','7','8','9','10','11'].map(h => (
+                                                {['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(h => (
                                                     <option key={h} value={h}>{h}</option>
                                                 ))}
                                             </select>
@@ -1216,7 +1278,7 @@ const CreateEventPage = () => {
                                                 onChange={e => handleTimeChange(timeParts.hours, e.target.value, timeParts.ampm)}
                                                 className="bg-transparent outline-none text-[20px] text-black w-[60px]"
                                             >
-                                                {['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => (
+                                                {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => (
                                                     <option key={m} value={m}>{m}</option>
                                                 ))}
                                             </select>
@@ -1235,6 +1297,7 @@ const CreateEventPage = () => {
                                         <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Duration</label>
                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mt-[10px]">
                                             <select
+                                                id="create-event-duration-input"
                                                 value={duration}
                                                 onChange={e => setDuration(e.target.value)}
                                                 className="w-full appearance-none bg-transparent outline-none text-[20px] text-black"
@@ -1252,7 +1315,7 @@ const CreateEventPage = () => {
                                 {/* Ticket Scheduling & Capacity */}
                                 <div className="border-t border-[#EAEAEA] pt-6 mt-6 space-y-6">
                                     <h4 className="text-[22px] font-semibold text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>Ticket Scheduling & Capacity</h4>
-                                    
+
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         {/* Timezone & Total Capacity */}
                                         <div className="space-y-2">
@@ -1272,7 +1335,7 @@ const CreateEventPage = () => {
                                                 <ChevronDown size={20} className="absolute right-6 pointer-events-none" />
                                             </div>
                                         </div>
-                                        
+
                                         <div className="space-y-2">
                                             <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Total Tickets Capacity</label>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6">
@@ -1293,6 +1356,7 @@ const CreateEventPage = () => {
                                             <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Ticket Open Date</label>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mb-2">
                                                 <input
+                                                    id="create-ticket-open-date-input"
                                                     type="date"
                                                     value={ticketOpenDate}
                                                     onChange={e => setTicketOpenDate(e.target.value)}
@@ -1301,11 +1365,11 @@ const CreateEventPage = () => {
                                             </div>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 gap-3">
                                                 <select value={ticketOpenHour} onChange={e => setTicketOpenHour(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['12','1','2','3','4','5','6','7','8','9','10','11'].map(h => <option key={h} value={h}>{h}</option>)}
+                                                    {['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(h => <option key={h} value={h}>{h}</option>)}
                                                 </select>
                                                 <span className="text-[20px] text-black">:</span>
                                                 <select value={ticketOpenMinute} onChange={e => setTicketOpenMinute(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => <option key={m} value={m}>{m}</option>)}
+                                                    {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => <option key={m} value={m}>{m}</option>)}
                                                 </select>
                                                 <select value={ticketOpenAmpm} onChange={e => setTicketOpenAmpm(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
                                                     <option value="AM">AM</option>
@@ -1319,6 +1383,7 @@ const CreateEventPage = () => {
                                             <label className="text-[20px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Ticket Close Date</label>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 mb-2">
                                                 <input
+                                                    id="create-ticket-close-date-input"
                                                     type="date"
                                                     value={ticketCloseDate}
                                                     onChange={e => setTicketCloseDate(e.target.value)}
@@ -1327,11 +1392,11 @@ const CreateEventPage = () => {
                                             </div>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 gap-3">
                                                 <select value={ticketCloseHour} onChange={e => setTicketCloseHour(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['12','1','2','3','4','5','6','7','8','9','10','11'].map(h => <option key={h} value={h}>{h}</option>)}
+                                                    {['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(h => <option key={h} value={h}>{h}</option>)}
                                                 </select>
                                                 <span className="text-[20px] text-black">:</span>
                                                 <select value={ticketCloseMinute} onChange={e => setTicketCloseMinute(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => <option key={m} value={m}>{m}</option>)}
+                                                    {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => <option key={m} value={m}>{m}</option>)}
                                                 </select>
                                                 <select value={ticketCloseAmpm} onChange={e => setTicketCloseAmpm(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
                                                     <option value="AM">AM</option>
@@ -1353,11 +1418,11 @@ const CreateEventPage = () => {
                                             </div>
                                             <div className="border border-[#686868] rounded-[10px] h-[64px] flex items-center px-6 gap-3">
                                                 <select value={eventEndHour} onChange={e => setEventEndHour(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['12','1','2','3','4','5','6','7','8','9','10','11'].map(h => <option key={h} value={h}>{h}</option>)}
+                                                    {['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(h => <option key={h} value={h}>{h}</option>)}
                                                 </select>
                                                 <span className="text-[20px] text-black">:</span>
                                                 <select value={eventEndMinute} onChange={e => setEventEndMinute(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
-                                                    {['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => <option key={m} value={m}>{m}</option>)}
+                                                    {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => <option key={m} value={m}>{m}</option>)}
                                                 </select>
                                                 <select value={eventEndAmpm} onChange={e => setEventEndAmpm(e.target.value)} className="bg-transparent outline-none text-[20px] text-black w-[60px]">
                                                     <option value="AM">AM</option>
@@ -1409,7 +1474,7 @@ const CreateEventPage = () => {
 
                             <div className="space-y-6">
                                 {/* Portrait Image Upload */}
-                                <div className="bg-[#EBEBEB] rounded-[10px] py-3 px-6">
+                                <div id="create-portrait-upload" className="bg-[#EBEBEB] rounded-[10px] py-3 px-6">
                                     <div className="flex-1 grid grid-cols-3 gap-8">
                                         <div className="space-y-1">
                                             <p className="text-[20px] font-semibold text-[#686868]">Portrait</p>
@@ -1442,7 +1507,7 @@ const CreateEventPage = () => {
                                 </div>
 
                                 {/* Landscape Image Upload */}
-                                <div className="bg-[#EBEBEB] rounded-[10px] py-3 px-6">
+                                <div id="create-landscape-upload" className="bg-[#EBEBEB] rounded-[10px] py-3 px-6">
                                     <div className="flex-1 grid grid-cols-3 gap-8">
                                         <div className="space-y-1">
                                             <p className="text-[20px] font-semibold text-[#686868]">Landscape</p>
@@ -1681,7 +1746,7 @@ const CreateEventPage = () => {
                                     </p>
                                 </div>
                             </div>
-                            
+
                             <div className="w-full h-[1px] bg-[#AEAEAE] mb-8" />
 
                             {/* Ticket Mode Toggle */}
@@ -1834,7 +1899,7 @@ const CreateEventPage = () => {
                                                 <InteractiveVenueMap
                                                     layoutJson={layoutJson}
                                                     selectedSectionName={null}
-                                                    onSelectSection={() => {}}
+                                                    onSelectSection={() => { }}
                                                     getZonePrice={(name) => {
                                                         const cat = ticketCategories.find(c => c.name.toUpperCase() === name.toUpperCase());
                                                         return cat ? `₹${cat.price}` : '—';
@@ -2315,7 +2380,7 @@ const CreateEventPage = () => {
                         </section>
 
                         {/* Point of Contact Section */}
-                        <section className="bg-white rounded-[15px] p-10 flex flex-col gap-8">
+                        <section id="create-poc-section" className="bg-white rounded-[15px] p-10 flex flex-col gap-8">
                             <div>
                                 <h2 className="text-[30px] font-medium text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                                     Point of Contact <span className="text-[#5331EA]">*</span>

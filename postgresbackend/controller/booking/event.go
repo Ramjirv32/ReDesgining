@@ -157,7 +157,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 				// Send confirmation email in background
 				go func(id string) {
-					_ = bookingsvc.SendConfirmationEmail(id, "events")
+					if err := bookingsvc.SendConfirmationEmail(id, "events"); err != nil {
+						fmt.Printf("Failed to send events confirmation email (idempotency path): %v\n", err)
+					}
 				}(existing.ID)
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "booking confirmed",
@@ -322,6 +324,11 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	// Cap total discount to order subtotal
 	if discountAmount > req.OrderAmount {
 		discountAmount = req.OrderAmount
+	}
+
+	// Bug #12 Fix: validate donation amount is non-negative
+	if req.DonationAmount < 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "donation amount cannot be negative"})
 	}
 
 	grandTotal = (req.OrderAmount + req.BookingFee) - discountAmount + req.DonationAmount
@@ -515,7 +522,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
-			_ = bookingsvc.SendConfirmationEmail(id, "events")
+			if err := bookingsvc.SendConfirmationEmail(id, "events"); err != nil {
+				fmt.Printf("❌ Failed to send events confirmation email (new booking): %v\n", err)
+			}
 		}(booking.ID)
 	}
 

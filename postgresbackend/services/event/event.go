@@ -8,6 +8,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"ticpin-backend/services/bookingstatus"
+	"ticpin-backend/utils"
 	"time"
 
 	"github.com/google/uuid"
@@ -387,7 +388,22 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	if err != nil {
 		err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", id).First(&e).Error
 		if err != nil {
-			return nil, err
+			var list []struct {
+				ID   string
+				Name string
+			}
+			if listErr := config.DB.Model(&models.Event{}).Select("id", "name").Find(&list).Error; listErr == nil {
+				targetSlug := utils.Slugify(id)
+				for _, item := range list {
+					if utils.Slugify(item.Name) == targetSlug {
+						err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ?", item.ID).First(&e).Error
+						break
+					}
+				}
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 

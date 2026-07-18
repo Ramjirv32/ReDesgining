@@ -8,8 +8,6 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
 // GetBookingHistory retrieves all bookings for a user formatted for mobile
@@ -305,17 +303,8 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
-			claims := jwt.MapClaims{
-				"bookingId": bookingID,
-				"eventId":   eventBooking.EventID,
-				"token":     tokenRow.Token,
-				"iat":       time.Now().Unix(),
-			}
-			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
-
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = signedPayload
+			response["qr_payload"] = bookingID
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""

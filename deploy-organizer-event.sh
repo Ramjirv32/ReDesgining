@@ -42,10 +42,10 @@ load_env "/home/ramji/Desktop/FinalTickpinDesgin/.env"
 load_env "/home/ramji/Desktop/FinalTickpinDesgin/organizer-event/.env"
 
 # Set credentials with fallbacks
-export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-cfut_CbnUa5ohL5DSaBfX5LosyKhMOc2Y96ROO2ig9Ca436d569d2}"
+export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-edf373d1f4b386b52e61bd6297cae228}"
-export NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-https://go-backend.itzrvm2337.workers.dev}"
-export BACKEND_URL="${BACKEND_URL:-https://go-backend.itzrvm2337.workers.dev}"
+export NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io}"
+export BACKEND_URL="${BACKEND_URL:-https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io}"
 
 
 echo ""
@@ -62,5 +62,5 @@ echo ""
 echo "✅ Deployment complete!"
 echo "=========================================="
 echo "Frontend: https://events.ticpin.in"
-echo "Backend: https://go-backend.itzrvm2337.workers.dev"
+echo "Backend: https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io"
 echo "=========================================="

@@ -94,17 +94,8 @@ func GetBookingDetails(c *fiber.Ctx) error {
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
-			claims := jwt.MapClaims{
-				"bookingId": bookingID,
-				"eventId":   eventBooking.EventID,
-				"token":     tokenRow.Token,
-				"iat":       time.Now().Unix(),
-			}
-			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
-
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = signedPayload
+			response["qr_payload"] = bookingID
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
@@ -183,17 +174,8 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
-			claims := jwt.MapClaims{
-				"bookingId": bookingID,
-				"eventId":   eventBooking.EventID,
-				"token":     tokenRow.Token,
-				"iat":       time.Now().Unix(),
-			}
-			secureToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-			signedPayload, _ := secureToken.SignedString(config.JWTSecret())
-
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = signedPayload
+			response["qr_payload"] = bookingID
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
