@@ -10,13 +10,14 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 
+	"github.com/google/uuid"
 )
 
 // generateShortToken generates a 10-digit random token string
 func generateShortToken() string {
 	n, err := rand.Int(rand.Reader, big.NewInt(9000000000))
 	if err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
+		return strings.ReplaceAll(uuid.New().String(), "-", "")[:10]
 	}
 	return fmt.Sprintf("%010d", n.Int64()+1000000000)
 }
@@ -31,6 +32,11 @@ func SendConfirmationEmail(orderID string, category string) error {
 		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
+		}
+
+		// Issue 36 Fix: Guard confirmation behind confirmed payment status
+		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
 		// Trigger WhatsApp Confirmation
@@ -101,14 +107,12 @@ func SendConfirmationEmail(orderID string, category string) error {
 			PlayImageURL: playImage,
 		}
 
-		go func() {
-			if err := config.SendBookingConfirmation(b.UserEmail, "play", playData); err != nil {
-				fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
-			} else {
-				fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
-			}
-		}()
-
+		// Issue 34 Fix: Email sent synchronously to handle and return failures
+		if err := config.SendBookingConfirmation(b.UserEmail, "play", playData); err != nil {
+			fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
+			return fmt.Errorf("failed to send play confirmation email: %w", err)
+		}
+		fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
 		return nil
 
 	case "dining":
@@ -117,6 +121,24 @@ func SendConfirmationEmail(orderID string, category string) error {
 		if err != nil {
 			return err
 		}
+
+		// Issue 36 Fix: Guard confirmation behind confirmed payment status
+		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
+		}
+
+		// Trigger WhatsApp Confirmation for Dining
+		go func() {
+			dateStr := b.Date
+			if dateStr != "" {
+				if t, err := time.Parse("2006-01-02", dateStr); err == nil {
+					dateStr = t.Format("02 Jan 2006")
+				}
+			} else {
+				dateStr = b.BookedAt.Format("02 Jan 2006")
+			}
+			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Dining Reservation", dateStr, b.TimeSlot)
+		}()
 
 		var dining models.Dining
 		var restaurantImageURL string
@@ -128,10 +150,22 @@ func SendConfirmationEmail(orderID string, category string) error {
 			}
 		}
 
+		// Issue 37 Fix: Dining confirmation uses actual reservation date, not booking creation date
+		dayStr := b.BookedAt.Format("Monday")
+		dateStr := b.BookedAt.Format("02")
+		monthStr := b.BookedAt.Format("January")
+		if b.Date != "" {
+			if parsedDate, err := time.Parse("2006-01-02", b.Date); err == nil {
+				dayStr = parsedDate.Format("Monday")
+				dateStr = parsedDate.Format("02")
+				monthStr = parsedDate.Format("January")
+			}
+		}
+
 		data := config.BookingEmailData{
-			Day:               b.BookedAt.Format("Monday"),
-			Date:              b.BookedAt.Format("02"),
-			Month:             b.BookedAt.Format("January"),
+			Day:               dayStr,
+			Date:              dateStr,
+			Month:             monthStr,
 			Time:              b.TimeSlot,
 			RestaurantName:    b.VenueName,
 			RestaurantAddress: b.City,
@@ -145,13 +179,24 @@ func SendConfirmationEmail(orderID string, category string) error {
 			EventImageURL:     restaurantImageURL,
 		}
 
-		return config.SendBookingConfirmation(b.UserEmail, "dining", data)
+		// Issue 34 Fix: Email sent synchronously to handle and return failures
+		if err := config.SendBookingConfirmation(b.UserEmail, "dining", data); err != nil {
+			fmt.Printf("❌ Failed to send dining confirmation email to %s: %v\n", b.UserEmail, err)
+			return fmt.Errorf("failed to send dining confirmation email: %w", err)
+		}
+		fmt.Printf("✅ Dining confirmation email sent successfully to %s\n", b.UserEmail)
+		return nil
 
 	case "events":
 		var b models.Booking
-		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
+		err := config.DB.Preload("Tickets").Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
+		}
+
+		// Issue 36 Fix: Guard confirmation behind confirmed payment status
+		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
 		var event models.Event
@@ -196,6 +241,12 @@ func SendConfirmationEmail(orderID string, category string) error {
 		dayStr := b.BookedAt.Format("Monday")
 		dateStr := b.BookedAt.Format("02")
 		monthStr := b.BookedAt.Format("January")
+		// Issue 38 Fix: For events, if event.Date is set, use the event date for the email day/date/month
+		if !event.Date.IsZero() {
+			dayStr = event.Date.Format("Monday")
+			dateStr = event.Date.Format("02")
+			monthStr = event.Date.Format("January")
+		}
 		formattedTime := formatConfirmationTime(event.Time)
 
 		eventImage := event.LandscapeImageURL
@@ -205,12 +256,25 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 		location := eventConfirmationLocation(event, b)
 
+		// Issue 41 Fix: Clean up expired tokens in database on token creation
+		config.DB.Where("expires_at < ?", time.Now()).Delete(&models.TicketQRToken{})
+
 		var tokenRow models.TicketQRToken
 		if err := config.DB.Where("booking_id = ?", b.BookingID).First(&tokenRow).Error; err != nil {
 			tokenRow.Token = generateShortToken()
 			tokenRow.BookingID = b.BookingID
 			tokenRow.EventID = b.EventID
 			tokenRow.CreatedAt = time.Now()
+
+			// Set expiration to 48 hours after the event, or 30 days from now if event date is missing
+			var expiresAt time.Time
+			if !event.Date.IsZero() {
+				expiresAt = event.Date.Add(48 * time.Hour)
+			} else {
+				expiresAt = time.Now().Add(30 * 24 * time.Hour)
+			}
+			tokenRow.ExpiresAt = &expiresAt
+
 			config.DB.Create(&tokenRow)
 		}
 
@@ -232,14 +296,12 @@ func SendConfirmationEmail(orderID string, category string) error {
 			QRPayload:       b.BookingID,
 		}
 
-		go func() {
-			err := config.SendBookingConfirmation(b.UserEmail, "events", eventData)
-			if err != nil {
-				fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)
-			} else {
-				fmt.Printf("✅ Event confirmation email sent successfully to %s\n", b.UserEmail)
-			}
-		}()
+		// Issue 34 Fix: Email sent synchronously to handle and return failures
+		if err := config.SendBookingConfirmation(b.UserEmail, "events", eventData); err != nil {
+			fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)
+			return fmt.Errorf("failed to send event confirmation email: %w", err)
+		}
+		fmt.Printf("✅ Event confirmation email sent successfully to %s\n", b.UserEmail)
 
 		// Send Sales Notifications to sales contacts in background
 		go func() {

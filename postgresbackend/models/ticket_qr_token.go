@@ -8,4 +8,5 @@ type TicketQRToken struct {
 	EventID   string     `gorm:"index;type:varchar(36);not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
 	UsedAt    *time.Time `gorm:"index" json:"used_at,omitempty"`
 	CreatedAt time.Time  `gorm:"autoCreateTime" json:"created_at"`
+	ExpiresAt *time.Time `gorm:"index" json:"expires_at,omitempty"`
 }

@@ -300,14 +300,19 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 			tokenRow.EventID = eventBooking.EventID
 			tokenRow.CreatedAt = time.Now()
 			config.DB.Create(&tokenRow)
+			fmt.Printf("DEBUG: Mobile - Created new QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
+		} else {
+			fmt.Printf("DEBUG: Mobile - Found existing QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = bookingID
+			response["qr_payload"] = tokenRow.Token
+			fmt.Printf("DEBUG: Mobile GetBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
+			fmt.Printf("DEBUG: Mobile GetBookingDetails token is empty for booking %s\n", bookingID)
 		}
 	}
 

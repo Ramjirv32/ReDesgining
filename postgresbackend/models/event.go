@@ -79,6 +79,7 @@ type PaymentDetails struct {
 type Event struct {
 	ID                 string           `gorm:"primaryKey;type:varchar(36)" json:"id"`
 	OrganizerID        string           `gorm:"index;type:varchar(36)" json:"organizer_id"`
+	Slug               string           `gorm:"type:varchar(255);uniqueIndex" json:"slug"`
 	Name               string           `gorm:"type:varchar(255)" json:"name" validate:"required"`
 	Description        string           `gorm:"type:text" json:"description" validate:"required"`
 	Category           string           `gorm:"type:varchar(100)" json:"category" validate:"required"`
@@ -153,6 +154,11 @@ func (e *Event) UnmarshalJSON(data []byte) error {
 			return time.Time{}, false, nil
 		}
 
+		loc, err := time.LoadLocation("Asia/Kolkata")
+		if err != nil {
+			loc = time.Local
+		}
+
 		// Try standard format layouts
 		layouts := []string{
 			time.RFC3339,
@@ -162,7 +168,7 @@ func (e *Event) UnmarshalJSON(data []byte) error {
 			"2006-01-02 15:04:05",
 		}
 		for _, layout := range layouts {
-			if t, err := time.Parse(layout, s); err == nil {
+			if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 				return t, true, nil
 			}
 		}

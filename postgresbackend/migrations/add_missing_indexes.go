@@ -3,7 +3,9 @@ package migrations
 import (
 	"fmt"
 	"log"
+	"strings"
 	"ticpin-backend/models"
+	"ticpin-backend/utils"
 
 	"gorm.io/gorm"
 )
@@ -12,6 +14,39 @@ import (
 // This should be called during application initialization or as a migration task
 func AddMissingIndexes(db *gorm.DB) error {
 	fmt.Println("📊 Adding missing composite indexes for performance optimization...")
+
+	// Ensure slug column exists in events table
+	if !db.Migrator().HasColumn(&models.Event{}, "slug") {
+		if err := db.Migrator().AddColumn(&models.Event{}, "slug"); err != nil {
+			log.Printf("⚠️  Warning: Failed to add slug column to events table: %v", err)
+		} else {
+			fmt.Println("✅ Added slug column to events table")
+		}
+	}
+
+	// Backfill any empty slugs
+	var unpopulatedEvents []models.Event
+	if err := db.Where("slug IS NULL OR slug = ''").Find(&unpopulatedEvents).Error; err == nil && len(unpopulatedEvents) > 0 {
+		fmt.Printf("🔄 Backfilling %d empty slugs...\n", len(unpopulatedEvents))
+		for _, ev := range unpopulatedEvents {
+			slug := utils.Slugify(ev.Name)
+			if slug == "" {
+				slug = "event-" + strings.Split(ev.ID, "-")[0]
+			}
+			uniqueSlug := slug
+			count := 0
+			for {
+				var exists int64
+				db.Model(&models.Event{}).Where("slug = ? AND id != ?", uniqueSlug, ev.ID).Count(&exists)
+				if exists == 0 {
+					break
+				}
+				count++
+				uniqueSlug = fmt.Sprintf("%s-%d", slug, count)
+			}
+			db.Model(&ev).Update("slug", uniqueSlug)
+		}
+	}
 
 	// Track results
 	indexes := []struct {
@@ -84,6 +119,51 @@ func AddMissingIndexes(db *gorm.DB) error {
 					ON dining_bookings(dining_id, status)`).Error
 			},
 		},
+		{
+			name:    "uq_bookings_booking_id",
+			table:   "bookings",
+			columns: "(booking_id)",
+			fn: func() error {
+				return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_bookings_booking_id 
+					ON bookings(booking_id)`).Error
+			},
+		},
+		{
+			name:    "uq_play_bookings_booking_id",
+			table:   "play_bookings",
+			columns: "(booking_id)",
+			fn: func() error {
+				return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_play_bookings_booking_id 
+					ON play_bookings(booking_id)`).Error
+			},
+		},
+		{
+			name:    "uq_dining_bookings_booking_id",
+			table:   "dining_bookings",
+			columns: "(booking_id)",
+			fn: func() error {
+				return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_dining_bookings_booking_id 
+					ON dining_bookings(booking_id)`).Error
+			},
+		},
+		{
+			name:    "uq_ticket_qr_tokens_booking_id",
+			table:   "ticket_qr_tokens",
+			columns: "(booking_id)",
+			fn: func() error {
+				return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_ticket_qr_tokens_booking_id 
+					ON ticket_qr_tokens(booking_id)`).Error
+			},
+		},
+		{
+			name:    "uq_events_slug",
+			table:   "events",
+			columns: "(slug)",
+			fn: func() error {
+				return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_events_slug 
+					ON events(slug)`).Error
+			},
+		},
 	}
 
 	successCount := 0
@@ -114,6 +194,11 @@ func VerifyIndexes(db *gorm.DB) error {
 		"idx_bookings_event_status",
 		"idx_play_bookings_status",
 		"idx_dining_bookings_status",
+		"uq_bookings_booking_id",
+		"uq_play_bookings_booking_id",
+		"uq_dining_bookings_booking_id",
+		"uq_ticket_qr_tokens_booking_id",
+		"uq_events_slug",
 	}
 
 	var results []struct {

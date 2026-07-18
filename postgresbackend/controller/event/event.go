@@ -3,6 +3,7 @@ package event
 import (
 	"net/url"
 	"ticpin-backend/cache"
+	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
 	eventservice "ticpin-backend/services/event"
 
@@ -38,6 +39,11 @@ func GetEventByID(c *fiber.Ctx) error {
 	}
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("event", id); ok {
+		if e, ok := cached.(*models.Event); ok {
+			eventservice.UpdateDynamicPriceStartsFrom(e)
+			eventservice.UpdateLayoutAvailability(e)
+			return c.JSON(e)
+		}
 		return c.JSON(cached)
 	}
 	event, err := eventservice.GetByID(id, false)

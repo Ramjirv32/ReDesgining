@@ -8,6 +8,8 @@ import (
 	"ticpin-backend/config"
 	scannerctrl "ticpin-backend/controller/scanner"
 	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
+	"ticpin-backend/services/payment"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -32,7 +34,7 @@ func GetBookingDetails(c *fiber.Ctx) error {
 
 	fmt.Printf("DEBUG: Checking bookings table for booking_id: %s\n", bookingID)
 	var eventBooking models.Booking
-	err := config.DB.Where("booking_id = ?", bookingID).First(&eventBooking).Error
+	err := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID).First(&eventBooking).Error
 	if err == nil {
 		fmt.Printf("DEBUG: Found in bookings table\n")
 		booking = &eventBooking
@@ -41,7 +43,7 @@ func GetBookingDetails(c *fiber.Ctx) error {
 
 	if booking == nil {
 		var playBooking models.PlayBooking
-		err = config.DB.Where("booking_id = ?", bookingID).First(&playBooking).Error
+		err = config.DB.Preload("Tickets").Where("booking_id = ?", bookingID).First(&playBooking).Error
 		if err == nil {
 			booking = &playBooking
 			bookingType = "play"
@@ -69,10 +71,67 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	switch b := booking.(type) {
 	case *models.Booking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
+		if isOwner && b.Status == "pending" {
+			resolved := false
+			if b.PaymentID != "" {
+				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "events")
+					resolved = true
+				}
+			}
+			if !resolved && b.OrderID != "" {
+				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "events")
+					resolved = true
+				}
+			}
+		}
 	case *models.PlayBooking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
+		if isOwner && b.Status == "pending" {
+			resolved := false
+			if b.PaymentID != "" {
+				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "play")
+					resolved = true
+				}
+			}
+			if !resolved && b.OrderID != "" {
+				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "play")
+					resolved = true
+				}
+			}
+		}
 	case *models.DiningBooking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
+		if isOwner && b.Status == "pending" {
+			resolved := false
+			if b.PaymentID != "" {
+				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "dining")
+					resolved = true
+				}
+			}
+			if !resolved && b.OrderID != "" {
+				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
+					b.Status = "booked"
+					config.DB.Save(b)
+					_ = bookingsvc.SendConfirmationEmail(b.ID, "dining")
+					resolved = true
+				}
+			}
+		}
 	}
 
 	if !isOwner {
@@ -91,14 +150,19 @@ func GetBookingDetails(c *fiber.Ctx) error {
 			tokenRow.EventID = eventBooking.EventID
 			tokenRow.CreatedAt = time.Now()
 			config.DB.Create(&tokenRow)
+			fmt.Printf("DEBUG: Created new QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
+		} else {
+			fmt.Printf("DEBUG: Found existing QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = bookingID
+			response["qr_payload"] = tokenRow.Token
+			fmt.Printf("DEBUG: GetBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
+			fmt.Printf("DEBUG: GetBookingDetails token is empty for booking %s\n", bookingID)
 		}
 	}
 
@@ -148,6 +212,15 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	}
 
 	var eventBooking models.Booking
+
+	// Try to resolve param as a TicketQRToken first (10-digit numeric token encoded in QR)
+	var tokenRow models.TicketQRToken
+	if tokenLookupErr := config.DB.Where("token = ?", bookingID).First(&tokenRow).Error; tokenLookupErr == nil {
+		// Found a QR token — resolve to its booking_id
+		bookingID = tokenRow.BookingID
+		fmt.Printf("DEBUG: Resolved QR token to booking_id: %s\n", bookingID)
+	}
+
 	err := config.DB.Where("booking_id = ?", bookingID).First(&eventBooking).Error
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
@@ -170,15 +243,21 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 
 			if errCreate := config.DB.Create(&tokenRow).Error; errCreate != nil {
 				fmt.Printf("ERROR: failed creating TicketQRToken for booking_id=%s: %v\n", bookingID, errCreate)
+			} else {
+				fmt.Printf("DEBUG: Created new QR token in GetPublicBookingDetails for booking %s: token=%s\n", bookingID, tokenRow.Token)
 			}
+		} else {
+			fmt.Printf("DEBUG: Found existing QR token in GetPublicBookingDetails for booking %s: token=%s\n", bookingID, tokenRow.Token)
 		}
 
 		if strings.TrimSpace(tokenRow.Token) != "" {
 			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = bookingID
+			response["qr_payload"] = tokenRow.Token
+			fmt.Printf("DEBUG: GetPublicBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
+			fmt.Printf("DEBUG: GetPublicBookingDetails token is empty for booking %s\n", bookingID)
 		}
 	}
 

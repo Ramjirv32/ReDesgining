@@ -50,9 +50,43 @@ func CreateTx(tx *gorm.DB, b *models.Booking) error {
 		return err
 	}
 
+	// Issue 30 Fix: Validate ticket sales window
+	now := time.Now()
+	if event.TicketOpenDate != nil && now.Before(*event.TicketOpenDate) {
+		return errors.New("ticket booking has not opened yet for this event")
+	}
+	if event.TicketCloseDate != nil && now.After(*event.TicketCloseDate) {
+		return errors.New("ticket booking has already closed for this event")
+	}
+
+	// Issue 33 Fix: Validate Organizer exists to avoid orphan reference
+	var orgCount int64
+	if err := tx.Table("organizers").Where("id = ?", event.OrganizerID).Count(&orgCount).Error; err != nil || orgCount == 0 {
+		return errors.New("invalid organizer: organizer does not exist")
+	}
+
 	b.OrganizerID = event.OrganizerID
 	b.ID = uuid.New().String()
-	b.BookingID = generateBookingID()
+
+	// Issue 28 Fix: Retry loop to guarantee unique BookingID
+	uniqueBookingID := ""
+	for i := 0; i < 10; i++ {
+		candidate := generateBookingID()
+		var count int64
+		if err := tx.Model(&models.Booking{}).Where("booking_id = ?", candidate).Count(&count).Error; err == nil && count == 0 {
+			var playCount, diningCount int64
+			tx.Model(&models.PlayBooking{}).Where("booking_id = ?", candidate).Count(&playCount)
+			tx.Model(&models.DiningBooking{}).Where("booking_id = ?", candidate).Count(&diningCount)
+			if playCount == 0 && diningCount == 0 {
+				uniqueBookingID = candidate
+				break
+			}
+		}
+	}
+	if uniqueBookingID == "" {
+		return errors.New("failed to generate a unique booking ID, please try again")
+	}
+	b.BookingID = uniqueBookingID
 
 	// Default to pending if no status provided
 	if b.Status == "" {

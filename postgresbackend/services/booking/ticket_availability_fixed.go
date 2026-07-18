@@ -49,9 +49,19 @@ func (tas *TicketAvailabilityServiceFixed) DecrementTicketsWithFallback(eventID,
 	// Try Redis first
 	if tas.redis != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-		result, err := tas.atomicDecrement(ctx, eventID, category, quantity)
-		cancel()
+		defer cancel()
 
+		key := fmt.Sprintf("tickets:%s:%s", eventID, category)
+		exists, err := tas.redis.Exists(ctx, key).Result()
+		if err == nil && exists == 0 {
+			// Cache miss: key does not exist. Initialize it from DB
+			dbCount, dbErr := tas.getAvailableTicketsFromDB(eventID, category)
+			if dbErr == nil {
+				tas.redis.Set(ctx, key, dbCount, 0)
+			}
+		}
+
+		result, err := tas.atomicDecrement(ctx, eventID, category, quantity)
 		if err == nil {
 			return result, nil
 		}
@@ -143,14 +153,28 @@ func (tas *TicketAvailabilityServiceFixed) decrementWithAdvisoryLock(eventID, ca
 // IncrementTickets increments ticket count (for cancellations)
 func (tas *TicketAvailabilityServiceFixed) IncrementTickets(eventID, category string, quantity int64) error {
 	if tas.redis == nil {
-		return fmt.Errorf("redis not connected")
+		return nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
 
 	key := fmt.Sprintf("tickets:%s:%s", eventID, category)
-	return tas.redis.IncrBy(ctx, key, quantity).Err()
+	exists, err := tas.redis.Exists(ctx, key).Result()
+	if err == nil && exists == 0 {
+		// Key doesn't exist, initialize it from DB
+		dbCount, dbErr := tas.getAvailableTicketsFromDB(eventID, category)
+		if dbErr == nil {
+			tas.redis.Set(ctx, key, dbCount, 0)
+		}
+		return nil
+	}
+
+	err = tas.redis.IncrBy(ctx, key, quantity).Err()
+	if err != nil {
+		fmt.Printf("[WARN] Failed to increment tickets in Redis: %v\n", err)
+	}
+	return nil
 }
 
 // GetAvailableTickets returns available tickets
@@ -207,7 +231,7 @@ func (tas *TicketAvailabilityServiceFixed) DecrementMultipleCategoriesWithRollba
 func (tas *TicketAvailabilityServiceFixed) CancelBookingIdempotent(bookingID string) error {
 	// Step 1: Find booking and check if already cancelled
 	var booking models.Booking
-	if err := config.DB.Where("id = ?", bookingID).First(&booking).Error; err != nil {
+	if err := config.DB.Preload("Tickets").Where("id = ?", bookingID).First(&booking).Error; err != nil {
 		return fmt.Errorf("booking not found")
 	}
 
@@ -295,7 +319,7 @@ func (tas *TicketAvailabilityServiceFixed) getAvailableTicketsFromDB(eventID, ca
 
 	available := capacity - booked
 	if available < 0 {
-		available = 0
+		fmt.Printf("[ERROR] Overbooking detected: eventID %s category %s has negative availability: %d\n", eventID, category, available)
 	}
 
 	return available, nil

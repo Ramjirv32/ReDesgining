@@ -1,17 +1,20 @@
 package event
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
 	"ticpin-backend/services/bookingstatus"
 	"ticpin-backend/utils"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func calculateMinPrice(categories []models.TicketCategory) float64 {
@@ -99,7 +102,7 @@ func dedupeArtists(artists []models.Artist) []models.Artist {
 		if artist.Name == "" {
 			continue
 		}
-		key := normalizeEventKey(artist.Name)
+		key := normalizeEventKey(artist.Name + "|" + artist.ImageURL + "|" + artist.Description)
 		if seen[key] {
 			continue
 		}
@@ -199,10 +202,73 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 	}
 }
 
+func UpdateLayoutAvailability(e *models.Event) {
+	if !e.IsLayoutBased || e.LayoutJSON == "" {
+		return
+	}
+
+	var layout struct {
+		Elements []map[string]interface{} `json:"elements"`
+	}
+	if err := json.Unmarshal([]byte(e.LayoutJSON), &layout); err != nil {
+		return
+	}
+
+	// Fetch live availability
+	bookedMap, err := bookingsvc.GetAvailability(e.ID)
+	if err != nil {
+		return
+	}
+
+	updated := false
+	for _, el := range layout.Elements {
+		if el["type"] == "section" && el["sectionType"] == "class" {
+			name, _ := el["name"].(string)
+			capacityVal, hasCapacity := el["capacity"]
+			if hasCapacity && name != "" {
+				var capacity float64
+				switch v := capacityVal.(type) {
+				case float64:
+					capacity = v
+				case int:
+					capacity = float64(v)
+				case int64:
+					capacity = float64(v)
+				}
+				
+				if capacity > 0 {
+					booked := bookedMap[name]
+					avail := capacity - float64(booked)
+					if avail < 0 {
+						avail = 0
+					}
+					el["available"] = int(avail)
+					updated = true
+				} else {
+					// Unlimited
+					el["available"] = 999999
+					updated = true
+				}
+			}
+		}
+	}
+
+	if updated {
+		if data, err := json.Marshal(layout); err == nil {
+			e.LayoutJSON = string(data)
+		}
+	}
+}
+
 func ValidateEventDates(ticketOpen, ticketClose *time.Time, eventStart *time.Time, eventEnd *time.Time) error {
 	if ticketOpen != nil && ticketClose != nil {
 		if !ticketOpen.Before(*ticketClose) {
 			return errors.New("Ticket Open Date must be before Ticket Close Date")
+		}
+	}
+	if ticketOpen != nil && eventStart != nil {
+		if !ticketOpen.Before(eventStart.Add(-24 * time.Hour)) {
+			return errors.New("Ticket Open Date must be at least 1 day before the Event Start Date")
 		}
 	}
 	if ticketClose != nil && eventEnd != nil {
@@ -264,10 +330,35 @@ func Create(e *models.Event) error {
 		return errors.New("organizer is not approved for the events category")
 	}
 
+	e.ID = uuid.New().String()
+
+	if e.EventEndDate == nil {
+		defaultEndDate := e.Date.Add(24 * time.Hour)
+		e.EventEndDate = &defaultEndDate
+	}
+
 	// Date Validations
 	if err := ValidateEventDates(e.TicketOpenDate, e.TicketCloseDate, &e.Date, e.EventEndDate); err != nil {
 		return err
 	}
+
+	// Generate unique slug
+	slug := utils.Slugify(e.Name)
+	if slug == "" {
+		slug = "event-" + strings.Split(e.ID, "-")[0]
+	}
+	uniqueSlug := slug
+	count := 0
+	for {
+		var exists int64
+		config.DB.Model(&models.Event{}).Where("slug = ?", uniqueSlug).Count(&exists)
+		if exists == 0 {
+			break
+		}
+		count++
+		uniqueSlug = fmt.Sprintf("%s-%d", slug, count)
+	}
+	e.Slug = uniqueSlug
 
 	e.Artists = dedupeArtists(e.Artists)
 	e.TicketCategories = dedupeTicketCategories(e.TicketCategories)
@@ -278,7 +369,6 @@ func Create(e *models.Event) error {
 		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
 	}
 
-	e.ID = uuid.New().String()
 	if e.Status == "" {
 		e.Status = "draft"
 	}
@@ -309,7 +399,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		}
 	}
 
-	query := config.DB.Where("status = ? AND (event_end_date IS NULL OR event_end_date > ?)", "approved", time.Now())
+	query := config.DB.Where("status = ? AND (coalesce(event_end_date, date) > ?)", "approved", time.Now().Add(-24*time.Hour))
 	if category != "" && category != "all" {
 		query = query.Where("category = ?", category)
 	}
@@ -378,29 +468,63 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 		if val, ok := cache.GlobalCache.Get(cacheKey); ok {
 			if e, ok := val.(*models.Event); ok {
 				UpdateDynamicPriceStartsFrom(e)
+				UpdateLayoutAvailability(e)
 				return e, nil
 			}
 		}
 	}
 
 	var e models.Event
-	err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ?", id).First(&e).Error
+	err := config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? OR slug = ?", id, id).First(&e).Error
 	if err != nil {
 		err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", id).First(&e).Error
 		if err != nil {
+			targetSlug := utils.Slugify(id)
+			chunks := strings.Split(targetSlug, "-")
+			var filteredChunks []string
+			for _, c := range chunks {
+				if len(c) > 0 {
+					filteredChunks = append(filteredChunks, c)
+				}
+			}
+
 			var list []struct {
 				ID   string
 				Name string
 			}
-			if listErr := config.DB.Model(&models.Event{}).Select("id", "name").Find(&list).Error; listErr == nil {
-				targetSlug := utils.Slugify(id)
+			var listErr error
+			if len(filteredChunks) > 0 {
+				queryPattern := "%" + strings.Join(filteredChunks, "%") + "%"
+				listErr = config.DB.Model(&models.Event{}).Select("id", "name").Where("LOWER(name) LIKE ?", queryPattern).Limit(50).Find(&list).Error
+			} else {
+				listErr = config.DB.Model(&models.Event{}).Select("id", "name").Limit(50).Find(&list).Error
+			}
+
+			if listErr == nil {
+				var candidateIDs []string
 				for _, item := range list {
 					if utils.Slugify(item.Name) == targetSlug {
-						err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ?", item.ID).First(&e).Error
-						break
+						candidateIDs = append(candidateIDs, item.ID)
 					}
 				}
+				if len(candidateIDs) > 0 {
+					var candidates []models.Event
+					err = config.DB.Preload("Artists").Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").
+						Where("id IN ?", candidateIDs).
+						Order("CASE WHEN status = 'approved' THEN 0 ELSE 1 END, CASE WHEN is_canceled = false THEN 0 ELSE 1 END, date DESC").
+						Find(&candidates).Error
+					if err == nil && len(candidates) > 0 {
+						e = candidates[0]
+					} else if err == nil {
+						err = gorm.ErrRecordNotFound
+					}
+				} else {
+					err = gorm.ErrRecordNotFound
+				}
+			} else {
+				err = listErr
 			}
+
 			if err != nil {
 				return nil, err
 			}
@@ -410,6 +534,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	cache.GlobalCache.Set(cacheKey, &e, 10*time.Second)
 
 	UpdateDynamicPriceStartsFrom(&e)
+	UpdateLayoutAvailability(&e)
 	return &e, nil
 }
 
@@ -523,9 +648,45 @@ func Update(id string, organizerID string, update *models.Event) error {
 		dateChanged = true
 	}
 
-	if update.Name != "" {
+	if update.Name != "" && update.Name != original.Name {
 		original.Name = update.Name
+		slug := utils.Slugify(update.Name)
+		if slug == "" {
+			slug = "event-" + strings.Split(original.ID, "-")[0]
+		}
+		uniqueSlug := slug
+		count := 0
+		for {
+			var exists int64
+			tx.Model(&models.Event{}).Where("slug = ? AND id != ?", uniqueSlug, original.ID).Count(&exists)
+			if exists == 0 {
+				break
+			}
+			count++
+			uniqueSlug = fmt.Sprintf("%s-%d", slug, count)
+		}
+		original.Slug = uniqueSlug
 	}
+
+	if original.Slug == "" {
+		slug := utils.Slugify(original.Name)
+		if slug == "" {
+			slug = "event-" + strings.Split(original.ID, "-")[0]
+		}
+		uniqueSlug := slug
+		count := 0
+		for {
+			var exists int64
+			tx.Model(&models.Event{}).Where("slug = ? AND id != ?", uniqueSlug, original.ID).Count(&exists)
+			if exists == 0 {
+				break
+			}
+			count++
+			uniqueSlug = fmt.Sprintf("%s-%d", slug, count)
+		}
+		original.Slug = uniqueSlug
+	}
+
 	if update.Category != "" {
 		original.Category = update.Category
 	}
@@ -546,6 +707,9 @@ func Update(id string, organizerID string, update *models.Event) error {
 	}
 	if update.EventEndDate != nil {
 		original.EventEndDate = update.EventEndDate
+	} else if original.EventEndDate == nil {
+		defaultEndDate := original.Date.Add(24 * time.Hour)
+		original.EventEndDate = &defaultEndDate
 	}
 	if update.Timezone != "" {
 		original.Timezone = update.Timezone
@@ -553,11 +717,21 @@ func Update(id string, organizerID string, update *models.Event) error {
 	original.TotalTicketsAvailable = update.TotalTicketsAvailable
 	original.IsSalesPaused = update.IsSalesPaused
 	original.IsCanceled = update.IsCanceled
-	original.IsLayoutBased = update.IsLayoutBased
-	if update.LayoutJSON != "" {
-		original.LayoutJSON = update.LayoutJSON
-	} else if !update.IsLayoutBased {
-		original.LayoutJSON = ""
+	if original.IsLayoutBased {
+		if update.LayoutJSON != "" {
+			original.LayoutJSON = update.LayoutJSON
+		}
+		if !update.IsLayoutBased && update.TicketCategories == nil {
+			original.IsLayoutBased = true
+		} else if !update.IsLayoutBased {
+			original.IsLayoutBased = false
+			original.LayoutJSON = ""
+		}
+	} else {
+		original.IsLayoutBased = update.IsLayoutBased
+		if update.LayoutJSON != "" {
+			original.LayoutJSON = update.LayoutJSON
+		}
 	}
 
 	if update.Time != "" {
@@ -726,8 +900,37 @@ func Update(id string, organizerID string, update *models.Event) error {
 		original.Description = update.Description
 	}
 
+	// Issue 65 Fix: Only reset status to pending if critical details changed
+	criticalChange := false
+	if !update.Date.IsZero() && !update.Date.Equal(original.Date) {
+		criticalChange = true
+	}
+	if update.EventEndDate != nil && (original.EventEndDate == nil || !update.EventEndDate.Equal(*original.EventEndDate)) {
+		criticalChange = true
+	}
+	if update.Name != "" && update.Name != original.Name {
+		criticalChange = true
+	}
+	if update.VenueName != "" && update.VenueName != original.VenueName {
+		criticalChange = true
+	}
+	if update.VenueAddress != "" && update.VenueAddress != original.VenueAddress {
+		criticalChange = true
+	}
+	if update.TicketCategories != nil {
+		criticalChange = true
+	}
+	if update.TicketOpenDate != nil && (original.TicketOpenDate == nil || !update.TicketOpenDate.Equal(*original.TicketOpenDate)) {
+		criticalChange = true
+	}
+	if update.TicketCloseDate != nil && (original.TicketCloseDate == nil || !update.TicketCloseDate.Equal(*original.TicketCloseDate)) {
+		criticalChange = true
+	}
+
 	original.UpdatedAt = time.Now()
-	original.Status = "pending"
+	if criticalChange {
+		original.Status = "pending"
+	}
 
 	// Use GORM's Select("*") with Updates to explicitly persist all fields (including zero-value pointers).
 	// This ensures JSONB serializers run correctly for slices like GalleryURLs.
@@ -763,7 +966,7 @@ func Delete(id string, organizerID string) error {
 	// CRITICAL FIX #2: Check for active bookings before deletion
 	var bookingCount int64
 	if err := config.DB.Model(&models.Booking{}).
-		Where("event_id = ? AND status IN ?", id, bookingstatus.SaleStatuses()).
+		Where("event_id = ? AND status NOT IN ?", id, []string{"failed", "refunded", "cancelled"}).
 		Count(&bookingCount).Error; err != nil {
 		return err
 	}
