@@ -129,6 +129,8 @@ export default function TicketScannerPage() {
   const [stats, setStats] = useState({
     totalCheckedIn: 0,
     totalBooked: 0,
+    totalCheckedOut: 0,
+    totalAttendees: 0,
     cancelledTickets: 0
   });
   const [recentScans, setRecentScans] = useState<Array<{
@@ -237,9 +239,11 @@ export default function TicketScannerPage() {
         }
         if (data.stats) {
           setStats({
-            totalCheckedIn: Number(data.stats.totalCheckedIn),
-            totalBooked: Number(data.stats.totalBooked),
-            cancelledTickets: Number(data.stats.cancelledTickets)
+            totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
+            totalBooked: Number(data.stats.totalBooked || 0),
+            totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
+            totalAttendees: Number(data.stats.totalAttendees || 0),
+            cancelledTickets: Number(data.stats.cancelledTickets || 0)
           });
         }
         if (data.verifier_gate) {
@@ -672,7 +676,7 @@ export default function TicketScannerPage() {
           date: data.date || "TBA",
           time: data.time || "TBA",
           category: data.tickets?.[0]?.category || "Standard",
-          quantity: data.tickets?.[0]?.quantity || 1,
+          quantity: data.tickets ? data.tickets.reduce((acc: number, t: any) => acc + (Number(t.quantity) || 0), 0) : 1,
           status: data.status || "confirmed",
           verified_status: data.verified_status || "",
           check_in_time_str: data.check_in_time_str || "",
@@ -766,10 +770,14 @@ export default function TicketScannerPage() {
       return;
     }
 
-    setStats(prev => ({
-      ...prev,
-      totalCheckedIn: prev.totalCheckedIn + 1
-    }));
+    setStats(prev => {
+      const added = scannedTicket?.quantity || 1;
+      return {
+        ...prev,
+        totalCheckedIn: prev.totalCheckedIn + added,
+        totalAttendees: (prev.totalAttendees || 0) + added
+      };
+    });
 
     // Add to recent scans list
     setRecentScans(prev => [
@@ -835,10 +843,14 @@ export default function TicketScannerPage() {
       return;
     }
 
-    setStats(prev => ({
-      ...prev,
-      totalCheckedIn: Math.max(0, prev.totalCheckedIn - 1)
-    }));
+    setStats(prev => {
+      const removed = scannedTicket?.quantity || 1;
+      return {
+        ...prev,
+        totalCheckedIn: Math.max(0, prev.totalCheckedIn - removed),
+        totalCheckedOut: (prev.totalCheckedOut || 0) + removed
+      };
+    });
 
     playSound("info");
     setCheckingIn(false);

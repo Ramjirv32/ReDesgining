@@ -552,6 +552,38 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
 	}
 
+	// 2.5 Validate check-in is on the event date only
+	if !scannerEventBypassEnabled() {
+		location, _ := time.LoadLocation("Asia/Kolkata")
+		if location == nil {
+			location = time.UTC
+		}
+		nowLocal := time.Now().In(location)
+		todayStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
+
+		eventStartLocal := activeEvent.Date.In(location)
+		eventStartDay := time.Date(eventStartLocal.Year(), eventStartLocal.Month(), eventStartLocal.Day(), 0, 0, 0, 0, location)
+
+		var eventEndDay time.Time
+		if activeEvent.EventEndDate != nil {
+			eventEndLocal := activeEvent.EventEndDate.In(location)
+			eventEndDay = time.Date(eventEndLocal.Year(), eventEndLocal.Month(), eventEndLocal.Day(), 23, 59, 59, 999999999, location)
+		} else {
+			eventEndDay = time.Date(eventStartLocal.Year(), eventStartLocal.Month(), eventStartLocal.Day(), 23, 59, 59, 999999999, location)
+		}
+
+		if todayStart.Before(eventStartDay) {
+			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
+			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			return c.Status(400).JSON(fiber.Map{"error": "cannot check-in: event has not started yet"})
+		}
+		if todayStart.After(eventEndDay) {
+			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
+			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			return c.Status(400).JSON(fiber.Map{"error": "cannot check-in: event date has already passed"})
+		}
+	}
+
 	// 3. Verify booking status (pre-check before atomic update — fast path rejection)
 	if booking.Status == "checked_out" {
 		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Checked Out", "Already Checked Out")
@@ -692,6 +724,38 @@ func PublicCheckOut(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
 	}
 
+	// Validate check-out is on the event date only
+	if !scannerEventBypassEnabled() {
+		location, _ := time.LoadLocation("Asia/Kolkata")
+		if location == nil {
+			location = time.UTC
+		}
+		nowLocal := time.Now().In(location)
+		todayStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
+
+		eventStartLocal := activeEvent.Date.In(location)
+		eventStartDay := time.Date(eventStartLocal.Year(), eventStartLocal.Month(), eventStartLocal.Day(), 0, 0, 0, 0, location)
+
+		var eventEndDay time.Time
+		if activeEvent.EventEndDate != nil {
+			eventEndLocal := activeEvent.EventEndDate.In(location)
+			eventEndDay = time.Date(eventEndLocal.Year(), eventEndLocal.Month(), eventEndLocal.Day(), 23, 59, 59, 999999999, location)
+		} else {
+			eventEndDay = time.Date(eventStartLocal.Year(), eventStartLocal.Month(), eventStartLocal.Day(), 23, 59, 59, 999999999, location)
+		}
+
+		if todayStart.Before(eventStartDay) {
+			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
+			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			return c.Status(400).JSON(fiber.Map{"error": "cannot check-out: event has not started yet"})
+		}
+		if todayStart.After(eventEndDay) {
+			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
+			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			return c.Status(400).JSON(fiber.Map{"error": "cannot check-out: event date has already passed"})
+		}
+	}
+
 	if booking.Status == "checked_out" {
 		logGateControlAction(booking.OrganizerID, booking.EventID, booking.EventName, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Checked Out", "Already Checked Out")
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, booking.EventID)
@@ -782,11 +846,31 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 
 	var totalBooked int64
 	var totalCheckedIn int64
+	var totalCheckedOut int64
+	var totalAttendees int64
 	var cancelledTickets int64
 
-	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status IN ?", event.ID, bookingstatus.SaleStatuses()).Count(&totalBooked)
-	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status = 'checked_in'", event.ID).Count(&totalCheckedIn)
-	config.DB.Model(&models.Booking{}).Where("event_id = ? AND status IN ?", event.ID, bookingstatus.InactiveStatuses()).Count(&cancelledTickets)
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", event.ID, bookingstatus.SaleStatuses()).
+		Scan(&totalBooked)
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status = 'checked_in')", event.ID).
+		Scan(&totalCheckedIn)
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status = 'checked_out')", event.ID).
+		Scan(&totalCheckedOut)
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", event.ID, bookingstatus.InactiveStatuses()).
+		Scan(&cancelledTickets)
+
+	totalAttendees = totalCheckedIn + totalCheckedOut
 
 	var verifierGate string
 	if claims.Role == "verifier" {
@@ -802,6 +886,8 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 		"stats": fiber.Map{
 			"totalBooked":      totalBooked,
 			"totalCheckedIn":   totalCheckedIn,
+			"totalCheckedOut":  totalCheckedOut,
+			"totalAttendees":   totalAttendees,
 			"cancelledTickets": cancelledTickets,
 		},
 	})

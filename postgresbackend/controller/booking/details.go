@@ -14,6 +14,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/gorm"
 )
 
 func GetBookingDetails(c *fiber.Ctx) error {
@@ -71,65 +72,100 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	switch b := booking.(type) {
 	case *models.Booking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
+		// Reconcile a pending booking with the payment gateway — uses a row-level lock
+		// to prevent duplicate confirmation emails when two requests arrive concurrently.
 		if isOwner && b.Status == "pending" {
-			resolved := false
-			if b.PaymentID != "" {
-				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "events")
-					resolved = true
+			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+				var locked models.Booking
+				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
+					return nil // Already updated by another request
 				}
-			}
-			if !resolved && b.OrderID != "" {
-				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "events")
-					resolved = true
+				resolved := false
+				if locked.PaymentID != "" {
+					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
 				}
+				if !resolved && locked.OrderID != "" {
+					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
+				}
+				if resolved {
+					go bookingsvc.SendConfirmationEmail(locked.ID, "events")
+				}
+				return nil
+			})
+			if txErr != nil {
+				fmt.Printf("WARN: Pending booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
 			}
 		}
 	case *models.PlayBooking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
 		if isOwner && b.Status == "pending" {
-			resolved := false
-			if b.PaymentID != "" {
-				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "play")
-					resolved = true
+			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+				var locked models.PlayBooking
+				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
+					return nil
 				}
-			}
-			if !resolved && b.OrderID != "" {
-				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "play")
-					resolved = true
+				resolved := false
+				if locked.PaymentID != "" {
+					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
 				}
+				if !resolved && locked.OrderID != "" {
+					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
+				}
+				if resolved {
+					go bookingsvc.SendConfirmationEmail(locked.ID, "play")
+				}
+				return nil
+			})
+			if txErr != nil {
+				fmt.Printf("WARN: Pending play booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
 			}
 		}
 	case *models.DiningBooking:
 		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
 		if isOwner && b.Status == "pending" {
-			resolved := false
-			if b.PaymentID != "" {
-				if ok, _ := payment.VerifyPaymentWithRazorpay(b.PaymentID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "dining")
-					resolved = true
+			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+				var locked models.DiningBooking
+				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
+					return nil
 				}
-			}
-			if !resolved && b.OrderID != "" {
-				if ok, _ := payment.VerifyPaymentWithCashfree(b.OrderID); ok {
-					b.Status = "booked"
-					config.DB.Save(b)
-					_ = bookingsvc.SendConfirmationEmail(b.ID, "dining")
-					resolved = true
+				resolved := false
+				if locked.PaymentID != "" {
+					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
 				}
+				if !resolved && locked.OrderID != "" {
+					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
+						tx.Model(&locked).Update("status", "booked")
+						b.Status = "booked"
+						resolved = true
+					}
+				}
+				if resolved {
+					go bookingsvc.SendConfirmationEmail(locked.ID, "dining")
+				}
+				return nil
+			})
+			if txErr != nil {
+				fmt.Printf("WARN: Pending dining booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
 			}
 		}
 	}
@@ -142,6 +178,14 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	response := buildBookingResponse(booking, bookingType)
 
 	if bookingType == "event" {
+		// Only generate/return QR token for confirmed bookings.
+		// Pending/cancelled bookings must not get a valid QR.
+		confirmedStatuses := map[string]bool{"booked": true, "confirmed": true, "checked_in": true, "checked_out": true, "completed": true}
+		if !confirmedStatuses[eventBooking.Status] {
+			response["qr_token"] = ""
+			response["qr_payload"] = ""
+			return c.JSON(response)
+		}
 		var tokenRow models.TicketQRToken
 		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
 		if lookupErr != nil {

@@ -259,7 +259,10 @@ func CreateReservation(c *fiber.Ctx) error {
 
 		// 6. Create the Reservation
 		expiresTime := time.Now().Add(10 * time.Minute)
-		if hasPrevious {
+		if hasPrevious && originalExpiresAt.After(time.Now()) {
+			// Only inherit the original expiry if it is still in the future.
+			// If the previous reservation already expired while the user was editing,
+			// grant a fresh 10-minute window so the new reservation is not DOA.
 			expiresTime = originalExpiresAt
 		}
 
@@ -328,10 +331,24 @@ func UnlockReservation(c *fiber.Ctx) error {
 	}
 
 	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("reservation_id = ?", req.ReservationID).Delete(&models.ReservationTicket{}).Error; err != nil {
+		// OWNERSHIP CHECK FIRST: verify the reservation belongs to this user and is not
+		// already linked to a booking before we delete anything.
+		var res models.EventReservation
+		if err := tx.Where(
+			"id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')",
+			req.ReservationID, authUserID,
+		).First(&res).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				// Nothing to unlock (already confirmed, or belongs to another user) — treat as success
+				return nil
+			}
 			return err
 		}
-		return tx.Where("id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '')", req.ReservationID, authUserID).Delete(&models.EventReservation{}).Error
+		// Delete child tickets first (FK), then the parent row.
+		if err := tx.Where("reservation_id = ?", res.ID).Delete(&models.ReservationTicket{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&res).Error
 	})
 	if txErr != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to delete reservation"})
@@ -445,8 +462,18 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 		}
 		return c.JSON(fiber.Map{"success": true, "status": "PENDING"})
 	} else {
-		// Standard reservation expired, mark as EXPIRED
-		config.DB.Model(&res).Update("status", "EXPIRED")
+		// Standard reservation expired — clean up the row and its tickets entirely
+		// rather than leaving orphan EXPIRED rows that pollute availability queries.
+		txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("reservation_id = ?", res.ID).Delete(&models.ReservationTicket{}).Error; err != nil {
+				return err
+			}
+			return tx.Delete(&res).Error
+		})
+		if txErr != nil {
+			// Fallback: just mark as EXPIRED so it is filtered out
+			config.DB.Model(&res).Update("status", "EXPIRED")
+		}
 		return c.JSON(fiber.Map{"success": true, "status": "EXPIRED"})
 	}
 }

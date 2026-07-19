@@ -385,19 +385,44 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			return errors.New("active reservation is required")
 		}
 
+		// paymentAlreadyVerified is true when payment was confirmed above (before the transaction).
+		// In that case we allow the reservation to have expired — the verified payment is the
+		// authoritative proof that the user paid, so we must honour the booking even if the
+		// slot-lock TTL ran out during the payment gateway round-trip (race condition: user
+		// clicks Pay with ~10 s left, timer expires mid-payment).
+		paymentAlreadyVerified := (bookingStatus == "booked" || bookingStatus == "confirmed") && grandTotal > 0
+
 		var reservation models.EventReservation
-		if err := tx.Preload("Tickets").Where(
-			"id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
-			req.ReservationID,
-			req.EventID,
-			req.UserID,
-			time.Now(),
-			time.Now(),
-		).First(&reservation).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+		var resErr error
+		if paymentAlreadyVerified {
+			// Accept the reservation even if it has expired, as long as it is not yet linked
+			// to another booking (booking_id IS NULL).
+			resErr = tx.Preload("Tickets").Where(
+				"id = ? AND event_id = ? AND user_id = ? AND status IN ? AND (booking_id IS NULL OR booking_id = '')",
+				req.ReservationID,
+				req.EventID,
+				req.UserID,
+				[]string{"PENDING", "PENDING_PAYMENT"},
+			).First(&reservation).Error
+		} else {
+			// Strict check: reservation must still be within its lock window.
+			resErr = tx.Preload("Tickets").Where(
+				"id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+				req.ReservationID,
+				req.EventID,
+				req.UserID,
+				time.Now(),
+				time.Now(),
+			).First(&reservation).Error
+		}
+		if resErr != nil {
+			if errors.Is(resErr, gorm.ErrRecordNotFound) {
+				if paymentAlreadyVerified {
+					return errors.New("reservation not found or already used — payment received, please contact support")
+				}
 				return errors.New("reservation expired or not found")
 			}
-			return err
+			return resErr
 		}
 
 		reservedTickets := make(map[string]int)

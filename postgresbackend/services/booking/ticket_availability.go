@@ -8,6 +8,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
+	"ticpin-backend/services/bookingstatus"
 )
 
 // TicketAvailabilityService manages ticket availability using Redis
@@ -207,12 +208,15 @@ func (tas *TicketAvailabilityService) getAvailableTicketsFromDB(eventID, categor
 		return 0, fmt.Errorf("failed to get ticket capacity: %w", err)
 	}
 
-	// Count booked tickets
+	// Count booked tickets — use the same statuses as the rest of the system
+	// (SaleStatuses: booked, confirmed, completed, checked_in, checked_out)
+	// so Redis fallback and DB path are consistent.
 	err = config.DB.
 		Model(&struct{}{}).
-		Select("SUM(quantity)").
-		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN (?, ?, ?))", 
-			eventID, "booked", "confirmed", "completed").
+		Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)",
+			eventID, bookingstatus.SaleStatuses()).
 		Where("category = ?", category).
 		Scan(&totalBooked).
 		Error

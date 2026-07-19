@@ -149,19 +149,38 @@ func CreateEventBookingOptimized(c *fiber.Ctx) error {
 			return errors.New("active reservation is required")
 		}
 
+		// Allow expired reservations when payment has already been verified server-side
+		// (same race-condition fix as event.go: user pays with ~10s left, timer expires mid-gateway)
+		paymentAlreadyVerified := (req.Status == "booked" || req.Status == "confirmed") && grandTotal > 0
+
 		var reservation models.EventReservation
-		if err := tx.Preload("Tickets").Where(
-			"id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
-			req.ReservationID,
-			req.EventID,
-			req.UserID,
-			time.Now(),
-			time.Now(),
-		).First(&reservation).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+		var resErr error
+		if paymentAlreadyVerified {
+			resErr = tx.Preload("Tickets").Where(
+				"id = ? AND event_id = ? AND user_id = ? AND status IN ? AND (booking_id IS NULL OR booking_id = '')",
+				req.ReservationID,
+				req.EventID,
+				req.UserID,
+				[]string{"PENDING", "PENDING_PAYMENT"},
+			).First(&reservation).Error
+		} else {
+			resErr = tx.Preload("Tickets").Where(
+				"id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+				req.ReservationID,
+				req.EventID,
+				req.UserID,
+				time.Now(),
+				time.Now(),
+			).First(&reservation).Error
+		}
+		if resErr != nil {
+			if errors.Is(resErr, gorm.ErrRecordNotFound) {
+				if paymentAlreadyVerified {
+					return errors.New("reservation not found or already used — payment received, please contact support")
+				}
 				return errors.New("reservation expired or not found")
 			}
-			return err
+			return resErr
 		}
 
 		reservedTickets := make(map[string]int)

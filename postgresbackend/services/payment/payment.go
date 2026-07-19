@@ -452,13 +452,77 @@ func TriggerRazorpayPayout(fundAccountID string, amount float64, referenceID, na
 	return "", fmt.Errorf("could not parse payout id")
 }
 
-// CreateRefund initiates a refund based on payment gateway
-func CreateRefund(paymentID string, amount float64, notes map[string]string) (string, error) {
-	gateway := GetPaymentGateway()
-	if gateway == GatewayCashfree {
-		// Cashfree refund implementation (if needed in future)
-		return "", fmt.Errorf("cashfree refunds not yet implemented")
+// CreateRefundCashfree initiates a refund for a Cashfree order
+func CreateRefundCashfree(orderID string, amount float64, notes map[string]string) (string, error) {
+	clientID := os.Getenv("CASHFREE_CLIENT_ID")
+	clientSecret := os.Getenv("CASHFREE_CLIENT_SECRET")
+	baseURL := os.Getenv("CASHFREE_PAYMENT_URL")
+	if baseURL == "" {
+		baseURL = defaultCashfreePaymentURL
 	}
+	if clientID == "" {
+		clientID = defaultCashfreeClientID
+	}
+	if clientSecret == "" {
+		clientSecret = defaultCashfreeClientSecret
+	}
+
+	refundID := fmt.Sprintf("REFUND_%s_%d", orderID, time.Now().UnixMilli())
+	payload := map[string]interface{}{
+		"refund_amount": amount,
+		"refund_id":     refundID,
+	}
+	if len(notes) > 0 {
+		payload["refund_note"] = notes["reason"]
+	}
+
+	body, _ := json.Marshal(payload)
+	url := fmt.Sprintf("%s/orders/%s/refunds", baseURL, orderID)
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("x-client-id", clientID)
+	req.Header.Set("x-client-secret", clientSecret)
+	req.Header.Set("x-api-version", "2023-08-01")
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("cashfree refund failed with status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	var jsonResp map[string]interface{}
+	json.Unmarshal(respBody, &jsonResp)
+	if id, ok := jsonResp["refund_id"].(string); ok {
+		return id, nil
+	}
+	return refundID, nil
+}
+
+// CreateRefundForGateway initiates a refund using the correct gateway for this booking.
+// paymentOrOrderID should be payment_id for Razorpay, order_id for Cashfree.
+// gateway should match the booking's payment_gateway field.
+func CreateRefundForGateway(gateway, paymentOrOrderID string, amount float64, notes map[string]string) (string, error) {
+	if gateway == "cashfree" {
+		return CreateRefundCashfree(paymentOrOrderID, amount, notes)
+	}
+	// Default: Razorpay (covers "razorpay", "FREE", "TICPASS", and legacy empty gateway)
+	if paymentOrOrderID == "" {
+		return "", fmt.Errorf("payment_id is required for razorpay refund")
+	}
+	return CreateRefundRazorpay(paymentOrOrderID, amount, notes)
+}
+
+// CreateRefund initiates a refund based on payment gateway — kept for backward compatibility.
+// Prefer CreateRefundForGateway when the gateway is known.
+func CreateRefund(paymentID string, amount float64, notes map[string]string) (string, error) {
 	return CreateRefundRazorpay(paymentID, amount, notes)
 }
 

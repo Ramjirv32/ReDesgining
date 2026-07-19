@@ -145,6 +145,9 @@ func CancelBooking(c *fiber.Ctx) error {
 	}
 
 	switch bookingStatus {
+	case "pending":
+		// Payment was never confirmed — nothing to refund. Block to avoid confusing state.
+		return c.Status(400).JSON(fiber.Map{"error": "booking payment is not yet confirmed and cannot be cancelled. Please complete payment or wait for it to expire."})
 	case "cancelled":
 		return c.Status(400).JSON(fiber.Map{"error": "booking already cancelled"})
 	case "refunded", "pending_refund", "refund_failed":
@@ -189,8 +192,9 @@ func CancelBooking(c *fiber.Ctx) error {
 	todayLocal := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, nowLocal.Location())
 	bTimeLocal := time.Date(bTime.Year(), bTime.Month(), bTime.Day(), 0, 0, 0, 0, bTime.Location())
 
-	if bTimeLocal.Before(todayLocal) {
-		return c.Status(400).JSON(fiber.Map{"error": "cannot cancel an expired booking"})
+	// Block cancellation on or after the event day — tickets are non-refundable at this point
+	if !bTimeLocal.After(todayLocal) {
+		return c.Status(400).JSON(fiber.Map{"error": "cannot cancel a booking on or after the event date"})
 	}
 
 	paymentID := ""
@@ -470,6 +474,14 @@ func CancelBooking(c *fiber.Ctx) error {
 	if category == "events" {
 		if b, ok := bookingFound.(*models.Booking); ok {
 			attendessvc.InvalidateOrganizerEventCaches(b.OrganizerID, b.EventID)
+		}
+	} else if category == "play" {
+		if b, ok := bookingFound.(*models.PlayBooking); ok {
+			attendessvc.InvalidateOrganizerEventCaches(b.OrganizerID, b.PlayID)
+		}
+	} else if category == "dining" {
+		if b, ok := bookingFound.(*models.DiningBooking); ok {
+			attendessvc.InvalidateOrganizerEventCaches(b.OrganizerID, b.DiningID)
 		}
 	}
 

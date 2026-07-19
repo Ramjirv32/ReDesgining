@@ -32,6 +32,8 @@ export default function HomePage() {
   const [stats, setStats] = useState({
     totalCheckedIn: 0,
     totalBooked: 0,
+    totalCheckedOut: 0,
+    totalAttendees: 0,
     cancelledTickets: 0
   });
 
@@ -79,9 +81,11 @@ export default function HomePage() {
         }
         if (data.stats) {
           setStats({
-            totalCheckedIn: Number(data.stats.totalCheckedIn),
-            totalBooked: Number(data.stats.totalBooked),
-            cancelledTickets: Number(data.stats.cancelledTickets)
+            totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
+            totalBooked: Number(data.stats.totalBooked || 0),
+            totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
+            totalAttendees: Number(data.stats.totalAttendees || 0),
+            cancelledTickets: Number(data.stats.cancelledTickets || 0)
           });
         }
       }
@@ -139,7 +143,7 @@ export default function HomePage() {
             </div>
 
             {/* Premium Stat Grid */}
-            <div className="grid grid-cols-3 gap-3 mb-6 shrink-0">
+            <div className="grid grid-cols-2 gap-3 mb-6 shrink-0">
               <div className="bg-white rounded-2xl border border-[#EBEBEB] p-4 flex flex-col justify-between shadow-sm">
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Booked</span>
                 <span className="text-xl font-black text-black mt-1">{stats.totalBooked}</span>
@@ -149,10 +153,12 @@ export default function HomePage() {
                 <span className="text-xl font-black text-[#009133] mt-1">{stats.totalCheckedIn}</span>
               </div>
               <div className="bg-white rounded-2xl border border-[#EBEBEB] p-4 flex flex-col justify-between shadow-sm">
-                <span className="text-[10px] font-bold text-[#ED4D1B] uppercase tracking-wider">Remaining</span>
-                <span className="text-xl font-black text-[#ED4D1B] mt-1">
-                  {Math.max(0, stats.totalBooked - stats.totalCheckedIn)}
-                </span>
+                <span className="text-[10px] font-bold text-[#ED4D1B] uppercase tracking-wider">Checked Out</span>
+                <span className="text-xl font-black text-[#ED4D1B] mt-1">{stats.totalCheckedOut}</span>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#EBEBEB] p-4 flex flex-col justify-between shadow-sm">
+                <span className="text-[10px] font-bold text-[#5331EA] uppercase tracking-wider">Attendees</span>
+                <span className="text-xl font-black text-[#5331EA] mt-1">{stats.totalAttendees}</span>
               </div>
             </div>
 
@@ -165,7 +171,7 @@ export default function HomePage() {
                   status: "live",
                   date: activeEvent?.date || "15 Jun 2026",
                   time: activeEvent?.time || "08:30 PM",
-                  attendees: stats.totalCheckedIn,
+                  attendees: stats.totalAttendees,
                   portraitImageUrl: activeEvent?.portraitImageUrl
                 }
               ].map((event, idx) => (

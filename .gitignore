@@ -53,3 +53,6 @@ yarn-error.log*
 **/dist/
 node_modules/
 .next/
+
+# Deploy scripts containing configuration or credentials
+deploy-scanner.sh
