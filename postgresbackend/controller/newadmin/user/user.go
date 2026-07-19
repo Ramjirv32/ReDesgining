@@ -65,7 +65,7 @@ func ListUsers(c *fiber.Ctx) error {
 	}
 
 	// Fix: clone before Count to prevent LIMIT/OFFSET bleed
-	db.Session(&gorm.Session{NewDB: true}).Count(&total)
+	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})

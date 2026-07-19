@@ -65,7 +65,7 @@ func ListPlays(c *fiber.Ctx) error {
 	}
 
 	// Bug fix #1: clone the query before Count so LIMIT/OFFSET don't bleed in
-	db.Session(&gorm.Session{NewDB: true}).Count(&total)
+	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&plays).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})

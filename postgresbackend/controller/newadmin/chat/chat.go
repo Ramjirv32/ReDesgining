@@ -96,7 +96,7 @@ func ListChatSessions(c *fiber.Ctx) error {
 
 	var count int64
 	// Fix: use NewDB to clone query before Count so paging state doesn't bleed
-	query.Session(&gorm.Session{NewDB: true}).Count(&count)
+	query.Session(&gorm.Session{}).Count(&count)
 	totalPages := (count + int64(limit) - 1) / int64(limit)
 
 	var sessions []models.ChatSession

@@ -62,7 +62,7 @@ func GetSecurityLogs(c *fiber.Ctx) error {
 		db = db.Where("event_type ILIKE ?", "%"+eventType+"%")
 	}
 
-	db.Session(&gorm.Session{NewDB: true}).Count(&total)
+	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("timestamp desc").Limit(limit).Offset(offset).Find(&logs).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})

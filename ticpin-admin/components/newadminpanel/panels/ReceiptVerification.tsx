@@ -125,11 +125,16 @@ export default function ReceiptVerificationPanel() {
         (statusFilter === 'pending' && !isApproved);
       const matchState = stateFilter === 'all' || b.organizer_state === stateFilter;
       return matchSearch && matchStatus && matchState;
+    }).sort((a, b) => {
+      // Newest first — sort by booked_at descending
+      const ta = a?.booked_at ? new Date(a.booked_at).getTime() : 0;
+      const tb = b?.booked_at ? new Date(b.booked_at).getTime() : 0;
+      return tb - ta;
     }).slice(0, limitFilter);
   }, [safeBookings, searchQuery, statusFilter, stateFilter, limitFilter]);
 
   const totalCount = safeBookings.length;
-  const pendingCount = safeBookings.filter(b => b && b.receipt_verification_status !== 'approved').length;
+  const pendingCount = safeBookings.filter(b => b && b.receipt_verification_status !== 'approved' && b.status !== 'cancelled' && b.status !== 'refunded').length;
   const approvedCount = safeBookings.filter(b => b && b.receipt_verification_status === 'approved').length;
   const totalRevenue = safeBookings
     .filter(b => b && b.receipt_verification_status === 'approved')
@@ -352,9 +357,21 @@ export default function ReceiptVerificationPanel() {
                           {(() => {
                             if (!b.booked_at) return 'N/A';
                             const d = new Date(b.booked_at);
-                            return Number.isNaN(d.getTime()) ? b.booked_at : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                            if (Number.isNaN(d.getTime())) return b.booked_at;
+                            const dateStr = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                            const timeStr = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+                            return `${dateStr} · ${timeStr}`;
                           })()}
                         </p>
+                        <span className={`inline-block mt-1 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                          b.status === 'cancelled' || b.status === 'refunded'
+                            ? 'bg-red-50 text-red-600'
+                            : b.status === 'checked_in'
+                            ? 'bg-green-50 text-green-700'
+                            : b.status === 'checked_out'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}>{b.status || 'booked'}</span>
                       </td>
 
                       {/* Contact */}

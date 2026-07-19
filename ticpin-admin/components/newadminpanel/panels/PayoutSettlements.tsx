@@ -153,7 +153,7 @@ export default function PayoutSettlementsPanel() {
 
       // Pre-select all bookings that are still pending payout
       const pendingIds = bookingsList
-        .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status))
+        .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status || b.payout_status === 'none'))
         .map((b: any) => b?.id)
         .filter(Boolean);
       setSelectedBookings(pendingIds);
@@ -239,7 +239,7 @@ export default function PayoutSettlementsPanel() {
                   });
 
                   const pendingIds = bookingsList
-                    .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status))
+                    .filter((b: any) => b && (b.payout_status === 'pending_approval' || !b.payout_status || b.payout_status === 'none'))
                     .map((b: any) => b?.id)
                     .filter(Boolean);
                   setSelectedBookings(pendingIds);
@@ -710,12 +710,12 @@ export default function PayoutSettlementsPanel() {
                         type="checkbox"
                         checked={
                           (() => {
-                            const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status));
+                            const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status || b.payout_status === 'none'));
                             return pending.length > 0 && pending.every(b => b && b.id && selectedBookings.includes(b.id));
                           })()
                         }
                         onChange={() => {
-                          const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status));
+                          const pending = (filteredBookings || []).filter(b => b && (b.payout_status === 'pending_approval' || !b.payout_status || b.payout_status === 'none'));
                           const allSelected = pending.length > 0 && pending.every(b => b && b.id && selectedBookings.includes(b.id));
                           if (allSelected) {
                             const pendingIds = pending.map(b => b?.id).filter(Boolean);

@@ -24,6 +24,21 @@ func mapBookingStatus(dbStatus string) string {
 	}
 }
 
+// expandStatusFilter maps a UI filter keyword to the corresponding DB status values.
+// Returns nil if no filter should be applied (show all).
+func expandStatusFilter(uiStatus string) []string {
+	switch strings.ToLower(strings.TrimSpace(uiStatus)) {
+	case "booked", "successful", "confirmed", "completed":
+		return []string{"booked", "confirmed", "completed", "checked_in", "checked_out"}
+	case "cancelled", "refunded":
+		return []string{"cancelled", "refunded", "pending_refund", "refund_failed"}
+	case "failed", "pending":
+		return []string{"pending", "failed"}
+	default:
+		return nil
+	}
+}
+
 // GetOrganizersByVertical returns organizers filtered by their category vertical
 func GetOrganizersByVertical(c *fiber.Ctx) error {
 	vertical := c.Query("vertical")
@@ -145,19 +160,28 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 	switch vertical {
 	case "events":
 		var eventBookings []models.Booking
-		db := config.DB.Preload("Tickets").Model(&models.Booking{}).Where("event_id = ?", itemID)
 
-		if status != "" {
-			db = db.Where("status = ?", status)
+		// Build filter conditions without Preload for accurate COUNT
+		countDB := config.DB.Model(&models.Booking{}).Where("event_id = ?", itemID)
+		if statusList := expandStatusFilter(status); len(statusList) > 0 {
+			countDB = countDB.Where("status IN ?", statusList)
 		}
 		if search != "" {
 			like := "%" + search + "%"
-			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+			countDB = countDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
 		}
+		countDB.Count(&total)
 
-		db.Session(&gorm.Session{NewDB: true}).Count(&total)
-
-		if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
+		// Build find query with Preload for ticket data
+		findDB := config.DB.Preload("Tickets").Model(&models.Booking{}).Where("event_id = ?", itemID)
+		if statusList := expandStatusFilter(status); len(statusList) > 0 {
+			findDB = findDB.Where("status IN ?", statusList)
+		}
+		if search != "" {
+			like := "%" + search + "%"
+			findDB = findDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+		}
+		if err := findDB.Order("created_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 
@@ -176,7 +200,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":                b.GrandTotal,
 				"status":                    mappedStatus,
 				"bookedAt":                  b.BookedAt,
-				"date":                      b.BookedAt.Format("2006-01-02 15:04"),
+				"date":                      b.BookedAt.Format("2006-01-02 03:04 PM"),
 				"tickets":                   b.Tickets,
 				"refundAmount":              b.RefundAmount,
 				"penaltyAmount":             b.PenaltyAmount,
@@ -210,19 +234,28 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 
 	case "play":
 		var playBookings []models.PlayBooking
-		db := config.DB.Preload("Tickets").Model(&models.PlayBooking{}).Where("play_id = ?", itemID)
 
-		if status != "" {
-			db = db.Where("status = ?", status)
+		// Build filter conditions without Preload for accurate COUNT
+		countDB := config.DB.Model(&models.PlayBooking{}).Where("play_id = ?", itemID)
+		if statusList := expandStatusFilter(status); len(statusList) > 0 {
+			countDB = countDB.Where("status IN ?", statusList)
 		}
 		if search != "" {
 			like := "%" + search + "%"
-			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+			countDB = countDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
 		}
+		countDB.Count(&total)
 
-		db.Session(&gorm.Session{NewDB: true}).Count(&total)
-
-		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&playBookings).Error; err != nil {
+		// Build find query with Preload for ticket data
+		findDB := config.DB.Preload("Tickets").Model(&models.PlayBooking{}).Where("play_id = ?", itemID)
+		if statusList := expandStatusFilter(status); len(statusList) > 0 {
+			findDB = findDB.Where("status IN ?", statusList)
+		}
+		if search != "" {
+			like := "%" + search + "%"
+			findDB = findDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
+		}
+		if err := findDB.Order("booked_at desc").Limit(limit).Offset(offset).Find(&playBookings).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 
@@ -238,6 +271,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
+				"bookedAtDisplay":   b.BookedAt.Format("2006-01-02 03:04 PM"),
 				"tickets":           b.Tickets,
 				"refundAmount":      b.RefundAmount,
 				"penaltyAmount":     b.PenaltyAmount,
@@ -276,15 +310,15 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 		var diningBookings []models.DiningBooking
 		db := config.DB.Model(&models.DiningBooking{}).Where("dining_id = ?", itemID)
 
-		if status != "" {
-			db = db.Where("status = ?", status)
+		if statusList := expandStatusFilter(status); len(statusList) > 0 {
+			db = db.Where("status IN ?", statusList)
 		}
 		if search != "" {
 			like := "%" + search + "%"
 			db = db.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
 		}
 
-		db.Session(&gorm.Session{NewDB: true}).Count(&total)
+		db.Session(&gorm.Session{}).Count(&total)
 
 		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&diningBookings).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
@@ -302,6 +336,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
+				"bookedAtDisplay":   b.BookedAt.Format("2006-01-02 03:04 PM"),
 				"refundAmount":      b.RefundAmount,
 				"penaltyAmount":     b.PenaltyAmount,
 				"date":              b.Date,
