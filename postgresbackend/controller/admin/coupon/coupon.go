@@ -96,7 +96,8 @@ func GetCouponsByCategory(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid category"})
 	}
 	userID := c.Query("user_id")
-	coupons, err := couponsvc.GetByCategory(category, userID)
+	entityID := c.Query("entity_id")
+	coupons, err := couponsvc.GetByCategory(category, userID, entityID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -125,6 +126,11 @@ func ValidateCoupon(c *fiber.Ctx) error {
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
+	}
+	if req.UserID == "" {
+		if uID, ok := c.Locals("userId").(string); ok && uID != "" {
+			req.UserID = uID
+		}
 	}
 	result, err := couponsvc.Validate(req.Code, req.Category, req.OrderAmount, req.UserID, req.UserEmail, req.EntityID)
 	if err != nil {

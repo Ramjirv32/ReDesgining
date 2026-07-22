@@ -163,7 +163,8 @@ export const bookingApi = {
         code: string,
         category: string,
         orderAmount: number,
-        userId?: string
+        userId?: string,
+        entityId?: string
     ): Promise<CouponValidateResult> => {
         return fetchWithAuth<CouponValidateResult>(`${BASE}/coupons/validate`, {
             method: 'POST',
@@ -172,6 +173,7 @@ export const bookingApi = {
                 category,
                 order_amount: orderAmount,
                 user_id: userId,
+                entity_id: entityId,
             }),
         });
     },
@@ -236,12 +238,14 @@ export const bookingApi = {
 
     /** Get active coupons for a category.
      *  Pass userId to also receive user-specific coupons for that user;
-     *  without it only global (unrestricted) coupons are returned.
+     *  pass entityId to filter coupons applicable to that entity.
      */
-    getCouponsByCategory: async (category: string, userId?: string): Promise<any[]> => {
-        const url = userId
-            ? `${BASE}/coupons/${category}?user_id=${encodeURIComponent(userId)}`
-            : `${BASE}/coupons/${category}`;
+    getCouponsByCategory: async (category: string, userId?: string, entityId?: string): Promise<any[]> => {
+        const params = new URLSearchParams();
+        if (userId) params.append('user_id', userId);
+        if (entityId) params.append('entity_id', entityId);
+        const queryString = params.toString();
+        const url = queryString ? `${BASE}/coupons/${category}?${queryString}` : `${BASE}/coupons/${category}`;
         const res = await fetch(url);
         const data = await res.json();
         if (!res.ok) return [];

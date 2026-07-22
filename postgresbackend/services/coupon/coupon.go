@@ -55,7 +55,7 @@ func GetAll(limit int, after string) ([]models.Coupon, string, error) {
 	return coupons, nextCursor, nil
 }
 
-func GetByCategory(category string, userID string) ([]models.Coupon, error) {
+func GetByCategory(category string, userID string, entityID ...string) ([]models.Coupon, error) {
 	now := time.Now()
 	var coupons []models.Coupon
 	err := config.DB.Preload("UsedByUsers").Where(
@@ -67,8 +67,16 @@ func GetByCategory(category string, userID string) ([]models.Coupon, error) {
 		return nil, err
 	}
 
+	targetEntityID := ""
+	if len(entityID) > 0 {
+		targetEntityID = entityID[0]
+	}
+
 	var result []models.Coupon
 	for _, c := range coupons {
+		if targetEntityID != "" && !couponAppliesToEntity(c, targetEntityID) {
+			continue
+		}
 		if c.IsPublic || len(c.UserIDs) == 0 {
 			result = append(result, c)
 		} else if userID != "" {

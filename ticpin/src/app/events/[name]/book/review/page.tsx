@@ -814,9 +814,9 @@ export default function ReviewBookingPage() {
       })
       .catch(() => setOffers([]));
 
-    // Fetch coupons for the entity category — include userId for personalised coupons
+    // Fetch coupons for the entity category — include userId for personalised coupons and entityId for listing-specific coupons
     bookingApi
-      .getCouponsByCategory(entityType, session?.id)
+      .getCouponsByCategory(entityType, session?.id, entityId)
       .then((res) => {
         setAvailableCoupons(Array.isArray(res) ? res : []);
       })
@@ -1003,15 +1003,18 @@ export default function ReviewBookingPage() {
     const c = code ?? couponInput;
     if (!c.trim()) return;
     const amount = base ?? orderAmount;
+    const entityId = cart?.eventId;
+    const entityType = cart?.type || "event";
     setCouponLoading(true);
     setCouponError("");
     setCouponSuccess("");
     try {
       const result = await bookingApi.validateCoupon(
         c.trim(),
-        "event",
+        entityType,
         amount,
         session?.id,
+        entityId,
       );
       setCouponDiscount(Math.round(result.discount_amount));
       setAppliedCoupon(c.toUpperCase());

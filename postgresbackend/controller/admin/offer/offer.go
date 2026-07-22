@@ -9,6 +9,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	diningservice "ticpin-backend/services/dining"
+	eventservice "ticpin-backend/services/event"
 	offersvc "ticpin-backend/services/offer"
 	playservice "ticpin-backend/services/play"
 
@@ -127,7 +128,21 @@ func ListOffers(c *fiber.Ctx) error {
 
 func GetEventOffers(c *fiber.Ctx) error {
 	eventID := c.Params("id")
-	offers, err := offersvc.GetForEntity("event", eventID)
+
+	for {
+		decoded, err := url.PathUnescape(eventID)
+		if err != nil || decoded == eventID {
+			break
+		}
+		eventID = decoded
+	}
+
+	event, err := eventservice.GetByID(eventID, false)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+
+	offers, err := offersvc.GetForEntity("event", event.ID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
