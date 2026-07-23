@@ -2119,36 +2119,64 @@ const CreateEventPage = () => {
                                         </div>
                                     </div>
 
-                                    {/* Time Select */}
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[25px] font-medium text-[#5331EA]">Gates open before <span className="text-[#5331EA]">*</span></span>
-                                        <div className="flex items-center gap-4 w-[840px]">
-                                            <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
-                                                <select
-                                                    className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
-                                                    value={guide.gatesOpenBeforeValue}
-                                                    onChange={e => setGuide({ ...guide, gatesOpenBeforeValue: Number(e.target.value) })}
-                                                >
-                                                    {[...Array(60)].map((_, i) => (
-                                                        <option key={i} value={i + 1}>{i + 1}</option>
-                                                    ))}
-                                                </select>
-                                                <ChevronDown size={24} className="absolute right-6" />
-                                            </div>
-                                            <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
-                                                <select
-                                                    className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
-                                                    value={guide.gatesOpenBeforeUnit}
-                                                    onChange={e => setGuide({ ...guide, gatesOpenBeforeUnit: e.target.value })}
-                                                >
-                                                    {["Minutes", "Hours"].map(u => (
-                                                        <option key={u} value={u}>{u}</option>
-                                                    ))}
-                                                </select>
-                                                <ChevronDown size={24} className="absolute right-6" />
-                                            </div>
-                                        </div>
-                                    </div>
+                                     {/* Time Select */}
+                                     <div className="flex items-center justify-between">
+                                         <span className="text-[25px] font-medium text-[#5331EA]">Gates open before <span className="text-[#5331EA]">*</span></span>
+                                         <div className="flex items-center gap-4 w-[840px]">
+                                             {(() => {
+                                                 const u = (guide.gatesOpenBeforeUnit || 'Minutes').toLowerCase();
+                                                 const val = guide.gatesOpenBeforeValue || 0;
+                                                 let curH = 0;
+                                                 let curM = 0;
+                                                 if (u.startsWith('hour') && !u.includes('min')) {
+                                                     curH = val;
+                                                     curM = 0;
+                                                 } else {
+                                                     curH = Math.floor(val / 60);
+                                                     curM = val % 60;
+                                                 }
+
+                                                 const handleChange = (h: number, m: number) => {
+                                                     if (h > 0 && m > 0) {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: h * 60 + m, gatesOpenBeforeUnit: 'Minutes' });
+                                                     } else if (h > 0 && m === 0) {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: h, gatesOpenBeforeUnit: 'Hours' });
+                                                     } else {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: m || 30, gatesOpenBeforeUnit: 'Minutes' });
+                                                     }
+                                                 };
+
+                                                 return (
+                                                     <>
+                                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
+                                                             <select
+                                                                 className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
+                                                                 value={curH}
+                                                                 onChange={e => handleChange(Number(e.target.value), curM)}
+                                                             >
+                                                                 {[...Array(25)].map((_, i) => (
+                                                                     <option key={i} value={i}>{i} {i === 1 ? 'Hour' : 'Hours'}</option>
+                                                                 ))}
+                                                             </select>
+                                                             <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
+                                                         </div>
+                                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
+                                                             <select
+                                                                 className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
+                                                                 value={curM}
+                                                                 onChange={e => handleChange(curH, Number(e.target.value))}
+                                                             >
+                                                                 {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                                                                     <option key={m} value={m}>{m} Minutes</option>
+                                                                 ))}
+                                                             </select>
+                                                             <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
+                                                         </div>
+                                                     </>
+                                                 );
+                                             })()}
+                                         </div>
+                                     </div>
                                 </div>
 
                                 {/* Note Box */}
