@@ -2056,34 +2056,73 @@ export default function EventsPanel() {
 
                     {formState.guide?.gates_open_before && (
                       <div className="grid grid-cols-2 gap-3 pl-5">
-                        <div>
-                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Value</label>
-                          <input
-                            type="number"
-                            disabled={!isEditing}
-                            value={formState.guide?.gates_open_before_value ?? 1}
-                            onChange={e => setFormState({
+                        {(() => {
+                          const val = formState.guide?.gates_open_before_value ?? 0;
+                          const u = (formState.guide?.gates_open_before_unit || 'Minutes').toLowerCase();
+                          let curH = 0;
+                          let curM = 0;
+                          if (u.startsWith('hour') && !u.includes('min')) {
+                            curH = val;
+                            curM = 0;
+                          } else {
+                            curH = Math.floor(val / 60);
+                            curM = val % 60;
+                          }
+
+                          const updateHM = (h: number, m: number) => {
+                            let newVal = 0;
+                            let newUnit = 'Minutes';
+                            if (h > 0 && m > 0) {
+                              newVal = h * 60 + m;
+                              newUnit = 'Minutes';
+                            } else if (h > 0 && m === 0) {
+                              newVal = h;
+                              newUnit = 'Hours';
+                            } else {
+                              newVal = m || 30;
+                              newUnit = 'Minutes';
+                            }
+                            setFormState({
                               ...formState,
-                              guide: { ...formState.guide, gates_open_before_value: parseInt(e.target.value) || 1 }
-                            })}
-                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Unit</label>
-                          <select
-                            disabled={!isEditing}
-                            value={formState.guide?.gates_open_before_unit || 'Hours'}
-                            onChange={e => setFormState({
-                              ...formState,
-                              guide: { ...formState.guide, gates_open_before_unit: e.target.value }
-                            })}
-                            className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
-                          >
-                            <option>Minutes</option>
-                            <option>Hours</option>
-                          </select>
-                        </div>
+                              guide: {
+                                ...formState.guide,
+                                gates_open_before_value: newVal,
+                                gates_open_before_unit: newUnit
+                              }
+                            });
+                          };
+
+                          return (
+                            <>
+                              <div>
+                                <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Hours</label>
+                                <select
+                                  disabled={!isEditing}
+                                  value={curH}
+                                  onChange={e => updateHM(parseInt(e.target.value) || 0, curM)}
+                                  className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                                >
+                                  {[...Array(25)].map((_, i) => (
+                                    <option key={i} value={i}>{i} {i === 1 ? 'Hour' : 'Hours'}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-0.5 block text-[9px] uppercase text-[#6e8591]">Minutes</label>
+                                <select
+                                  disabled={!isEditing}
+                                  value={curM}
+                                  onChange={e => updateHM(curH, parseInt(e.target.value) || 0)}
+                                  className="h-8 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                                >
+                                  {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                                    <option key={m} value={m}>{m} Minutes</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
