@@ -1,0 +1,38 @@
+[
+  {
+    "id": "9a0b8249-5ac6-4107-bda6-112b2c4d77ed",
+    "play_id": "ced23341-2b13-4993-a321-6467d74c6a83",
+    "name": "Court A",
+    "type": "",
+    "price": 300.0,
+    "image_url": "",
+    "deleted_at": "2026-07-19T10:11:20.841969+00:00"
+  },
+  {
+    "id": "88572553-1fa3-4b5a-9b90-98d61e8baaec",
+    "play_id": "5dbc1ed0-bf8a-4647-b67b-593f85482824",
+    "name": "Court A",
+    "type": "",
+    "price": 300.0,
+    "image_url": "",
+    "deleted_at": "2026-07-19T10:12:23.234568+00:00"
+  },
+  {
+    "id": "beb038d1-a78c-45d1-8a68-7364a6b51209",
+    "play_id": "9849fd0b-44fa-480a-b886-88bb1e84ffb9",
+    "name": "Court A",
+    "type": "",
+    "price": 300.0,
+    "image_url": "",
+    "deleted_at": "2026-07-19T10:13:36.525368+00:00"
+  },
+  {
+    "id": "77014d9f-90f6-48e8-9ac1-104ebf85917d",
+    "play_id": "1b86927f-c0a7-45c4-b89a-971a5281c017",
+    "name": "Court A",
+    "type": "",
+    "price": 300.0,
+    "image_url": "",
+    "deleted_at": "2026-07-19T11:01:59.774582+00:00"
+  }
+]

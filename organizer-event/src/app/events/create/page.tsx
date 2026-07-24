@@ -128,7 +128,7 @@ const CreateEventPage = () => {
         isKidFriendly: false,
         isPetFriendly: false,
         gatesOpenBefore: false,
-        gatesOpenBeforeValue: 1,
+        gatesOpenBeforeValue: 60,
         gatesOpenBeforeUnit: 'Minutes'
     });
 
@@ -2146,6 +2146,8 @@ const CreateEventPage = () => {
                                                     }
                                                 };
 
+                                                const minuteOptions = Array.from(new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, curM])).sort((a, b) => a - b);
+
                                                 return (
                                                     <>
                                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
@@ -2166,7 +2168,7 @@ const CreateEventPage = () => {
                                                                 value={curM}
                                                                 onChange={e => handleChange(curH, Number(e.target.value))}
                                                             >
-                                                                {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(m => (
+                                                                {minuteOptions.map(m => (
                                                                     <option key={m} value={m}>{m} Minutes</option>
                                                                 ))}
                                                             </select>

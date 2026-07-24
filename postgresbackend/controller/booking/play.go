@@ -295,8 +295,11 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 	// 1. Fetch play area to verify prices
 	play, err := playservice.GetByID(req.PlayID, true)
-	if err != nil {
+	if err != nil || play == nil {
 		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
+	}
+	if play.Status != "approved" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking is not allowed for unapproved play listings"})
 	}
 
 	// 2. Verify subtotal (OrderAmount) against database prices

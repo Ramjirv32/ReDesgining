@@ -461,7 +461,6 @@ export default function PlayReviewPage() {
                     setStep('billing');
                     setBookingLoading(true);
                     if (typeof p.grandTotal === 'number') setLockedGrandTotal(p.grandTotal);
-                    window.history.replaceState(null, '', window.location.pathname);
                     setTimeout(() => {
                         completeBooking(p.orderID, p.orderID, 'cashfree', p.cart, p.email, p.sessionId,
                             p.orderAmount, p.bookingFee, p.appliedCoupon || '', p.offerId);

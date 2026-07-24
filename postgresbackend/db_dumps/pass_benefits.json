@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "ticpin_pass_id": "",
+    "benefit_type": "turf",
+    "total": 0,
+    "used": 0
+  },
+  {
+    "id": 2,
+    "ticpin_pass_id": "",
+    "benefit_type": "dining",
+    "total": 0,
+    "used": 0
+  },
+  {
+    "id": 3,
+    "ticpin_pass_id": "",
+    "benefit_type": "events",
+    "total": 1,
+    "used": 1
+  }
+]

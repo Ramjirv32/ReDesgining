@@ -40,6 +40,9 @@ func GetEventByID(c *fiber.Ctx) error {
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("event", id); ok {
 		if e, ok := cached.(*models.Event); ok {
+			if e.Status != "approved" {
+				return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
+			}
 			eventservice.UpdateDynamicPriceStartsFrom(e)
 			eventservice.UpdateLayoutAvailability(e)
 			return c.JSON(e)
@@ -47,7 +50,10 @@ func GetEventByID(c *fiber.Ctx) error {
 		return c.JSON(cached)
 	}
 	event, err := eventservice.GetByID(id, false)
-	if err != nil {
+	if err != nil || event == nil {
+		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
+	}
+	if event.Status != "approved" {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 	}
 	cm.SetEntity("event", id, event, cache.TTLMedium)
@@ -65,7 +71,12 @@ func GetEventAvailability(c *fiber.Ctx) error {
 		eventId = decoded
 	}
 
-	availability, err := bookingsvc.GetAvailability(eventId)
+	event, err := eventservice.GetByID(eventId, false)
+	if err != nil || event == nil || event.Status != "approved" {
+		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+
+	availability, err := bookingsvc.GetAvailability(event.ID)
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	}

@@ -10,8 +10,14 @@ node_modules
 db_dumps
 uploads
 scratch
+scripts/
 tests
 *.log
 *.pdf
+*.docx
 q.png
+qr.png
 ticpin-backend
+server_test
+d
+k

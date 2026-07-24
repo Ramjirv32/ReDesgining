@@ -50,32 +50,44 @@ function parsePlayList(payload: unknown): PlayVenue[] {
     return [];
 }
 
-export async function fetchPlayVenues(query = ''): Promise<PlayVenue[]> {
-    const suffix = query ? `?${query}` : '';
-    const response = await fetch(`${SERVER_BACKEND_API_BASE}/play${suffix}`, {
-        next: { revalidate: 10 }
-    });
+import { cache } from 'react';
 
-    if (!response.ok) {
-        throw new Error(`Play fetch failed with status ${response.status}`);
+export const fetchPlayVenues = cache(async (query = ''): Promise<PlayVenue[]> => {
+    try {
+        const suffix = query ? `?${query}` : '';
+        const response = await fetch(`${SERVER_BACKEND_API_BASE}/play${suffix}`, {
+            next: { revalidate: 10 },
+            signal: AbortSignal.timeout(10000)
+        });
+
+        if (!response.ok) {
+            return [];
+        }
+
+        return parsePlayList(await response.json());
+    } catch {
+        return [];
     }
-
-    return parsePlayList(await response.json());
-}
+});
 
 export async function fetchApprovedPlayVenues(query = ''): Promise<PlayVenue[]> {
     const venues = await fetchPlayVenues(query);
     return venues.filter((venue) => venue.status === 'approved');
 }
 
-export async function fetchPlayVenue(name: string): Promise<PlayVenue | null> {
-    const response = await fetch(`${SERVER_BACKEND_API_BASE}/play/${encodeURIComponent(name)}`, {
-        next: { revalidate: 10 }
-    });
+export const fetchPlayVenue = cache(async (name: string): Promise<PlayVenue | null> => {
+    try {
+        const response = await fetch(`${SERVER_BACKEND_API_BASE}/play/${encodeURIComponent(name)}`, {
+            next: { revalidate: 10 },
+            signal: AbortSignal.timeout(10000)
+        });
 
-    if (!response.ok) {
+        if (!response.ok) {
+            return null;
+        }
+
+        return await response.json() as PlayVenue;
+    } catch {
         return null;
     }
-
-    return await response.json() as PlayVenue;
-}
+});

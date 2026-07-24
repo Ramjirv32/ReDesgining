@@ -73,17 +73,18 @@ export default function EventsClient({ initialEvents, isMobileServer }: { initia
         }
     }, [categoryFromUrl, setActiveFilter]);
 
-    // Memoized artists extraction
+    // Memoized artists extraction - use first event's artist list in the order returned by backend
     const allArtists = useMemo(() => {
-        const artistsMap = new Map<string, { name: string; image: string }>();
-        events.forEach(ev => {
-            (ev.artists ?? []).forEach(a => {
-                if (a.name && !artistsMap.has(a.name)) {
-                    artistsMap.set(a.name, { name: a.name, image: a.image_url ?? '' });
-                }
-            });
-        });
-        return Array.from(artistsMap.values());
+        for (const ev of events) {
+            const list = ev.artists ?? [];
+            if (list.length > 0) {
+                return list
+                    .filter(a => !!a.name)
+                    .map(a => ({ name: a.name, image: a.image_url ?? '' }))
+                    .slice(0, 10);
+            }
+        }
+        return [];
     }, [events]);
 
     // Memoized category filters
@@ -98,9 +99,11 @@ export default function EventsClient({ initialEvents, isMobileServer }: { initia
         const selectedSort = (modalFilters.event_sort ?? [])[0] ?? '';
         const cityFilter = mounted && selectedLocation ? selectedLocation.split(',')[0].trim().toLowerCase() : '';
 
+        const approvedEvents = events.filter(e => !e.status || e.status.toLowerCase() === 'approved');
+
         let result = activeFilter === 'All'
-            ? events
-            : events.filter(e => e.category === activeFilter);
+            ? approvedEvents
+            : approvedEvents.filter(e => e.category === activeFilter);
 
         // Partition by selected city (selected city events first, then others)
         if (cityFilter) {

@@ -1,0 +1,642 @@
+[
+  {
+    "id": 2,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "New Ticketd Tiedr",
+    "price": 499.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-14T15:05:40.790064+00:00"
+  },
+  {
+    "id": 3,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "New Ticketd Tiedr",
+    "price": 499.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-14T15:19:10.591411+00:00"
+  },
+  {
+    "id": 1,
+    "event_id": "70a6e3e4-75be-4c9f-9974-a4e749b1d099",
+    "name": "first",
+    "price": 2.0,
+    "capacity": 333,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-14T15:21:28.665754+00:00"
+  },
+  {
+    "id": 4,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 5,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 6,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 7,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 8,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 9,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T09:44:31.486184+00:00"
+  },
+  {
+    "id": 10,
+    "event_id": "70a6e3e4-75be-4c9f-9974-a4e749b1d099",
+    "name": "first",
+    "price": 2.0,
+    "capacity": 333,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:23:52.232815+00:00"
+  },
+  {
+    "id": 17,
+    "event_id": "70a6e3e4-75be-4c9f-9974-a4e749b1d099",
+    "name": "first",
+    "price": 2.0,
+    "capacity": 333,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:24:55.005045+00:00"
+  },
+  {
+    "id": 11,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 12,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 13,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 14,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 15,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 16,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.067499+00:00"
+  },
+  {
+    "id": 87,
+    "event_id": "df4cb709-17b2-43ee-b23b-df81a7c67dae",
+    "name": "g",
+    "price": 1.0,
+    "capacity": 10,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 19,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 20,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 21,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 22,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 23,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 24,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-15T10:27:10.820407+00:00"
+  },
+  {
+    "id": 88,
+    "event_id": "8cf2ac51-673f-4657-871d-8d1b26c5059c",
+    "name": "General Admission",
+    "price": 500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:08:08.82148+00:00"
+  },
+  {
+    "id": 89,
+    "event_id": "8cf2ac51-673f-4657-871d-8d1b26c5059c",
+    "name": "VIP Access",
+    "price": 1500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:08:28.318207+00:00"
+  },
+  {
+    "id": 163,
+    "event_id": "335e7c49-bc6c-478d-b25a-58188ead8e10",
+    "name": "RAMJI GOLD",
+    "price": 1.0,
+    "capacity": 10,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 90,
+    "event_id": "eb908dff-76b6-4eaa-b8bf-144fa5c6b367",
+    "name": "General Admission",
+    "price": 500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:11:08.65265+00:00"
+  },
+  {
+    "id": 164,
+    "event_id": "335e7c49-bc6c-478d-b25a-58188ead8e10",
+    "name": "RAMJI SILVER",
+    "price": 1.0,
+    "capacity": 10,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 91,
+    "event_id": "eb908dff-76b6-4eaa-b8bf-144fa5c6b367",
+    "name": "VIP Access",
+    "price": 1500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:11:30.479564+00:00"
+  },
+  {
+    "id": 92,
+    "event_id": "cf5eba99-6ebb-4a67-995d-7aabd82548a9",
+    "name": "General Admission",
+    "price": 500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:12:08.418915+00:00"
+  },
+  {
+    "id": 93,
+    "event_id": "cf5eba99-6ebb-4a67-995d-7aabd82548a9",
+    "name": "VIP Access",
+    "price": 1500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:12:35.118631+00:00"
+  },
+  {
+    "id": 94,
+    "event_id": "477551aa-2983-4ceb-a2e1-89812159c6e3",
+    "name": "General Admission",
+    "price": 500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:13:21.281259+00:00"
+  },
+  {
+    "id": 95,
+    "event_id": "477551aa-2983-4ceb-a2e1-89812159c6e3",
+    "name": "VIP Access",
+    "price": 1500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T10:13:48.474285+00:00"
+  },
+  {
+    "id": 96,
+    "event_id": "32649b0a-2c24-4ed8-ac64-da69c6605a4c",
+    "name": "General Admission",
+    "price": 500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T11:01:46.293596+00:00"
+  },
+  {
+    "id": 97,
+    "event_id": "32649b0a-2c24-4ed8-ac64-da69c6605a4c",
+    "name": "VIP Access",
+    "price": 1500.0,
+    "capacity": 0,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-19T11:02:09.750321+00:00"
+  },
+  {
+    "id": 172,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "MIP",
+    "price": 2999.0,
+    "capacity": 500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 173,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "VIP LEFT",
+    "price": 1500.0,
+    "capacity": 750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 174,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "VIP RIGHT",
+    "price": 1500.0,
+    "capacity": 750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 175,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "PLATINUM LEFT",
+    "price": 699.0,
+    "capacity": 1750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 176,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "PLATINUM RIGHT",
+    "price": 699.0,
+    "capacity": 1750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 177,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "GOLD LEFT",
+    "price": 499.0,
+    "capacity": 2500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 178,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "GOLD RIGHT",
+    "price": 499.0,
+    "capacity": 2500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T04:24:25.858669+00:00"
+  },
+  {
+    "id": 179,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "MIP",
+    "price": 2999.0,
+    "capacity": 500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 180,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "VIP LEFT",
+    "price": 999.0,
+    "capacity": 750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 181,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "VIP RIGHT",
+    "price": 999.0,
+    "capacity": 750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 182,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "PLATINUM LEFT",
+    "price": 699.0,
+    "capacity": 1750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 183,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "PLATINUM RIGHT",
+    "price": 699.0,
+    "capacity": 1750,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 165,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "MIP",
+    "price": 2999.0,
+    "capacity": 500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 166,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "VIP - LEFT",
+    "price": 999.0,
+    "capacity": 1500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 167,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "VIP - RIGHT",
+    "price": 999.0,
+    "capacity": 1500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 168,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "PLATINUM - LEFT",
+    "price": 699.0,
+    "capacity": 3500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 169,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "PLATINUM - RIGHT",
+    "price": 699.0,
+    "capacity": 3500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 170,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "GOLD - LEFT",
+    "price": 499.0,
+    "capacity": 5000,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 171,
+    "event_id": "a870eb01-8ab9-4a5d-abfa-3ce2a55e2ddb",
+    "name": "GOLD - RIGHT",
+    "price": 499.0,
+    "capacity": 5000,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-24T17:14:29.696228+00:00"
+  },
+  {
+    "id": 25,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 26,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "gold",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 27,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 28,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "silver",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 29,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 30,
+    "event_id": "6d216184-4bc5-4831-89bd-bc08bf9effbb",
+    "name": "platinum",
+    "price": 2000.0,
+    "capacity": 100,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:15.359678+00:00"
+  },
+  {
+    "id": 18,
+    "event_id": "70a6e3e4-75be-4c9f-9974-a4e749b1d099",
+    "name": "first",
+    "price": 2.0,
+    "capacity": 333,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": "2026-07-22T17:13:24.317345+00:00"
+  },
+  {
+    "id": 184,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "GOLD LEFT",
+    "price": 499.0,
+    "capacity": 2500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  },
+  {
+    "id": 185,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "GOLD RIGHT",
+    "price": 499.0,
+    "capacity": 2500,
+    "image_url": "",
+    "has_image": false,
+    "deleted_at": null
+  }
+]

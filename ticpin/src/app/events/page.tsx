@@ -1,3 +1,6 @@
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 import { Metadata } from 'next';
 import { headers } from 'next/headers';
 import EventsClient from './EventsClient';

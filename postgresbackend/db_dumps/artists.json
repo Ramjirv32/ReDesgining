@@ -1,0 +1,86 @@
+[
+  {
+    "id": 71,
+    "event_id": "335e7c49-bc6c-478d-b25a-58188ead8e10",
+    "name": "Ramji",
+    "image_url": "",
+    "description": "NIL"
+  },
+  {
+    "id": 9,
+    "event_id": "df4cb709-17b2-43ee-b23b-df81a7c67dae",
+    "name": "f",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784449029/ticpin/media/koytjuagh7kjzejxe9fl.jpg",
+    "description": "f"
+  },
+  {
+    "id": 92,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Maanasi",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821354/ticpin/media/k55burw1wew557nk2z4v.jpg",
+    "description": "Maanasi G Kannan is a highly popular Indian classical and playback vocalist who rose to widespread fame as a finalist on Star Vijay's hit Tamil reality show, Super Singer Season 8. Known for her strong Carnatic music foundation and engaging stage presence, she has built a massive digital following and established herself as a prominent young performer."
+  },
+  {
+    "id": 93,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Sridhar Sena",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821347/ticpin/media/j6krpoynmozh3vbs9k0r.jpg",
+    "description": "Sridhar Sena is an acclaimed Indian playback singer and live performer best known as the title winner of the popular Tamil television reality show, Super Singer Season 8, which aired on Star Vijay. Originally from Coimbatore, Tamil Nadu, he captured the hearts of audiences and the judging panel with his emotive, soulful voice, strong stage presence, and versatility across musical genres."
+  },
+  {
+    "id": 94,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Vrusha Balu",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821341/ticpin/media/xe3p9igqvs7avutbczxk.jpg",
+    "description": "Vrusha Balu is a highly popular Indian playback singer and live performer who shot to fame as a contestant on Star Vijay\u2019s hit Tamil singing reality show, Super Singer Season 8. Known for her exceptionally powerful vocal range and versatility, she seamlessly blends classical depth with contemporary music styles."
+  },
+  {
+    "id": 95,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Diwakar",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821332/ticpin/media/qikjbryoo1r9kq1qyrl4.jpg",
+    "description": "Dhivagaran Santhosh, popularly known as Super Singer Diwakar, is a prominent Indian playback singer and live performer who shot to fame after winning Airtel Super Singer Season 4"
+  },
+  {
+    "id": 96,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "KJ Iyenar",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821325/ticpin/media/njhi2gvr0b9zej2gfuu9.jpg",
+    "description": "KJ Iyenar is a highly popular playback singer, songwriter, and rapper who rose to fame as a contestant on Super Singer Season 8 on Vijay Television. Hailing from Dharavi, Mumbai, with strong roots in Chennai, he became a fan favorite for his unique ability to blend classical Tamil melodies with high-energy rap."
+  },
+  {
+    "id": 97,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Meenakshi ML",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784716100/ticpin/media/famv5ftpqmzuwsmtjsci.jpg",
+    "description": "Meenakshi M.L is an Indian playback singer who gained widespread popularity as a standout contestant and finalist on Star Vijay's premier singing reality show, Super Singer Season 11. Hailing from Kerala, she won over millions of viewers with her classical training, flawless breath control, and deep emotional expression."
+  },
+  {
+    "id": 98,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Akshaya Shivkumar",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821306/ticpin/media/tg9mti4puia3vapwg1rz.jpg",
+    "description": "Akshaya Shivkumar is an Indian playback singer and voice-over artist from Chennai, best known as the first finalist of the reality singing show Sa Re Ga Ma Pa Seniors Season 3 on Zee Tamil."
+  },
+  {
+    "id": 99,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Shwetha Sristi",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821298/ticpin/media/kdpmrsoxskbbcfm16c4o.jpg",
+    "description": "Shwetha Sristi is an Indian playback singer and independent artist from Chennai, widely recognized as the 1st Runner-Up of Sa Re Ga Ma Pa Seniors Season 4 on Zee Tamil."
+  },
+  {
+    "id": 100,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Dharshana",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821290/ticpin/media/bccbl3xihlocfxxzfncb.jpg",
+    "description": "Dharshana is a highly talented Indian playback singer who gained widespread popularity as a standout contestant and finalist on Star Vijay's premier singing reality show, Super Singer Season 11. Celebrated by fans as the show's \"Buzzer Queen\", she won over audiences with her unique vocal texture, commanding stage presence, and incredible genre versatility."
+  },
+  {
+    "id": 101,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "name": "Saran Sandy",
+    "image_url": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784821281/ticpin/media/p7oisvvoc1d46scysesg.jpg",
+    "description": "Saran Sandy is an Indian reality television singer who rose to prominence as the 5th finalist on Zee Tamil's hit musical show, Sa Re Ga Ma Pa Seniors Season 4, which concluded its run in October 2024. Hailing from Marakkanam, a coastal town in Tamil Nadu, he captivated millions of viewers with his emotionally raw singing style and strong vocal control."
+  }
+]

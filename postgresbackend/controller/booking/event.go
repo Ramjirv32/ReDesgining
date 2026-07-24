@@ -63,8 +63,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
 	}
 
-	fmt.Printf("DEBUG: CreateEventBooking - EventID: %s, OrderAmount: %.2f, PaymentGateway: %s\n",
-		req.EventID, req.OrderAmount, req.PaymentGateway)
+
 
 	// Check for existing booking (by payment_id or order_id)
 	var existing models.Booking
@@ -226,6 +225,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	var event models.Event
 	if err := config.DB.Preload("TicketCategories").Where("id = ?", req.EventID).First(&event).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+	if event.Status != "approved" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking is not allowed for unapproved events"})
 	}
 
 	// Reconstruct ticket categories from layout if layout-based

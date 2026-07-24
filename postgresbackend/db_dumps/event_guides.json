@@ -1,0 +1,54 @@
+[
+  {
+    "id": 14,
+    "event_id": "df4cb709-17b2-43ee-b23b-df81a7c67dae",
+    "languages": [
+      "English",
+      "Hindi"
+    ],
+    "min_age": 10,
+    "ticket_required_above_age": 10,
+    "venue_type": "Outdoor",
+    "audience_type": "Standing",
+    "is_kid_friendly": false,
+    "is_pet_friendly": false,
+    "facilities": [],
+    "gates_open_before": true,
+    "gates_open_before_value": 20,
+    "gates_open_before_unit": "Minutes"
+  },
+  {
+    "id": 17,
+    "event_id": "335e7c49-bc6c-478d-b25a-58188ead8e10",
+    "languages": [
+      "Kannada"
+    ],
+    "min_age": 0,
+    "ticket_required_above_age": 0,
+    "venue_type": "Outdoor",
+    "audience_type": "Seated + Standing",
+    "is_kid_friendly": false,
+    "is_pet_friendly": false,
+    "facilities": [],
+    "gates_open_before": false,
+    "gates_open_before_value": 150,
+    "gates_open_before_unit": "Minutes"
+  },
+  {
+    "id": 18,
+    "event_id": "06224d1b-a7e9-4399-b005-956b4b47d9ab",
+    "languages": [
+      "Tamil"
+    ],
+    "min_age": 0,
+    "ticket_required_above_age": 0,
+    "venue_type": "Outdoor",
+    "audience_type": "Seated",
+    "is_kid_friendly": true,
+    "is_pet_friendly": false,
+    "facilities": [],
+    "gates_open_before": true,
+    "gates_open_before_value": 150,
+    "gates_open_before_unit": "Minutes"
+  }
+]

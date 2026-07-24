@@ -407,9 +407,11 @@ func InitApp() *fiber.App {
 	mobileroutes.RegisterMobileRoutes(app)
 
 	newadminroutes.NewAdminRoutes(app)
-	dbindex.RunIndexes()
-	if err := migrations.AddMissingIndexes(config.DB); err != nil {
-		stdlog.Printf("[WARN] Failed to apply composite indexes: %v", err)
+	if os.Getenv("RUN_INDEXES") == "true" {
+		dbindex.RunIndexes()
+		if err := migrations.AddMissingIndexes(config.DB); err != nil {
+			stdlog.Printf("[WARN] Failed to apply composite indexes: %v", err)
+		}
 	}
 	adminroutes.AdminRoutes(app)
 	bookingroutes.BookingRoutes(app)

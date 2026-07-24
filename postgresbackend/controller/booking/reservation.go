@@ -106,6 +106,10 @@ func CreateReservation(c *fiber.Ctx) error {
 			return errors.New("event not found")
 		}
 
+		if event.Status != "approved" {
+			return errors.New("cannot create reservation for unapproved or pending event")
+		}
+
 		// Validate if event is canceled
 		if event.IsCanceled {
 			return errors.New("booking is disabled because this event has been canceled by the organizer")

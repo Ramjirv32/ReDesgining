@@ -163,6 +163,9 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	if err := config.DB.Where("id = ?", req.DiningID).First(&dining).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "dining venue not found"})
 	}
+	if dining.Status != "approved" {
+		return c.Status(400).JSON(fiber.Map{"error": "booking is not allowed for unapproved dining venues"})
+	}
 
 	// 2. Verify subtotal (OrderAmount)
 	expectedSubtotal := dining.PriceStartsFrom * float64(req.Guests)

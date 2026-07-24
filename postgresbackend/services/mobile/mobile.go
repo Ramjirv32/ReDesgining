@@ -16,7 +16,7 @@ import (
 // GetEventChooseTickets returns details, availability, and offers for a specific event
 func GetEventChooseTickets(id string) (*models.Event, map[string]int, []models.EventOffer, error) {
 	event, err := eventservice.GetByID(id, false)
-	if err != nil {
+	if err != nil || event == nil || event.Status != "approved" {
 		return nil, nil, nil, errors.New("event not found")
 	}
 	booked, _ := bookingservice.GetAvailability(event.ID)
@@ -47,7 +47,7 @@ func GetHomeData() (interface{}, interface{}, interface{}, error) {
 // GetEventDetails returns a specific event and its active offers
 func GetEventDetails(id string) (*models.Event, []models.EventOffer, error) {
 	event, err := eventservice.GetByID(id, false)
-	if err != nil {
+	if err != nil || event == nil || event.Status != "approved" {
 		return nil, nil, errors.New("event not found")
 	}
 	offers, _ := offerservice.GetForEntity("event", event.ID)
@@ -57,7 +57,7 @@ func GetEventDetails(id string) (*models.Event, []models.EventOffer, error) {
 // GetDiningDetails returns a specific dining venue and its active offers
 func GetDiningDetails(id string) (interface{}, []models.EventOffer, error) {
 	dining, err := diningservice.GetByID(id, false)
-	if err != nil {
+	if err != nil || dining == nil || dining.Status != "approved" {
 		return nil, nil, errors.New("dining not found")
 	}
 	offers, _ := offerservice.GetForEntity("dining", dining.ID)
@@ -67,7 +67,7 @@ func GetDiningDetails(id string) (interface{}, []models.EventOffer, error) {
 // GetPlayDetails returns a specific play and its active offers
 func GetPlayDetails(id string) (interface{}, []models.EventOffer, error) {
 	play, err := playservice.GetByID(id, false)
-	if err != nil {
+	if err != nil || play == nil || play.Status != "approved" {
 		return nil, nil, errors.New("play not found")
 	}
 	offers, _ := offerservice.GetForEntity("play", play.ID)

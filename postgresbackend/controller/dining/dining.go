@@ -3,6 +3,7 @@ package dining
 import (
 	"net/url"
 	"ticpin-backend/cache"
+	"ticpin-backend/models"
 	diningservice "ticpin-backend/services/dining"
 
 	"github.com/gofiber/fiber/v2"
@@ -32,12 +33,20 @@ func GetDiningByID(c *fiber.Ctx) error {
 	}
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("dining", id); ok {
+		if d, ok := cached.(*models.Dining); ok {
+			if d.Status != "approved" {
+				return c.Status(404).JSON(fiber.Map{"error": "dining not found"})
+			}
+		}
 		return c.JSON(cached)
 	}
 
 	bypass := c.Query("bypassCache") == "true"
 	d, err := diningservice.GetByID(id, bypass)
-	if err != nil {
+	if err != nil || d == nil {
+		return c.Status(404).JSON(fiber.Map{"error": "dining not found"})
+	}
+	if d.Status != "approved" {
 		return c.Status(404).JSON(fiber.Map{"error": "dining not found"})
 	}
 	cm.SetEntity("dining", id, d, cache.TTLMedium)

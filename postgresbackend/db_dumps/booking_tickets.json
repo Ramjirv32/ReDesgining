@@ -1,0 +1,114 @@
+[
+  {
+    "id": "a8dbefb5-282e-4307-a606-a20fb0c322f7",
+    "booking_id": "e62b9f7b-50fe-41ff-87b6-4fb904ca2e1d",
+    "category": "first",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "1ff97f7e-a52f-405c-903a-3adabc930661",
+    "booking_id": "51b609df-851e-43ff-b0cc-431789bdb8cc",
+    "category": "first",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "745a9ffa-6195-4992-bb62-977a6ad49f73",
+    "booking_id": "58097fb2-8d41-4600-8b21-bb46a6a17810",
+    "category": "first",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "6b68e28e-4bc6-482b-82dd-f07a98db3b92",
+    "booking_id": "85278408-648e-4d98-be7d-2d194f077830",
+    "category": "GOLD - RIGHT",
+    "price": 499.0,
+    "quantity": 1
+  },
+  {
+    "id": "78e96571-c719-4b7c-98bb-14086c8cf17c",
+    "booking_id": "bdbe0c4d-eb30-427e-a646-43d3634452b9",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "b4ebdd82-5c1e-4835-8c01-d8d34b01fd8e",
+    "booking_id": "84693b25-95e8-4260-9d61-e10515f3a650",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "4e724019-f435-4e50-9b66-e379dba91515",
+    "booking_id": "909605b3-ec3b-4820-b4d3-4bb2352376f4",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "c0721419-2dfa-48e4-ad99-ec5bf0aa3734",
+    "booking_id": "41c79923-9735-47cc-8516-197ffbd42351",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "ec1be956-0df4-405a-89b7-83091805a188",
+    "booking_id": "3a1d0b52-8ad0-40c5-9e32-cf244cff460d",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "63434749-5a36-4b60-9f7a-3edd455d5314",
+    "booking_id": "37d1ac91-1def-45e9-868d-ae540a1791c1",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "4a3639fb-4ce6-4489-a3ac-0c09e96c15d7",
+    "booking_id": "ec93aef0-7c5c-4aa9-a6cd-c14e98e2c6b7",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "194050bd-3e07-4ca6-b391-ba9998336237",
+    "booking_id": "6099a670-773e-4059-af2b-9e1e50ee08df",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "89bbc417-5764-44aa-9aa9-ceb17c9d78dc",
+    "booking_id": "83a03e0f-9f3a-49d6-945f-62b531425dc7",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "f215aaf8-ea96-48eb-8fac-7fdcdbdec538",
+    "booking_id": "b79ce656-7ca8-40e3-ad3c-ca75a6d6d47c",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "bb763589-48f1-4246-acb0-0932c7930b22",
+    "booking_id": "cbb4e6e6-6ea7-44ce-9129-afd9aaed4697",
+    "category": "GOLD - RIGHT",
+    "price": 2.0,
+    "quantity": 1
+  },
+  {
+    "id": "a9c7baeb-7205-45ed-9e5a-a59443855c26",
+    "booking_id": "c260630f-abbf-4783-9939-ff4790426b2f",
+    "category": "RAMJI SILVER",
+    "price": 1.0,
+    "quantity": 1
+  }
+]

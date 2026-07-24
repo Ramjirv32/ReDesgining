@@ -30,9 +30,9 @@ type AppConfig struct {
 var Cfg *AppConfig
 
 func InitConfig() {
-	port := getEnv("WEBSITES_PORT", "")
+	port := getEnv("PORT", "9000")
 	if port == "" {
-		port = getEnv("PORT", "9000")
+		port = "9000"
 	}
 
 	Cfg = &AppConfig{

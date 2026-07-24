@@ -1,1 +1,32 @@
-null
+[
+  {
+    "id": "db9f9c16-d2bd-4662-9164-b40e0a9916c5",
+    "title": "m",
+    "description": "m",
+    "image": "https://res.cloudinary.com/dk4oxsddy/image/upload/v1784825393/ticpin/offers/evynxhln0v2d6hcjwt5b.png",
+    "discount_type": "percent",
+    "discount_value": 15.0,
+    "applies_to": "event",
+    "entity_ids": null,
+    "valid_until": "2026-07-24T00:00:00+00:00",
+    "is_active": true,
+    "created_at": "2026-07-23T16:49:53.858949+00:00",
+    "updated_at": "2026-07-23T16:49:53.858949+00:00",
+    "deleted_at": "2026-07-23T16:51:00.716873+00:00"
+  },
+  {
+    "id": "cef2e12b-bce6-4bb1-b676-451511493c6d",
+    "title": "km",
+    "description": "m",
+    "image": "",
+    "discount_type": "flat",
+    "discount_value": 1.0,
+    "applies_to": "event",
+    "entity_ids": null,
+    "valid_until": "2026-07-24T00:00:00+00:00",
+    "is_active": true,
+    "created_at": "2026-07-23T16:51:29.179459+00:00",
+    "updated_at": "2026-07-23T16:51:29.179459+00:00",
+    "deleted_at": null
+  }
+]

@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { SERVER_BACKEND_API_BASE } from '@/lib/server-backend';
 
 export interface EventArtist {
@@ -35,20 +36,27 @@ function parseEventList(payload: unknown): EventListItem[] {
     return [];
 }
 
-export async function fetchEvents(query = ''): Promise<EventListItem[]> {
-    const suffix = query ? `?${query}` : '';
-    const response = await fetch(`${SERVER_BACKEND_API_BASE}/events${suffix}`, {
-        next: { revalidate: 10 }
-    });
+export const fetchEvents = cache(async (query = ''): Promise<EventListItem[]> => {
+    try {
+        const suffix = query ? `?${query}` : '';
+        const response = await fetch(`${SERVER_BACKEND_API_BASE}/events${suffix}`, {
+            next: { revalidate: 10 },
+            signal: AbortSignal.timeout(10000)
+        });
 
-    if (!response.ok) {
-        throw new Error(`Events fetch failed with status ${response.status}`);
+        if (!response.ok) {
+            return [];
+        }
+
+        const list = parseEventList(await response.json());
+        return list.filter((event) => !event.status || event.status.toLowerCase() === 'approved');
+    } catch (err) {
+        console.error("Failed to fetch events from backend:", err);
+        return [];
     }
-
-    return parseEventList(await response.json());
-}
+});
 
 export async function fetchApprovedEventsByCategory(category: string): Promise<EventListItem[]> {
     const events = await fetchEvents(`category=${encodeURIComponent(category)}`);
-    return events.filter((event) => event.status === 'approved');
+    return events.filter((event) => !event.status || event.status.toLowerCase() === 'approved');
 }

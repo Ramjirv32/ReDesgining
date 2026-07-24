@@ -1,39 +1,8 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Anek_Latin, Anek_Tamil, Inter, Geist } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
-
-// Rewrite relative /backend api calls to point directly to Cloudflare backend container
-if (typeof window === "undefined" && typeof globalThis !== "undefined") {
-  const originalFetch = globalThis.fetch;
-  if (originalFetch) {
-    globalThis.fetch = function (input, init) {
-      const targetBackend = "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io";
-      const shouldProxyBackend =
-        (typeof input === "string" && input.startsWith("/backend/")) ||
-        (input instanceof URL && input.pathname.startsWith("/backend/"));
-
-      if (shouldProxyBackend) {
-        if (typeof input === "string") {
-          input = input.replace("/backend", targetBackend);
-        } else if (input instanceof URL) {
-          const newUrl = new URL(input.toString());
-          newUrl.protocol = "https:";
-          newUrl.host = "ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io";
-          newUrl.pathname = newUrl.pathname.replace("/backend", "");
-          input = newUrl;
-        }
-
-        init = init || {};
-        init.headers = new Headers(init.headers);
-        init.headers.set("X-Ticpin-Internal", "ticpin-ssr-secret");
-      }
-
-      return originalFetch(input, init);
-    };
-  }
-}
-
 
 import NavbarWrapper from "@/components/layout/NavbarWrapper";
 import Providers from "@/components/providers/Providers";
@@ -107,6 +76,31 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning className={cn("font-sans overflow-x-hidden w-full", geist.variable)}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '2879369472419177');
+fbq('track', 'PageView');`,
+          }}
+        />
+        <noscript>
+          <img
+            height="1"
+            width="1"
+            style={{ display: 'none' }}
+            src="https://www.facebook.com/tr?id=2879369472419177&ev=PageView&noscript=1"
+            alt=""
+          />
+        </noscript>
+      </head>
       <body className={`${anekLatin.variable} ${inter.variable} ${anekTamil.variable} ${anekTamilCondensed.variable} font-sans antialiased text-black overflow-x-hidden w-full`}>
         <ToastProvider>
           <Providers>

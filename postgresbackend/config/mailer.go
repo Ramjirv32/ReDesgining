@@ -307,15 +307,19 @@ func SendUnifiedOTP(toEmail, otp string, category string) error {
 
 	subject := "[Ticpin] Your OTP Verification Code: " + otp
 
-	if Cfg != nil && Cfg.Env != "production" {
-		fmt.Printf("\n🔑 [DEV] GENERATED OTP FOR %s: %s (Bypass code: 999999)\n\n", toEmail, otp)
-		go func() {
-			_ = sendOTP(from, pass, toEmail, subject, body)
-		}()
-		return nil
-	}
+	fmt.Printf("\n🔑 [OTP LOG] GENERATED OTP FOR %s (%s): %s\n\n", toEmail, category, otp)
 
-	return sendOTP(from, pass, toEmail, subject, body)
+	// Dispatch email sending in background so HTTP response returns instantly (~20ms)
+	// and never blocks user UI for 45s on SMTP network timeouts
+	go func() {
+		if err := sendOTP(from, pass, toEmail, subject, body); err != nil {
+			fmt.Printf("❌ Background OTP email send failed for %s: %v\n", toEmail, err)
+		} else {
+			fmt.Printf("✅ Background OTP email successfully sent to %s\n", toEmail)
+		}
+	}()
+
+	return nil
 }
 
 func SendPlayOTP(toEmail, otp string) error {
