@@ -1,0 +1,511 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { manualBookingApi, ManualBooking, ManualEvent } from './lib/api';
+
+const BOOKING_FEE = 0;
+const TOKEN_KEY = 'manual_booking_token';
+const EVENT_KEY = 'manual_booking_event';
+const EMAIL_KEY = 'manual_booking_email';
+
+function formatMoney(n: number) {
+  return `₹${n.toFixed(2)}`;
+}
+
+export default function ManualBookingPage() {
+  const [events, setEvents] = useState<ManualEvent[]>([]);
+  const [eventSearch, setEventSearch] = useState('');
+  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [event, setEvent] = useState<ManualEvent | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+
+  const [creating, setCreating] = useState(false);
+  const [bookingResult, setBookingResult] = useState<{ manual_booking_id: string; booking_id: string; grand_total: number; payment_link_url: string } | null>(null);
+
+  const [bookings, setBookings] = useState<ManualBooking[]>([]);
+  const [view, setView] = useState<'events' | 'login' | 'dashboard' | 'tickets' | 'customer' | 'review' | 'pay' | 'history'>('events');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoadingEvents(true);
+    setError(null);
+    manualBookingApi
+      .listEvents('')
+      .then((r) => setEvents(r.data ?? []))
+      .catch((e: any) => setError(e.message))
+      .finally(() => setLoadingEvents(false));
+  }, []);
+
+  useEffect(() => {
+    try {
+      const savedToken = window.localStorage.getItem(TOKEN_KEY);
+      const savedEvent = window.localStorage.getItem(EVENT_KEY);
+      const savedEmail = window.localStorage.getItem(EMAIL_KEY);
+      if (savedToken && savedEvent) {
+        const ev = JSON.parse(savedEvent) as ManualEvent;
+        setToken(savedToken);
+        setEvent(ev);
+        setEmail(savedEmail || '');
+        setView('dashboard');
+      }
+    } catch {
+      // ignore corrupt storage
+    }
+  }, []);
+
+  const persistSession = (nextToken: string, nextEvent: ManualEvent, nextEmail: string) => {
+    window.localStorage.setItem(TOKEN_KEY, nextToken);
+    window.localStorage.setItem(EVENT_KEY, JSON.stringify(nextEvent));
+    window.localStorage.setItem(EMAIL_KEY, nextEmail);
+  };
+
+  const clearSession = () => {
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(EVENT_KEY);
+    window.localStorage.removeItem(EMAIL_KEY);
+  };
+
+  const filteredEvents = useMemo(
+    () => events.filter((e) => e.name.toLowerCase().includes(eventSearch.toLowerCase()) || e.city.toLowerCase().includes(eventSearch.toLowerCase())),
+    [events, eventSearch]
+  );
+
+  const selectEvent = (ev: ManualEvent) => {
+    setEvent(ev);
+    setQuantities({});
+    setView('login');
+    setError(null);
+    window.localStorage.setItem(EVENT_KEY, JSON.stringify(ev));
+  };
+
+  const sendOTP = async () => {
+    if (!event || !email) return;
+    setSending(true);
+    setError(null);
+    try {
+      await manualBookingApi.sendOTP(email, event.id);
+      setOtpSent(true);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const verifyOTP = async () => {
+    if (!event || !email || !otp) return;
+    setVerifying(true);
+    setError(null);
+    try {
+      const res = await manualBookingApi.verifyOTP(email, event.id, otp);
+      setToken(res.token);
+      persistSession(res.token, event, email);
+      setOtp('');
+      setOtpSent(false);
+      setView('dashboard');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const selectedTickets = useMemo(() => {
+    if (!event) return [];
+    return event.ticket_categories
+      .map((cat) => ({ ...cat, quantity: quantities[cat.name] || 0 }))
+      .filter((t) => t.quantity > 0);
+  }, [event, quantities]);
+
+  const subtotal = useMemo(() => selectedTickets.reduce((sum, t) => sum + t.price * t.quantity, 0), [selectedTickets]);
+  const grandTotal = subtotal + BOOKING_FEE;
+
+  const createBooking = async () => {
+    if (!token || !event || selectedTickets.length === 0 || !customerName || !customerPhone) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const res = await manualBookingApi.createBooking(token, event.id, {
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        tickets: selectedTickets.map((t) => ({ category: t.name, quantity: t.quantity, price: t.price })),
+        order_amount: subtotal,
+        booking_fee: BOOKING_FEE,
+      });
+      setBookingResult(res);
+      setView('pay');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const loadHistory = async () => {
+    if (!token) return;
+    setError(null);
+    try {
+      const res = await manualBookingApi.listMyBookings(token);
+      setBookings(res.data ?? []);
+      setView('history');
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const reset = () => {
+    setView('events');
+    setEvent(null);
+    setToken(null);
+    setEmail('');
+    setOtp('');
+    setOtpSent(false);
+    setQuantities({});
+    setCustomerName('');
+    setCustomerPhone('');
+    setBookingResult(null);
+    setError(null);
+    clearSession();
+  };
+
+  useEffect(() => {
+    if (view !== 'pay' || !bookingResult || !token) return;
+    const id = bookingResult.manual_booking_id;
+    const interval = setInterval(() => {
+      manualBookingApi
+        .checkPayment(token, id)
+        .then((r) => {
+          if (r.status === 'booked' || r.payment_id) {
+            clearInterval(interval);
+          }
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [view, bookingResult, token]);
+
+  const qrUrl = bookingResult?.payment_link_url
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(bookingResult.payment_link_url)}`
+    : null;
+
+  const PrimaryButton = ({ onClick, disabled, children, className = '' }: { onClick?: () => void; disabled?: boolean; children: React.ReactNode; className?: string }) => (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`w-full h-12 bg-[#5331EA] hover:bg-[#4323CB] text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+    >
+      {children}
+    </button>
+  );
+
+  const SecondaryButton = ({ onClick, disabled, children, className = '' }: { onClick?: () => void; disabled?: boolean; children: React.ReactNode; className?: string }) => (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`w-full h-12 bg-white text-[#5331EA] border border-[#5331EA] font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+    >
+      {children}
+    </button>
+  );
+
+  const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
+    <div className={`bg-white/90 backdrop-blur-md rounded-3xl border border-white/20 p-5 shadow-lg ${className}`}>
+      {children}
+    </div>
+  );
+
+  return (
+    <main className="fixed inset-0 bg-[#0E0B1F] flex items-center justify-center p-0 md:p-4 overflow-hidden font-[family-name:var(--font-anek-latin)]">
+      <div className="w-full h-full md:w-[420px] md:max-h-[900px] md:rounded-[40px] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8)] border-0 md:border-8 border-[#201D30] overflow-hidden flex flex-col relative bg-[#0E0B1F]">
+
+        {/* Header */}
+        <header className="h-16 w-full bg-[#201D30] flex items-center justify-between px-6 shrink-0 z-40">
+          <div className="text-white font-black text-xl tracking-tight">TICPIN</div>
+          {token && (
+            <button onClick={reset} className="text-xs font-bold text-[#9F9BAE] hover:text-white uppercase tracking-wider">
+              Logout
+            </button>
+          )}
+        </header>
+
+        {/* Content */}
+        <section className="flex-1 p-5 overflow-y-auto no-scrollbar">
+          {error && (
+            <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs font-bold text-red-600 text-center">
+              {error}
+            </div>
+          )}
+
+          {view === 'events' && (
+            <div className="space-y-5">
+              <Card className="space-y-5">
+                <div className="text-center space-y-1">
+                  <h2 className="text-xl font-extrabold text-black">Manual Booking</h2>
+                  <p className="text-[11px] font-medium text-gray-500">Select an event to continue</p>
+                </div>
+                <div className="relative">
+                  <input
+                    value={eventSearch}
+                    onChange={(e) => setEventSearch(e.target.value)}
+                    placeholder="Search events..."
+                    className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                  />
+                </div>
+              </Card>
+
+              {loadingEvents ? (
+                <div className="py-12 text-center text-sm font-bold text-[#9F9BAE]">Loading events...</div>
+              ) : filteredEvents.length === 0 ? (
+                <div className="py-12 text-center text-sm font-bold text-[#9F9BAE]">No events found.</div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredEvents.map((ev) => (
+                    <button
+                      key={ev.id}
+                      onClick={() => selectEvent(ev)}
+                      className="w-full rounded-2xl border border-white/10 bg-[#1A172B] p-4 text-left shadow-sm active:scale-[0.99] transition-all"
+                    >
+                      <div className="font-extrabold text-white text-sm">{ev.name}</div>
+                      <div className="mt-1 text-xs font-semibold text-[#9F9BAE]">
+                        {ev.date} &middot; {ev.city} &middot; {ev.venue_name}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {view === 'login' && event && (
+            <Card className="space-y-6 mt-2">
+              <div className="text-center space-y-1">
+                <h2 className="text-xl font-extrabold text-black">Gate Portal Access</h2>
+                <p className="text-[11px] font-medium text-gray-500">Event: <span className="text-[#5331EA] font-bold">{event.name}</span></p>
+              </div>
+              {!otpSent ? (
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">Admin Email</label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@ticpin.com"
+                    className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                  />
+                  <PrimaryButton onClick={sendOTP} disabled={sending || !email}>
+                    {sending ? 'Sending...' : 'Send OTP'}
+                  </PrimaryButton>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center px-1">
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block">Enter OTP Code</label>
+                      <button onClick={() => setOtpSent(false)} className="text-xs text-[#5331EA] font-bold">Change Email</button>
+                    </div>
+                    <input
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      placeholder="6-digit OTP"
+                      maxLength={6}
+                      className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-center font-extrabold tracking-widest text-lg outline-none transition-all text-black"
+                    />
+                  </div>
+                  <PrimaryButton onClick={verifyOTP} disabled={verifying || otp.length < 4}>
+                    {verifying ? 'Verifying...' : 'Verify OTP'}
+                  </PrimaryButton>
+                  <button onClick={sendOTP} disabled={sending} className="w-full text-center text-xs text-[#5331EA] font-bold">
+                    Resend OTP
+                  </button>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {view === 'dashboard' && event && (
+            <div className="space-y-6 mt-4">
+              <Card className="text-center space-y-2">
+                <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">Currently managing</div>
+                <h2 className="text-lg font-extrabold text-black leading-tight">{event.name}</h2>
+                <div className="text-[11px] font-medium text-gray-500">{email}</div>
+              </Card>
+              <div className="space-y-3">
+                <PrimaryButton onClick={() => { setQuantities({}); setCustomerName(''); setCustomerPhone(''); setError(null); setView('tickets'); }}>
+                  Book Tickets
+                </PrimaryButton>
+                <SecondaryButton onClick={() => loadHistory()}>
+                  View Bookings
+                </SecondaryButton>
+              </div>
+            </div>
+          )}
+
+          {view === 'tickets' && event && (
+            <div className="space-y-4">
+              <Card>
+                <div className="text-center space-y-1 mb-4">
+                  <h2 className="text-lg font-extrabold text-black">Select Tickets</h2>
+                  <p className="text-[11px] font-medium text-gray-500">{event.name}</p>
+                </div>
+                <div className="space-y-3">
+                  {event.ticket_categories.map((cat) => (
+                    <div key={cat.id ?? cat.name} className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
+                      <div>
+                        <div className="font-bold text-black text-sm">{cat.name}</div>
+                        <div className="text-xs font-semibold text-[#5331EA]">{formatMoney(cat.price)}</div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => setQuantities((q) => ({ ...q, [cat.name]: Math.max((q[cat.name] || 0) - 1, 0) }))}
+                          className="h-9 w-9 rounded-xl border border-gray-200 text-lg font-bold text-[#5331EA] active:scale-95"
+                        >
+                          −
+                        </button>
+                        <span className="w-4 text-center font-extrabold text-black">{quantities[cat.name] || 0}</span>
+                        <button
+                          onClick={() => setQuantities((q) => ({ ...q, [cat.name]: (q[cat.name] || 0) + 1 }))}
+                          className="h-9 w-9 rounded-xl border border-gray-200 text-lg font-bold text-[#5331EA] active:scale-95"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+              <div className="flex items-center justify-between rounded-2xl bg-[#1A172B] p-4 text-sm">
+                <span className="font-bold text-[#9F9BAE]">Subtotal</span>
+                <span className="font-extrabold text-white">{formatMoney(subtotal)}</span>
+              </div>
+              <PrimaryButton onClick={() => selectedTickets.length > 0 && setView('customer')} disabled={selectedTickets.length === 0}>
+                Continue
+              </PrimaryButton>
+            </div>
+          )}
+
+          {view === 'customer' && (
+            <div className="space-y-4">
+              <Card className="space-y-4">
+                <div className="text-center space-y-1">
+                  <h2 className="text-lg font-extrabold text-black">Customer Details</h2>
+                  <p className="text-[11px] font-medium text-gray-500">Minimum details for manual booking</p>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">Name</label>
+                  <input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Customer name"
+                    className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">Phone</label>
+                  <input
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder="Customer phone"
+                    className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                  />
+                </div>
+                <PrimaryButton onClick={() => customerName && customerPhone && setView('review')} disabled={!customerName || !customerPhone}>
+                  Review
+                </PrimaryButton>
+              </Card>
+            </div>
+          )}
+
+          {view === 'review' && (
+            <div className="space-y-4">
+              <Card className="text-sm">
+                <h2 className="text-lg font-extrabold text-black mb-3">Booking Summary</h2>
+                {selectedTickets.map((t) => (
+                  <div key={t.name} className="flex justify-between py-2 border-b border-gray-100 last:border-b-0">
+                    <span className="font-semibold text-gray-700">{t.name} x {t.quantity}</span>
+                    <span className="font-bold text-black">{formatMoney(t.price * t.quantity)}</span>
+                  </div>
+                ))}
+                <div className="mt-3 flex justify-between pt-3 border-t border-gray-200">
+                  <span className="font-bold text-gray-500">Total</span>
+                  <span className="font-extrabold text-[#5331EA] text-lg">{formatMoney(grandTotal)}</span>
+                </div>
+              </Card>
+              <div className="rounded-2xl bg-[#1A172B] p-4 text-xs font-bold text-[#9F9BAE]">
+                {customerName} &middot; {customerPhone}
+              </div>
+              <PrimaryButton onClick={createBooking} disabled={creating}>
+                {creating ? 'Creating payment link...' : 'Generate QR for payment'}
+              </PrimaryButton>
+            </div>
+          )}
+
+          {view === 'pay' && bookingResult && (
+            <div className="space-y-5 text-center">
+              <Card className="space-y-4">
+                <h2 className="text-lg font-extrabold text-black">Scan to Pay</h2>
+                <div className="text-2xl font-extrabold text-[#5331EA]">{formatMoney(bookingResult.grand_total)}</div>
+                {qrUrl && (
+                  <div className="rounded-2xl border border-gray-200 p-2 inline-block">
+                    <img src={qrUrl} alt="Payment QR" className="rounded-xl" />
+                  </div>
+                )}
+                <a
+                  href={bookingResult.payment_link_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block break-words text-[11px] font-bold text-[#5331EA] underline"
+                >
+                  Open payment link
+                </a>
+              </Card>
+              <SecondaryButton onClick={loadHistory}>
+                View booking history
+              </SecondaryButton>
+            </div>
+          )}
+
+          {view === 'history' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-lg font-extrabold text-white">Booking History</h2>
+                <button onClick={() => setView('dashboard')} className="text-xs font-bold text-[#5331EA]">Back</button>
+              </div>
+              {bookings.length === 0 ? (
+                <div className="py-8 text-center text-sm font-bold text-[#9F9BAE]">No bookings yet.</div>
+              ) : (
+                <div className="space-y-3">
+                  {bookings.map((b) => (
+                    <Card key={b.id} className="text-sm">
+                      <div className="flex justify-between font-bold text-black">
+                        <span>{b.customer_name}</span>
+                        <span className="capitalize text-[#5331EA]">{b.status}</span>
+                      </div>
+                      <div className="mt-1 text-xs font-semibold text-gray-500">
+                        {formatMoney(b.grand_total)} &middot; {new Date(b.created_at).toLocaleDateString()} &middot; {b.booking_id}
+                      </div>
+                      {b.payment_link_url && (
+                        <a href={b.payment_link_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-bold text-[#5331EA] underline">
+                          Open payment link
+                        </a>
+                      )}
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

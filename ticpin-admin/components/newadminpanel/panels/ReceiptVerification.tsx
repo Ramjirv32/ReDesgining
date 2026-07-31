@@ -384,7 +384,7 @@ export default function ReceiptVerificationPanel() {
                       <td className="px-3 py-4">
                         <div className="text-xs text-[#657c88] space-y-1 min-w-[140px]">
                           <div className="flex justify-between gap-3"><span>Base:</span><span className="text-[#213844]">₹{(b.ticket_price || b.order_amount || 0).toFixed(2)}</span></div>
-                          <div className="flex justify-between gap-3"><span>Platform (6%):</span><span className="text-[#213844]">₹{(b.platform_fee || 0).toFixed(2)}</span></div>
+                          <div className="flex justify-between gap-3"><span>Platform Fee (Base):</span><span className="text-[#213844]">₹{(b.platform_fee || 0).toFixed(2)}</span></div>
                           <div className="flex justify-between gap-3"><span>CGST+SGST:</span><span className="text-[#213844]">₹{((b.cgst||0)+(b.sgst||0)).toFixed(2)}</span></div>
                           <div className="flex justify-between gap-3"><span>IGST:</span><span className="text-[#213844]">₹{(b.igst || 0).toFixed(2)}</span></div>
                         </div>

@@ -1,0 +1,28 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "manual-book",
+	"compatibility_date": "2026-06-21",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"vars": {
+		"BACKEND_URL": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io",
+		"NEXT_PUBLIC_BACKEND_URL": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io"
+	},
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"services": [
+		{
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "manual-book"
+		}
+	],
+	"images": {
+		"binding": "IMAGES"
+	}
+}

@@ -245,7 +245,7 @@ function BookingDetailsContent() {
     const bookingTotal = booking.grand_total ?? booking.order_amount ?? 0;
     const orderAmountValue = Number(booking.order_amount || 0);
     const bookingFeeValue = Number(booking.booking_fee || 0);
-    const basePlatformFee = bookingFeeValue > 0 ? bookingFeeValue / 1.18 : 0;
+    const basePlatformFee = bookingFeeValue > 0 ? Math.round((bookingFeeValue / 1.18) * 100) / 100 : 0;
     const gstOnFee = bookingFeeValue - basePlatformFee;
     const donationValue = Number(booking.donation_amount || 0);
     const discountValue = Number(booking.discount_amount || 0);
@@ -404,20 +404,7 @@ function BookingDetailsContent() {
                     </div>
                 </div>
 
-                {/* 6. Cancel Booking Option */}
-                {!isCancelled && !isExpired && (
-                    <div className="text-center pt-2">
-                        <button 
-                            onClick={() => {
-                                setSelectedReason(null);
-                                setIsCancelModalOpen(true);
-                            }}
-                            className="text-[15px] font-semibold text-[#ED4D1B] underline leading-[16px] uppercase tracking-wide"
-                        >
-                            Cancel booking
-                        </button>
-                    </div>
-                )}
+                {/* 6. Cancel Booking Option (Disabled) */}
 
                 {/* 7. Rectangle 550: NEED HELP WITH BOOKING Box (w-[334px] h-[114px]) */}
                 <div className="space-y-2.5">

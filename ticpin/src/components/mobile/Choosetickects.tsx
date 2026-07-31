@@ -9,11 +9,14 @@ import { bookingApi } from '@/lib/api/booking';
 import AuthModal from '@/components/modals/AuthModal';
 import { toast } from '@/components/ui/Toast';
 import { TicketSkeleton } from '@/components/ui/Skeleton';
+import { trackMetaEvent } from '@/lib/metaPixel';
+import { safeJsonParse } from '@/lib/bookingFlow';
 
 interface TicketCategory {
     name: string;
     price?: number;
     capacity?: number;
+    available?: number;
 }
 
 interface EventDetails {
@@ -154,13 +157,30 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
 
     const categories = useMemo(() => {
         if (!eventDetails) return [];
+        if ((eventDetails as any).is_layout_based && (eventDetails as any).layout_json) {
+            const layout = safeJsonParse<any>((eventDetails as any).layout_json);
+            if (layout && Array.isArray(layout.elements)) {
+                const classSections = layout.elements.filter(
+                    (el: any) => el.type === "section" && el.sectionType === "class"
+                );
+                if (classSections.length > 0) {
+                    return classSections.map((el: any) => ({
+                        name: el.name || "Unnamed Section",
+                        price: el.price !== undefined ? Number(el.price) : 0,
+                        capacity: el.capacity !== undefined ? Number(el.capacity) : 100,
+                        available: el.available !== undefined ? Number(el.available) : undefined,
+                    }));
+                }
+            }
+        }
         return eventDetails.ticket_categories || [];
     }, [eventDetails]);
 
     const getAvailable = (cat: TicketCategory) => {
-        if (!cat.capacity || cat.capacity <= 0) return Infinity;
+        const totalLimit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
+        if (totalLimit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) return Infinity;
         const booked = bookedMap[cat.name] ?? 0;
-        return Math.max(0, cat.capacity - booked);
+        return Math.max(0, totalLimit - booked);
     };
 
     const add = (i: number) => {
@@ -185,7 +205,7 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
     }, [counts]);
 
     const totalPrice = useMemo(() => {
-        return categories.reduce((sum, cat, i) => {
+        return categories.reduce((sum: number, cat: any, i: number) => {
             return sum + (counts[i] ?? 0) * (cat.price ?? 0);
         }, 0);
     }, [categories, counts]);
@@ -208,13 +228,19 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
 
         if (isReserving) return;
         setIsReserving(true);
+        trackMetaEvent('InitiateCheckout', {
+            content_name: eventDetails?.name,
+            value: totalPrice,
+            currency: 'INR',
+            num_items: totalTickets,
+        });
 
         const ticketReqs = categories
-            .map((cat, i) => ({
+            .map((cat: any, i: number) => ({
                 category: cat.name,
                 quantity: counts[i] ?? 0,
             }))
-            .filter(t => t.quantity > 0);
+            .filter((t: any) => t.quantity > 0);
 
         try {
             const res = await bookingApi.createReservation(
@@ -229,12 +255,12 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
                     res.reservation_id,
                     eventDetails!.id,
                     categories
-                        .map((cat, i) => ({
+                        .map((cat: any, i: number) => ({
                             name: cat.name,
                             price: cat.price ?? 0,
                             quantity: counts[i] ?? 0,
                         }))
-                        .filter(t => t.quantity > 0),
+                        .filter((t: any) => t.quantity > 0),
                     res.expires_at
                 );
 
@@ -245,12 +271,12 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
                     landscape_image_url: eventDetails!.landscape_image_url,
                     portrait_image_url: eventDetails!.portrait_image_url,
                     tickets: categories
-                        .map((cat, i) => ({
+                        .map((cat: any, i: number) => ({
                             name: cat.name,
                             price: cat.price ?? 0,
                             quantity: counts[i] ?? 0,
                         }))
-                        .filter(t => t.quantity > 0),
+                        .filter((t: any) => t.quantity > 0),
                     totalPrice,
                     type: 'event' as const,
                 };
@@ -309,7 +335,7 @@ export default function MobileChooseTickets({ eventName, onBack }: MobileChooseT
 
             {/* Ticket Cards List */}
             <div className="flex-1 overflow-y-auto px-4 pb-[100px] space-y-4">
-                {categories.map((cat, i) => {
+                {categories.map((cat: any, i: number) => {
                     const available = getAvailable(cat);
                     const isSoldOut = available === 0;
                     const current = counts[i] ?? 0;

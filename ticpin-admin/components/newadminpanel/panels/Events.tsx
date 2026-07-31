@@ -2279,7 +2279,7 @@ export default function EventsPanel() {
                           </button>
                         )}
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-4 gap-2">
                           <div className="col-span-2">
                             <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Artist Name</label>
                             <input
@@ -2289,6 +2289,22 @@ export default function EventsPanel() {
                               onChange={e => {
                                 const updated = [...formState.artists];
                                 updated[idx] = { ...artist, name: e.target.value };
+                                setFormState({ ...formState, artists: updated });
+                              }}
+                              className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Order No.</label>
+                            <input
+                              type="number"
+                              min="1"
+                              disabled={!isEditing}
+                              placeholder="1"
+                              value={artist.order_number ?? (idx + 1)}
+                              onChange={e => {
+                                const updated = [...formState.artists];
+                                updated[idx] = { ...artist, order_number: parseInt(e.target.value, 10) || 0 };
                                 setFormState({ ...formState, artists: updated });
                               }}
                               className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none focus:border-[#2b5263] bg-white font-normal"

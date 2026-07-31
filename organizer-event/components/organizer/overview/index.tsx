@@ -18,7 +18,8 @@ import {
   Youtube,
   Instagram,
   Linkedin,
-  LogOut
+  LogOut,
+  Ticket
 } from 'lucide-react';
 import { eventsApi } from '@/lib/api/events';
 import { BookingData, Verifier, Gate } from './types';
@@ -27,6 +28,7 @@ import EventDetailsTab from './EventDetailsTab';
 import AttendeesTab from './AttendeesTab';
 import GateControlTab from './GateControlTab';
 import FinancialsTab from './FinancialsTab';
+import ManualBookingTab from './ManualBookingTab';
 import { getOrganizerSession } from '@/lib/auth/organizer';
 
 export default function OrganizerOverview() {
@@ -37,9 +39,9 @@ export default function OrganizerOverview() {
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
 
   const tabParam = searchParams.get('tab') || 'overview';
-  const activeSection = (tabParam === 'my-events' ? 'manage' : (tabParam === 'gate-control' ? 'gate' : tabParam)) as 'overview' | 'manage' | 'attendees' | 'gate' | 'financials';
+  const activeSection = (tabParam === 'my-events' ? 'manage' : (tabParam === 'gate-control' ? 'gate' : (tabParam === 'manual-booking' ? 'manual-booking' : tabParam))) as 'overview' | 'manage' | 'attendees' | 'gate' | 'financials' | 'manual-booking';
 
-  const setActiveSection = useCallback((secId: 'overview' | 'manage' | 'attendees' | 'gate' | 'financials') => {
+  const setActiveSection = useCallback((secId: 'overview' | 'manage' | 'attendees' | 'gate' | 'financials' | 'manual-booking') => {
     let urlTab = secId as string;
     if (secId === 'manage') urlTab = 'my-events';
     if (secId === 'gate') urlTab = 'gate-control';
@@ -537,6 +539,7 @@ export default function OrganizerOverview() {
               { id: 'manage', label: 'My Events', icon: Calendar },
               { id: 'attendees', label: 'Attendees', icon: Users },
               { id: 'gate', label: 'Gate Control', icon: QrCode },
+              { id: 'manual-booking', label: 'Manual Booking', icon: Ticket },
               { id: 'analytics', label: 'Revenue Analytics', icon: Activity },
               { id: 'tickets', label: 'Ticket Overview', icon: IndianRupee },
             ].map((sec) => {
@@ -670,7 +673,12 @@ export default function OrganizerOverview() {
               />
             )}
 
-            {/* SECTION 5: FINANCIALS & PAYOUTS */}
+            {/* SECTION 5: MANUAL BOOKING */}
+            {activeSection === 'manual-booking' && (
+              <ManualBookingTab eventId={id || ''} />
+            )}
+
+            {/* SECTION 6: FINANCIALS & PAYOUTS */}
             {activeSection === 'financials' && (
               <FinancialsTab
                 bookings={bookings}

@@ -53,6 +53,7 @@ type Artist struct {
 	Name        string `gorm:"type:varchar(255)" json:"name"`
 	ImageURL    string `gorm:"type:text" json:"image_url"`
 	Description string `gorm:"type:text" json:"description"`
+	OrderNumber int    `gorm:"type:integer;default:0" json:"order_number"`
 }
 
 type TicketCategory struct {

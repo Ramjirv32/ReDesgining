@@ -41,12 +41,14 @@ import {
 } from "@/lib/bookingFlow";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { isEventBookingClosed } from "@/lib/event-booking";
+import { trackMetaEvent } from "@/lib/metaPixel";
 
 
 interface TicketCategory {
   name: string;
   price?: number;
   capacity?: number;
+  available?: number;
   image_url?: string;
   has_image?: boolean;
 }
@@ -267,6 +269,7 @@ export default function TicketSelectionPage() {
                   name: el.name || "Unnamed Section",
                   price: el.price !== undefined ? Number(el.price) : 0,
                   capacity: el.capacity !== undefined ? Number(el.capacity) : 100,
+                  available: el.available !== undefined ? Number(el.available) : undefined,
                   image_url: el.image_url || "",
                   has_image: !!el.image_url,
                 }));
@@ -420,6 +423,7 @@ export default function TicketSelectionPage() {
               name: el.name || "Unnamed Section",
               price: el.price !== undefined ? Number(el.price) : 0,
               capacity: el.capacity !== undefined ? Number(el.capacity) : 100,
+              available: el.available !== undefined ? Number(el.available) : undefined,
               image_url: el.image_url || "",
               has_image: !!el.image_url,
             }));
@@ -461,9 +465,10 @@ export default function TicketSelectionPage() {
   }, [event?.layout_json]);
 
   const getAvailable = (cat: TicketCategory) => {
-    if (!cat.capacity || cat.capacity <= 0) return Infinity;
+    const totalLimit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
+    if (totalLimit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) return Infinity;
     const booked = bookedMap[cat.name] ?? 0;
-    return Math.max(0, cat.capacity - booked);
+    return Math.max(0, totalLimit - booked);
   };
 
   const isZoneSelected = (zoneKey: string) => {
@@ -543,6 +548,7 @@ export default function TicketSelectionPage() {
     if (current >= avail) return;
 
     setCounts((c) => ({ ...c, [i]: current + 1 }));
+    trackMetaEvent("AddToCart", { content_name: cat.name, value: cat.price ?? 0, currency: "INR" });
     if (!isAllRoute && selectedCategoryIndex === null) {
       setSelectedCategoryIndex(i);
     }
@@ -654,6 +660,12 @@ export default function TicketSelectionPage() {
       type: "event" as const,
     };
     sessionStorage.setItem("ticpin_cart", JSON.stringify(cart));
+    trackMetaEvent("InitiateCheckout", {
+      content_name: event?.name,
+      value: totalPrice,
+      currency: "INR",
+      num_items: totalTickets,
+    });
 
     // Start reservation creation in the background
     const reservationPromise = bookingApi

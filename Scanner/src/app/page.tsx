@@ -179,27 +179,97 @@ export default function TicketScannerPage() {
     }
   };
 
-  // Session check on mount
+  // ─── Force logout helper (no confirm dialog — used for auto-logout on 401/403) ───
+  const forceLogout = (reason = "Session expired. Please log in again.") => {
+    try {
+      fetch("/backend/api/scanner/logout", { method: "POST", credentials: "include" }).catch(() => {});
+    } catch (_) {}
+    localStorage.removeItem("scanner_token");
+    localStorage.removeItem("scanner_role");
+    localStorage.removeItem("scanner_id");
+    localStorage.removeItem("scanner_gate");
+    localStorage.removeItem("scanner_name");
+    setIsLoggedIn(false);
+    setUserRole(null);
+    setUserIdentifier("");
+    stopCamera();
+    // Show the reason as a brief alert so user knows why they were logged out
+    setTimeout(() => alert(reason), 100);
+  };
+
+  // Session check on mount — verifies token with backend (auto-logout if expired/invalid)
   useEffect(() => {
     const role = localStorage.getItem("scanner_role");
     const id = localStorage.getItem("scanner_id");
     const token = localStorage.getItem("scanner_token");
     const gate = localStorage.getItem("scanner_gate");
     if (role && id && token) {
-      setIsLoggedIn(true);
-      setUserRole(role as "admin" | "verifier");
-      setUserIdentifier(id);
-      if (gate) {
-        setVerifierGate(gate);
-      }
-      
-      const searchParams = new URLSearchParams(window.location.search);
-      const tabParam = searchParams.get("tab");
-      if (tabParam === "verifiers" && role === "admin") {
-        setActiveTab("verifiers");
-      } else {
-        setActiveTab("scanner");
-      }
+      // Verify the token is still valid with the backend
+      fetch("/backend/api/scanner/active-event", {
+        headers: { "Authorization": `Bearer ${token}` },
+        credentials: "include"
+      }).then(res => {
+        if (res.status === 401 || res.status === 403) {
+          // Token invalid/expired — auto logout
+          forceLogout("Your session has expired or is no longer authorized. Please log in again.");
+          return;
+        }
+        // Token is valid — restore session
+        setIsLoggedIn(true);
+        setUserRole(role as "admin" | "verifier");
+        setUserIdentifier(id);
+        if (gate) setVerifierGate(gate);
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const tabParam = searchParams.get("tab");
+        if (tabParam === "verifiers" && role === "admin") {
+          setActiveTab("verifiers");
+        } else {
+          setActiveTab("scanner");
+        }
+
+        // Also parse stats from the response if available
+        res.json().then(data => {
+          if (data?.event) {
+            const eventDate = new Date(data.event.date).toLocaleDateString("en-US", {
+              weekday: "short", month: "short", day: "numeric", year: "numeric"
+            });
+            setActiveEvent({
+              id: data.event.id,
+              name: data.event.name,
+              venueName: data.event.venue_name || data.event.venueName || "Main Venue",
+              date: eventDate,
+              time: data.event.time || "08:00 PM"
+            });
+          }
+          if (data?.stats) {
+            setStats({
+              totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
+              totalBooked: Number(data.stats.totalBooked || 0),
+              totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
+              totalAttendees: Number(data.stats.totalAttendees || 0),
+              cancelledTickets: Number(data.stats.cancelledTickets || 0)
+            });
+          }
+          if (data?.verifier_gate) {
+            setVerifierGate(data.verifier_gate);
+            localStorage.setItem("scanner_gate", data.verifier_gate);
+          }
+        }).catch(() => {});
+      }).catch(() => {
+        // Network error on mount — restore session optimistically (device may be offline)
+        setIsLoggedIn(true);
+        setUserRole(role as "admin" | "verifier");
+        setUserIdentifier(id);
+        if (gate) setVerifierGate(gate);
+        const searchParams = new URLSearchParams(window.location.search);
+        const tabParam = searchParams.get("tab");
+        if (tabParam === "verifiers" && role === "admin") {
+          setActiveTab("verifiers");
+        } else {
+          setActiveTab("scanner");
+        }
+      });
     }
   }, []);
 
@@ -220,6 +290,11 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      // Auto-logout on unauthorized/forbidden
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         if (data.event) {
@@ -272,6 +347,11 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      // Auto-logout on unauthorized/forbidden
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your admin session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         setVerifiersList(data || []);
@@ -289,6 +369,11 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      // Auto-logout on unauthorized/forbidden
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -663,6 +748,10 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
 
@@ -742,6 +831,10 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json().catch(() => ({}));
         const verified = data.verified || {};
@@ -812,6 +905,10 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
+      if (response.status === 401 || response.status === 403) {
+        forceLogout("Your session is no longer authorized. You have been logged out.");
+        return;
+      }
       if (response.ok) {
         const data = await response.json().catch(() => ({}));
         const verified = data.verified || {};

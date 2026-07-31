@@ -194,6 +194,8 @@ func CreateReservation(c *fiber.Ctx) error {
 		}
 
 		// 5. Verify availability for each ticket category being requested
+		layoutAvailableMap := make(map[string]int)
+		hasLayoutAvailableMap := make(map[string]bool)
 		ticketCategories := event.TicketCategories
 		if event.IsLayoutBased && event.LayoutJSON != "" {
 			var layout struct {
@@ -203,6 +205,7 @@ func CreateReservation(c *fiber.Ctx) error {
 					Name        string  `json:"name"`
 					Price       float64 `json:"price"`
 					Capacity    int     `json:"capacity"`
+					Available   *int    `json:"available"`
 				} `json:"elements"`
 			}
 			if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
@@ -218,6 +221,10 @@ func CreateReservation(c *fiber.Ctx) error {
 							Price:    el.Price,
 							Capacity: el.Capacity,
 						})
+						if el.Available != nil {
+							layoutAvailableMap[name] = *el.Available
+							hasLayoutAvailableMap[name] = true
+						}
 					}
 				}
 				if len(extractedCategories) > 0 {
@@ -246,14 +253,17 @@ func CreateReservation(c *fiber.Ctx) error {
 				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
 			}
 
-			// Capacity <= 0 is treated as unlimited, matching the frontend availability logic.
-			if categoryCapacity <= 0 {
+			totalLimit := categoryCapacity
+			if hasLayoutAvailableMap[reqTicket.Category] {
+				totalLimit = layoutAvailableMap[reqTicket.Category]
+			} else if categoryCapacity <= 0 {
+				// Capacity <= 0 with no explicit available limit is treated as unlimited
 				continue
 			}
 
 			currentReserved := bookedQty[reqTicket.Category]
-			if currentReserved+reqTicket.Quantity > categoryCapacity {
-				available := categoryCapacity - currentReserved
+			if currentReserved+reqTicket.Quantity > totalLimit {
+				available := totalLimit - currentReserved
 				if available < 0 {
 					available = 0
 				}

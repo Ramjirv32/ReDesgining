@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { toast } from '@/components/ui/Toast';
 import { slugify } from '@/lib/utils';
+import EventCardMedia from './EventCardMedia';
 
 const LocationModal = dynamic(() => import('@/components/modals/LocationModal'), { ssr: false });
 const ProfileDrawer = dynamic(() => import('@/components/layout/Navbar/ProfileDrawer'), { ssr: false });
@@ -19,6 +20,8 @@ const FilterModal = dynamic(() => import('@/components/modals/FilterModal'), { s
 interface EventArtist {
     name: string;
     image_url?: string;
+    description?: string;
+    order_number?: number;
 }
 
 interface RealEvent {
@@ -30,6 +33,7 @@ interface RealEvent {
     price_starts_from?: number;
     portrait_image_url?: string;
     landscape_image_url?: string;
+    card_video_url?: string;
     category?: string;
     venue_type?: string;
     artists?: EventArtist[];
@@ -218,21 +222,24 @@ export default function MobileEvents({ events }: MobileEventsProps) {
         return () => clearInterval(interval);
     }, []);
 
-    // Extract dynamic artists from current events list
+    // Extract dynamic artists from current events list sorted by order_number
     const dynamicArtists = useMemo(() => {
-        // Find the first event that has artists, and use its artist list in order.
-        // Deduplicating across all events caused wrong ordering when multiple events
-        // share artist names (earlier events would "consume" slots, skipping artists in later events).
-        for (const ev of events) {
-            const list = ev.artists ?? [];
-            if (list.length > 0) {
-                return list
-                    .filter(a => !!a.name)
-                    .map(a => ({ name: a.name, image: a.image_url ?? '/profile icon.svg' }))
-                    .slice(0, 10);
+        const all = events.flatMap(e => e.artists || []).filter(a => !!a.name);
+        const seen = new Set<string>();
+        const unique: { name: string; image: string; order_number: number }[] = [];
+        for (const a of all) {
+            const k = a.name.trim().toLowerCase();
+            if (!seen.has(k)) {
+                seen.add(k);
+                unique.push({
+                    name: a.name.trim(),
+                    image: a.image_url || '/profile icon.svg',
+                    order_number: a.order_number ?? 0
+                });
             }
         }
-        return [];
+        unique.sort((a, b) => (a.order_number ?? 0) - (b.order_number ?? 0));
+        return unique;
     }, [events]);
 
     const categories = [
@@ -539,10 +546,18 @@ export default function MobileEvents({ events }: MobileEventsProps) {
                             onClick={() => router.push(`/events/${slugify(event.name)}`)}
                         >
                             <div className="aspect-[175/200] relative bg-[#E4E4E4] overflow-hidden">
-                                <img
-                                    src={event.portrait_image_url || event.landscape_image_url || "/login/banner.jpeg"}
-                                    alt={event.name}
-                                    className="w-full h-full object-cover"
+                                <EventCardMedia
+                                    card_video_url={event.card_video_url}
+                                    portrait_image_url={event.portrait_image_url}
+                                    landscape_image_url={event.landscape_image_url}
+                                    name={event.name}
+                                    fallbackContent={
+                                        <img
+                                            src="/login/banner.jpeg"
+                                            alt={event.name}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    }
                                 />
                                 <button
                                     onClick={(e) => handleLikeToggle(e, event)}

@@ -455,11 +455,11 @@ function BookingsInnerPanel() {
   const [emailNote, setEmailNote] = useState('');
   const [resending, setResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
-  
+
   // Invoice overlay modals state
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [isTaxInvoiceModalOpen, setIsTaxInvoiceModalOpen] = useState(false);
-  
+
   // Refund configuration inside Drawer
   const [cancelFee, setCancelFee] = useState<number>(0);
   const [cancelReason, setCancelReason] = useState('');
@@ -673,7 +673,7 @@ function BookingsInnerPanel() {
     else if (itemId === 'item_ev_3') totalCapacity = 290;
     else if (itemId === 'item_pl_1') totalCapacity = 80;
     else if (itemId === 'item_dn_1') totalCapacity = 120;
-    
+
     const percent = totalCapacity > 0 ? Math.min(100, Math.round((totalTicketsSold / totalCapacity) * 100)) : 0;
     return { totalCapacity, percent };
   }, [itemId, totalTicketsSold]);
@@ -682,14 +682,14 @@ function BookingsInnerPanel() {
     if (!itemId || !Array.isArray(bookings)) return [];
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     const dailyMap = new Map<string, { sales: number; revenue: number }>();
-    
+
     const now = new Date();
     for (let i = 14; i >= 0; i--) {
       const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
       const dateStr = d.toISOString().split('T')[0];
       dailyMap.set(dateStr, { sales: 0, revenue: 0 });
     }
-    
+
     scope.forEach(b => {
       const datePart = b.date.split(' ')[0];
       if (dailyMap.has(datePart)) {
@@ -704,7 +704,7 @@ function BookingsInnerPanel() {
         });
       }
     });
-    
+
     const hasSomeData = Array.from(dailyMap.values()).some(v => v.sales > 0);
     if (!hasSomeData) {
       let idx = 0;
@@ -717,7 +717,7 @@ function BookingsInnerPanel() {
         idx++;
       });
     }
-    
+
     return Array.from(dailyMap.entries()).map(([dateStr, val]) => {
       const d = new Date(dateStr);
       return {
@@ -748,7 +748,7 @@ function BookingsInnerPanel() {
     if (!itemId || !Array.isArray(bookings)) return [];
     const scope = bookings.filter(b => b.itemId === itemId && b.status === 'Successful');
     const rowsMap = new Map<string, { booked: number; checkedIn: number }>();
-    
+
     if (itemId === 'item_ev_1') {
       rowsMap.set('VIP Fan Pit', { booked: 0, checkedIn: 0 });
       rowsMap.set('General Admission', { booked: 0, checkedIn: 0 });
@@ -765,7 +765,7 @@ function BookingsInnerPanel() {
     } else {
       rowsMap.set('General', { booked: 0, checkedIn: 0 });
     }
-    
+
     scope.forEach(b => {
       if (b.tickets) {
         b.tickets.forEach(t => {
@@ -778,7 +778,7 @@ function BookingsInnerPanel() {
         });
       }
     });
-    
+
     return Array.from(rowsMap.entries()).map(([category, val]) => {
       const remaining = Math.max(0, val.booked - val.checkedIn);
       const rate = val.booked > 0 ? ((val.checkedIn / val.booked) * 100).toFixed(1) : '0.0';
@@ -789,30 +789,22 @@ function BookingsInnerPanel() {
   const earningsBreakdown = useMemo(() => {
     return demographicRows.map(row => {
       let price = 1000;
-      if (row.category === 'VIP Fan Pit') price = 3500;
-      else if (row.category === 'General Admission') price = 1500;
-      else if (row.category === 'VVIP Experience') price = 8500;
-      else if (row.category === 'Early Bird Arena') price = 3000;
-      else if (row.category === 'Elite Lounge') price = 12000;
-      else if (row.category === 'Platinum Seating') price = 4000;
-      else if (row.category === 'Football Hourly Slot') price = 1200;
-      else if (row.category === 'Sunday Brunch Buffet') price = 1500;
 
-      const basePrice = Math.round((price / 1.18) * 100) / 100;
-      const ticketGst = Math.round((price - basePrice) * 100) / 100;
+
+      const bookingFeeInc = Math.round((price * 0.06) * 100) / 100;
+      const basePlatformFee = Math.round((bookingFeeInc / 1.18) * 100) / 100;
+      const platformGst = bookingFeeInc - basePlatformFee;
       const gross = row.booked * price;
-      const platformFee = Math.round((gross * 0.08) * 100) / 100;
-      const platformGst = Math.round((platformFee * 0.18) * 100) / 100;
-      const orgNet = Math.round((gross - platformFee - platformGst) * 100) / 100;
+      const orgNet = gross;
 
       return {
         category: row.category,
         price,
-        basePrice,
-        ticketGst,
+        basePrice: basePlatformFee,
+        ticketGst: platformGst,
         qty: row.booked,
         gross,
-        platformFee,
+        platformFee: basePlatformFee,
         platformGst,
         orgNet
       };
@@ -825,7 +817,7 @@ function BookingsInnerPanel() {
     const updated = bookings.map(b => {
       if (b.id === activeBooking.id) {
         const nextState = !b.checkedIn;
-        const log = nextState 
+        const log = nextState
           ? `Staff: Marked check-in as verified manually.`
           : `Staff: Revoked checked-in verification log.`;
         return {
@@ -865,9 +857,8 @@ function BookingsInnerPanel() {
     setTimeout(() => {
       const updated = bookings.map(b => {
         if (b.id === activeBooking.id) {
-          const log = `System: Dispatched transactional invoice receipt to ${b.userEmail} ${
-            emailNote.trim() ? `with note: "${emailNote.trim()}"` : ''
-          }`;
+          const log = `System: Dispatched transactional invoice receipt to ${b.userEmail} ${emailNote.trim() ? `with note: "${emailNote.trim()}"` : ''
+            }`;
           return {
             ...b,
             adminNotes: [...(b.adminNotes || []), log]
@@ -894,7 +885,7 @@ function BookingsInnerPanel() {
           const refund = Math.max(0, b.grandTotal - fee);
           const refundReference = 'ref_' + Math.random().toString(36).substring(2, 10);
           const log = `Admin: Cancelled reservation. Dispatched gateway refund ID: ${refundReference} for ₹${refund} (Platform penalty charge retained: ₹${fee}). Reason: ${cancelReason || 'Not specified'}`;
-          
+
           return {
             ...b,
             status: 'Cancelled' as const,
@@ -1128,7 +1119,7 @@ function BookingsInnerPanel() {
                           )}
                         </div>
                         <span className="text-[10px] font-mono text-slate-500 bg-slate-150 px-2 py-0.5 rounded uppercase">{activeBooking.qrCodeHash}</span>
-                        
+
                         {/* Check In Info */}
                         <div className="w-full text-center text-sm border-t border-[#edf1f4] pt-4 mt-2 font-medium">
                           {activeBooking.checkedIn ? (
@@ -1151,11 +1142,10 @@ function BookingsInnerPanel() {
                           <button
                             type="button"
                             onClick={handleToggleCheckIn}
-                            className={`mt-4 w-full h-12 rounded-sm font-semibold uppercase text-xs tracking-wider transition-all border cursor-pointer ${
-                              activeBooking.checkedIn 
-                                ? 'bg-amber-50 text-amber-800 border-amber-250 hover:bg-amber-100' 
+                            className={`mt-4 w-full h-12 rounded-sm font-semibold uppercase text-xs tracking-wider transition-all border cursor-pointer ${activeBooking.checkedIn
+                                ? 'bg-amber-50 text-amber-800 border-amber-250 hover:bg-amber-100'
                                 : 'bg-[#264755] border-[#264755] hover:bg-[#203e4b] text-white'
-                            }`}
+                              }`}
                           >
                             {activeBooking.checkedIn ? 'Revoke Check-in Status' : 'Manually Verify Check-in'}
                           </button>
@@ -1181,23 +1171,22 @@ function BookingsInnerPanel() {
                   <h3 className="text-sm font-semibold text-[#213844] border-b border-[#edf1f4] pb-2 flex items-center gap-1.5">
                     <CreditCard className="w-4 h-4 text-[#264755]" /> Financial Transaction Ledger
                   </h3>
-                  
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm font-semibold">
                     <div className="bg-[#f8fafc] p-3 rounded-sm border border-[#eef2f5] space-y-1">
                       <span className="text-[#657c88] font-bold text-xs uppercase tracking-wider block">Payment Gateway</span>
                       <span className="font-bold text-[#23404d] text-sm block">{activeBooking.paymentId || 'N/A'}</span>
                       <span className="text-[10px] text-slate-450 font-mono">Gateway: {activeBooking.paymentGateway || 'Razorpay'}</span>
                     </div>
-                    
+
                     <div className="bg-[#f8fafc] p-3 rounded-sm border border-[#eef2f5] space-y-1">
                       <span className="text-[#657c88] font-bold text-xs uppercase tracking-wider block">Gateway Status</span>
-                      <span className={`inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
-                        activeBooking.status === 'Successful' 
+                      <span className={`inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${activeBooking.status === 'Successful'
                           ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                           : activeBooking.status === 'Cancelled'
-                          ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                          : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                      }`}>
+                            ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                            : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                        }`}>
                         {activeBooking.status === 'Successful' ? 'Paid / Settled' : activeBooking.status === 'Cancelled' ? 'Refunded' : 'Abandoned / Failed'}
                       </span>
                     </div>
@@ -1227,7 +1216,7 @@ function BookingsInnerPanel() {
                         <span>-₹{activeBooking.discountAmount}</span>
                       </div>
                     )}
-                    
+
                     {/* Cancel details if cancelled */}
                     {activeBooking.status === 'Cancelled' && (
                       <div className="bg-[#fff5f5] border border-rose-100 rounded-sm p-3 text-xs text-[#af4242] space-y-1.5 mt-2">
@@ -1296,17 +1285,16 @@ function BookingsInnerPanel() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm font-semibold">
                     <div className="bg-[#f8fafc] p-3 rounded-sm border border-[#eef2f5] space-y-1">
                       <span className="text-[#657c88] font-bold text-xs uppercase tracking-wider block">Payout Status</span>
-                      <span className={`inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
-                        activeBooking.payoutStatus === 'processed' || activeBooking.payoutStatus === 'approved'
+                      <span className={`inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${activeBooking.payoutStatus === 'processed' || activeBooking.payoutStatus === 'approved'
                           ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                           : activeBooking.payoutStatus === 'pending'
-                          ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                          : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                      }`}>
+                            ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                            : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                        }`}>
                         {activeBooking.payoutStatus}
                       </span>
                     </div>
-                    
+
                     <div className="bg-[#f8fafc] p-3 rounded-sm border border-[#eef2f5] space-y-1">
                       <span className="text-[#657c88] font-bold text-xs uppercase tracking-wider block">Net Payout Amount</span>
                       <span className="font-bold text-[#23404d] text-sm block">₹{activeBooking.netPayout ?? 0}</span>
@@ -1337,7 +1325,7 @@ function BookingsInnerPanel() {
                           const utr = prompt('Enter UTR Transaction Reference Number (e.g. UTR1287931823901):');
                           if (!utr) return;
                           const setid = 'set_' + Math.random().toString(36).substring(2, 10);
-                          
+
                           const updated = bookings.map(b => {
                             if (b.id === activeBooking.id) {
                               return {
@@ -1370,7 +1358,7 @@ function BookingsInnerPanel() {
                   <h3 className="text-sm font-semibold text-[#213844] border-b border-[#edf1f4] pb-2 flex items-center gap-1.5">
                     <Send className="w-4 h-4 text-[#264755]" /> Trigger Confirmation Resend
                   </h3>
-                  
+
                   {resendSuccess && (
                     <div className="rounded-sm border border-[#b9dfcc] bg-[#f1faf4] px-4 py-3 text-sm text-[#256245]">
                       Transactional mail successfully dispatched to {activeBooking.userEmail}!
@@ -1411,7 +1399,7 @@ function BookingsInnerPanel() {
                     <h3 className="text-sm font-semibold text-[#af4242] border-b border-rose-100 pb-2 flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 text-[#af4242]" /> Cancel Booking & Process Refund
                     </h3>
-                    
+
                     <form onSubmit={handleProcessCancellation} className="space-y-4 font-semibold text-sm">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
@@ -1473,7 +1461,7 @@ function BookingsInnerPanel() {
                   <h3 className="text-sm font-semibold text-[#213844] border-b border-[#edf1f4] pb-2 flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-[#264755]" /> Private Admin Audit Log
                   </h3>
-                  
+
                   <div className="space-y-2 max-h-48 overflow-y-auto border border-slate-100 p-3 bg-slate-50 rounded-sm font-semibold">
                     {(activeBooking.adminNotes || []).length === 0 ? (
                       <span className="text-xs font-bold text-slate-400 uppercase py-4 block text-center">No internal audit entries</span>
@@ -1522,8 +1510,8 @@ function BookingsInnerPanel() {
                 <h3 className="text-sm font-bold flex items-center gap-1.5 uppercase tracking-wide">
                   <FileText className="w-4 h-4 text-sky-300" /> Booking Transaction Invoice
                 </h3>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setIsInvoiceModalOpen(false)}
                   className="text-white hover:text-sky-200 text-lg cursor-pointer"
                 >
@@ -1623,13 +1611,12 @@ function BookingsInnerPanel() {
 
               {/* Modal Footer */}
               <div className="bg-slate-50 px-6 py-4 flex justify-between items-center border-t border-slate-200">
-                <span className={`rounded-sm px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
-                  activeBooking.status === 'Successful' 
+                <span className={`rounded-sm px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${activeBooking.status === 'Successful'
                     ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                     : activeBooking.status === 'Cancelled'
-                    ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                    : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                }`}>
+                      ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                      : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                  }`}>
                   {activeBooking.status === 'Successful' ? 'PAID & SETTLED' : activeBooking.status === 'Cancelled' ? 'REFUNDED' : 'FAILED'}
                 </span>
                 <div className="flex gap-2">
@@ -1662,8 +1649,8 @@ function BookingsInnerPanel() {
                 <h3 className="text-sm font-bold flex items-center gap-1.5 uppercase tracking-wide">
                   <ShieldCheck className="w-4 h-4 text-sky-300" /> GST Tax Invoice (Official Copy)
                 </h3>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setIsTaxInvoiceModalOpen(false)}
                   className="text-white hover:text-sky-200 text-lg cursor-pointer"
                 >
@@ -1850,7 +1837,7 @@ function BookingsInnerPanel() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
               {/* Events Card */}
-              <div 
+              <div
                 onClick={() => selectVertical('events')}
                 className="bg-white border border-[#d5dee5] hover:border-[#264755] rounded-sm p-6 shadow-sm transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[220px] group hover:-translate-y-1"
               >
@@ -1872,7 +1859,7 @@ function BookingsInnerPanel() {
               </div>
 
               {/* Play Card */}
-              <div 
+              <div
                 onClick={() => selectVertical('play')}
                 className="bg-white border border-[#d5dee5] hover:border-[#264755] rounded-sm p-6 shadow-sm transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[220px] group hover:-translate-y-1"
               >
@@ -1894,7 +1881,7 @@ function BookingsInnerPanel() {
               </div>
 
               {/* Dining Card */}
-              <div 
+              <div
                 onClick={() => selectVertical('dining')}
                 className="bg-white border border-[#d5dee5] hover:border-[#264755] rounded-sm p-6 shadow-sm transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[220px] group hover:-translate-y-1"
               >
@@ -1969,7 +1956,7 @@ function BookingsInnerPanel() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredOrganizers.map((org) => (
-                  <div 
+                  <div
                     key={org.id}
                     onClick={() => selectOrganizer(org.id)}
                     className="bg-white border border-[#d5dee5] hover:border-[#264755] rounded-sm p-5 shadow-sm transition-all duration-200 cursor-pointer flex flex-col justify-between hover:-translate-y-1 group"
@@ -2050,7 +2037,7 @@ function BookingsInnerPanel() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredItems.map((item) => (
-                  <div 
+                  <div
                     key={item.id}
                     onClick={() => selectItem(item.id)}
                     className="bg-white border border-[#d5dee5] hover:border-[#264755] rounded-sm p-5 shadow-sm transition-all duration-200 cursor-pointer flex flex-col justify-between hover:-translate-y-1 group"
@@ -2119,9 +2106,9 @@ function BookingsInnerPanel() {
           <div className="bg-white border border-[#d5dee5] rounded-sm p-6 shadow-sm flex flex-col md:flex-row gap-6">
             {activeItem?.imageUrl && (
               <div className="w-full md:w-56 h-36 rounded-sm overflow-hidden border border-slate-200 shadow-sm shrink-0 bg-slate-50">
-                <img 
-                  src={activeItem.imageUrl} 
-                  alt={activeItem.name} 
+                <img
+                  src={activeItem.imageUrl}
+                  alt={activeItem.name}
                   className="w-full h-full object-cover transition-transform hover:scale-105 duration-300"
                 />
               </div>
@@ -2138,7 +2125,7 @@ function BookingsInnerPanel() {
                   </p>
                 )}
               </div>
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 pt-2.5 border-t border-slate-100">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#405864]">
                   <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -2155,7 +2142,7 @@ function BookingsInnerPanel() {
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#405864]">
                   <Building className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                   <span>
-                    Organizer: {activeOrganizer?.name} 
+                    Organizer: {activeOrganizer?.name}
                     {activeOrganizer?.email ? ` (${activeOrganizer.email})` : ''}
                   </span>
                 </div>
@@ -2167,21 +2154,19 @@ function BookingsInnerPanel() {
           <div className="flex border-b border-[#d5dee5] mb-4 bg-white px-4 rounded-sm shadow-sm">
             <button
               onClick={() => setActiveTab('ledger')}
-              className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'ledger'
+              className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'ledger'
                   ? 'border-[#264755] text-[#264755]'
                   : 'border-transparent text-slate-400 hover:text-[#264755]'
-              }`}
+                }`}
             >
               <FileText className="w-3.5 h-3.5" /> Bookings Ledger
             </button>
             <button
               onClick={() => setActiveTab('analytics')}
-              className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'analytics'
+              className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'analytics'
                   ? 'border-[#264755] text-[#264755]'
                   : 'border-transparent text-slate-400 hover:text-[#264755]'
-              }`}
+                }`}
             >
               <BarChart2 className="w-3.5 h-3.5" /> Performance Analytics & Audit
             </button>
@@ -2199,7 +2184,7 @@ function BookingsInnerPanel() {
                       ✓ Paid & Cleared Settlements
                     </div>
                   </div>
-                  
+
                   <div className="bg-white border border-[#d5dee5] rounded-sm p-5 shadow-sm space-y-2">
                     <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Total Transactions</span>
                     <span className="block text-2xl font-semibold text-[#213844]">{itemMetrics.totalCount}</span>
@@ -2232,20 +2217,19 @@ function BookingsInnerPanel() {
                   <div className="flex items-center gap-2 border-b border-[#e2e8ec] pb-2">
                     <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">Recent Event Activity Highlight</span>
                   </div>
-                  
+
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {recentItemBookings.map((b) => (
                       <div key={b.id} className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm hover:border-[#264755] transition-all relative flex flex-col justify-between min-h-[140px] group">
                         <div className="space-y-1">
                           <div className="flex justify-between items-start">
                             <span className="text-[10px] font-mono text-slate-450 bg-slate-100 px-1.5 py-0.5 rounded uppercase">{b.bookingId}</span>
-                            <span className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase border ${
-                              b.status === 'Successful' 
+                            <span className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase border ${b.status === 'Successful'
                                 ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                                 : b.status === 'Cancelled'
-                                ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                                : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                            }`}>
+                                  ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                                  : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                              }`}>
                               {b.status}
                             </span>
                           </div>
@@ -2253,7 +2237,7 @@ function BookingsInnerPanel() {
                           <p className="text-xs text-[#7b8f9c] truncate">Customer: {b.userName}</p>
                           <p className="text-[10px] text-slate-400">{b.date}</p>
                         </div>
-                        
+
                         <div className="flex justify-between items-center border-t border-[#f8fafc] pt-2 mt-3">
                           <span className="font-bold text-xs text-[#23404d]">₹{b.grandTotal}</span>
                           <button
@@ -2332,7 +2316,7 @@ function BookingsInnerPanel() {
                   <button
                     type="button"
                     onClick={() => {
-                      const csvContent = "data:text/csv;charset=utf-8," 
+                      const csvContent = "data:text/csv;charset=utf-8,"
                         + ["Booking ID,Customer,Email,Tickets,Amount,Status,Date"].join(",") + "\n"
                         + filteredBookings.map(b => `"${b.bookingId}","${b.userName}","${b.userEmail}","${b.tickets.map(t => `${t.category} x${t.quantity}`).join(' | ')}",${b.grandTotal},"${b.status}","${b.date}"`).join("\n");
                       const encodedUri = encodeURI(csvContent);
@@ -2400,13 +2384,12 @@ function BookingsInnerPanel() {
                             </td>
                             <td className="px-3 py-4 text-[#405864] text-xs font-mono">{b.date}</td>
                             <td className="px-3 py-4">
-                              <span className={`rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide border ${
-                                b.status === 'Successful' 
+                              <span className={`rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide border ${b.status === 'Successful'
                                   ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                                   : b.status === 'Cancelled'
-                                  ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                                  : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                              }`}>
+                                    ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                                    : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                                }`}>
                                 {b.status === 'Successful' ? 'Done' : b.status}
                               </span>
                             </td>
@@ -2458,20 +2441,19 @@ function BookingsInnerPanel() {
                       >
                         «
                       </button>
-                      
+
                       {getPageNumbers().map((p, idx) => (
                         <button
                           key={idx}
                           type="button"
                           disabled={p === '...'}
                           onClick={() => typeof p === 'number' && setCurrentPage(p)}
-                          className={`flex h-8 min-w-[32px] items-center justify-center px-1.5 rounded-sm border text-xs font-bold transition ${
-                            p === currentPage
+                          className={`flex h-8 min-w-[32px] items-center justify-center px-1.5 rounded-sm border text-xs font-bold transition ${p === currentPage
                               ? 'border-[#1f68b3] bg-[#1f68b3] text-white cursor-default'
                               : p === '...'
-                              ? 'border-transparent bg-transparent text-[#7b8f9c] cursor-default'
-                              : 'border-[#d4dbe0] bg-white text-[#506774] hover:bg-[#f6f9fb] cursor-pointer'
-                          }`}
+                                ? 'border-transparent bg-transparent text-[#7b8f9c] cursor-default'
+                                : 'border-[#d4dbe0] bg-white text-[#506774] hover:bg-[#f6f9fb] cursor-pointer'
+                            }`}
                         >
                           {p}
                         </button>

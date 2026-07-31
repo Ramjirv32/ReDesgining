@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -395,9 +396,10 @@ func main() {
 	for i, b := range bookings {
 		// Calculate taxes for Booking Fee
 		totalBF := b.PlatformFee
-		cgstBF := totalBF * 0.09
-		sgstBF := totalBF * 0.09
-		baseBF := totalBF - cgstBF - sgstBF
+		baseBF := math.Round((totalBF/1.18)*100) / 100
+		totalGST_BF := math.Round((totalBF-baseBF)*100) / 100
+		cgstBF := math.Round((totalGST_BF/2)*100) / 100
+		sgstBF := totalGST_BF - cgstBF
 
 		// Calculate taxes for Ticket Booking
 		totalTicket := b.TicketPrice - b.DiscountAmount

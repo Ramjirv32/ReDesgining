@@ -20,6 +20,7 @@ import (
 	"ticpin-backend/routes/cache"
 	diningroutes "ticpin-backend/routes/dining"
 	eventroutes "ticpin-backend/routes/event"
+	manualbookingroutes "ticpin-backend/routes/manualbooking"
 	mobileroutes "ticpin-backend/routes/mobile"
 	newadminroutes "ticpin-backend/routes/newadmin"
 	"ticpin-backend/routes/organizer"
@@ -206,7 +207,6 @@ func InitApp() *fiber.App {
 				stdlog.Println("✓ Normalized tables migrated successfully")
 			}
 
-
 		}
 		// DISABLED: AutoMigrate runs on every startup and is not needed
 		// Database schema is already created and stable
@@ -246,6 +246,12 @@ func InitApp() *fiber.App {
 		*/
 		stdlog.Println("✓ PostgreSQL database connected (migrations disabled)")
 
+		// Ensure new manual booking tables exist even when general migrations are skipped.
+		if err := config.DB.AutoMigrate(&models.ManualBookingAdmin{}, &models.ManualBooking{}, &models.ManualBookingTicket{}); err != nil {
+			stdlog.Printf("[WARN] ManualBooking tables migration error: %v", err)
+		} else {
+			stdlog.Println("✓ ManualBooking tables migrated successfully")
+		}
 	}
 
 	if err := config.InitCloudinary(); err != nil {
@@ -266,7 +272,7 @@ func InitApp() *fiber.App {
 	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
 	corsOrigins := os.Getenv("CORS_ORIGINS")
 	if corsOrigins == "" {
-		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev"
+		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev"
 	}
 	allowedOriginList := strings.Split(corsOrigins, ",")
 	for i, origin := range allowedOriginList {
@@ -407,6 +413,7 @@ func InitApp() *fiber.App {
 	mobileroutes.RegisterMobileRoutes(app)
 
 	newadminroutes.NewAdminRoutes(app)
+	manualbookingroutes.RegisterRoutes(app)
 	if os.Getenv("RUN_INDEXES") == "true" {
 		dbindex.RunIndexes()
 		if err := migrations.AddMissingIndexes(config.DB); err != nil {

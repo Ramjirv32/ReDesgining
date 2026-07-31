@@ -1,13 +1,14 @@
 package organizer
 
 import (
+	organalytics "ticpin-backend/controller/organizer/analytics"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	orgmedia "ticpin-backend/controller/organizer/media"
-	organalytics "ticpin-backend/controller/organizer/analytics"
 	morgpayouts "ticpin-backend/controller/organizer/payouts"
 	orgprofile "ticpin-backend/controller/organizer/profile"
 	orgver "ticpin-backend/controller/organizer/verification"
 	"ticpin-backend/middleware"
+	orgmanualbooking "ticpin-backend/routes/organizer/manualbooking"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -53,8 +54,11 @@ func OrganizerRoutes(app *fiber.App) {
 	// Analytics
 	app.Get("/api/organizer/analytics", middleware.RequireAuth, organalytics.GetOrganizerAnalytics)
 	app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, organalytics.GetOrganizerTicketsOverview)
-	
+
 	// Payouts
 	app.Get("/api/organizer/payouts", middleware.RequireAuth, morgpayouts.GetPayoutsList)
 	app.Post("/api/organizer/payouts/trigger", middleware.RequireAuth, morgpayouts.TriggerPayout)
+
+	// Manual Booking
+	orgmanualbooking.ManualBookingRoutes(app)
 }

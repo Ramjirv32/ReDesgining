@@ -27,6 +27,7 @@ const EventsPanel = dynamic(() => import('./panels/Events'));
 const PlayPanel = dynamic(() => import('./panels/Play'));
 const DiningPanel = dynamic(() => import('./panels/Dining'));
 const GateScannersPanel = dynamic(() => import('./panels/GateScanners'));
+const ManualBookingPanel = dynamic(() => import('./panels/ManualBooking'));
 const BookingsMasterPanel = dynamic(() => import('./panels/BookingsMaster'));
 const PayoutSettlementsPanel = dynamic(() => import('./panels/PayoutSettlements'));
 const OfflineReceiptsPanel = dynamic(() => import('./panels/OfflineReceipts'));
@@ -82,6 +83,7 @@ const tabRegistry: TabDefinition[] = [
   { id: 'play', name: 'Play (Turfs)', icon: Play, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <PlayPanel /> },
   { id: 'dining', name: 'Dining Partners', icon: Coffee, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <DiningPanel /> },
   { id: 'scanners', name: 'Gate Scanners', icon: Shield, category: 'INVENTORY & LISTINGS', mode: 'coming_soon', render: () => <GateScannersPanel /> },
+  { id: 'manual-booking', name: 'Manual Booking', icon: Ticket, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <ManualBookingPanel /> },
   { id: 'bookings', name: 'All Bookings Master', icon: Grid, category: 'FINANCIALS & PAYOUTS', mode: 'live', render: () => <BookingsMasterPanel /> },
   { id: 'payouts', name: 'Payout Settlements', icon: DollarSign, category: 'FINANCIALS & PAYOUTS', mode: 'legacy', render: () => <PayoutSettlementsPanel /> },
   { id: 'receipts', name: 'Offline Receipts', icon: FileCheck, category: 'FINANCIALS & PAYOUTS', mode: 'mock', render: () => <OfflineReceiptsPanel /> },

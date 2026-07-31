@@ -16,7 +16,7 @@ import { EventMediaKind, validateEventMediaFile } from '@/lib/mediaValidation';
 
 type EventPoc = { name: string; email: string; mobile: string };
 type EventSalesNotif = { email: string; mobile: string };
-type EventArtist = { name: string; image_url: string; description: string };
+type EventArtist = { name: string; image_url: string; description: string; order_number?: number };
 type EventTicketCategory = { id?: string | number; name: string; price: string; capacity: string; image_url: string; has_image: boolean };
 
 const normalizeKeyPart = (value: string | undefined) => (value ?? '').trim().toLowerCase();
@@ -54,7 +54,7 @@ const dedupeSalesNotifs = (items: EventSalesNotif[]) => {
 const dedupeArtists = (items: EventArtist[]) => {
     const seen = new Set<string>();
     return items
-        .map(item => ({ name: item.name?.trim() ?? '', image_url: item.image_url?.trim() ?? '', description: item.description?.trim() ?? '' }))
+        .map(item => ({ name: item.name?.trim() ?? '', image_url: item.image_url?.trim() ?? '', description: item.description?.trim() ?? '', order_number: item.order_number }))
         .filter(item => {
             const key = normalizeKeyPart(item.name);
             if (!key || seen.has(key)) return false;
@@ -792,10 +792,11 @@ const CreateEventPage = () => {
                 youtube_video_url: youtubeVideoUrl,
                 prohibited_items: prohibitedItems,
                 faqs: faqs,
-                artists: dedupeArtists(artists).map(a => ({
+                artists: dedupeArtists(artists).map((a, idx) => ({
                     name: a.name,
                     image_url: a.image_url,
                     description: a.description,
+                    order_number: a.order_number ?? (idx + 1),
                 })),
                 // Preserve id if present (for editing existing categories) and guard against NaN
                 ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
@@ -1685,13 +1686,23 @@ const CreateEventPage = () => {
                                         <button onClick={() => setArtists(prev => prev.filter((_, i) => i !== idx))}
                                             className="text-red-500 text-[18px] font-medium hover:underline">Remove</button>
                                     </div>
-                                    {/* Name */}
-                                    <div>
-                                        <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Artist Name <span className="text-[#5331EA]">*</span></label>
-                                        <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
-                                            <input type="text" placeholder="Enter artist name" value={artist.name}
-                                                onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, name: e.target.value } : a))}
-                                                className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                    {/* Name & Order Number */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="md:col-span-2">
+                                            <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Artist Name <span className="text-[#5331EA]">*</span></label>
+                                            <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
+                                                <input type="text" placeholder="Enter artist name" value={artist.name}
+                                                    onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, name: e.target.value } : a))}
+                                                    className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Order Number</label>
+                                            <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
+                                                <input type="number" min="1" placeholder="1" value={artist.order_number ?? (idx + 1)}
+                                                    onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, order_number: parseInt(e.target.value, 10) || 0 } : a))}
+                                                    className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                            </div>
                                         </div>
                                     </div>
                                     {/* Description */}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"ticpin-backend/config"
@@ -151,21 +152,29 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	for _, t := range b.Tickets {
 		ticketQty += t.Quantity
 	}
+	baseTicketQty := ticketQty
+	if baseTicketQty <= 0 {
+		baseTicketQty = 1
+	}
 	totalQty += ticketQty
 	totalAmount += b.TicketPrice
 	totalFinal += b.TicketPrice
 
 	// Print Ticket row
-	partText := truncateText("Tickets - "+b.Tickets[0].Category, 22)
+	catName := "Ticket"
+	if len(b.Tickets) > 0 && b.Tickets[0].Category != "" {
+		catName = "Tickets - " + b.Tickets[0].Category
+	}
+	partText := truncateText(catName, 22)
 	entityLine1, entityLine2 := splitStringToTwoLines(orgName, 20)
 
 	pdf.CellFormat(widths[0], 7, partText, "", 0, "L", false, 0, "")
 	pdf.CellFormat(widths[1], 7, entityLine1, "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[2], 7, fmt.Sprintf("%.2f", b.TicketPrice/float64(ticketQty)), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[2], 7, fmt.Sprintf("%.2f", b.TicketPrice/float64(baseTicketQty)), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[3], 7, fmt.Sprintf("%d", ticketQty), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[4], 7, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[5], 7, fmt.Sprintf("%.2f", b.DiscountAmount), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[6], 7, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[6], 7, fmt.Sprintf("%.2f", b.TicketPrice-b.DiscountAmount), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[7], 7, "0.00", "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[8], 7, "0.00", "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[9], 7, "0.00", "", 0, "C", false, 0, "")
@@ -188,24 +197,25 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	}
 
 	// 2. Booking Fee Row
+	bookingFeeInclusive := b.PlatformFee + b.TotalGST
 	totalQty += 1
 	totalAmount += b.PlatformFee
-	totalFinal += b.PlatformFee
+	totalFinal += bookingFeeInclusive
 
 	bfLine1, bfLine2 := splitStringToTwoLines("Velrona Technologies Private Limited", 20)
 
 	pdf.CellFormat(widths[0], 7, "Booking Fee", "", 0, "L", false, 0, "")
 	pdf.CellFormat(widths[1], 7, bfLine1, "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[2], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[2], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[3], 7, "1", "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[4], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[5], 7, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[6], 7, "", "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[7], 7, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[5], 7, "0.00", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[6], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[7], 7, "0.00", "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[8], 7, fmt.Sprintf("%.2f", b.CGST), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[9], 7, fmt.Sprintf("%.2f", b.SGST), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[10], 7, fmt.Sprintf("%.2f", b.IGST), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[11], 7, fmt.Sprintf("%.2f", b.PlatformFee), "", 1, "C", false, 0, "")
+	pdf.CellFormat(widths[11], 7, fmt.Sprintf("%.2f", bookingFeeInclusive), "", 1, "C", false, 0, "")
 
 	if bfLine2 != "" {
 		pdf.CellFormat(widths[0], 3, "", "", 0, "L", false, 0, "")
@@ -229,11 +239,11 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	pdf.SetFont("Arial", "B", 7)
 	pdf.CellFormat(widths[0], 8, "TOTAL", "", 0, "L", false, 0, "")
 	pdf.CellFormat(widths[1], 8, "", "", 0, "L", false, 0, "")
-	pdf.CellFormat(widths[2], 8, fmt.Sprintf("%.2f", b.TicketPrice/float64(ticketQty)), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[3], 8, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[2], 8, "", "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[3], 8, fmt.Sprintf("%d", totalQty), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[4], 8, fmt.Sprintf("%.2f", totalAmount), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[5], 8, fmt.Sprintf("%.2f", b.DiscountAmount), "", 0, "C", false, 0, "")
-	pdf.CellFormat(widths[6], 8, fmt.Sprintf("%.2f", b.TicketPrice), "", 0, "C", false, 0, "")
+	pdf.CellFormat(widths[6], 8, fmt.Sprintf("%.2f", totalAmount-b.DiscountAmount), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[7], 8, "0.00", "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[8], 8, fmt.Sprintf("%.2f", b.CGST), "", 0, "C", false, 0, "")
 	pdf.CellFormat(widths[9], 8, fmt.Sprintf("%.2f", b.SGST), "", 0, "C", false, 0, "")
@@ -414,7 +424,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 
 	pdf.SetFont("Arial", "", 8)
 	// 1. Booking Fee Row
-	baseBookingFee := b.PlatformFee - b.TotalGST
+	baseBookingFee := b.PlatformFee
 	pdf.CellFormat(15, 6, "1", "LR", 0, "C", false, 0, "")
 	pdf.CellFormat(135, 6, "Booking Fee - "+b.EventName, "LR", 0, "L", false, 0, "")
 	pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", baseBookingFee), "LR", 1, "R", false, 0, "")
@@ -447,15 +457,17 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 		pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", b.SGST), "LRB", 1, "R", false, 0, "")
 	}
 
+	finalInvoiceAmount := (b.PlatformFee + b.TotalGST) - b.DiscountAmount
+
 	// 4. Total Row
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(150, 6, "Total Amount", "1", 0, "L", false, 0, "")
-	pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", b.PlatformFee), "1", 1, "R", false, 0, "")
+	pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", finalInvoiceAmount), "1", 1, "R", false, 0, "")
 	pdf.Ln(4)
 
 	// Amount in Words
 	pdf.SetFont("Arial", "B", 8)
-	wordsText := fmt.Sprintf("Amount in Words: %s", NumberToWords(b.PlatformFee))
+	wordsText := fmt.Sprintf("Amount in Words: %s", NumberToWords(finalInvoiceAmount))
 	pdf.CellFormat(190, 5, wordsText, "", 1, "L", false, 0, "")
 	pdf.Ln(10)
 
@@ -587,13 +599,16 @@ func PopulateTaxesAndBranding(b *models.Booking) {
 	if b.TicketPrice == 0 {
 		b.TicketPrice = b.OrderAmount
 	}
-	if b.PlatformFee == 0 {
-		if b.BookingFee != 0 {
-			b.PlatformFee = b.BookingFee
-		} else {
-			b.PlatformFee = b.TicketPrice * 0.06
-		}
+	bookingFeeInclusive := math.Round((b.BookingFee)*100) / 100
+	if bookingFeeInclusive == 0 {
+		bookingFeeInclusive = math.Round((b.TicketPrice*0.06)*100) / 100
 	}
+
+	basePlatformFee := math.Round((bookingFeeInclusive/1.18)*100) / 100
+	totalGST := math.Round((bookingFeeInclusive-basePlatformFee)*100) / 100
+
+	b.PlatformFee = basePlatformFee
+	b.TotalGST = totalGST
 
 	if b.OrganizerState == "" && b.OrganizerID != "" {
 		if stateVal, ok := organizerStateCache.Load(b.OrganizerID); ok {
@@ -615,16 +630,15 @@ func PopulateTaxesAndBranding(b *models.Booking) {
 	orgStateClean := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(b.OrganizerState)), " ", "")
 	isTamilNadu := orgStateClean == "tamilnadu" || orgStateClean == "tn"
 	if isTamilNadu {
-		b.CGST = b.PlatformFee * 0.09
-		b.SGST = b.PlatformFee * 0.09
+		b.CGST = math.Round((totalGST/2)*100) / 100
+		b.SGST = totalGST - b.CGST
 		b.IGST = 0
 	} else {
 		b.CGST = 0
 		b.SGST = 0
-		b.IGST = b.PlatformFee * 0.18
+		b.IGST = totalGST
 	}
-	b.TotalGST = b.CGST + b.SGST + b.IGST
-	b.TotalPayable = b.TicketPrice + b.PlatformFee
+	b.TotalPayable = b.TicketPrice + bookingFeeInclusive
 	b.TransactionID = b.PaymentID
 	b.PaymentStatus = b.Status
 }

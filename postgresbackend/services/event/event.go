@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
@@ -174,18 +175,19 @@ func getLocalAvailability(eventID string) (map[string]int, error) {
 }
 
 func UpdateDynamicPriceStartsFrom(e *models.Event) {
-	if len(e.TicketCategories) == 0 {
-		return
-	}
 	bookedMap, err := getLocalAvailability(e.ID)
 	if err != nil {
-		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
-		return
+		bookedMap = map[string]int{}
 	}
 
 	hasAvailable := false
 	var minPrice float64
+
+	// 1. Check ticket categories table
 	for _, cat := range e.TicketCategories {
+		if cat.Price <= 0 {
+			continue
+		}
 		booked := bookedMap[cat.Name]
 		if cat.Capacity <= 0 || booked < cat.Capacity {
 			if !hasAvailable || cat.Price < minPrice {
@@ -195,9 +197,69 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 		}
 	}
 
+	// 2. Check layout json elements if layout based
+	if e.IsLayoutBased && e.LayoutJSON != "" {
+		var layout struct {
+			Elements []map[string]interface{} `json:"elements"`
+		}
+		if err := json.Unmarshal([]byte(e.LayoutJSON), &layout); err == nil {
+			for _, el := range layout.Elements {
+				if el["type"] == "section" {
+					priceVal, hasPrice := el["price"]
+					name, _ := el["name"].(string)
+					capacityVal, hasCap := el["capacity"]
+					if hasPrice {
+						var price float64
+						switch v := priceVal.(type) {
+						case float64:
+							price = v
+						case int:
+							price = float64(v)
+						case int64:
+							price = float64(v)
+						case string:
+							price, _ = strconv.ParseFloat(v, 64)
+						}
+						if price > 0 {
+							var capVal int
+							if hasCap {
+								switch v := capacityVal.(type) {
+								case float64:
+									capVal = int(v)
+								case int:
+									capVal = v
+								case int64:
+									capVal = int(v)
+								}
+							}
+							var availVal int = capVal
+							if aVal, hasA := el["available"]; hasA && aVal != nil {
+								switch v := aVal.(type) {
+								case float64:
+									availVal = int(v)
+								case int:
+									availVal = v
+								case int64:
+									availVal = int(v)
+								}
+							}
+							booked := bookedMap[name]
+							if (capVal <= 0 && availVal >= 999999) || float64(booked) < float64(availVal) {
+								if !hasAvailable || price < minPrice {
+									minPrice = price
+									hasAvailable = true
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
 	if hasAvailable {
 		e.PriceStartsFrom = minPrice
-	} else {
+	} else if len(e.TicketCategories) > 0 {
 		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
 	}
 }
@@ -224,9 +286,12 @@ func UpdateLayoutAvailability(e *models.Event) {
 	for _, el := range layout.Elements {
 		if el["type"] == "section" && el["sectionType"] == "class" {
 			name, _ := el["name"].(string)
-			capacityVal, hasCapacity := el["capacity"]
-			if hasCapacity && name != "" {
-				var capacity float64
+			if name == "" {
+				continue
+			}
+
+			var capacity float64
+			if capacityVal, hasCap := el["capacity"]; hasCap {
 				switch v := capacityVal.(type) {
 				case float64:
 					capacity = v
@@ -235,20 +300,38 @@ func UpdateLayoutAvailability(e *models.Event) {
 				case int64:
 					capacity = float64(v)
 				}
-				
-				if capacity > 0 {
+			}
+
+			var initialAvail float64 = capacity
+			hasInitialAvail := false
+			if availVal, hasAvail := el["available"]; hasAvail && availVal != nil {
+				hasInitialAvail = true
+				switch v := availVal.(type) {
+				case float64:
+					initialAvail = v
+				case int:
+					initialAvail = float64(v)
+				case int64:
+					initialAvail = float64(v)
+				}
+			}
+
+			if capacity > 0 || hasInitialAvail {
+				if initialAvail >= 999999 {
+					el["available"] = 999999
+				} else {
 					booked := bookedMap[name]
-					avail := capacity - float64(booked)
+					avail := initialAvail - float64(booked)
 					if avail < 0 {
 						avail = 0
 					}
 					el["available"] = int(avail)
-					updated = true
-				} else {
-					// Unlimited
-					el["available"] = 999999
-					updated = true
 				}
+				updated = true
+			} else {
+				// Unlimited standing
+				el["available"] = 999999
+				updated = true
 			}
 		}
 	}
@@ -414,7 +497,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	}
 
 	var events []models.Event
-	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
+	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -449,7 +532,7 @@ func GetAllForAdmin(category string, limit int, after string) ([]models.Event, s
 	}
 
 	var events []models.Event
-	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
+	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -475,9 +558,9 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	}
 
 	var e models.Event
-	err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? OR slug = ?", id, id).First(&e).Error
+	err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? OR slug = ?", id, id).First(&e).Error
 	if err != nil {
-		err = config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", id).First(&e).Error
+		err = config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", id).First(&e).Error
 		if err != nil {
 			targetSlug := utils.Slugify(id)
 			chunks := strings.Split(targetSlug, "-")
@@ -509,7 +592,7 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 				}
 				if len(candidateIDs) > 0 {
 					var candidates []models.Event
-					err = config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").
+					err = config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").
 						Where("id IN ?", candidateIDs).
 						Order("CASE WHEN status = 'approved' THEN 0 ELSE 1 END, CASE WHEN is_canceled = false THEN 0 ELSE 1 END, date DESC").
 						Find(&candidates).Error
@@ -550,7 +633,7 @@ func GetEventOffers(eventIdentifier string) ([]models.EventOffer, error) {
 
 func GetByName(name string) (*models.Event, error) {
 	var e models.Event
-	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", name).First(&e).Error; err != nil {
+	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", name).First(&e).Error; err != nil {
 		return nil, err
 	}
 	UpdateDynamicPriceStartsFrom(&e)
@@ -559,7 +642,7 @@ func GetByName(name string) (*models.Event, error) {
 
 func GetByOrganizer(organizerID string) ([]models.Event, error) {
 	var events []models.Event
-	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
+	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
 		return nil, err
 	}
 	for i := range events {
@@ -581,7 +664,7 @@ func Update(id string, organizerID string, update *models.Event) error {
 	}()
 
 	var original models.Event
-	if err := tx.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
+	if err := tx.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("event not found or not owned by this organizer")
 	}
 

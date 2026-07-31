@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
 	stdlog "log"
 	"net"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	"github.com/cloudinary/cloudinary-go/v2/api/admin"
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"
 )
-
 
 var CloudinaryClient *cloudinary.Cloudinary
 
@@ -75,6 +75,41 @@ func GetCloudinary() *cloudinary.Cloudinary {
 		}
 	}
 	return CloudinaryClient
+}
+
+// UploadQRImageFromURL fetches an external QR image and uploads it to Cloudinary.
+func UploadQRImageFromURL(folder, publicID, imageURL string) (string, error) {
+	if CloudinaryClient == nil {
+		return "", fmt.Errorf("cloudinary client not initialized")
+	}
+	resp, err := http.Get(imageURL)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch qr image: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("failed to fetch qr image: status %d", resp.StatusCode)
+	}
+
+	imgBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("failed to read qr image: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	overwrite := true
+	result, err := CloudinaryClient.Upload.Upload(ctx, bytes.NewReader(imgBytes), uploader.UploadParams{
+		Folder:    folder,
+		PublicID:  publicID,
+		Format:    "jpg",
+		Overwrite: &overwrite,
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to upload qr image: %w", err)
+	}
+	return result.SecureURL, nil
 }
 
 // UploadPANCard uploads PAN card as private/authenticated image

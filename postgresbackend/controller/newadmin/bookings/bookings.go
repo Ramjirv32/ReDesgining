@@ -3,6 +3,7 @@ package bookings
 import (
 	"fmt"
 	"strings"
+	"time"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
@@ -10,6 +11,8 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 )
+
+var istLocation = time.FixedZone("IST", 5*3600+30*60)
 
 // mapBookingStatus maps database internal booking statuses to the status values expected by the admin dashboard UI ("Successful", "Cancelled", "Failed")
 func mapBookingStatus(dbStatus string) string {
@@ -200,7 +203,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":                b.GrandTotal,
 				"status":                    mappedStatus,
 				"bookedAt":                  b.BookedAt,
-				"date":                      b.BookedAt.Format("2006-01-02 03:04 PM"),
+				"date":                      b.BookedAt.In(istLocation).Format("2006-01-02 03:04 PM"),
 				"tickets":                   b.Tickets,
 				"refundAmount":              b.RefundAmount,
 				"penaltyAmount":             b.PenaltyAmount,
@@ -271,7 +274,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
-				"bookedAtDisplay":   b.BookedAt.Format("2006-01-02 03:04 PM"),
+				"bookedAtDisplay":   b.BookedAt.In(istLocation).Format("2006-01-02 03:04 PM"),
 				"tickets":           b.Tickets,
 				"refundAmount":      b.RefundAmount,
 				"penaltyAmount":     b.PenaltyAmount,
@@ -336,7 +339,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
-				"bookedAtDisplay":   b.BookedAt.Format("2006-01-02 03:04 PM"),
+				"bookedAtDisplay":   b.BookedAt.In(istLocation).Format("2006-01-02 03:04 PM"),
 				"refundAmount":      b.RefundAmount,
 				"penaltyAmount":     b.PenaltyAmount,
 				"date":              b.Date,

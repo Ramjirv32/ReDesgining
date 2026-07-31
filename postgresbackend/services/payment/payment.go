@@ -19,11 +19,11 @@ import (
 type GatewayType string
 
 const (
-	GatewayCashfree GatewayType = "cashfree"
-	GatewayRazorpay GatewayType = "razorpay"
-	defaultCashfreeClientID     = "CF1205067D886NCG141OC73AAR5P0"
-	defaultCashfreeClientSecret = "cfsk_ma_prod_73f20c5b67cf30edc26a08467e5270fd_07488959"
-	defaultCashfreePaymentURL   = "https://api.cashfree.com/pg"
+	GatewayCashfree             GatewayType = "cashfree"
+	GatewayRazorpay             GatewayType = "razorpay"
+	defaultCashfreeClientID                 = "CF1205067D886NCG141OC73AAR5P0"
+	defaultCashfreeClientSecret             = "cfsk_ma_prod_73f20c5b67cf30edc26a08467e5270fd_07488959"
+	defaultCashfreePaymentURL               = "https://api.cashfree.com/pg"
 )
 
 func DefaultCashfreeClientSecret() string {
@@ -541,6 +541,253 @@ func VerifyRazorpaySignature(orderID, paymentID, signature string) bool {
 
 	return expectedSignature == signature
 }
+
+type ManualPaymentLinkResponse struct {
+	PaymentLinkID  string
+	PaymentLinkURL string
+}
+
+// CreateRazorpayPaymentLink creates a single-use Razorpay payment link for the amount.
+// The returned short_url can be rendered as a QR code for the customer to scan.
+func CreateRazorpayPaymentLink(amount float64, referenceID, description, customerName, customerEmail, customerPhone string) (*ManualPaymentLinkResponse, error) {
+	keyID, keySecret := getRazorpayCredentials()
+	if keyID == "" || keySecret == "" {
+		return nil, fmt.Errorf("razorpay credentials not configured")
+	}
+
+	amountPaise := int64(amount * 100)
+	payload := map[string]interface{}{
+		"amount":          amountPaise,
+		"currency":        "INR",
+		"reference_id":    referenceID,
+		"description":     description,
+		"reminder_enable": false,
+		"customer": map[string]interface{}{
+			"name":    customerName,
+			"email":   customerEmail,
+			"contact": customerPhone,
+		},
+		"notify": map[string]interface{}{
+			"sms":   false,
+			"email": false,
+		},
+	}
+
+	jsonPayload, _ := json.Marshal(payload)
+	httpReq, err := http.NewRequest("POST", "https://api.razorpay.com/v1/payment_links/", bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Add("Content-Type", "application/json")
+	httpReq.SetBasicAuth(keyID, keySecret)
+
+	resp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("razorpay payment link creation failed: %s", string(body))
+	}
+
+	var result struct {
+		ID       string `json:"id"`
+		ShortURL string `json:"short_url"`
+		Status   string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("razorpay payment link parse error: %s", string(body))
+	}
+	if result.ID == "" || result.ShortURL == "" {
+		return nil, fmt.Errorf("razorpay payment link response missing id or short_url: %s", string(body))
+	}
+
+	return &ManualPaymentLinkResponse{
+		PaymentLinkID:  result.ID,
+		PaymentLinkURL: result.ShortURL,
+	}, nil
+}
+
+// GetCapturedPaymentForLink checks if a Razorpay payment link has been paid.
+// Uses GET /v1/payment_links/{id} — the correct endpoint per Razorpay API docs.
+func GetCapturedPaymentForLink(linkID string) (string, error) {
+	if linkID == "" {
+		return "", nil
+	}
+	keyID, keySecret := getRazorpayCredentials()
+	if keyID == "" || keySecret == "" {
+		return "", fmt.Errorf("razorpay credentials not configured")
+	}
+
+	// Fetch the payment link directly
+	url := fmt.Sprintf("https://api.razorpay.com/v1/payment_links/%s", linkID)
+	httpReq, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	httpReq.SetBasicAuth(keyID, keySecret)
+
+	resp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("razorpay payment link fetch failed: %s", string(body))
+	}
+
+	var result struct {
+		Status   string `json:"status"`    // "created", "partially_paid", "expired", "cancelled", "paid"
+		AmountPaid int64 `json:"amount_paid"`
+		Payments []struct {
+			PaymentID string `json:"payment_id"`
+			Amount    int64  `json:"amount"`
+			Status    string `json:"status"` // "captured", "failed", etc.
+		} `json:"payments"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", fmt.Errorf("razorpay payment link parse error: %s", string(body))
+	}
+
+	// If the link status is "paid", return the payment ID from payments array
+	if result.Status == "paid" {
+		for _, p := range result.Payments {
+			if p.PaymentID != "" {
+				return p.PaymentID, nil
+			}
+		}
+		// Link is paid but no payment ID in response — return a sentinel so we still mark as booked
+		return "razorpay_link_paid", nil
+	}
+
+	return "", nil
+}
+
+
+// ManualQRResponse holds Razorpay UPI QR creation result.
+type ManualQRResponse struct {
+	QRCodeID   string
+	ImageURL   string
+	ShortURL   string
+	PaymentURL string
+}
+
+// CreateRazorpayUPIQR creates a fixed-amount single-use Razorpay UPI QR code.
+func CreateRazorpayUPIQR(amount float64, name, description string, notes map[string]interface{}) (*ManualQRResponse, error) {
+	keyID, keySecret := getRazorpayCredentials()
+	if keyID == "" || keySecret == "" {
+		return nil, fmt.Errorf("razorpay credentials not configured")
+	}
+
+	amountPaise := int64(amount * 100)
+	payload := map[string]interface{}{
+		"type":           "upi_qr",
+		"name":           name,
+		"usage":          "single_use",
+		"fixed_amount":   true,
+		"payment_amount": amountPaise,
+		"description":    description,
+		"notes":          notes,
+	}
+
+	jsonPayload, _ := json.Marshal(payload)
+	httpReq, err := http.NewRequest("POST", "https://api.razorpay.com/v1/payments/qr_codes", bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Add("Content-Type", "application/json")
+	httpReq.SetBasicAuth(keyID, keySecret)
+
+	resp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("razorpay qr creation failed: %s", string(body))
+	}
+
+	var result struct {
+		ID         string `json:"id"`
+		ImageURL   string `json:"image_url"`
+		ShortURL   string `json:"short_url"`
+		PaymentURL string `json:"payment_url"`
+		Status     string `json:"status"`
+		Error      *struct {
+			Description string `json:"description"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("razorpay qr parse error: %s", string(body))
+	}
+	if result.Error != nil && result.Error.Description != "" {
+		return nil, fmt.Errorf("razorpay qr error: %s", result.Error.Description)
+	}
+	if result.ID == "" || result.ImageURL == "" {
+		return nil, fmt.Errorf("razorpay qr response missing id or image_url: %s", string(body))
+	}
+
+	return &ManualQRResponse{
+		QRCodeID:   result.ID,
+		ImageURL:   result.ImageURL,
+		ShortURL:   result.ShortURL,
+		PaymentURL: result.PaymentURL,
+	}, nil
+}
+
+// GetCapturedPaymentForQR polls Razorpay for the first captured payment associated with a QR code.
+func GetCapturedPaymentForQR(qrCodeID string) (string, error) {
+	if qrCodeID == "" {
+		return "", nil
+	}
+	keyID, keySecret := getRazorpayCredentials()
+	if keyID == "" || keySecret == "" {
+		return "", fmt.Errorf("razorpay credentials not configured")
+	}
+
+	// Correct Razorpay endpoint: GET /v1/payments/qr-codes/{qrcode_id}/payments
+	url := fmt.Sprintf("https://api.razorpay.com/v1/payments/qr-codes/%s/payments", qrCodeID)
+	httpReq, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	httpReq.SetBasicAuth(keyID, keySecret)
+
+	resp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("razorpay qr payment lookup failed: %s", string(body))
+	}
+
+	var result struct {
+		Items []struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", fmt.Errorf("razorpay qr payment lookup parse error: %s", string(body))
+	}
+
+	for _, p := range result.Items {
+		if p.Status == "captured" {
+			return p.ID, nil
+		}
+	}
+	return "", nil
+}
+
 
 // getRazorpayCredentials returns standardized credentials with env fallbacks
 func getRazorpayCredentials() (string, string) {

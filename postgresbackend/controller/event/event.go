@@ -50,12 +50,11 @@ func GetEventByID(c *fiber.Ctx) error {
 		return c.JSON(cached)
 	}
 	event, err := eventservice.GetByID(id, false)
-	if err != nil || event == nil {
+	if err != nil || event == nil || event.Status != "approved" {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 	}
-	if event.Status != "approved" {
-		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
-	}
+	eventservice.UpdateDynamicPriceStartsFrom(event)
+	eventservice.UpdateLayoutAvailability(event)
 	cm.SetEntity("event", id, event, cache.TTLMedium)
 	return c.Status(fiber.StatusOK).JSON(event)
 }

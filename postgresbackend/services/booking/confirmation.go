@@ -296,6 +296,11 @@ func SendConfirmationEmail(orderID string, category string) error {
 			QRPayload:       b.BookingID,
 		}
 
+		if !strings.Contains(b.UserEmail, "@") {
+			fmt.Printf("⚠️ Skipped sending confirmation email: invalid email address '%s'\n", b.UserEmail)
+			return nil
+		}
+
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "events", eventData); err != nil {
 			fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)

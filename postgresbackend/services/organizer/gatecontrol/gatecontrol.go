@@ -33,12 +33,14 @@ type GateLog struct {
 	ImageBg         string `json:"imageBg"`
 	CheckInTimeStr  string `json:"check_in_time_str"`
 	CheckOutTimeStr string `json:"check_out_time_str"`
+	IsManual        bool   `json:"is_manual"`
 }
 
 type GateLogQueryResult struct {
 	models.GateControlLog
 	CheckInTimeStr  string
 	CheckOutTimeStr string
+	IsManual        bool
 }
 
 type FlowIssue struct {
@@ -173,7 +175,7 @@ func GetGateControlData(organizerID, eventID, query, gate, status string, page, 
 
 	offset := (page - 1) * limit
 	var logsDB []GateLogQueryResult
-	if err := baseQuery.Select("gate_control_logs.*, verified_bookings.check_in_time_str, verified_bookings.check_out_time_str").
+	if err := baseQuery.Select("gate_control_logs.*, verified_bookings.check_in_time_str, verified_bookings.check_out_time_str, EXISTS(SELECT 1 FROM manual_bookings WHERE manual_bookings.booking_id = gate_control_logs.booking_id) AS is_manual").
 		Joins("LEFT JOIN verified_bookings ON verified_bookings.booking_id = gate_control_logs.booking_id").
 		Order("gate_control_logs.scanned_at DESC").Offset(offset).Limit(limit).Scan(&logsDB).Error; err != nil {
 		return nil, err
@@ -219,6 +221,7 @@ func GetGateControlData(organizerID, eventID, query, gate, status string, page, 
 			ImageBg:         bg,
 			CheckInTimeStr:  l.CheckInTimeStr,
 			CheckOutTimeStr: l.CheckOutTimeStr,
+			IsManual:        l.IsManual,
 		})
 	}
 

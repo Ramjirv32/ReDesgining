@@ -66,6 +66,9 @@ interface DashboardData {
   earnings: Array<{
     category: string;
     price: number;
+    bookingFee?: number;
+    bookingGst?: number;
+    totalPaid?: number;
     basePrice: number;
     ticketGst: number;
     qty: number;
@@ -89,15 +92,22 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
 
     const earnings = rawTicketCategories.map((ticket) => {
       const price = Number(ticket.price ?? 0);
+      const bookingFeeInclusive = Math.round((price * 0.06) * 100) / 100;
+      const baseFee = Math.round((bookingFeeInclusive / 1.18) * 100) / 100;
+      const gst = Math.round((bookingFeeInclusive - baseFee) * 100) / 100;
+      const totalPaid = price + bookingFeeInclusive;
       return {
         category: String(ticket.name ?? 'Ticket'),
         price,
-        basePrice: price,
-        ticketGst: 0,
+        bookingFee: bookingFeeInclusive,
+        bookingGst: gst,
+        totalPaid,
+        basePrice: baseFee,
+        ticketGst: gst,
         qty: 0,
         gross: 0,
-        platformFee: 0,
-        platformGst: 0,
+        platformFee: baseFee,
+        platformGst: gst,
         orgRevenue: 0,
       };
     });
@@ -462,33 +472,42 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
               <tr className="bg-[#f8f9fb] border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase">
                 <th className="py-3 px-3 rounded-l-md">Category</th>
                 <th className="py-3 px-2 text-right">Price (₹)</th>
-                <th className="py-3 px-2 text-right">Base Price (₹)</th>
-                <th className="py-3 px-2 text-right">Ticket GST (18%)</th>
+                <th className="py-3 px-2 text-right">Booking Fee (6%) (₹)</th>
+                <th className="py-3 px-2 text-right">Booking GST (18%) (₹)</th>
+                <th className="py-3 px-2 text-right">Total Paid (₹)</th>
                 <th className="py-3 px-2 text-center">Qty Sold</th>
                 <th className="py-3 px-2 text-right">Gross Revenue (₹)</th>
-                <th className="py-3 px-2 text-right">Platform Fee (6%)</th>
-                <th className="py-3 px-2 text-right">Platform GST (18%)</th>
+                <th className="py-3 px-2 text-right">Platform Fee (6%) (₹)</th>
+                <th className="py-3 px-2 text-right">Platform GST (18%) (₹)</th>
                 <th className="py-3 px-3 text-right rounded-r-md">Org. Net Share (₹)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
-              {earnings.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-3 px-3 font-semibold">{row.category}</td>
-                  <td className="py-3 px-2 text-right">₹{row.price.toLocaleString()}</td>
-                  <td className="py-3 px-2 text-right">₹{row.basePrice.toFixed(2)}</td>
-                  <td className="py-3 px-2 text-right text-slate-500">₹{row.ticketGst.toFixed(2)}</td>
-                  <td className="py-3 px-2 text-center font-medium">{row.qty.toLocaleString()}</td>
-                  <td className="py-3 px-2 text-right font-semibold text-slate-900">₹{row.gross.toLocaleString()}</td>
-                  <td className="py-3 px-2 text-right text-slate-500">₹{row.platformFee.toFixed(2)}</td>
-                  <td className="py-3 px-2 text-right text-slate-500">₹{row.platformGst.toFixed(2)}</td>
-                  <td className="py-3 px-3 text-right font-bold text-[#5331EA]">
-                    ₹{row.orgRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </td>
-                </tr>
-              ))}
+              {earnings.map((row, idx) => {
+                const bookingFeeInc = row.bookingFee ?? (Math.round((row.price * 0.06) * 100) / 100);
+                const baseFee = Math.round((bookingFeeInc / 1.18) * 100) / 100;
+                const gst = bookingFeeInc - baseFee;
+                const totalPaid = row.price + bookingFeeInc;
+
+                return (
+                  <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="py-3 px-3 font-semibold">{row.category}</td>
+                    <td className="py-3 px-2 text-right">₹{row.price.toLocaleString()}</td>
+                    <td className="py-3 px-2 text-right text-slate-600">₹{bookingFeeInc.toFixed(2)}</td>
+                    <td className="py-3 px-2 text-right text-slate-500">₹{gst.toFixed(2)}</td>
+                    <td className="py-3 px-2 text-right font-semibold text-slate-900">₹{totalPaid.toFixed(2)}</td>
+                    <td className="py-3 px-2 text-center font-medium">{row.qty.toLocaleString()}</td>
+                    <td className="py-3 px-2 text-right font-semibold text-slate-900">₹{row.gross.toLocaleString()}</td>
+                    <td className="py-3 px-2 text-right text-slate-500">₹{(row.platformFee || baseFee).toFixed(2)}</td>
+                    <td className="py-3 px-2 text-right text-slate-500">₹{(row.platformGst || gst).toFixed(2)}</td>
+                    <td className="py-3 px-3 text-right font-bold text-[#5331EA]">
+                      ₹{row.orgRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                );
+              })}
               <tr className="font-bold bg-[#f8f9fb] border-t border-[#AEAEAE]">
-                <td className="py-3 px-3 rounded-l-md" colSpan={4}>Total Earnings Summary</td>
+                <td className="py-3 px-3 rounded-l-md" colSpan={5}>Total Earnings Summary</td>
                 <td className="py-3 px-2 text-center">{totalQtySold.toLocaleString()}</td>
                 <td className="py-3 px-2 text-right text-slate-900">₹{totalGross.toLocaleString()}</td>
                 <td className="py-3 px-2 text-right text-slate-700">₹{totalPlatformFee.toFixed(2)}</td>

@@ -6,14 +6,15 @@ import (
 	adminoffer "ticpin-backend/controller/admin/offer"
 	adminorgs "ticpin-backend/controller/admin/organizers"
 	panctrl "ticpin-backend/controller/admin/pan"
-	orgmedia "ticpin-backend/controller/organizer/media"
 	statsctrl "ticpin-backend/controller/newadmin/stats"
+	orgmedia "ticpin-backend/controller/organizer/media"
 	"ticpin-backend/middleware"
 	newadminauth "ticpin-backend/routes/newadmin/auth"
 	newadminbookings "ticpin-backend/routes/newadmin/bookings"
 	newadminchat "ticpin-backend/routes/newadmin/chat"
 	newadmindining "ticpin-backend/routes/newadmin/dining"
 	newadminevent "ticpin-backend/routes/newadmin/event"
+	newadminmanualbooking "ticpin-backend/routes/newadmin/manualbooking"
 	newadminorgfetch "ticpin-backend/routes/newadmin/organizer/fetch_all"
 	newadminplay "ticpin-backend/routes/newadmin/play"
 	newadminuser "ticpin-backend/routes/newadmin/user"
@@ -31,6 +32,7 @@ func NewAdminRoutes(app *fiber.App) {
 	newadminevent.RegisterRoutes(admin)
 	newadminplay.RegisterRoutes(admin)
 	newadmindining.RegisterRoutes(admin)
+	newadminmanualbooking.RegisterRoutes(admin)
 	newadminuser.RegisterRoutes(admin)
 	newadminchat.RegisterRoutes(admin)
 	newadminorgfetch.RegisterRoutes(admin)

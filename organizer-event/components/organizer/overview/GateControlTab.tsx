@@ -60,6 +60,7 @@ interface GateLog {
   imageBg: string;
   check_in_time_str?: string;
   check_out_time_str?: string;
+  is_manual?: boolean;
 }
 
 interface FlowIssue {
@@ -913,7 +914,12 @@ export default function GateControlTab({
                             {row.user.charAt(0)}
                           </div>
                           <div>
-                            <div className="text-[12.5px] font-bold text-slate-900">{row.user}</div>
+                            <div className="text-[12.5px] font-bold text-slate-900 flex items-center gap-1.5">
+                              {row.user}
+                              {row.is_manual && (
+                                <span className="inline-block text-[8px] font-bold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">MANUAL</span>
+                              )}
+                            </div>
                             <div className="text-[9.5px] text-slate-400 font-normal mt-0.5">ID: {row.userId}</div>
                           </div>
                         </div>

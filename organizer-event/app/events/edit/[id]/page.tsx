@@ -16,7 +16,7 @@ import { EventMediaKind, validateEventMediaFile } from '@/lib/mediaValidation';
 
 type EventPoc = { name: string; email: string; mobile: string };
 type EventSalesNotif = { email: string; mobile: string };
-type EventArtist = { id?: string | number; name: string; image_url: string; description: string };
+type EventArtist = { id?: string | number; name: string; image_url: string; description: string; order_number?: number };
 type EventTicketCategory = { id?: string | number; name: string; price: string; capacity: string; image_url: string; has_image: boolean };
 
 const normalizeKeyPart = (value: string | undefined) => (value ?? '').trim().toLowerCase();
@@ -620,7 +620,7 @@ export default function EditEventPage() {
                     youtube_video_url: yt,
                     prohibited_items: pi,
                     faqs: faqList.map(f => ({ question: f.question, answer: f.answer })),
-                    artists: artistList.map(a => ({ name: a.name, image_url: a.image_url, description: a.description })),
+                    artists: artistList.map((a, idx) => ({ name: a.name, image_url: a.image_url, description: a.description, order_number: a.order_number ?? (idx + 1) })),
                     ticket_categories: ticketCatList.map(t => ({ name: t.name, price: String(t.price ?? ''), capacity: String(t.capacity ?? ''), image_url: t.image_url, has_image: t.has_image })),
                     is_layout_based: isLayoutBasedVal,
                     layout_json: layoutJsonVal,
@@ -709,7 +709,7 @@ export default function EditEventPage() {
             youtube_video_url: youtubeVideoUrl,
             prohibited_items: prohibitedItems,
             faqs: faqs.map(f => ({ id: f.id, question: f.question, answer: f.answer })),
-            artists: dedupeArtists(artists).map(a => ({ id: a.id, name: a.name, image_url: a.image_url, description: a.description })),
+            artists: dedupeArtists(artists).map((a, idx) => ({ id: a.id, name: a.name, image_url: a.image_url, description: a.description, order_number: a.order_number ?? (idx + 1) })),
             ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
                 id: t.id,
                 name: t.name,
@@ -987,11 +987,12 @@ export default function EditEventPage() {
                 youtube_video_url: youtubeVideoUrl,
                 prohibited_items: prohibitedItems,
                 faqs,
-                artists: dedupeArtists(artists).map(a => ({
+                artists: dedupeArtists(artists).map((a, idx) => ({
                     id: a.id,
                     name: a.name,
                     image_url: a.image_url,
                     description: a.description,
+                    order_number: a.order_number ?? (idx + 1),
                 })),
                 ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
                     id: t.id,

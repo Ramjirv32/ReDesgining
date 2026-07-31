@@ -69,22 +69,32 @@ func CreateTx(tx *gorm.DB, b *models.Booking) error {
 	b.ID = uuid.New().String()
 
 	// Issue 28 Fix: Retry loop to guarantee unique BookingID
-	uniqueBookingID := ""
-	for i := 0; i < 10; i++ {
-		candidate := generateBookingID()
-		var count int64
-		if err := tx.Model(&models.Booking{}).Where("booking_id = ?", candidate).Count(&count).Error; err == nil && count == 0 {
-			var playCount, diningCount int64
-			tx.Model(&models.PlayBooking{}).Where("booking_id = ?", candidate).Count(&playCount)
-			tx.Model(&models.DiningBooking{}).Where("booking_id = ?", candidate).Count(&diningCount)
-			if playCount == 0 && diningCount == 0 {
-				uniqueBookingID = candidate
-				break
+	uniqueBookingID := b.BookingID
+	if uniqueBookingID != "" {
+		var count, playCount, diningCount int64
+		tx.Model(&models.Booking{}).Where("booking_id = ?", uniqueBookingID).Count(&count)
+		tx.Model(&models.PlayBooking{}).Where("booking_id = ?", uniqueBookingID).Count(&playCount)
+		tx.Model(&models.DiningBooking{}).Where("booking_id = ?", uniqueBookingID).Count(&diningCount)
+		if count > 0 || playCount > 0 || diningCount > 0 {
+			return errors.New("provided booking ID already exists")
+		}
+	} else {
+		for i := 0; i < 10; i++ {
+			candidate := generateBookingID()
+			var count int64
+			if err := tx.Model(&models.Booking{}).Where("booking_id = ?", candidate).Count(&count).Error; err == nil && count == 0 {
+				var playCount, diningCount int64
+				tx.Model(&models.PlayBooking{}).Where("booking_id = ?", candidate).Count(&playCount)
+				tx.Model(&models.DiningBooking{}).Where("booking_id = ?", candidate).Count(&diningCount)
+				if playCount == 0 && diningCount == 0 {
+					uniqueBookingID = candidate
+					break
+				}
 			}
 		}
-	}
-	if uniqueBookingID == "" {
-		return errors.New("failed to generate a unique booking ID, please try again")
+		if uniqueBookingID == "" {
+			return errors.New("failed to generate a unique booking ID, please try again")
+		}
 	}
 	b.BookingID = uniqueBookingID
 

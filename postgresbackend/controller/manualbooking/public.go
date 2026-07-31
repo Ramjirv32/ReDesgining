@@ -1,0 +1,364 @@
+package manualbooking
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
+	manualbookingsvc "ticpin-backend/services/manualbooking"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+type ManualBookingPublicCategory struct {
+	ID        uint    `json:"id"`
+	Name      string  `json:"name"`
+	Price     float64 `json:"price"`
+	Capacity  int     `json:"capacity"`
+	Available int     `json:"available"`
+}
+
+type ManualBookingPublicEvent struct {
+	ID               string                        `json:"id"`
+	Name             string                        `json:"name"`
+	Date             string                        `json:"date"`
+	Time             string                        `json:"time"`
+	City             string                        `json:"city"`
+	VenueName        string                        `json:"venue_name"`
+	VenueAddress     string                        `json:"venue_address"`
+	PortraitImageURL string                        `json:"portrait_image_url"`
+	IsLayoutBased    bool                          `json:"is_layout_based"`
+	LayoutJSON       string                        `json:"layout_json"`
+	TicketCategories []ManualBookingPublicCategory `json:"ticket_categories"`
+}
+
+// computeAvailableCategories calculates real-time available tickets per category.
+// It counts all sale-status bookings PLUS recent pending (within 30 min) so that
+// tickets being held by an in-progress online payment flow are shown as occupied.
+func computeAvailableCategories(eventID string, categories []models.TicketCategory) []ManualBookingPublicCategory {
+	type CatSum struct {
+		Category string
+		Total    int
+	}
+
+	// Include all confirmed sale statuses
+	countStatuses := bookingstatus.SaleStatuses()
+	// Also include "pending" bookings created in the last 30 minutes (in-progress payment)
+	// so that slots temporarily reserved by Razorpay link flow show as occupied.
+	countStatuses = append(countStatuses, "pending")
+
+	var sums []CatSum
+	_ = config.DB.Model(&models.BookingTicket{}).
+		Select("booking_tickets.category, sum(booking_tickets.quantity) as total").
+		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
+		Where(
+			"bookings.event_id = ? AND (bookings.status IN ? OR (bookings.status = ? AND bookings.created_at > ?))",
+			eventID,
+			bookingstatus.SaleStatuses(),
+			"pending",
+			time.Now().Add(-30*time.Minute),
+		).
+		Group("booking_tickets.category").Scan(&sums).Error
+
+	bookedMap := make(map[string]int)
+	for _, s := range sums {
+		bookedMap[s.Category] = s.Total
+	}
+
+	out := make([]ManualBookingPublicCategory, len(categories))
+	for i, tc := range categories {
+		rem := tc.Capacity - bookedMap[tc.Name]
+		if rem < 0 {
+			rem = 0
+		}
+		out[i] = ManualBookingPublicCategory{
+			ID:        tc.ID,
+			Name:      tc.Name,
+			Price:     tc.Price,
+			Capacity:  tc.Capacity,
+			Available: rem,
+		}
+	}
+	return out
+}
+
+// patchLayoutJSONAvailability injects real-time available counts into LayoutJSON elements
+// so the frontend can correctly show sold-out state for layout-based events.
+func patchLayoutJSONAvailability(layoutJSON string, catMap map[string]int) string {
+	if layoutJSON == "" {
+		return layoutJSON
+	}
+	var layout map[string]interface{}
+	if err := json.Unmarshal([]byte(layoutJSON), &layout); err != nil {
+		return layoutJSON
+	}
+	elements, ok := layout["elements"].([]interface{})
+	if !ok {
+		return layoutJSON
+	}
+	for _, el := range elements {
+		m, ok := el.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if m["type"] == "section" && m["sectionType"] == "class" {
+			name, _ := m["name"].(string)
+			if avail, exists := catMap[name]; exists {
+				m["available"] = avail
+			}
+		}
+	}
+	layout["elements"] = elements
+	b, err := json.Marshal(layout)
+	if err != nil {
+		return layoutJSON
+	}
+	return string(b)
+}
+
+func ListPublicEvents(c *fiber.Ctx) error {
+	q := strings.TrimSpace(c.Query("q"))
+	var events []models.Event
+	db := config.DB.Preload("TicketCategories").Where("status = ?", "approved")
+	if q != "" {
+		db = db.Where("name ILIKE ? OR city ILIKE ?", "%"+q+"%", "%"+q+"%")
+	}
+	if err := db.Order("date asc").Limit(50).Find(&events).Error; err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	out := make([]ManualBookingPublicEvent, 0, len(events))
+	for _, ev := range events {
+		categories := ev.TicketCategories
+		if categories == nil {
+			categories = []models.TicketCategory{}
+		}
+		computedCats := computeAvailableCategories(ev.ID, categories)
+		// Build a catName -> available map for layout patching
+		catMap := make(map[string]int, len(computedCats))
+		for _, cc := range computedCats {
+			catMap[cc.Name] = cc.Available
+		}
+		out = append(out, ManualBookingPublicEvent{
+			ID:               ev.ID,
+			Name:             ev.Name,
+			Date:             ev.Date.Format("2006-01-02"),
+			Time:             ev.Time,
+			City:             ev.City,
+			VenueName:        ev.VenueName,
+			VenueAddress:     ev.VenueAddress,
+			PortraitImageURL: ev.PortraitImageURL,
+			IsLayoutBased:    ev.IsLayoutBased,
+			LayoutJSON:       patchLayoutJSONAvailability(ev.LayoutJSON, catMap),
+			TicketCategories: computedCats,
+		})
+	}
+	return c.JSON(fiber.Map{"data": out})
+}
+
+func GetPublicEvent(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if id == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "event id is required"})
+	}
+	var event models.Event
+	if err := config.DB.Preload("TicketCategories").Where("id = ? AND status = ?", id, "approved").First(&event).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+	computedCats := computeAvailableCategories(event.ID, event.TicketCategories)
+	catMap := make(map[string]int, len(computedCats))
+	for _, cc := range computedCats {
+		catMap[cc.Name] = cc.Available
+	}
+	return c.JSON(fiber.Map{
+		"data": ManualBookingPublicEvent{
+			ID:               event.ID,
+			Name:             event.Name,
+			Date:             event.Date.Format("2006-01-02"),
+			Time:             event.Time,
+			City:             event.City,
+			VenueName:        event.VenueName,
+			VenueAddress:     event.VenueAddress,
+			PortraitImageURL: event.PortraitImageURL,
+			IsLayoutBased:    event.IsLayoutBased,
+			LayoutJSON:       patchLayoutJSONAvailability(event.LayoutJSON, catMap),
+			TicketCategories: computedCats,
+		},
+	})
+}
+
+func SendOTP(c *fiber.Ctx) error {
+	var req struct {
+		Email   string `json:"email"`
+		EventID string `json:"event_id"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request body"})
+	}
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	if req.Email == "" || req.EventID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "email and event are required"})
+	}
+
+	admin, err := manualbookingsvc.GetAdminByEmail(req.Email)
+	if err != nil || admin.EventID != req.EventID {
+		return c.Status(404).JSON(fiber.Map{"error": "manual booking admin not found for this event"})
+	}
+
+	if err := manualbookingsvc.SendAdminOTP(admin); err != nil {
+		if strings.HasPrefix(err.Error(), "cooldown:") {
+			return c.Status(429).JSON(fiber.Map{"error": strings.TrimPrefix(err.Error(), "cooldown:")})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"message": "otp sent", "email": admin.Email})
+}
+
+func VerifyOTP(c *fiber.Ctx) error {
+	var req struct {
+		Email   string `json:"email"`
+		EventID string `json:"event_id"`
+		OTP     string `json:"otp"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request body"})
+	}
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	if req.Email == "" || req.EventID == "" || req.OTP == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "email, event and otp are required"})
+	}
+
+	admin, err := manualbookingsvc.GetAdminByEmail(req.Email)
+	if err != nil || admin.EventID != req.EventID {
+		return c.Status(404).JSON(fiber.Map{"error": "manual booking admin not found for this event"})
+	}
+
+	if err := manualbookingsvc.VerifyAdminOTP(admin, req.OTP); err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	token, err := config.GenerateManualBookingToken(admin.ID, admin.Email, admin.EventID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to generate session"})
+	}
+
+	return c.JSON(fiber.Map{
+		"message":  "otp verified",
+		"token":    token,
+		"admin_id": admin.ID,
+		"email":    admin.Email,
+		"event_id": admin.EventID,
+	})
+}
+
+func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
+	auth := c.Get("Authorization")
+	if auth == "" {
+		return nil, fiber.NewError(401, "missing authorization header")
+	}
+	parts := strings.SplitN(auth, " ", 2)
+	if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
+		return nil, fiber.NewError(401, "invalid authorization header")
+	}
+	return config.ParseManualBookingToken(parts[1])
+}
+
+func CreateBooking(c *fiber.Ctx) error {
+	claims, err := adminFromHeader(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	var req struct {
+		CustomerName       string                 `json:"customer_name"`
+		CustomerPhone      string                 `json:"customer_phone"`
+		CustomerEmail      string                 `json:"customer_email"`
+		PaymentMethod      string                 `json:"payment_method"`
+		TransactionID      string                 `json:"transaction_id"`
+		OfflinePaymentMode string                 `json:"offline_payment_mode"`
+		Tickets            []models.BookingTicket `json:"tickets"`
+		OrderAmount        float64                `json:"order_amount"`
+		BookingFee         float64                `json:"booking_fee"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
+	}
+	if req.CustomerName == "" || req.CustomerPhone == "" || len(req.Tickets) == 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "customer name, phone and tickets are required"})
+	}
+
+	var admin models.ManualBookingAdmin
+	if err := config.DB.Where("id = ?", claims.AdminID).First(&admin).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "admin not found"})
+	}
+
+	booking, manual, shortURL, qrImageURL, qrCodeID, err := manualbookingsvc.CreateBooking(&admin, req.CustomerName, req.CustomerPhone, req.CustomerEmail, req.Tickets, req.OrderAmount, req.BookingFee, req.PaymentMethod, req.TransactionID, req.OfflinePaymentMode)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.Status(201).JSON(fiber.Map{
+		"message":           "booking created",
+		"booking_id":        booking.BookingID,
+		"manual_booking_id": manual.ID,
+		"status":            manual.Status,
+		"grand_total":       manual.GrandTotal,
+		"payment_link_url":  shortURL,
+		"qr_image_url":      qrImageURL,
+		"qr_cloudinary_url": manual.QRCloudinaryURL,
+		"qr_code_id":        qrCodeID,
+	})
+}
+
+func ListMyBookings(c *fiber.Ctx) error {
+	claims, err := adminFromHeader(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+	bookings, err := manualbookingsvc.ListBookingsByAdmin(claims.AdminID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"data": bookings})
+}
+
+func CheckPayment(c *fiber.Ctx) error {
+	claims, err := adminFromHeader(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+	manualID := c.Params("id")
+	// Verify ownership
+	var manual models.ManualBooking
+	if err := config.DB.Where("id = ? AND admin_id = ?", manualID, claims.AdminID).First(&manual).Error; err != nil {
+		// Also try without admin filter (booking may have been created by a different admin session)
+		if err2 := config.DB.Where("id = ?", manualID).First(&manual).Error; err2 != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+	}
+	// If already confirmed, short-circuit
+	if manual.Status == "booked" || manual.Status == "confirmed" {
+		return c.JSON(fiber.Map{
+			"manual_booking_id": manualID,
+			"status":            manual.Status,
+			"payment_id":        manual.PaymentID,
+		})
+	}
+	paymentID, status, err := manualbookingsvc.VerifyPaymentAndConfirm(manualID)
+	if err != nil {
+		// Razorpay transient error — return pending so the frontend keeps polling
+		return c.JSON(fiber.Map{
+			"manual_booking_id": manualID,
+			"status":            "pending",
+			"payment_id":        "",
+		})
+	}
+	return c.JSON(fiber.Map{
+		"manual_booking_id": manualID,
+		"status":            status,
+		"payment_id":        paymentID,
+	})
+}

@@ -1,0 +1,515 @@
+package manualbooking
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
+	"ticpin-backend/services/bookingstatus"
+	"ticpin-backend/services/payment"
+	usersvc "ticpin-backend/services/user"
+	"ticpin-backend/services/whatsapp"
+	attendessvc "ticpin-backend/services/organizer/attendes"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+func normalizeEmail(email string) string {
+	return strings.TrimSpace(strings.ToLower(email))
+}
+
+func CreateAdmin(eventID, email, name string) (*models.ManualBookingAdmin, error) {
+	email = normalizeEmail(email)
+	if email == "" || eventID == "" {
+		return nil, errors.New("email and event are required")
+	}
+
+	var existing models.ManualBookingAdmin
+	if err := config.DB.Where("email = ?", email).First(&existing).Error; err == nil {
+		return nil, errors.New("email already registered")
+	}
+
+	admin := models.ManualBookingAdmin{
+		ID:       uuid.New().String(),
+		EventID:  eventID,
+		Email:    email,
+		Name:     strings.TrimSpace(name),
+		IsActive: true,
+	}
+	if err := config.DB.Create(&admin).Error; err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
+func ListAdminsByEvent(eventID string) ([]models.ManualBookingAdmin, error) {
+	var admins []models.ManualBookingAdmin
+	err := config.DB.Where("event_id = ?", eventID).Order("created_at desc").Find(&admins).Error
+	return admins, err
+}
+
+func DeleteAdmin(id string) error {
+	return config.DB.Where("id = ?", id).Delete(&models.ManualBookingAdmin{}).Error
+}
+
+func GetAdminByEmail(email string) (*models.ManualBookingAdmin, error) {
+	email = normalizeEmail(email)
+	var admin models.ManualBookingAdmin
+	err := config.DB.Where("email = ? AND is_active = ?", email, true).First(&admin).Error
+	if err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
+func SendAdminOTP(admin *models.ManualBookingAdmin) error {
+	otp := config.GenerateOTP()
+	expiry := time.Now().Add(10 * time.Minute)
+	admin.OTP = otp
+	admin.OTPExpiry = expiry
+	if err := config.DB.Save(admin).Error; err != nil {
+		return err
+	}
+	// Reuse admin email sender; subject is set by the unified OTP helper.
+	return config.SendAdminOTP(admin.Email, otp)
+}
+
+func VerifyAdminOTP(admin *models.ManualBookingAdmin, otp string) error {
+	if strings.TrimSpace(admin.OTP) == "" {
+		return errors.New("otp not sent")
+	}
+	if time.Now().After(admin.OTPExpiry) {
+		return errors.New("otp expired")
+	}
+	if admin.OTP != strings.TrimSpace(otp) {
+		return errors.New("invalid otp")
+	}
+	admin.OTP = ""
+	admin.OTPExpiry = time.Time{}
+	return config.DB.Save(admin).Error
+}
+
+func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone, customerEmail string, tickets []models.BookingTicket, orderAmount, bookingFee float64, paymentMethod, transactionID, offlinePaymentMode string) (*models.Booking, *models.ManualBooking, string, string, string, error) {
+	customerName = strings.TrimSpace(customerName)
+	customerPhone = strings.TrimSpace(customerPhone)
+	cleanDigits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, customerPhone)
+	if len(cleanDigits) == 12 && strings.HasPrefix(cleanDigits, "91") {
+		cleanDigits = cleanDigits[2:]
+	}
+	if len(cleanDigits) == 10 {
+		customerPhone = cleanDigits
+	}
+
+	customerEmail = strings.TrimSpace(strings.ToLower(customerEmail))
+	if customerName == "" || customerPhone == "" {
+		return nil, nil, "", "", "", errors.New("customer name and valid phone are required")
+	}
+	if len(tickets) == 0 {
+		return nil, nil, "", "", "", errors.New("at least one ticket is required")
+	}
+
+	var event models.Event
+	if err := config.DB.Preload("TicketCategories").Where("id = ? AND status = ?", admin.EventID, "approved").First(&event).Error; err != nil {
+		return nil, nil, "", "", "", errors.New("event not found or not approved")
+	}
+
+	// Validate prices and build expected subtotal
+	var expectedSubtotal float64
+	for i := range tickets {
+		t := &tickets[i]
+		if t.Quantity <= 0 {
+			return nil, nil, "", "", "", fmt.Errorf("invalid quantity for %s", t.Category)
+		}
+		found := false
+		for _, tc := range event.TicketCategories {
+			if tc.Name == t.Category {
+				expectedSubtotal += tc.Price * float64(t.Quantity)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, nil, "", "", "", fmt.Errorf("invalid ticket category: %s", t.Category)
+		}
+	}
+
+	user, err := usersvc.Login(customerPhone)
+	if err != nil {
+		return nil, nil, "", "", "", fmt.Errorf("failed to process user: %w", err)
+	}
+	user.Name = customerName
+	_ = config.DB.Save(user)
+
+	grandTotal := orderAmount + bookingFee
+	var booking models.Booking
+	var manual models.ManualBooking
+	var shortURL, qrImageURL, qrCodeID string
+
+	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+		// Acquire PostgreSQL Advisory Lock for event ticket operations (matching main Ticpin locking)
+		lockKeyStr := fmt.Sprintf("event_tickets:%s", admin.EventID)
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
+			return fmt.Errorf("failed to acquire event advisory lock: %w", err)
+		}
+
+		var event models.Event
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("TicketCategories").Where("id = ?", admin.EventID).First(&event).Error; err != nil {
+			return errors.New("event not found")
+		}
+
+		type CatSum struct {
+			Category string
+			Total    int
+		}
+		var sums []CatSum
+		if err := tx.Model(&models.BookingTicket{}).
+			Select("category, sum(quantity) as total").
+			Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
+			Where("bookings.event_id = ? AND bookings.status IN ?", admin.EventID, bookingstatus.SaleStatuses()).
+			Group("category").Scan(&sums).Error; err != nil {
+			return errors.New("failed to check availability")
+		}
+		booked := make(map[string]int)
+		for _, s := range sums {
+			booked[s.Category] = s.Total
+		}
+
+		availabilities := make(map[string]int)
+		for _, tc := range event.TicketCategories {
+			rem := tc.Capacity - booked[tc.Name]
+			if rem < 0 {
+				rem = 0
+			}
+			availabilities[tc.Name] = rem
+		}
+
+		if event.IsLayoutBased && event.LayoutJSON != "" {
+			var layout struct {
+				Elements []struct {
+					Type        string `json:"type"`
+					SectionType string `json:"sectionType"`
+					Name        string `json:"name"`
+					Available   *int   `json:"available"`
+				} `json:"elements"`
+			}
+			if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err == nil {
+				for _, el := range layout.Elements {
+					if el.Type == "section" && el.SectionType == "class" && el.Available != nil {
+						if *el.Available <= 0 {
+							availabilities[el.Name] = 0
+						} else if *el.Available < availabilities[el.Name] {
+							availabilities[el.Name] = *el.Available
+						}
+					}
+				}
+			}
+		}
+
+		for _, t := range tickets {
+			avail := availabilities[t.Category]
+			if avail <= 0 {
+				return fmt.Errorf("ticket category '%s' is SOLD OUT", t.Category)
+			}
+			if t.Quantity > avail {
+				return fmt.Errorf("only %d ticket(s) available for %s", avail, t.Category)
+			}
+		}
+
+		// Sync Redis ticket counts using main Ticpin TicketAvailabilityServiceFixed
+		tas := bookingsvc.NewTicketAvailabilityServiceFixed()
+		for _, t := range tickets {
+			ok, err := tas.DecrementTicketsWithFallback(admin.EventID, t.Category, int64(t.Quantity))
+			if err != nil || !ok {
+				return fmt.Errorf("ticket category '%s' is SOLD OUT or has insufficient inventory", t.Category)
+			}
+		}
+
+		isOffline := strings.ToLower(paymentMethod) == "offline" || strings.ToLower(paymentMethod) == "cash" || strings.ToLower(paymentMethod) == "manual" || strings.ToLower(paymentMethod) == "upi_direct" || strings.ToLower(paymentMethod) == "bank_transfer"
+
+		statusStr := "pending"
+		gatewayStr := "razorpay_link"
+		paymentIDStr := ""
+		paymentStatusStr := ""
+		if isOffline {
+			statusStr = "booked"
+			paymentStatusStr = "captured"
+
+			cleanMode := strings.TrimSpace(offlinePaymentMode)
+			if cleanMode != "" {
+				gatewayStr = cleanMode
+			} else {
+				gatewayStr = "cash"
+			}
+
+			cleanTxID := strings.TrimSpace(transactionID)
+			if cleanTxID != "" {
+				paymentIDStr = cleanTxID
+			} else {
+				paymentIDStr = fmt.Sprintf("OFFLINE-%s-%d", strings.ToUpper(gatewayStr), time.Now().UnixNano()/1e6)
+			}
+		}
+
+		userEmail := admin.Email
+		if strings.Contains(customerEmail, "@") {
+			userEmail = customerEmail
+		}
+
+		b := models.Booking{
+			UserEmail:      userEmail,
+			UserName:       customerName,
+			UserPhone:      customerPhone,
+			UserID:         user.ID,
+			EventID:        admin.EventID,
+			OrganizerID:    event.OrganizerID,
+			EventName:      event.Name,
+			Tickets:        tickets,
+			OrderAmount:    orderAmount,
+			BookingFee:     bookingFee,
+			DiscountAmount: 0,
+			GrandTotal:     grandTotal,
+			Status:         statusStr,
+			PaymentID:      paymentIDStr,
+			PaymentStatus:  paymentStatusStr,
+			TicketPrice:    orderAmount,
+			PlatformFee:    bookingFee,
+			CGST:           0,
+			SGST:           0,
+			IGST:           0,
+			TotalGST:       0,
+			TotalPayable:   grandTotal,
+			OrganizerState: event.City,
+			PaymentGateway: gatewayStr,
+		}
+		if err := bookingsvc.CreateTx(tx, &b); err != nil {
+			return err
+		}
+
+		manual = models.ManualBooking{
+			ID:            uuid.New().String(),
+			BookingID:     b.BookingID,
+			EventID:       admin.EventID,
+			AdminID:       admin.ID,
+			AdminEmail:    admin.Email,
+			CustomerName:  customerName,
+			CustomerPhone: customerPhone,
+			OrderAmount:   orderAmount,
+			BookingFee:    bookingFee,
+			GrandTotal:    grandTotal,
+			PaymentID:     paymentIDStr,
+			Status:        statusStr,
+		}
+		if err := tx.Create(&manual).Error; err != nil {
+			return err
+		}
+
+		if !isOffline {
+			paymentAmount := grandTotal
+			if paymentAmount <= 0 {
+				paymentAmount = 1.0
+			}
+			phone := strings.TrimSpace(customerPhone)
+			if len(phone) == 10 {
+				phone = "+91" + phone
+			}
+			linkResp, err := payment.CreateRazorpayPaymentLink(
+				paymentAmount,
+				b.BookingID,
+				fmt.Sprintf("Ticket booking for %s", event.Name),
+				customerName,
+				admin.Email,
+				phone,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to create razorpay payment link: %w", err)
+			}
+			shortURL = linkResp.PaymentLinkURL
+			qrCodeID = linkResp.PaymentLinkID
+
+			manual.PaymentLinkID = linkResp.PaymentLinkID
+			manual.PaymentLinkURL = linkResp.PaymentLinkURL
+			manual.QRShortURL = linkResp.PaymentLinkURL
+			manual.OrderID = linkResp.PaymentLinkID
+			b.PaymentGateway = "razorpay_link"
+			if err := tx.Save(&manual).Error; err != nil {
+				return err
+			}
+		}
+
+		booking = b
+		return nil
+	})
+
+	if txErr != nil {
+		return nil, nil, "", "", "", txErr
+	}
+
+	if booking.BookingID != "" {
+		ticketQRData := fmt.Sprintf("https://ticpin.in/ticket/%s", booking.BookingID)
+		ticketQRURL := fmt.Sprintf("https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=%s", url.QueryEscape(ticketQRData))
+		if cloudURL, err := config.UploadQRImageFromURL("events-qrcode", booking.BookingID, ticketQRURL); err == nil {
+			manual.QRCloudinaryURL = cloudURL
+			if err := config.DB.Save(&manual).Error; err != nil {
+				fmt.Printf("WARN: failed to save cloudinary qr url: %v\n", err)
+			}
+		} else {
+			fmt.Printf("WARN: failed to upload ticket QR to cloudinary: %v\n", err)
+		}
+	}
+
+	if booking.Status == "booked" || booking.Status == "confirmed" {
+		go func() {
+			phone := manual.CustomerPhone
+			if len(strings.TrimPrefix(phone, "+")) == 10 {
+				phone = "+91" + phone
+			}
+			var ev models.Event
+			if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err == nil {
+				_ = whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL)
+			}
+		}()
+
+		go func() {
+			if err := bookingsvc.SendConfirmationEmail(booking.ID, "events"); err != nil {
+				fmt.Printf("WARN: failed to send manual booking confirmation email: %v\n", err)
+			}
+		}()
+	}
+
+	return &booking, &manual, shortURL, qrImageURL, qrCodeID, nil
+}
+
+func ListBookingsByAdmin(adminID string) ([]models.ManualBooking, error) {
+	var rows []models.ManualBooking
+	err := config.DB.Preload("Tickets").Where("admin_id = ?", adminID).Order("created_at desc").Find(&rows).Error
+	return rows, err
+}
+
+// ManualBookingWithStatus extends ManualBooking with verification (check-in/checkout) info.
+type ManualBookingWithStatus struct {
+	models.ManualBooking
+	EventName       string `json:"event_name"`
+	VerifiedStatus  string `json:"verified_status"`
+	CheckInTimeStr  string `json:"check_in_time_str"`
+	CheckOutTimeStr string `json:"check_out_time_str"`
+	VerifiedGate    string `json:"verified_gate"`
+	VerifiedDay     string `json:"verified_day"`
+	VerifiedBy      string `json:"verified_by"`
+}
+
+func ListAllManualBookings(eventID string) ([]ManualBookingWithStatus, error) {
+	var rows []models.ManualBooking
+	q := config.DB.Model(&models.ManualBooking{})
+	if eventID != "" {
+		q = q.Where("event_id = ?", eventID)
+	}
+	if err := q.Order("created_at desc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	var result []ManualBookingWithStatus
+	for _, mb := range rows {
+		item := ManualBookingWithStatus{ManualBooking: mb}
+
+		var ev models.Event
+		if err := config.DB.Where("id = ?", mb.EventID).First(&ev).Error; err == nil {
+			item.EventName = ev.Name
+		}
+
+		var verified models.VerifiedBooking
+		if err := config.DB.Where("booking_id = ?", mb.BookingID).First(&verified).Error; err == nil {
+			item.VerifiedStatus = verified.Status
+			item.CheckInTimeStr = verified.CheckInTimeStr
+			item.CheckOutTimeStr = verified.CheckOutTimeStr
+			item.VerifiedGate = verified.Gate
+			item.VerifiedDay = verified.Day
+			item.VerifiedBy = verified.VerifiedBy
+		}
+
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+func VerifyPaymentAndConfirm(manualBookingID string) (string, string, error) {
+	var manual models.ManualBooking
+	if err := config.DB.Where("id = ?", manualBookingID).First(&manual).Error; err != nil {
+		return "", "", err
+	}
+	if manual.Status == "booked" || manual.Status == "confirmed" {
+		return manual.PaymentID, manual.Status, nil
+	}
+
+	var paymentID string
+	var err error
+	// Always use PaymentLinkID (we now use Razorpay payment links, not QR codes)
+	if manual.PaymentLinkID != "" {
+		paymentID, err = payment.GetCapturedPaymentForLink(manual.PaymentLinkID)
+	} else if manual.QRCodeID != "" {
+		// Legacy QR code bookings
+		paymentID, err = payment.GetCapturedPaymentForQR(manual.QRCodeID)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if paymentID == "" {
+		return "", manual.Status, nil
+	}
+
+	err = config.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.Booking{}).Where("booking_id = ?", manual.BookingID).Updates(map[string]interface{}{
+			"status":         "booked",
+			"payment_id":     paymentID,
+			"payment_status": "captured",
+		}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&manual).Updates(map[string]interface{}{
+			"status":     "booked",
+			"payment_id": paymentID,
+		}).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", "", err
+	}
+
+	// Invalidate organizer overview and attendee caches async
+	go func() {
+		var ev models.Event
+		if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err == nil && ev.OrganizerID != "" {
+			attendessvc.InvalidateOrganizerEventCaches(ev.OrganizerID, manual.EventID)
+		}
+	}()
+
+	// Trigger WhatsApp confirmation async if a ticket QR image is available.
+	if manual.QRCloudinaryURL != "" && manual.CustomerPhone != "" {
+		go func() {
+			var ev models.Event
+			if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err != nil {
+				return
+			}
+			phone := manual.CustomerPhone
+			if len(strings.TrimPrefix(phone, "+")) == 10 {
+				phone = "+91" + phone
+			}
+			_ = whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL)
+		}()
+	}
+
+	return paymentID, "booked", nil
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"time"
@@ -242,7 +243,7 @@ func ClearAuthCookies(c *fiber.Ctx) {
 
 /**
  * Get cookiedomain. On localhost (dev), must be empty. On production, use .ticpin.in
- * 
+ *
  * LOCALHOST FIX: Next.js proxy at localhost:3000 proxies to backend at localhost:9000.
  * The backend response Set-Cookie header should NOT include Domain for localhost to work!
  */
@@ -254,7 +255,7 @@ func CookieDomain() string {
 		// This works because the Next.js proxy makes requests from localhost:3000 → localhost:3000
 		return ""
 	}
-	
+
 	// For production: .ticpin.in (works across all subdomains)
 	return ".ticpin.in"
 }
@@ -308,7 +309,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 func ClearNewAdminAuthCookies(c *fiber.Ctx) {
 	// FIX: Add Domain attribute for multi-subdomain support
 	domain := CookieDomain()
-	
+
 	c.Cookie(&fiber.Cookie{Name: AdminAccessCookieName(), Value: "", MaxAge: -1, HTTPOnly: true, SameSite: "Strict", Path: "/", Domain: domain})
 	c.Cookie(&fiber.Cookie{Name: AdminSessionCookieName(), Value: "", MaxAge: -1, HTTPOnly: false, SameSite: "Strict", Path: "/", Domain: domain})
 }
@@ -397,7 +398,7 @@ func SetUserAuthCookies(c *fiber.Ctx, userID, phone, name string) error {
 func ClearUserAuthCookies(c *fiber.Ctx) {
 	// FIX: Add Domain attribute for multi-subdomain support
 	domain := CookieDomain()
-	
+
 	sameSite := "Lax"
 	if IsProduction() {
 		sameSite = "None"
@@ -407,6 +408,47 @@ func ClearUserAuthCookies(c *fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 	c.Cookie(&fiber.Cookie{Name: "ticpin_user_session_info", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
 	c.Cookie(&fiber.Cookie{Name: "active_role", Value: "", MaxAge: -1, HTTPOnly: false, SameSite: sameSite, Path: "/", Domain: domain, Secure: IsProduction()})
+}
+
+type ManualBookingClaims struct {
+	AdminID string `json:"admin_id"`
+	Email   string `json:"email"`
+	EventID string `json:"event_id"`
+	jwt.RegisteredClaims
+}
+
+func GenerateManualBookingToken(adminID, email, eventID string) (string, error) {
+	claims := ManualBookingClaims{
+		AdminID: adminID,
+		Email:   email,
+		EventID: eventID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(7 * 24 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(JWTSecret())
+}
+
+func ParseManualBookingToken(tokenString string) (*ManualBookingClaims, error) {
+	if tokenString == "" {
+		return nil, errors.New("missing token")
+	}
+	claims := &ManualBookingClaims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return JWTSecret(), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
 }
 
 func GetAdminEmail() string {

@@ -55,6 +55,9 @@ type LocationRow struct {
 type EarningRow struct {
 	Category    string  `json:"category"`
 	Price       float64 `json:"price"`
+	BookingFee  float64 `json:"bookingFee"`
+	BookingGst  float64 `json:"bookingGst"`
+	TotalPaid   float64 `json:"totalPaid"`
 	BasePrice   float64 `json:"basePrice"`
 	TicketGst   float64 `json:"ticketGst"`
 	Qty         int64   `json:"qty"`
@@ -285,22 +288,25 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 			}
 		}
 		price := cat.Price
-		basePrice := price / 1.18
-		ticketGst := price - basePrice
+		bookingFeeInclusive := math.Round((price*0.06)*100) / 100
+		baseFee := math.Round((bookingFeeInclusive/1.18)*100) / 100
+		gst := math.Round((bookingFeeInclusive-baseFee)*100) / 100
+		totalPaid := price + bookingFeeInclusive
 		gross := float64(qty) * price
-		platformFee := gross * 0.06
-		platformGst := platformFee * 0.18
-		orgRevenue := gross - platformFee - platformGst
+		orgRevenue := gross
 
 		earningsList = append(earningsList, EarningRow{
 			Category:    cat.Name,
 			Price:       price,
-			BasePrice:   basePrice,
-			TicketGst:   ticketGst,
+			BookingFee:  bookingFeeInclusive,
+			BookingGst:  gst,
+			TotalPaid:   totalPaid,
+			BasePrice:   baseFee,
+			TicketGst:   gst,
 			Qty:         qty,
 			Gross:       gross,
-			PlatformFee: platformFee,
-			PlatformGst: platformGst,
+			PlatformFee: baseFee,
+			PlatformGst: gst,
 			OrgRevenue:  orgRevenue,
 		})
 	}
