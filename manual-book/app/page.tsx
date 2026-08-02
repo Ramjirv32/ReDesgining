@@ -143,28 +143,24 @@ export default function ManualBookingPage() {
       const savedEmail = window.localStorage.getItem(EMAIL_KEY);
       const savedView = window.localStorage.getItem(VIEW_KEY);
       const savedQuantities = window.localStorage.getItem(QUANTITIES_KEY);
-      const savedCustomer = window.localStorage.getItem(CUSTOMER_KEY);
-      const savedResult = window.localStorage.getItem(BOOKING_RESULT_KEY);
       if (savedToken && savedEvent) {
         const ev = JSON.parse(savedEvent) as ManualEvent;
         setToken(savedToken);
         setEvent(ev);
         setEmail(savedEmail || '');
         if (savedQuantities) setQuantities(JSON.parse(savedQuantities));
-        if (savedCustomer) {
-          const c = JSON.parse(savedCustomer);
-          setCustomerName(c.name || '');
-          setCustomerPhone(c.phone || '');
+        // Customer details and booking result are NOT restored from localStorage (security).
+        // If the view was 'pay' or 'review', clamp back to 'customer' since state is gone after refresh.
+        const safeView = (savedView as any);
+        if (safeView === 'pay' || safeView === 'review') {
+          setView('tickets');
+        } else {
+          setView(safeView || 'dashboard');
         }
-        if (savedResult) setBookingResult(JSON.parse(savedResult));
-        setView((savedView as any) || 'dashboard');
-        // Re-fetch fresh event data (includes ticket_categories)
+        // Re-fetch fresh event data (includes real-time ticket availability)
         manualBookingApi.getEvent(ev.id).then((r) => {
-          if (r.data) {
-            setEvent(r.data);
-            window.localStorage.setItem('mb_event', JSON.stringify(r.data));
-          }
-        }).catch(() => {});
+          if (r.data) setEvent(r.data);
+        }).catch(() => { });
       }
     } catch {
       // ignore corrupt storage
@@ -185,6 +181,8 @@ export default function ManualBookingPage() {
     window.localStorage.removeItem(QUANTITIES_KEY);
     window.localStorage.removeItem(CUSTOMER_KEY);
     window.localStorage.removeItem(BOOKING_RESULT_KEY);
+    // Clean up any orphaned keys
+    window.localStorage.removeItem('mb_event');
   };
 
   // Persist view and form state so refresh keeps the user on the pay/review page.
@@ -198,19 +196,12 @@ export default function ManualBookingPage() {
     window.localStorage.setItem(QUANTITIES_KEY, JSON.stringify(quantities));
   }, [quantities]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name: customerName, phone: customerPhone }));
-  }, [customerName, customerPhone]);
+  // NOTE: Customer name/phone is intentionally NOT persisted to localStorage
+  // to avoid storing customer PII on potentially shared admin devices.
+  // It lives in React state only (cleared on page refresh / new session).
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (bookingResult) {
-      window.localStorage.setItem(BOOKING_RESULT_KEY, JSON.stringify(bookingResult));
-    } else {
-      window.localStorage.removeItem(BOOKING_RESULT_KEY);
-    }
-  }, [bookingResult]);
+  // NOTE: Booking result (which contains payment link URLs) is also NOT persisted
+  // to localStorage for security. It lives in React state only.
 
   const filteredEvents = useMemo(
     () => events.filter((e) => e.name.toLowerCase().includes(eventSearch.toLowerCase()) || e.city.toLowerCase().includes(eventSearch.toLowerCase())),
@@ -364,6 +355,16 @@ export default function ManualBookingPage() {
     window.open(url, '_blank');
   };
 
+  const sendWhatsAppDirect = async (manualBookingId: string) => {
+    if (!token) return;
+    try {
+      await manualBookingApi.sendWhatsApp(token, manualBookingId);
+      alert('✅ Ticket QR photo message sent directly to customer WhatsApp via Twilio!');
+    } catch (err: any) {
+      setError(err.message || 'Failed to send WhatsApp message');
+    }
+  };
+
   const loadHistory = async () => {
     if (!token) return;
     setError(null);
@@ -417,7 +418,7 @@ export default function ManualBookingPage() {
           setEvent(r.data);
           window.localStorage.setItem(EVENT_KEY, JSON.stringify(r.data));
         }
-      }).catch(() => {});
+      }).catch(() => { });
       setView('tickets');
     } else {
       setView('events');
@@ -436,7 +437,7 @@ export default function ManualBookingPage() {
             clearInterval(interval);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }, 4000);
     return () => clearInterval(interval);
   }, [view, bookingResult, token]);
@@ -541,24 +542,23 @@ export default function ManualBookingPage() {
                   {filteredEvents.map((ev) => {
                     const allSoldOut = ev.ticket_categories?.length > 0 && ev.ticket_categories.every((tc) => (tc.available ?? tc.capacity) === 0);
                     return (
-                    <button
-                      key={ev.id}
-                      onClick={() => selectEvent(ev)}
-                      className={`w-full rounded-2xl border bg-white p-4 text-left shadow-sm active:scale-[0.99] transition-all ${
-                        allSoldOut ? 'border-red-100 opacity-70' : 'border-gray-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="font-extrabold text-black text-sm">{ev.name}</div>
-                        {allSoldOut && (
-                          <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-600 border border-red-200">SOLD OUT</span>
-                        )}
-                      </div>
-                      <div className="mt-1 text-xs font-semibold text-[#686868]">
-                        {ev.date} &middot; {ev.city} &middot; {ev.venue_name}
-                      </div>
-                    </button>
-                  );
+                      <button
+                        key={ev.id}
+                        onClick={() => selectEvent(ev)}
+                        className={`w-full rounded-2xl border bg-white p-4 text-left shadow-sm active:scale-[0.99] transition-all ${allSoldOut ? 'border-red-100 opacity-70' : 'border-gray-100'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-extrabold text-black text-sm">{ev.name}</div>
+                          {allSoldOut && (
+                            <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-600 border border-red-200">SOLD OUT</span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-xs font-semibold text-[#686868]">
+                          {ev.date} &middot; {ev.city} &middot; {ev.venue_name}
+                        </div>
+                      </button>
+                    );
                   })}
                 </div>
               )}
@@ -739,9 +739,8 @@ export default function ManualBookingPage() {
                     const current = quantities[cat.name] || 0;
                     const soldOut = cat.available === 0;
                     return (
-                      <div key={cat.id} className={`flex items-center justify-between rounded-2xl border p-4 shadow-sm transition-all ${
-                        soldOut ? 'border-red-100 bg-red-50/40 opacity-80' : 'border-gray-200 bg-white'
-                      }`}>
+                      <div key={cat.id} className={`flex items-center justify-between rounded-2xl border p-4 shadow-sm transition-all ${soldOut ? 'border-red-100 bg-red-50/40 opacity-80' : 'border-gray-200 bg-white'
+                        }`}>
                         <div>
                           <div className="font-bold text-black text-sm">{cat.name}</div>
                           <div className="text-xs font-semibold text-[#5331EA] flex items-center gap-1.5 mt-0.5">
@@ -827,11 +826,10 @@ export default function ManualBookingPage() {
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('online')}
-                      className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-1 ${
-                        paymentMethod === 'online'
+                      className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-1 ${paymentMethod === 'online'
                           ? 'border-[#5331EA] bg-[#f3f0ff] text-[#5331EA] ring-2 ring-[#5331EA]'
                           : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-base">💳</span>
                       <span>Online Payment (Razorpay Link)</span>
@@ -839,11 +837,10 @@ export default function ManualBookingPage() {
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('offline')}
-                      className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-1 ${
-                        paymentMethod === 'offline'
+                      className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-1 ${paymentMethod === 'offline'
                           ? 'border-green-600 bg-green-50 text-green-700 ring-2 ring-green-600'
                           : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-base">💵</span>
                       <span>Offline / Direct Payment</span>
@@ -866,11 +863,10 @@ export default function ManualBookingPage() {
                             key={m.id}
                             type="button"
                             onClick={() => setOfflinePaymentMode(m.id)}
-                            className={`p-2.5 rounded-lg border text-left text-xs font-bold transition-all ${
-                              offlinePaymentMode === m.id
+                            className={`p-2.5 rounded-lg border text-left text-xs font-bold transition-all ${offlinePaymentMode === m.id
                                 ? 'border-green-600 bg-white text-green-700 ring-2 ring-green-600 shadow-sm'
                                 : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                            }`}
+                              }`}
                           >
                             <div>{m.label}</div>
                             <div className="text-[10px] font-medium text-gray-400">{m.desc}</div>
@@ -1021,10 +1017,10 @@ export default function ManualBookingPage() {
                           ? offlinePaymentMode === 'upi_direct'
                             ? '📱 Direct UPI / GPay / PhonePe'
                             : offlinePaymentMode === 'bank_transfer'
-                            ? '🏦 Bank Transfer / NEFT'
-                            : offlinePaymentMode === 'other'
-                            ? '🏷️ Custom Offline Payment'
-                            : '💵 Cash Payment'
+                              ? '🏦 Bank Transfer / NEFT'
+                              : offlinePaymentMode === 'other'
+                                ? '🏷️ Custom Offline Payment'
+                                : '💵 Cash Payment'
                           : '💳 Online Payment Link (Razorpay)'}
                       </p>
                       {paymentMethod === 'offline' && transactionId && (
@@ -1037,7 +1033,7 @@ export default function ManualBookingPage() {
                   {event && (
                     <div className="space-y-2">
                       <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Venue Address</p>
-                      <p className="text-sm font-medium text-[#686868] bg-gray-50 rounded-xl px-4 py-3 leading-relaxed">{event.venue_name}<br/>{event.venue_address}</p>
+                      <p className="text-sm font-medium text-[#686868] bg-gray-50 rounded-xl px-4 py-3 leading-relaxed">{event.venue_name}<br />{event.venue_address}</p>
                     </div>
                   )}
                 </div>
@@ -1090,10 +1086,17 @@ export default function ManualBookingPage() {
 
                     <div className="space-y-2 pt-2">
                       <button
-                        onClick={() => sendToWhatsApp(customerPhone, bookingResult.booking_id, bookingResult.qr_cloudinary_url || bookingResult.qr_image_url, event?.name)}
+                        onClick={() => sendWhatsAppDirect(bookingResult.manual_booking_id)}
                         className="w-full rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
                       >
-                        <span>💬</span> Send Ticket to WhatsApp
+                        <span>📲</span> Send WhatsApp Ticket Image (Direct)
+                      </button>
+
+                      <button
+                        onClick={() => sendToWhatsApp(customerPhone, bookingResult.booking_id, bookingResult.qr_cloudinary_url || bookingResult.qr_image_url, event?.name)}
+                        className="w-full rounded-2xl bg-white border border-[#25D366] text-[#25D366] hover:bg-green-50 font-bold py-2.5 text-xs transition-colors flex items-center justify-center gap-2"
+                      >
+                        <span>💬</span> Open WhatsApp Web Chat
                       </button>
 
                       <a
@@ -1207,9 +1210,8 @@ export default function ManualBookingPage() {
                               <h3 className="font-extrabold text-black text-base">{b.customer_name}</h3>
                               <p className="text-xs font-bold text-gray-500">🇮🇳 +91 {b.customer_phone}</p>
                             </div>
-                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase ${
-                              b.status === 'booked' || b.status === 'confirmed' ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-amber-100 text-amber-700 border border-amber-200'
-                            }`}>
+                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase ${b.status === 'booked' || b.status === 'confirmed' ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-amber-100 text-amber-700 border border-amber-200'
+                              }`}>
                               {b.status}
                             </span>
                           </div>
@@ -1333,12 +1335,18 @@ export default function ManualBookingPage() {
 
               <div className="space-y-2 pt-2">
                 <button
+                  onClick={() => sendWhatsAppDirect(selectedBookingModal.id)}
+                  className="w-full rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
+                >
+                  <span>📲</span> Send WhatsApp Ticket Image (Direct)
+                </button>
+                <button
                   onClick={() => {
                     sendToWhatsApp(selectedBookingModal.customer_phone, selectedBookingModal.booking_id, selectedBookingModal.qr_cloudinary_url || selectedBookingModal.qr_image_url, event?.name);
                   }}
-                  className="w-full rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
+                  className="w-full rounded-2xl bg-white border border-[#25D366] text-[#25D366] hover:bg-green-50 font-bold py-2.5 text-xs transition-colors flex items-center justify-center gap-2"
                 >
-                  <span>💬</span> Send Ticket to WhatsApp
+                  <span>💬</span> Open WhatsApp Web Chat
                 </button>
                 <a
                   href={`https://ticpin.in/ticket/${selectedBookingModal.booking_id}`}

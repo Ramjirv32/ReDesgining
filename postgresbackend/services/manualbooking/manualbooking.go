@@ -320,17 +320,27 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			if paymentAmount <= 0 {
 				paymentAmount = 1.0
 			}
-			phone := strings.TrimSpace(customerPhone)
-			if len(phone) == 10 {
-				phone = "+91" + phone
+			phoneDigits := strings.Map(func(r rune) rune {
+				if r >= '0' && r <= '9' {
+					return r
+				}
+				return -1
+			}, customerPhone)
+			if len(phoneDigits) == 12 && strings.HasPrefix(phoneDigits, "91") {
+				phoneDigits = phoneDigits[2:]
 			}
+			phoneFormatted := phoneDigits
+			if len(phoneDigits) == 10 {
+				phoneFormatted = "+91" + phoneDigits
+			}
+
 			linkResp, err := payment.CreateRazorpayPaymentLink(
 				paymentAmount,
 				b.BookingID,
 				fmt.Sprintf("Ticket booking for %s", event.Name),
 				customerName,
-				admin.Email,
-				phone,
+				userEmail,
+				phoneFormatted,
 			)
 			if err != nil {
 				return fmt.Errorf("failed to create razorpay payment link: %w", err)

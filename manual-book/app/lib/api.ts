@@ -1,15 +1,17 @@
-const isBrowser = typeof window !== 'undefined';
-const DEFAULT_ORIGIN = 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io';
+const PROD_API_BASE = 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io/api';
 
-const SERVER_ORIGIN =
-  process.env.BACKEND_URL ||
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  DEFAULT_ORIGIN;
+const isLocalhost = typeof window !== 'undefined' && (
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1'
+);
 
-const BASE = process.env.NEXT_PUBLIC_API_BASE || (isBrowser ? '/backend/api' : `${SERVER_ORIGIN}/api`);
+const BASE = isLocalhost
+  ? (process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:9000/api')
+  : PROD_API_BASE;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
+    credentials: 'include',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -122,6 +124,12 @@ export const manualBookingApi = {
 
   checkPayment: (token: string, id: string) =>
     request<{ status: string; payment_id: string }>(`/manual-booking/bookings/${id}/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  sendWhatsApp: (token: string, id: string) =>
+    request<{ message: string }>(`/manual-booking/bookings/${id}/send-whatsapp`, {
+      method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     }),
 };

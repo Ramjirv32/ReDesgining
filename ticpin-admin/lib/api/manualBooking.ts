@@ -16,13 +16,27 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export type TicketCategory = {
+  id?: number;
+  name: string;
+  price: number;
+  capacity: number;
+  available?: number;
+};
+
 export type ManualBookingEvent = {
   id: string;
   name: string;
   date: string;
+  time?: string;
   city: string;
   venue_name: string;
+  venue_address?: string;
+  portrait_image_url?: string;
   status: string;
+  is_layout_based?: boolean;
+  layout_json?: string;
+  ticket_categories?: TicketCategory[];
 };
 
 export type ManualBookingAdmin = {
@@ -34,6 +48,13 @@ export type ManualBookingAdmin = {
   created_at: string;
 };
 
+export type ManualBookingTicketItem = {
+  id?: string;
+  category: string;
+  price: number;
+  quantity: number;
+};
+
 export type ManualBookingWithStatus = {
   id: string;
   booking_id: string;
@@ -42,11 +63,19 @@ export type ManualBookingWithStatus = {
   admin_email: string;
   customer_name: string;
   customer_phone: string;
+  customer_email?: string;
   order_amount: number;
   booking_fee: number;
   grand_total: number;
   status: string;
+  payment_method?: string;
+  offline_payment_mode?: string;
+  transaction_id?: string;
+  payment_id?: string;
+  payment_link_url?: string;
   qr_cloudinary_url?: string;
+  qr_image_url?: string;
+  tickets?: ManualBookingTicketItem[];
   event_name: string;
   verified_status: string;
   check_in_time_str: string;
@@ -60,6 +89,58 @@ export type ManualBookingWithStatus = {
 export const manualBookingApi = {
   listEvents: (q?: string) =>
     request<{ data: ManualBookingEvent[] }>(`/admin/newadmin/manual-booking/events?q=${encodeURIComponent(q ?? '')}`),
+
+  getEvent: (id: string) =>
+    request<{ data: ManualBookingEvent }>(`/manual-booking/events/${id}`),
+
+  sendOTP: (email: string, eventId: string) =>
+    request<{ message: string }>('/manual-booking/auth/send-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, event_id: eventId }),
+    }),
+
+  verifyOTP: (email: string, eventId: string, otp: string) =>
+    request<{ token: string; admin_id: string; email: string; event_id: string }>('/manual-booking/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, event_id: eventId, otp }),
+    }),
+
+  createBooking: (token: string | null, eventId: string, payload: {
+    customer_name: string;
+    customer_phone: string;
+    customer_email?: string;
+    payment_method?: 'online' | 'offline';
+    transaction_id?: string;
+    offline_payment_mode?: string;
+    tickets: { category: string; quantity: number; price: number }[];
+    order_amount: number;
+    booking_fee: number;
+  }) =>
+    request<{
+      message: string;
+      booking_id: string;
+      manual_booking_id: string;
+      status?: string;
+      grand_total: number;
+      payment_link_url: string;
+      qr_image_url: string;
+      qr_cloudinary_url: string;
+    }>(`/manual-booking/events/${eventId}/book`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: JSON.stringify(payload),
+    }),
+
+  checkPayment: (token: string | null, id: string) =>
+    request<{ status: string; payment_id: string }>(`/manual-booking/bookings/${id}/status`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }),
+
+  sendWhatsApp: (token: string | null, id: string) =>
+    request<{ message: string }>(`/manual-booking/bookings/${id}/send-whatsapp`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }),
 
   listAdmins: (eventId: string) =>
     request<{ data: ManualBookingAdmin[] }>(`/admin/newadmin/manual-booking/events/${eventId}/admins`),
@@ -78,3 +159,4 @@ export const manualBookingApi = {
   listBookings: (eventId?: string) =>
     request<{ data: ManualBookingWithStatus[] }>(`/admin/newadmin/manual-booking/bookings${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ''}`),
 };
+

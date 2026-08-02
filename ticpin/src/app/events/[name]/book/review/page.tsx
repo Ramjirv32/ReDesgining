@@ -181,8 +181,9 @@ export default function ReviewBookingPage() {
 
   // All required billing fields completed
   const billingComplete =
-    (billing.name || "").trim() !== "" &&
-    (billing.phone || "").trim().length >= 10 &&
+    (billing.name || "").trim().length >= 3 &&
+    /^[6-9]\d{9}$/.test((billing.phone || "").replace(/\D/g, "")) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || "").trim()) &&
     (billing.nationality || "").trim() !== "" &&
     (billing.state || "").trim() !== "" &&
     acceptedTerms;
@@ -1300,19 +1301,27 @@ export default function ReviewBookingPage() {
   };
 
   const handlePayNow = async () => {
-    if (!(billing.name || "").trim()) {
+    const nameTrimmed = (billing.name || "").trim();
+    if (!nameTrimmed) {
       setBookingError("Please enter your full name");
       return;
     }
-    if (!email.trim() || !email.includes("@")) {
+    if (nameTrimmed.length < 3) {
+      setBookingError("Name must be at least 3 characters long");
+      return;
+    }
+    const emailTrimmed = (email || "").trim();
+    if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
       setBookingError("Please enter a valid email address");
       return;
     }
-    if (
-      !(billing.phone || "").trim() ||
-      billing.phone.replace(/\D/g, "").length < 10
-    ) {
+    const cleanPhone = (billing.phone || "").replace(/\D/g, "");
+    if (!cleanPhone || cleanPhone.length !== 10) {
       setBookingError("Please enter a valid 10-digit mobile number");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setBookingError("Mobile number must be a valid 10-digit Indian number starting with 6, 7, 8, or 9");
       return;
     }
     if (!(billing.nationality || "").trim()) {

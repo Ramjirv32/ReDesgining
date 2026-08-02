@@ -9,6 +9,7 @@ import (
 	"ticpin-backend/models"
 	"ticpin-backend/services/bookingstatus"
 	manualbookingsvc "ticpin-backend/services/manualbooking"
+	"ticpin-backend/services/whatsapp"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -245,6 +246,15 @@ func VerifyOTP(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to generate session"})
 	}
 
+	c.Cookie(&fiber.Cookie{
+		Name:     "mb_token",
+		Value:    token,
+		Expires:  time.Now().Add(12 * time.Hour),
+		HTTPOnly: true,
+		Secure:   true,
+		SameSite: "None",
+	})
+
 	return c.JSON(fiber.Map{
 		"message":  "otp verified",
 		"token":    token,
@@ -255,15 +265,33 @@ func VerifyOTP(c *fiber.Ctx) error {
 }
 
 func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
+	tokenStr := ""
 	auth := c.Get("Authorization")
-	if auth == "" {
-		return nil, fiber.NewError(401, "missing authorization header")
+	if auth != "" {
+		parts := strings.SplitN(auth, " ", 2)
+		if len(parts) == 2 && strings.ToLower(parts[0]) == "bearer" {
+			tokenStr = parts[1]
+		}
 	}
-	parts := strings.SplitN(auth, " ", 2)
-	if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
-		return nil, fiber.NewError(401, "invalid authorization header")
+	if tokenStr == "" {
+		tokenStr = c.Cookies("mb_token")
 	}
-	return config.ParseManualBookingToken(parts[1])
+	if tokenStr == "" {
+		// Check Super Admin session cookie
+		adminToken := c.Cookies(config.AdminAccessCookieName())
+		if adminToken != "" {
+			claims, err := config.ParseOrganizerToken(adminToken)
+			if err == nil && (claims.IsAdmin || claims.Role == "admin") {
+				return &config.ManualBookingClaims{
+					AdminID: "super_admin",
+					Email:   claims.Email,
+					EventID: "",
+				}, nil
+			}
+		}
+		return nil, fiber.NewError(401, "missing authorization token")
+	}
+	return config.ParseManualBookingToken(tokenStr)
 }
 
 func CreateBooking(c *fiber.Ctx) error {
@@ -290,8 +318,18 @@ func CreateBooking(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "customer name, phone and tickets are required"})
 	}
 
+	eventID := c.Params("id")
+
 	var admin models.ManualBookingAdmin
-	if err := config.DB.Where("id = ?", claims.AdminID).First(&admin).Error; err != nil {
+	if claims.AdminID == "super_admin" {
+		admin = models.ManualBookingAdmin{
+			ID:       "super_admin",
+			EventID:  eventID,
+			Email:    claims.Email,
+			Name:     "Super Admin",
+			IsActive: true,
+		}
+	} else if err := config.DB.Where("id = ?", claims.AdminID).First(&admin).Error; err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "admin not found"})
 	}
 
@@ -361,4 +399,30 @@ func CheckPayment(c *fiber.Ctx) error {
 		"status":            status,
 		"payment_id":        paymentID,
 	})
+}
+
+func ResendWhatsApp(c *fiber.Ctx) error {
+	claims, err := adminFromHeader(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+	id := c.Params("id")
+	var manual models.ManualBooking
+	if err := config.DB.Where("id = ? AND admin_id = ?", id, claims.AdminID).First(&manual).Error; err != nil {
+		if err2 := config.DB.Where("id = ?", id).First(&manual).Error; err2 != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+	}
+	var ev models.Event
+	if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+	}
+	phone := manual.CustomerPhone
+	if len(strings.TrimPrefix(phone, "+")) == 10 {
+		phone = "+91" + phone
+	}
+	if err := whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to send whatsapp image: " + err.Error()})
+	}
+	return c.JSON(fiber.Map{"message": "whatsapp image sent successfully"})
 }

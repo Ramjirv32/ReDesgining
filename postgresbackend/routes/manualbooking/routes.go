@@ -14,4 +14,5 @@ func RegisterRoutes(app *fiber.App) {
 	r.Post("/events/:id/book", manualbookingCtrl.CreateBooking)
 	r.Get("/bookings", manualbookingCtrl.ListMyBookings)
 	r.Get("/bookings/:id/status", manualbookingCtrl.CheckPayment)
+	r.Post("/bookings/:id/send-whatsapp", manualbookingCtrl.ResendWhatsApp)
 }

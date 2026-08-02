@@ -268,12 +268,14 @@ func InitApp() *fiber.App {
 		JSONDecoder: json.Unmarshal,
 	})
 
-	// CORS — single source of truth via CORS_ORIGINS env var.
-	// Set CORS_ORIGINS on Vercel: https://ticpin.in,http://localhost:3000
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev"
+	// CORS — single source of truth + explicit defaults
+	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
+	envOrigins := os.Getenv("CORS_ORIGINS")
+	corsOrigins := defaultOrigins
+	if envOrigins != "" {
+		corsOrigins = envOrigins + "," + defaultOrigins
 	}
+
 	allowedOriginList := strings.Split(corsOrigins, ",")
 	for i, origin := range allowedOriginList {
 		allowedOriginList[i] = strings.TrimSpace(origin)
@@ -296,6 +298,7 @@ func InitApp() *fiber.App {
 		if c.Method() == "GET" {
 			path := c.Path()
 			if strings.HasPrefix(path, "/api/events") ||
+				strings.HasPrefix(path, "/api/manual-booking") ||
 				strings.HasPrefix(path, "/api/play") ||
 				strings.HasPrefix(path, "/api/dining") ||
 				strings.HasPrefix(path, "/api/mobile") ||
@@ -481,6 +484,10 @@ func matchesAllowedOrigin(candidate, allowed string) bool {
 	}
 
 	if candidateURL.Host == allowedURL.Host || strings.HasSuffix(candidateURL.Host, "."+allowedURL.Host) {
+		return true
+	}
+
+	if strings.HasSuffix(candidateURL.Host, ".ticpin.in") || strings.HasSuffix(candidateURL.Host, ".workers.dev") || candidateURL.Host == "ticpin.in" {
 		return true
 	}
 

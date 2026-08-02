@@ -423,7 +423,7 @@ func GenerateManualBookingToken(adminID, email, eventID string) (string, error) 
 		Email:   email,
 		EventID: eventID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(7 * 24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(12 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
@@ -436,6 +436,26 @@ func ParseManualBookingToken(tokenString string) (*ManualBookingClaims, error) {
 		return nil, errors.New("missing token")
 	}
 	claims := &ManualBookingClaims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return JWTSecret(), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
+func ParseOrganizerToken(tokenString string) (*OrganizerClaims, error) {
+	if tokenString == "" {
+		return nil, errors.New("missing token")
+	}
+	claims := &OrganizerClaims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
