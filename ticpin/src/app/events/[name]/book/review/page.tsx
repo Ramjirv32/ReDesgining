@@ -31,7 +31,7 @@ import {
 import { getBookingStatus } from "@/lib/utils/booking-status";
 import { toast } from "@/components/ui/Toast";
 import { AlertCircle } from "lucide-react";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, formatTime12hr } from "@/lib/utils";
 import dynamic from "next/dynamic";
 import {
   clearEventBookingStorage,
@@ -386,7 +386,7 @@ export default function ReviewBookingPage() {
           return;
         }
         eventId = parsedCart.eventId;
-        setCart(parsedCart);
+        setCart(parsedCart as CartData);
       } else {
         // Self-healing: if cart is missing (e.g. copied/duplicated tab),
         // fetch the event details to get eventId and verify active reservation
@@ -600,8 +600,8 @@ export default function ReviewBookingPage() {
           ...prev,
           id: cartData.eventId,
           name: cartData.eventName,
-          landscape_image_url: cartData.landscape_image_url,
-          portrait_image_url: cartData.portrait_image_url,
+          landscape_image_url: (cartData as any).landscape_image_url,
+          portrait_image_url: (cartData as any).portrait_image_url,
         }));
       }
     }
@@ -1626,7 +1626,7 @@ export default function ReviewBookingPage() {
           month: "short",
         })
       : "";
-    const eventTimeStr = eventData?.time ? ` | ${eventData.time} onwards` : "";
+    const eventTimeStr = eventData?.time ? ` | ${formatTime12hr(eventData.time)} onwards` : "";
     const dateTimeStr = `${eventDateStr}${eventTimeStr}`;
     const venueName = eventData?.venue_name || "";
     const venueAddress = eventData?.venue_address || "";

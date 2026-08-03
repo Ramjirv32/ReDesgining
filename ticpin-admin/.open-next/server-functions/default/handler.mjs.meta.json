@@ -4482,7 +4482,7 @@
       "format": "cjs"
     },
     ".open-next/server-functions/default/.next/server/chunks/ssr/components_newadminpanel_panels_BookingsMaster_tsx_0yhre-i._.js": {
-      "bytes": 130335,
+      "bytes": 129537,
       "imports": [],
       "format": "cjs"
     },
@@ -8683,7 +8683,7 @@
           "bytesInOutput": 21729
         },
         ".open-next/server-functions/default/.next/server/chunks/ssr/components_newadminpanel_panels_BookingsMaster_tsx_0yhre-i._.js": {
-          "bytesInOutput": 135504
+          "bytesInOutput": 134710
         },
         ".open-next/server-functions/default/.next/server/chunks/ssr/components_newadminpanel_panels_DatabaseEditor_tsx_0llm80l._.js": {
           "bytesInOutput": 56692
@@ -8980,7 +8980,7 @@
           "bytesInOutput": 60437
         }
       },
-      "bytes": 5234597
+      "bytes": 5233803
     }
   }
 }

@@ -875,48 +875,16 @@ export default function EventDetailsTab() {
                   {/* Col 3: QR Code Watermark */}
                   <div className="flex flex-col items-center justify-center">
                     <div className="bg-white p-3 border border-[#AEAEAE] rounded-[15px] w-full max-w-[200px] flex flex-col items-center justify-center gap-1.5 relative overflow-hidden">
-                      <svg className="w-24 h-24 text-slate-800 shrink-0" viewBox="0 0 100 100" fill="currentColor">
-                        {/* Top-Left Position Detection Pattern */}
-                        <rect x="0" y="0" width="30" height="30" />
-                        <rect x="5" y="5" width="20" height="20" fill="white" />
-                        <rect x="10" y="10" width="10" height="10" />
-
-                        {/* Top-Right Position Detection Pattern */}
-                        <rect x="70" y="0" width="30" height="30" />
-                        <rect x="75" y="5" width="20" height="20" fill="white" />
-                        <rect x="80" y="10" width="10" height="10" />
-
-                        {/* Bottom-Left Position Detection Pattern */}
-                        <rect x="0" y="70" width="30" height="30" />
-                        <rect x="5" y="75" width="20" height="20" fill="white" />
-                        <rect x="10" y="80" width="10" height="10" />
-
-                        {/* Timing/Grid pattern */}
-                        <rect x="40" y="5" width="5" height="5" />
-                        <rect x="50" y="15" width="5" height="5" />
-                        <rect x="60" y="10" width="5" height="5" />
-                        <rect x="45" y="25" width="5" height="5" />
-                        
-                        <rect x="5" y="40" width="5" height="5" />
-                        <rect x="15" y="50" width="5" height="5" />
-                        <rect x="10" y="60" width="5" height="5" />
-                        <rect x="25" y="45" width="5" height="5" />
-                        
-                        <rect x="35" y="35" width="10" height="10" />
-                        <rect x="40" y="40" width="20" height="10" />
-                        <rect x="55" y="35" width="10" height="10" />
-                        <rect x="35" y="55" width="15" height="5" />
-                        <rect x="50" y="50" width="10" height="15" />
-                        
-                        <rect x="75" y="75" width="15" height="15" />
-                        <rect x="80" y="80" width="5" height="5" fill="white" />
-                        
-                        <rect x="85" y="45" width="5" height="5" />
-                        <rect x="90" y="55" width="5" height="5" />
-                        <rect x="75" y="60" width="5" height="5" />
-                        <rect x="65" y="80" width="5" height="5" />
-                        <rect x="80" y="65" width="5" height="5" />
-                      </svg>
+                      <img
+                        src={
+                          (activeTicketBooking as any).qrCloudinaryUrl ||
+                          (activeTicketBooking as any).qr_cloudinary_url ||
+                          (activeTicketBooking as any).qrImageUrl ||
+                          `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent('https://ticpin.in/ticket/' + activeTicketBooking.id)}`
+                        }
+                        alt="Ticket QR Code"
+                        className="w-24 h-24 object-contain shrink-0"
+                      />
                       <span className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-widest mt-1">
                         * {activeTicketBooking.id} *
                       </span>

@@ -320,48 +320,31 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Agreement has not been signed by the organizer yet"})
 	}
 
+	// 1. If signed, generate clean PDF on-the-fly and stream inline (100% reliable)
+	if setup.Signature != "" {
+		pdfBytes, err := verifysvc.GenerateAgreementPDF(
+			setup.SignatoryEmail,
+			setup.SignedAt,
+			setup.SignedIP,
+			setup.Signature,
+		)
+		if err == nil && len(pdfBytes) > 0 {
+			c.Set("Content-Type", "application/pdf")
+			c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
+			return c.Send(pdfBytes)
+		}
+	}
+
+	// 2. Fallback to Cloudinary URL if available
 	assetRef, err := ensureAgreementAsset(&setup)
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to prepare agreement PDF: " + err.Error()})
-	}
-
-	// If a Cloudinary URL or Public ID is already stored, redirect to a fresh signed URL.
-	if assetRef != "" {
+	if err == nil && assetRef != "" {
 		signedURL, err := config.GenerateSignedAgreementURL(assetRef, 5)
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Failed to generate signed URL: " + err.Error()})
+		if err == nil {
+			return c.Redirect(signedURL, 302)
 		}
-		return c.Redirect(signedURL, 302)
 	}
 
-	// Fallback: generate PDF on-the-fly from stored signature data
-	pdfBytes, err := verifysvc.GenerateAgreementPDF(
-		setup.SignatoryEmail,
-		setup.SignedAt,
-		setup.SignedIP,
-		setup.Signature,
-	)
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to generate agreement PDF: " + err.Error()})
-	}
-
-	// Asynchronously upload so it's cached next time
-	go func() {
-		pdfURL, uploadErr := config.UploadAgreementPDF(pdfBytes, organizerID, category)
-		if uploadErr != nil {
-			fmt.Printf("[Agreement PDF] Cloudinary upload failed for organizer %s: %v\n", organizerID, uploadErr)
-			return
-		}
-		if dbErr := config.DB.Model(&models.OrganizerSetup{}).
-			Where("organizer_id = ? AND category = ?", organizerID, category).
-			Update("agreement_pdf_url", pdfURL).Error; dbErr != nil {
-			fmt.Printf("[Agreement PDF] DB update failed for organizer %s: %v\n", organizerID, dbErr)
-		}
-	}()
-
-	c.Set("Content-Type", "application/pdf")
-	c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
-	return c.Send(pdfBytes)
+	return c.Status(404).JSON(fiber.Map{"error": "Agreement PDF could not be loaded"})
 }
 
 func ensureAgreementAsset(setup *models.OrganizerSetup) (string, error) {

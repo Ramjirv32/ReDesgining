@@ -1098,18 +1098,16 @@ function BookingsInnerPanel() {
                     {activeBooking.status === 'Successful' ? (
                       <>
                         <div className="p-4 border border-[#d5dee5] rounded-lg bg-slate-50 flex items-center justify-center shadow-inner relative">
-                          {/* Stylized QR SVG */}
-                          <svg className="w-36 h-36 text-slate-800" viewBox="0 0 100 100" fill="currentColor">
-                            <path d="M 0,0 H 30 V 30 H 0 Z M 10,10 H 20 V 20 H 10 Z" />
-                            <path d="M 70,0 H 100 V 30 H 70 Z M 80,10 H 90 V 20 H 80 Z" />
-                            <path d="M 0,70 H 30 V 100 H 0 Z M 10,80 H 20 V 90 H 10 Z" />
-                            <path d="M 40,5 H 45 V 10 H 40 Z M 50,0 H 55 V 5 H 50 Z M 60,5 H 65 V 15 H 60 Z M 50,15 H 55 V 20 H 50 Z M 40,25 H 45 V 30 H 40 Z" />
-                            <path d="M 5,40 H 15 V 45 H 5 Z M 20,40 H 25 V 55 H 20 Z M 25,45 H 30 V 50 H 25 Z M 0,55 H 10 V 60 H 0 Z" />
-                            <path d="M 45,45 H 55 V 55 H 45 Z M 55,40 H 65 V 45 H 55 Z M 40,60 H 50 V 65 H 40 Z M 55,55 H 60 V 65 H 55 Z" />
-                            <path d="M 75,40 H 80 V 45 H 75 Z M 85,45 H 95 V 50 H 85 Z M 70,55 H 75 V 60 H 70 Z M 80,55 H 90 V 60 H 80 Z" />
-                            <path d="M 40,75 H 45 V 85 H 40 Z M 55,75 H 65 V 80 H 55 Z M 50,85 H 60 V 95 H 50 Z M 65,90 H 70 V 95 H 65 Z" />
-                            <path d="M 75,70 H 80 V 75 H 75 Z M 85,75 H 90 V 85 H 85 Z M 80,90 H 95 V 95 H 80 Z" />
-                          </svg>
+                          <img
+                            src={
+                              (activeBooking as any).qrCloudinaryUrl ||
+                              (activeBooking as any).qr_cloudinary_url ||
+                              (activeBooking as any).qrImageUrl ||
+                              `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent('https://ticpin.in/ticket/' + activeBooking.bookingId)}`
+                            }
+                            alt="Ticket QR Code"
+                            className="w-36 h-36 object-contain"
+                          />
                           {activeBooking.checkedIn && (
                             <div className="absolute inset-0 bg-emerald-500/10 backdrop-blur-[1px] flex items-center justify-center rounded-lg">
                               <span className="bg-[#1d8a43] text-white font-black uppercase text-xs px-3 py-1 rounded shadow tracking-widest border border-emerald-400 animate-pulse">
