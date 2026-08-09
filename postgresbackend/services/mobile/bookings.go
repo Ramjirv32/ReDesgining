@@ -20,7 +20,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Preload("Tickets").Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&events).Error
+	err := config.DB.Preload("Tickets").Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&events).Error
 	if err == nil && len(events) > 0 {
 		// Collect unique event IDs
 		eventIDs := make([]string, 0, len(events))
@@ -98,7 +98,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&dinings).Error
+	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&dinings).Error
 	if err == nil && len(dinings) > 0 {
 		// Collect unique dining IDs
 		diningIDs := make([]string, 0, len(dinings))
@@ -165,7 +165,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Play Bookings
 	var plays []models.PlayBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Find(&plays).Error
+	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&plays).Error
 	if err == nil && len(plays) > 0 {
 		// Collect unique play IDs
 		playIDs := make([]string, 0, len(plays))
@@ -247,7 +247,7 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 	var bookingType string
 
 	var eventBooking models.Booking
-	err := config.DB.Where("booking_id = ?", bookingID).First(&eventBooking).Error
+	err := config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&eventBooking).Error
 	if err == nil {
 		booking = &eventBooking
 		bookingType = "event"
@@ -255,7 +255,7 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 
 	if booking == nil {
 		var playBooking models.PlayBooking
-		err = config.DB.Where("booking_id = ?", bookingID).First(&playBooking).Error
+		err = config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&playBooking).Error
 		if err == nil {
 			booking = &playBooking
 			bookingType = "play"
@@ -264,7 +264,7 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 
 	if booking == nil {
 		var diningBooking models.DiningBooking
-		err = config.DB.Where("booking_id = ?", bookingID).First(&diningBooking).Error
+		err = config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&diningBooking).Error
 		if err == nil {
 			booking = &diningBooking
 			bookingType = "dining"
@@ -336,6 +336,8 @@ func buildBookingResponse(booking interface{}, bookingType string) map[string]in
 		formattedDate := ""
 		if !event.Date.IsZero() {
 			formattedDate = event.Date.Format("2006-01-02")
+		} else if !b.BookedAt.IsZero() {
+			formattedDate = b.BookedAt.Format("2006-01-02")
 		}
 
 		eventName := event.Name

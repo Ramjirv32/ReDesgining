@@ -63,8 +63,6 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
 	}
 
-
-
 	// Check for existing booking (by payment_id or order_id)
 	var existing models.Booking
 	if req.OrderID != "" || req.PaymentID != "" {
@@ -122,9 +120,10 @@ func CreateEventBooking(c *fiber.Ctx) error {
 				now := time.Now()
 				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 					if err := tx.Model(&existing).Updates(map[string]interface{}{
-						"status":     "booked",
-						"payment_id": req.PaymentID,
-						"booked_at":  &now,
+						"status":         "booked",
+						"payment_id":     req.PaymentID,
+						"paid_at":        now,
+						"payment_status": "booked",
 					}).Error; err != nil {
 						return err
 					}
@@ -384,7 +383,15 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		}
 
 		if req.ReservationID == "" {
-			return errors.New("active reservation is required")
+			var activeRes models.EventReservation
+			if err := tx.Where(
+				"event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+				req.EventID, req.UserID, time.Now(), time.Now(),
+			).Order("created_at desc").First(&activeRes).Error; err == nil {
+				req.ReservationID = activeRes.ID
+			} else {
+				return errors.New("active reservation is required")
+			}
 		}
 
 		// paymentAlreadyVerified is true when payment was confirmed above (before the transaction).

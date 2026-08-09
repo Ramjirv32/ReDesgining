@@ -29,7 +29,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 	switch category {
 	case "play":
 		var b models.PlayBooking
-		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
+		err := config.DB.Where("id = ? OR booking_id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 	case "dining":
 		var b models.DiningBooking
-		err := config.DB.Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
+		err := config.DB.Where("id = ? OR booking_id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}
@@ -189,7 +189,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 	case "events":
 		var b models.Booking
-		err := config.DB.Preload("Tickets").Where("id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID).First(&b).Error
+		err := config.DB.Preload("Tickets").Where("id = ? OR booking_id = ? OR order_id = ? OR payment_id = ?", orderID, orderID, orderID, orderID).First(&b).Error
 		if err != nil {
 			return err
 		}
@@ -213,24 +213,24 @@ func SendConfirmationEmail(orderID string, category string) error {
 			_ = createUserNotification(b.UserID, b.BookingID, notificationTitle, notificationDescription, event.LandscapeImageURL)
 		}()
 
-		// Trigger WhatsApp Confirmation
-		go func() {
-			dateFormatted := ""
-			if !event.Date.IsZero() {
-				dateFormatted = event.Date.Format("02 Jan 2006")
-			} else {
-				dateFormatted = b.BookedAt.Format("02 Jan 2006")
-			}
-			formattedTime := formatConfirmationTime(event.Time)
-			venueName := event.VenueName
-			if venueName == "" {
-				venueName = event.City
-			}
-			if venueName == "" {
-				venueName = b.City
-			}
-			_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, formattedTime)
-		}()
+		// Automatic WhatsApp confirmation commented out per user request (Only email confirmation for user bookings):
+		// go func() {
+		// 	dateFormatted := ""
+		// 	if !event.Date.IsZero() {
+		// 		dateFormatted = event.Date.Format("02 Jan 2006")
+		// 	} else {
+		// 		dateFormatted = b.BookedAt.Format("02 Jan 2006")
+		// 	}
+		// 	formattedTime := formatConfirmationTime(event.Time)
+		// 	venueName := event.VenueName
+		// 	if venueName == "" {
+		// 		venueName = event.City
+		// 	}
+		// 	if venueName == "" {
+		// 		venueName = b.City
+		// 	}
+		// 	_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, formattedTime)
+		// }()
 
 		// Trigger Email Confirmation
 		ticketCount := 0

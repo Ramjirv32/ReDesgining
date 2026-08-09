@@ -553,12 +553,12 @@ export default function EventsPanel() {
     setTicketCategories([...ticketCategories, { id: nextId, name: 'New Ticket Tier', price: 499, capacity: 100, sold: 0, image_url: '', has_image: false }]);
   };
 
-  const removeTicketCategory = (id: number) => {
-    setTicketCategories(ticketCategories.filter(cat => cat.id !== id));
+  const removeTicketCategory = (idx: number) => {
+    setTicketCategories(ticketCategories.filter((_, i) => i !== idx));
   };
 
-  const updateTicketCategory = (id: number, key: string, val: any) => {
-    setTicketCategories(ticketCategories.map(cat => cat.id === id ? { ...cat, [key]: val } : cat));
+  const updateTicketCategory = (idx: number, key: string, val: any) => {
+    setTicketCategories(ticketCategories.map((cat, i) => i === idx ? { ...cat, [key]: val } : cat));
   };
 
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
@@ -1704,11 +1704,11 @@ export default function EventsPanel() {
 
                 <div className="space-y-3">
                   {(ticketCategories || []).map((cat, idx) => cat ? (
-                    <div key={cat.id || idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
+                    <div key={idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
                       {isEditing && (
                         <button 
                           type="button" 
-                          onClick={() => cat.id && removeTicketCategory(cat.id)}
+                          onClick={() => removeTicketCategory(idx)}
                           className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
                         >
                           <Trash className="w-4 h-4" />
@@ -1721,7 +1721,7 @@ export default function EventsPanel() {
                             type="text"
                             disabled={!isEditing}
                             value={cat.name || ''}
-                            onChange={e => cat.id && updateTicketCategory(cat.id, 'name', e.target.value)}
+                            onChange={e => updateTicketCategory(idx, 'name', e.target.value)}
                             className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
                           />
                         </div>
@@ -1731,7 +1731,7 @@ export default function EventsPanel() {
                             type="number"
                             disabled={!isEditing}
                             value={cat.price}
-                            onChange={e => updateTicketCategory(cat.id, 'price', parseFloat(e.target.value) || 0)}
+                            onChange={e => updateTicketCategory(idx, 'price', parseFloat(e.target.value) || 0)}
                             className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-semibold bg-white"
                           />
                         </div>
@@ -1741,7 +1741,7 @@ export default function EventsPanel() {
                             type="number"
                             disabled={!isEditing}
                             value={cat.capacity}
-                            onChange={e => updateTicketCategory(cat.id, 'capacity', parseInt(e.target.value) || 0)}
+                            onChange={e => updateTicketCategory(idx, 'capacity', parseInt(e.target.value) || 0)}
                             className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
                           />
                         </div>
@@ -1754,7 +1754,7 @@ export default function EventsPanel() {
                             type="checkbox"
                             disabled={!isEditing}
                             checked={cat.has_image}
-                            onChange={e => updateTicketCategory(cat.id, 'has_image', e.target.checked)}
+                            onChange={e => updateTicketCategory(idx, 'has_image', e.target.checked)}
                             className="rounded text-sky-500 focus:ring-sky-500"
                           />
                           <span>Has Image</span>

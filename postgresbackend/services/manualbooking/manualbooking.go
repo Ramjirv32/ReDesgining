@@ -14,7 +14,7 @@ import (
 	"ticpin-backend/services/bookingstatus"
 	"ticpin-backend/services/payment"
 	usersvc "ticpin-backend/services/user"
-	"ticpin-backend/services/whatsapp"
+	_ "ticpin-backend/services/whatsapp"
 	attendessvc "ticpin-backend/services/organizer/attendes"
 
 	"github.com/google/uuid"
@@ -380,16 +380,19 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 	}
 
 	if booking.Status == "booked" || booking.Status == "confirmed" {
-		go func() {
-			phone := manual.CustomerPhone
-			if len(strings.TrimPrefix(phone, "+")) == 10 {
-				phone = "+91" + phone
-			}
-			var ev models.Event
-			if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err == nil {
-				_ = whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL)
-			}
-		}()
+		// Automatic WhatsApp sending commented out per user request (Admin shares manually if needed):
+		// go func() {
+		// 	phone := manual.CustomerPhone
+		// 	if len(strings.TrimPrefix(phone, "+")) == 10 {
+		// 		phone = "+91" + phone
+		// 	}
+		// 	var ev models.Event
+		// 	if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err == nil {
+		// 		if err := whatsapp.SendLocalGatewayTicket(phone, ev.Name, manual.BookingID, manual.CustomerName, manual.QRCloudinaryURL); err != nil {
+		// 			fmt.Printf("WARN: Baileys WhatsApp Gateway send failed for manual booking %s: %v\n", manual.BookingID, err)
+		// 		}
+		// 	}
+		// }()
 
 		go func() {
 			if err := bookingsvc.SendConfirmationEmail(booking.ID, "events"); err != nil {
@@ -506,20 +509,28 @@ func VerifyPaymentAndConfirm(manualBookingID string) (string, string, error) {
 		}
 	}()
 
-	// Trigger WhatsApp confirmation async if a ticket QR image is available.
-	if manual.QRCloudinaryURL != "" && manual.CustomerPhone != "" {
-		go func() {
-			var ev models.Event
-			if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err != nil {
-				return
-			}
-			phone := manual.CustomerPhone
-			if len(strings.TrimPrefix(phone, "+")) == 10 {
-				phone = "+91" + phone
-			}
-			_ = whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL)
-		}()
-	}
+	// Automatic WhatsApp sending commented out per user request (Admin shares manually if needed):
+	// if manual.QRCloudinaryURL != "" && manual.CustomerPhone != "" {
+	// 	go func() {
+	// 		var ev models.Event
+	// 		if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err != nil {
+	// 			return
+	// 		}
+	// 		phone := manual.CustomerPhone
+	// 		if len(strings.TrimPrefix(phone, "+")) == 10 {
+	// 			phone = "+91" + phone
+	// 		}
+	// 		if err := whatsapp.SendLocalGatewayTicket(phone, ev.Name, manual.BookingID, manual.CustomerName, manual.QRCloudinaryURL); err != nil {
+	// 			fmt.Printf("WARN: Baileys WhatsApp Gateway send failed for manual booking %s: %v\n", manual.BookingID, err)
+	// 		}
+	// 	}()
+	// }
+
+	go func() {
+		if err := bookingsvc.SendConfirmationEmail(manual.BookingID, "events"); err != nil {
+			fmt.Printf("WARN: failed to send manual booking payment confirmation email: %v\n", err)
+		}
+	}()
 
 	return paymentID, "booked", nil
 }

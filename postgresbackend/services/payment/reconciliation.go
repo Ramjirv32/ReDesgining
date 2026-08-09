@@ -1,0 +1,115 @@
+package payment
+
+import (
+	"ticpin-backend/config"
+	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
+	attendessvc "ticpin-backend/services/organizer/attendes"
+	"time"
+
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+)
+
+// ReconcilePendingBookings checks Razorpay and Cashfree for pending bookings created in the last 2 hours
+// and automatically confirms any bookings where money was debited but webhooks dropped.
+func ReconcilePendingBookings() {
+	if config.DB == nil {
+		return
+	}
+
+	twoHoursAgo := time.Now().Add(-2 * time.Hour)
+	now := time.Now()
+
+	// 1. Reconcile Event Bookings (models.Booking)
+	var pendingBookings []models.Booking
+	err := config.DB.Where("status = ? AND created_at >= ?", "pending", twoHoursAgo).Find(&pendingBookings).Error
+	if err == nil && len(pendingBookings) > 0 {
+		for _, b := range pendingBookings {
+			searchID := b.PaymentID
+			if searchID == "" {
+				searchID = b.OrderID
+			}
+			if searchID == "" {
+				continue
+			}
+
+			// Check Razorpay / Cashfree status for this order
+			capturedPaymentID, checkErr := GetCapturedPaymentForLink(searchID)
+			if checkErr == nil && capturedPaymentID != "" {
+				log.Info().Msgf("[Auto-Reconciliation] Found captured payment %s for pending booking %s! Confirming booking...", capturedPaymentID, b.BookingID)
+
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Model(&models.Booking{}).Where("id = ?", b.ID).Updates(map[string]interface{}{
+						"status":         "booked",
+						"paid_at":        now,
+						"payment_id":     capturedPaymentID,
+						"payment_status": "booked",
+					}).Error; err != nil {
+						return err
+					}
+
+					// Update reservation status to CONFIRMED
+					tx.Model(&models.EventReservation{}).
+						Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", b.EventID, b.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
+						Order("created_at desc").Limit(1).
+						Updates(map[string]interface{}{"booking_id": b.ID, "status": "CONFIRMED"})
+
+					return nil
+				})
+
+				if txErr == nil {
+					log.Info().Msgf("[Auto-Reconciliation] ✅ Successfully reconciled booking %s (#%s)!", b.ID, b.BookingID)
+					attendessvc.InvalidateOrganizerEventCaches(b.OrganizerID, b.EventID)
+
+					// Trigger Confirmation Email
+					go func(id string) {
+						if err := bookingsvc.SendConfirmationEmail(id, "events"); err != nil {
+							log.Error().Err(err).Msgf("[Auto-Reconciliation] Failed to send email for booking %s", id)
+						} else {
+							log.Info().Msgf("[Auto-Reconciliation] Sent confirmation email for booking %s", id)
+						}
+					}(b.ID)
+				}
+			}
+		}
+	}
+
+	// 2. Reconcile Manual Bookings (models.ManualBooking)
+	var pendingManuals []models.ManualBooking
+	err = config.DB.Where("status = ? AND created_at >= ?", "pending", twoHoursAgo).Find(&pendingManuals).Error
+	if err == nil && len(pendingManuals) > 0 {
+		for _, mb := range pendingManuals {
+			searchID := mb.PaymentLinkID
+			if searchID == "" {
+				searchID = mb.QRCodeID
+			}
+			if searchID == "" {
+				continue
+			}
+
+			capturedPaymentID, checkErr := GetCapturedPaymentForLink(searchID)
+			if checkErr == nil && capturedPaymentID != "" {
+				log.Info().Msgf("[Auto-Reconciliation] Found captured payment %s for pending manual booking %s! Confirming...", capturedPaymentID, mb.BookingID)
+
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Model(&models.Booking{}).Where("booking_id = ?", mb.BookingID).Updates(map[string]interface{}{
+						"status":         "booked",
+						"payment_id":     capturedPaymentID,
+						"payment_status": "captured",
+					}).Error; err != nil {
+						return err
+					}
+					return tx.Model(&mb).Updates(map[string]interface{}{
+						"status":     "booked",
+						"payment_id": capturedPaymentID,
+					}).Error
+				})
+
+				if txErr == nil {
+					log.Info().Msgf("[Auto-Reconciliation] ✅ Successfully reconciled manual booking %s (#%s)!", mb.ID, mb.BookingID)
+				}
+			}
+		}
+	}
+}

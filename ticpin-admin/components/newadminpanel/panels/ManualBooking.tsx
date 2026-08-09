@@ -316,7 +316,12 @@ export default function ManualBookingPanel() {
     if (cleanPhone.length === 10) cleanPhone = '91' + cleanPhone;
     const qr = qrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent('https://ticpin.in/ticket/' + bookingId)}`;
     const message = `Hi! Here is your ticket for ${eventName || selectedEvent?.name || 'Ticpin Event'}.\nBooking ID: ${bookingId}\nTicket QR:\n${qr}`;
-    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const url = isMobile
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+      : `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
+
     window.open(url, '_blank');
   };
 
@@ -1002,28 +1007,13 @@ export default function ManualBookingPanel() {
                       <div className="space-y-2 pt-2 border-t">
                         <button
                           type="button"
-                          onClick={() => sendWhatsAppDirect(bookingResult.manual_booking_id)}
-                          className="w-full py-2.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs rounded shadow-xs flex items-center justify-center gap-2"
-                        >
-                          <Send className="h-3.5 w-3.5" /> Send WhatsApp Ticket Image (Direct)
-                        </button>
-
-                        <button
-                          type="button"
                           onClick={() => sendToWhatsApp(customerPhone, bookingResult.booking_id, bookingResult.qr_cloudinary_url || bookingResult.qr_image_url, activeEv?.name)}
                           className="w-full py-2 bg-white border border-[#25D366] text-[#25D366] hover:bg-green-50 font-semibold text-xs rounded flex items-center justify-center gap-2"
                         >
                           <MessageSquare className="h-3.5 w-3.5" /> Open WhatsApp Web Chat
                         </button>
 
-                        <a
-                          href={`https://ticpin.in/ticket/${bookingResult.booking_id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block w-full py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold text-xs rounded border border-purple-200 text-center"
-                        >
-                          📄 View / Print Ticket Page
-                        </a>
+
 
                         {paymentMethod === 'online' && paymentStatus !== 'booked' && (
                           <button
@@ -1387,26 +1377,12 @@ export default function ManualBookingPanel() {
             <div className="space-y-2 pt-2 border-t">
               <button
                 type="button"
-                onClick={() => sendWhatsAppDirect(selectedBookingModal.id)}
-                className="w-full py-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs rounded shadow-xs flex items-center justify-center gap-2"
-              >
-                <Send className="h-3.5 w-3.5" /> Send WhatsApp Ticket Image (Direct)
-              </button>
-              <button
-                type="button"
                 onClick={() => sendToWhatsApp(selectedBookingModal.customer_phone, selectedBookingModal.booking_id, selectedBookingModal.qr_cloudinary_url || selectedBookingModal.qr_image_url, selectedBookingModal.event_name)}
                 className="w-full py-2 bg-white border border-[#25D366] text-[#25D366] hover:bg-green-50 font-semibold text-xs rounded flex items-center justify-center gap-2"
               >
                 <MessageSquare className="h-3.5 w-3.5" /> Open WhatsApp Web Chat
               </button>
-              <a
-                href={`https://ticpin.in/ticket/${selectedBookingModal.booking_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="block w-full py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold text-xs rounded border border-purple-200 text-center"
-              >
-                📄 View / Print Ticket Page
-              </a>
+
               <button
                 type="button"
                 onClick={() => setSelectedBookingModal(null)}

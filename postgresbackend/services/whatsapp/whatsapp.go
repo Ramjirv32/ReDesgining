@@ -1,13 +1,57 @@
 package whatsapp
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
+
+// SendLocalGatewayTicket sends ticket confirmation via the local Baileys WhatsApp Gateway service (http://localhost:5000/send-ticket).
+func SendLocalGatewayTicket(phone, eventName, bookingID, customerName, qrURL string) error {
+	gatewayURL := os.Getenv("WHATSAPP_GATEWAY_URL")
+	if gatewayURL == "" {
+		gatewayURL = "http://localhost:5000/send-ticket"
+	}
+
+	payload := map[string]string{
+		"phone":        phone,
+		"eventName":    eventName,
+		"bookingId":    bookingID,
+		"customerName": customerName,
+		"qrUrl":        qrURL,
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest("POST", gatewayURL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create local whatsapp gateway request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("local whatsapp gateway request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		respBody, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("local whatsapp gateway returned error status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	return nil
+}
 
 // SendBookingConfirmation sends a WhatsApp template message with an optional media URL (e.g. a Cloudinary QR image).
 // The Twilio credentials and template SID are read from environment variables.

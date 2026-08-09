@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/models"
 	"ticpin-backend/pkg/app"
 	passsvc "ticpin-backend/services/pass"
+	"ticpin-backend/services/payment"
 	"ticpin-backend/worker"
 	"time"
 
@@ -108,6 +109,19 @@ func main() {
 					}
 				}
 			}
+		}
+	}()
+
+	// Start 10-second Auto-Reconciliation Worker (reconciles dropped webhooks / unconfirmed payments almost instantly)
+	go func() {
+		time.Sleep(3 * time.Second)
+		log.Info().Msg("[Auto-Reconciliation] Starting 10-second payment reconciliation worker...")
+		payment.ReconcilePendingBookings()
+
+		reconTicker := time.NewTicker(10 * time.Second)
+		defer reconTicker.Stop()
+		for range reconTicker.C {
+			payment.ReconcilePendingBookings()
 		}
 	}()
 

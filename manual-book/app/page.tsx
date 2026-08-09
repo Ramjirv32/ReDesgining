@@ -351,7 +351,12 @@ export default function ManualBookingPage() {
     if (cleanPhone.length === 10) cleanPhone = '91' + cleanPhone;
     const qr = qrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent('https://ticpin.in/ticket/' + bookingId)}`;
     const message = `Hi! Here is your ticket for ${eventName || event?.name || 'Ticpin Event'}.\nBooking ID: ${bookingId}\nTicket QR:\n${qr}`;
-    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const url = isMobile
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+      : `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
+
     window.open(url, '_blank');
   };
 
@@ -1086,27 +1091,13 @@ export default function ManualBookingPage() {
 
                     <div className="space-y-2 pt-2">
                       <button
-                        onClick={() => sendWhatsAppDirect(bookingResult.manual_booking_id)}
-                        className="w-full rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
-                      >
-                        <span>📲</span> Send WhatsApp Ticket Image (Direct)
-                      </button>
-
-                      <button
                         onClick={() => sendToWhatsApp(customerPhone, bookingResult.booking_id, bookingResult.qr_cloudinary_url || bookingResult.qr_image_url, event?.name)}
                         className="w-full rounded-2xl bg-white border border-[#25D366] text-[#25D366] hover:bg-green-50 font-bold py-2.5 text-xs transition-colors flex items-center justify-center gap-2"
                       >
                         <span>💬</span> Open WhatsApp Web Chat
                       </button>
 
-                      <a
-                        href={`https://ticpin.in/ticket/${bookingResult.booking_id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block w-full rounded-2xl bg-purple-50 hover:bg-purple-100 text-[#5331EA] font-bold py-2.5 text-xs text-center border border-purple-200 transition-colors"
-                      >
-                        📄 View / Print Ticket Page
-                      </a>
+
 
                       <button
                         onClick={startNewBooking}
@@ -1335,12 +1326,6 @@ export default function ManualBookingPage() {
 
               <div className="space-y-2 pt-2">
                 <button
-                  onClick={() => sendWhatsAppDirect(selectedBookingModal.id)}
-                  className="w-full rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
-                >
-                  <span>📲</span> Send WhatsApp Ticket Image (Direct)
-                </button>
-                <button
                   onClick={() => {
                     sendToWhatsApp(selectedBookingModal.customer_phone, selectedBookingModal.booking_id, selectedBookingModal.qr_cloudinary_url || selectedBookingModal.qr_image_url, event?.name);
                   }}
@@ -1348,14 +1333,7 @@ export default function ManualBookingPage() {
                 >
                   <span>💬</span> Open WhatsApp Web Chat
                 </button>
-                <a
-                  href={`https://ticpin.in/ticket/${selectedBookingModal.booking_id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block w-full rounded-2xl bg-purple-50 hover:bg-purple-100 text-[#5331EA] font-bold py-2.5 text-xs text-center border border-purple-200 transition-colors"
-                >
-                  📄 View / Print Ticket Page
-                </a>
+
                 <button
                   onClick={() => setSelectedBookingModal(null)}
                   className="w-full rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 text-xs transition-colors"
