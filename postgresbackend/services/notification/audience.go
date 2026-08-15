@@ -19,6 +19,7 @@ type AudienceRequest struct {
 	EntityName      string   `json:"entity_name"`
 	AudienceMode    string   `json:"audience_mode"`
 	BookingStatuses []string `json:"booking_statuses"`
+	DateFilter      string   `json:"date_filter"`
 }
 
 type AudienceRecipient struct {
@@ -81,9 +82,9 @@ func ResolveAudience(req AudienceRequest) ([]AudienceRecipient, error) {
 	case "selected_organizers":
 		return loadOrganizers(req.RecipientIDs)
 	case "entity_booked_users":
-		return loadBookedUsers(req.Category, req.EntityID, normalizeBookingStatuses(req.BookingStatuses))
+		return loadBookedUsers(req.Category, req.EntityID, normalizeBookingStatuses(req.BookingStatuses), req.DateFilter)
 	case "entity_non_booked_users":
-		booked, err := loadBookedUsers(req.Category, req.EntityID, normalizeBookingStatuses(req.BookingStatuses))
+		booked, err := loadBookedUsers(req.Category, req.EntityID, normalizeBookingStatuses(req.BookingStatuses), req.DateFilter)
 		if err != nil {
 			return nil, err
 		}
@@ -108,6 +109,7 @@ func audienceSummary(req AudienceRequest, count int) map[string]any {
 		"entity_name":      req.EntityName,
 		"audience_mode":    req.AudienceMode,
 		"booking_statuses": normalizeBookingStatuses(req.BookingStatuses),
+		"date_filter":      req.DateFilter,
 		"recipient_count":  count,
 	}
 }
@@ -232,7 +234,7 @@ func loadUserContactHints(includeIDs []string) (map[string]AudienceRecipient, er
 	return contactMap, nil
 }
 
-func loadBookedUsers(category string, entityID string, statuses []string) ([]AudienceRecipient, error) {
+func loadBookedUsers(category string, entityID string, statuses []string, dateFilter string) ([]AudienceRecipient, error) {
 	if entityID == "" {
 		return []AudienceRecipient{}, nil
 	}
@@ -255,6 +257,18 @@ func loadBookedUsers(category string, entityID string, statuses []string) ([]Aud
 	if len(statuses) > 0 {
 		tx = tx.Where("status IN ?", statuses)
 	}
+
+	dateFilterClean := strings.ToLower(strings.TrimSpace(dateFilter))
+	if dateFilterClean == "today" || dateFilterClean == "today_only" {
+		loc, err := time.LoadLocation("Asia/Kolkata")
+		if err != nil {
+			loc = time.Local
+		}
+		now := time.Now().In(loc)
+		startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+		tx = tx.Where(orderCol+" >= ?", startOfToday)
+	}
+
 	if err := tx.Order(orderCol + " DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}

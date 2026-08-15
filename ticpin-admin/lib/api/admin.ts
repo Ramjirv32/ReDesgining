@@ -252,6 +252,7 @@ export interface NotificationAudienceRequest {
     entity_name?: string;
     audience_mode?: 'booked_users' | 'non_booked_users';
     booking_statuses?: string[];
+    date_filter?: string;
     title?: string;
     description?: string;
     image_url?: string;

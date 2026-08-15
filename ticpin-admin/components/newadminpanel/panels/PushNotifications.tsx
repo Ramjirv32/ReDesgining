@@ -72,6 +72,7 @@ export default function PushNotificationsPanel() {
   const [selectedEntityId, setSelectedEntityId] = useState('');
   const [selectedEntityName, setSelectedEntityName] = useState('');
   const [bookingStatuses, setBookingStatuses] = useState<string[]>(['booked', 'confirmed', 'completed']);
+  const [dateFilter, setDateFilter] = useState<'all' | 'today'>('all');
   const [preview, setPreview] = useState<NotificationAudiencePreview | null>(null);
 
   const fetchNotifications = useCallback(async (isRefresh = false) => {
@@ -148,7 +149,7 @@ export default function PushNotificationsPanel() {
 
   useEffect(() => {
     setPreview(null);
-  }, [targetType, category, selectedEntityId, selectedUserIds, selectedOrganizerIds, bookingStatuses]);
+  }, [targetType, category, selectedEntityId, selectedUserIds, selectedOrganizerIds, bookingStatuses, dateFilter]);
 
   const buildPayload = (): NotificationAudienceRequest => ({
     target_type: targetType,
@@ -168,6 +169,7 @@ export default function PushNotificationsPanel() {
     audience_mode:
       targetType === 'entity_non_booked_users' ? 'non_booked_users' : targetType === 'entity_booked_users' ? 'booked_users' : undefined,
     booking_statuses: targetType === 'entity_booked_users' ? bookingStatuses : undefined,
+    date_filter: targetType === 'entity_booked_users' ? dateFilter : undefined,
   });
 
   const handlePreview = async () => {
@@ -503,28 +505,58 @@ export default function PushNotificationsPanel() {
                   </div>
 
                   {targetType === 'entity_booked_users' && (
-                    <div className="space-y-2 pt-2">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6e8591]">Booking Status filter</label>
-                      <div className="flex flex-wrap gap-2">
-                        {BOOKING_STATUS_OPTIONS.map((status) => {
-                          const active = bookingStatuses.includes(status);
-                          return (
-                            <button
-                              key={status}
-                              type="button"
-                              onClick={() => toggleStatus(status)}
-                              className={`px-3 h-8 rounded-sm border text-[11px] font-bold transition ${
-                                active
-                                  ? 'border-[#264755] bg-[#264755]/5 text-[#264755]'
-                                  : 'border-[#d4dbe0] bg-white text-[#506774]'
-                              }`}
-                            >
-                              {status.replace('_', ' ')}
-                            </button>
-                          );
-                        })}
+                    <>
+                      <div className="space-y-2 pt-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6e8591]">Booking Status filter</label>
+                        <div className="flex flex-wrap gap-2">
+                          {BOOKING_STATUS_OPTIONS.map((status) => {
+                            const active = bookingStatuses.includes(status);
+                            return (
+                              <button
+                                key={status}
+                                type="button"
+                                onClick={() => toggleStatus(status)}
+                                className={`px-3 h-8 rounded-sm border text-[11px] font-bold transition ${
+                                  active
+                                    ? 'border-[#264755] bg-[#264755]/5 text-[#264755]'
+                                    : 'border-[#d4dbe0] bg-white text-[#506774]'
+                                }`}
+                              >
+                                {status.replace('_', ' ')}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+
+                      <div className="space-y-2 pt-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6e8591]">Booking Date Filter</label>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDateFilter('all')}
+                            className={`flex-1 h-8.5 rounded-sm border text-[11px] font-bold transition ${
+                              dateFilter === 'all'
+                                ? 'border-[#5331EA] bg-[#5331EA]/10 text-[#5331EA]'
+                                : 'border-[#d4dbe0] bg-white text-[#506774]'
+                            }`}
+                          >
+                            All Time Bookings
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDateFilter('today')}
+                            className={`flex-1 h-8.5 rounded-sm border text-[11px] font-bold transition ${
+                              dateFilter === 'today'
+                                ? 'border-[#5331EA] bg-[#5331EA] text-white shadow-sm'
+                                : 'border-[#d4dbe0] bg-white text-[#506774]'
+                            }`}
+                          >
+                            📅 Today's Bookings Only (From 12 AM Today)
+                          </button>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
