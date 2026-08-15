@@ -106,9 +106,14 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "no entity"})
 		}
 
-		orderID, _ := entity["id"].(string)
+		primaryID, _ := entity["id"].(string)
+		rzpOrderID, _ := entity["order_id"].(string)
+		orderID := primaryID
 		if orderID == "" {
-			fmt.Println("DEBUG: No order ID found in webhook")
+			orderID = rzpOrderID
+		}
+		if orderID == "" {
+			fmt.Println("DEBUG: No order/payment ID found in webhook")
 			processedSuccessfully = true
 			return c.Status(200).JSON(fiber.Map{"status": "ignored"})
 		}
@@ -169,12 +174,21 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 
 		case "event":
 			var booking models.Booking
-			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+			searchIDs := []string{}
+			if primaryID != "" { searchIDs = append(searchIDs, primaryID) }
+			if rzpOrderID != "" { searchIDs = append(searchIDs, rzpOrderID) }
+			if err := config.DB.Where("payment_id IN ? OR order_id IN ? OR id IN ?", searchIDs, searchIDs, searchIDs).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
 					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 						result := tx.Model(&booking).
 							Where("status <> ?", "booked").
-							Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": orderID, "payment_status": "booked"})
+							Updates(map[string]interface{}{
+								"status":         "booked",
+								"paid_at":        now,
+								"payment_id":     primaryID,
+								"transaction_id": orderID,
+								"payment_status": "booked",
+							})
 						if result.Error != nil {
 							return result.Error
 						}
@@ -188,10 +202,11 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 						return nil
 					})
 					if txErr == nil {
-						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s\n", orderID)
+						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s, Booking ID: %s\n", orderID, booking.BookingID)
 						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
+						bookingIDToEmail := booking.ID
 						go func() {
-							bookingservice.SendConfirmationEmail(orderID, "events")
+							bookingservice.SendConfirmationEmail(bookingIDToEmail, "events")
 						}()
 						processedSuccessfully = true
 					}

@@ -422,31 +422,70 @@ func SendSaleNotification(toEmail string, data SaleNotificationData) error {
 }
 
 func SendNotificationEmail(toEmail, subject, content, imageURL string) error {
-	from := os.Getenv("EVENTS_EMAIL")
-	if from == "" {
-		from = "events@ticpin.in"
-	}
-	pass := os.Getenv("EVENTS_APP_PASSWORD")
+	accounts := GetEmailSenderRotationList("events")
 
-	var body string
-	if imageURL != "" {
-		body = fmt.Sprintf(`
-<html><body style="font-family:sans-serif;color:#222;max-width:600px;margin:auto;">
-  <h2 style="color:#5331EA;">%s</h2>
-  <div style="margin:20px 0; line-height:1.6;">%s</div>
-  <img src="%s" style="width:100%%; border-radius:15px; margin-top:20px;" />
-  <p style="color:#AEAEAE;font-size:12px;margin-top:24px;">Sent from Ticpin Admin Panel.</p>
-</body></html>`, subject, content, imageURL)
-	} else {
-		body = fmt.Sprintf(`
-<html><body style="font-family:sans-serif;color:#222;max-width:600px;margin:auto;">
-  <h2 style="color:#5331EA;">%s</h2>
-  <div style="margin:20px 0; line-height:1.6;">%s</div>
-  <p style="color:#AEAEAE;font-size:12px;margin-top:24px;">Sent from Ticpin Admin Panel.</p>
-</body></html>`, subject, content)
+	bodyContentHTML := ""
+	cleanContent := strings.TrimSpace(content)
+	cleanSubject := strings.TrimSpace(subject)
+	if cleanContent != "" && cleanContent != cleanSubject {
+		bodyContentHTML = fmt.Sprintf(`<div style="margin:16px 0; font-size:15px; color:#333333; line-height:1.6;">%s</div>`, content)
 	}
 
-	return sendOTP(from, pass, toEmail, subject, body)
+	imageHTML := ""
+	if strings.TrimSpace(imageURL) != "" {
+		imageHTML = fmt.Sprintf(`<div style="margin-top:20px;"><img src="%s" style="width:100%%; max-width:600px; border-radius:12px; display:block;" alt="Announcement Banner"/></div>`, imageURL)
+	}
+
+	body := fmt.Sprintf(`<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"/></head>
+<body style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color:#222222; max-width:600px; margin:0 auto; padding:20px; background-color:#f4f4f7;">
+  <div style="background:#ffffff; border:1px solid #e5e7eb; border-radius:16px; padding:24px; box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+    %s
+    %s
+    <hr style="border:none; border-top:1px solid #f3f4f6; margin-top:24px; margin-bottom:16px;"/>
+    <p style="color:#9ca3af; font-size:12px; margin:0; text-align:center;">Team Ticpin • <a href="https://ticpin.in" style="color:#5331EA; text-decoration:none;">ticpin.in</a></p>
+  </div>
+</body>
+</html>`, bodyContentHTML, imageHTML)
+
+	if len(accounts) == 0 {
+		from := os.Getenv("EVENTS_EMAIL")
+		if from == "" {
+			from = Cfg.EventsEmail
+		}
+		if from == "" {
+			from = "events@ticpin.in"
+		}
+		pass := os.Getenv("EVENTS_APP_PASSWORD")
+		if pass == "" {
+			pass = Cfg.EventsAppPass
+		}
+		return sendOTP(from, pass, toEmail, subject, body)
+	}
+
+	var lastErr error
+	totalAccounts := len(accounts)
+
+	for attempt := 0; attempt < totalAccounts; attempt++ {
+		idx := (activeSenderIndex + attempt) % totalAccounts
+		acc := accounts[idx]
+
+		if acc.From == "" || acc.Pass == "" {
+			continue
+		}
+
+		err := sendEmailWithAttachments(acc.From, acc.Pass, toEmail, subject, body, nil)
+		if err == nil {
+			activeSenderIndex = idx // lock in working account
+			return nil
+		}
+
+		lastErr = err
+		fmt.Printf("⚠️ [NOTIFICATION EMAIL RATE-LIMIT] Sender %s failed: %v. Rotating to next email account...\n", acc.From, err)
+	}
+
+	return fmt.Errorf("all notification email accounts failed: %w", lastErr)
 }
 
 func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandTotal string) error {
@@ -753,4 +792,119 @@ func SendInvoiceEmail(toEmail string, category string, bookingID string, invoice
 		},
 	}
 	return sendEmailWithAttachments(from, pass, toEmail, subject, body, attachments)
+}
+
+type EmailSenderAccount struct {
+	From string
+	Pass string
+	Name string
+}
+
+// GetEmailSenderRotationList builds the account rotation chain: Event -> Admin -> Dining -> Play
+func GetEmailSenderRotationList(category string) []EmailSenderAccount {
+	var accounts []EmailSenderAccount
+
+	eventsAcc := EmailSenderAccount{From: Cfg.EventsEmail, Pass: Cfg.EventsAppPass, Name: "Ticpin Events"}
+	diningAcc := EmailSenderAccount{From: Cfg.DiningEmail, Pass: Cfg.DiningAppPass, Name: "Ticpin Dining"}
+	playAcc := EmailSenderAccount{From: Cfg.PlayEmail, Pass: Cfg.PlayAppPass, Name: "Ticpin Play"}
+
+	switch category {
+	case "dining":
+		if diningAcc.From != "" {
+			accounts = append(accounts, diningAcc)
+		}
+		if eventsAcc.From != "" {
+			accounts = append(accounts, eventsAcc)
+		}
+		if playAcc.From != "" {
+			accounts = append(accounts, playAcc)
+		}
+	case "play":
+		if playAcc.From != "" {
+			accounts = append(accounts, playAcc)
+		}
+		if eventsAcc.From != "" {
+			accounts = append(accounts, eventsAcc)
+		}
+		if diningAcc.From != "" {
+			accounts = append(accounts, diningAcc)
+		}
+	default: // events
+		if eventsAcc.From != "" {
+			accounts = append(accounts, eventsAcc)
+		}
+		if diningAcc.From != "" {
+			accounts = append(accounts, diningAcc)
+		}
+		if playAcc.From != "" {
+			accounts = append(accounts, playAcc)
+		}
+	}
+
+	if len(accounts) == 0 && eventsAcc.From != "" {
+		accounts = append(accounts, eventsAcc)
+	}
+
+	return accounts
+}
+
+var activeSenderIndex int = 0
+
+// SendReminderEmailWithFallback sends email one by one with automatic fallback rotation across admin email accounts
+func SendReminderEmailWithFallback(category string, toEmail string, subject string, title string, message string, itemName string, bookingID string, bannerURL string) error {
+	accounts := GetEmailSenderRotationList(category)
+	if len(accounts) == 0 {
+		return fmt.Errorf("no email sender accounts configured")
+	}
+
+	bannerHTML := ""
+	if strings.TrimSpace(bannerURL) != "" {
+		bannerHTML = fmt.Sprintf(`<img src="%s" style="max-width:100%%; border-radius:12px; margin-bottom:20px;" alt="Banner"/>`, bannerURL)
+	}
+
+	msgHTML := ""
+	cleanMsg := strings.TrimSpace(message)
+	cleanTitle := strings.TrimSpace(title)
+	if cleanMsg != "" && cleanMsg != cleanTitle {
+		msgHTML = fmt.Sprintf(`<p style="font-size:15px; color:#444444; line-height:1.6;">%s</p>`, message)
+	}
+
+	bodyHTML := fmt.Sprintf(`<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"/></head>
+<body style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color:#f4f4f7; margin:0; padding:20px;">
+  <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; padding:30px; border:1px solid #e1e1e1;">
+    %s
+    %s
+    <div style="background:#f8f9fa; padding:15px; border-radius:10px; margin:20px 0; border-left:4px solid #5331EA;">
+      <p style="margin:0; font-size:13px; color:#666;"><strong>Item:</strong> %s</p>
+      <p style="margin:4px 0 0 0; font-size:13px; color:#666;"><strong>Booking ID:</strong> %s</p>
+    </div>
+    <p style="font-size:12px; color:#999999; margin-top:30px; text-align:center;">Team Ticpin • <a href="https://ticpin.in" style="color:#5331EA;">ticpin.in</a></p>
+  </div>
+</body>
+</html>`, bannerHTML, msgHTML, itemName, bookingID)
+
+	var lastErr error
+	totalAccounts := len(accounts)
+
+	for attempt := 0; attempt < totalAccounts; attempt++ {
+		idx := (activeSenderIndex + attempt) % totalAccounts
+		acc := accounts[idx]
+
+		if acc.From == "" || acc.Pass == "" {
+			continue
+		}
+
+		err := sendEmailWithAttachments(acc.From, acc.Pass, toEmail, subject, bodyHTML, nil)
+		if err == nil {
+			activeSenderIndex = idx // lock in working account
+			return nil
+		}
+
+		lastErr = err
+		fmt.Printf("⚠️ [EMAIL RATE-LIMIT/FALLBACK] Sender %s failed: %v. Rotating to next email account...\n", acc.From, err)
+	}
+
+	return fmt.Errorf("all sender accounts failed: %w", lastErr)
 }

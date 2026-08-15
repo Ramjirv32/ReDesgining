@@ -120,19 +120,19 @@ func CreateReservation(c *fiber.Ctx) error {
 			return errors.New("booking is temporarily paused for this event")
 		}
 
-		// Validate if event has ended
-		if event.EventEndDate != nil && time.Now().After(*event.EventEndDate) {
+		// 1. If TicketCloseDate is present, it is the primary controller of sales closing.
+		if event.TicketCloseDate != nil {
+			if time.Now().After(*event.TicketCloseDate) {
+				return errors.New("ticket bookings have closed for this event")
+			}
+		} else if event.EventEndDate != nil && time.Now().After(*event.EventEndDate) {
+			// 2. If TicketCloseDate is not set, fall back to checking EventEndDate.
 			return errors.New("booking is disabled because this event has already ended")
 		}
 
 		// Validate Ticket Open Date
 		if event.TicketOpenDate != nil && time.Now().Before(*event.TicketOpenDate) {
 			return fmt.Errorf("ticket booking opens on %s", event.TicketOpenDate.In(time.Local).Format("02 Jan 2006 at 03:04 PM"))
-		}
-
-		// Validate Ticket Close Date
-		if event.TicketCloseDate != nil && time.Now().After(*event.TicketCloseDate) {
-			return errors.New("ticket bookings have closed for this event")
 		}
 
 		// 3. Clear previous reservation if provided (for atomic quantity updates within the same tab session)

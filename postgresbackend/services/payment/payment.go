@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -610,10 +611,9 @@ func CreateRazorpayPaymentLink(amount float64, referenceID, description, custome
 	}, nil
 }
 
-// GetCapturedPaymentForLink checks if a Razorpay payment link has been paid.
-// Uses GET /v1/payment_links/{id} — the correct endpoint per Razorpay API docs.
-func GetCapturedPaymentForLink(linkID string) (string, error) {
-	if linkID == "" {
+// GetCapturedPaymentForLink checks if a Razorpay order or payment link has been paid.
+func GetCapturedPaymentForLink(searchID string) (string, error) {
+	if searchID == "" {
 		return "", nil
 	}
 	keyID, keySecret := getRazorpayCredentials()
@@ -621,8 +621,44 @@ func GetCapturedPaymentForLink(linkID string) (string, error) {
 		return "", fmt.Errorf("razorpay credentials not configured")
 	}
 
-	// Fetch the payment link directly
-	url := fmt.Sprintf("https://api.razorpay.com/v1/payment_links/%s", linkID)
+	// 1. If searchID starts with "order_", query Razorpay Order Payments API
+	if strings.HasPrefix(searchID, "order_") {
+		url := fmt.Sprintf("https://api.razorpay.com/v1/orders/%s/payments", searchID)
+		httpReq, err := http.NewRequest("GET", url, nil)
+		if err != nil {
+			return "", err
+		}
+		httpReq.SetBasicAuth(keyID, keySecret)
+
+		resp, err := httpClient.Do(httpReq)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			var orderPayments struct {
+				Entity string `json:"entity"`
+				Count  int    `json:"count"`
+				Items  []struct {
+					ID     string `json:"id"`
+					Status string `json:"status"` // "captured", "authorized", "failed"
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(body, &orderPayments); err == nil {
+				for _, item := range orderPayments.Items {
+					if item.Status == "captured" || item.Status == "authorized" {
+						return item.ID, nil
+					}
+				}
+			}
+		}
+		return "", nil
+	}
+
+	// 2. Otherwise query Razorpay Payment Links API
+	url := fmt.Sprintf("https://api.razorpay.com/v1/payment_links/%s", searchID)
 	httpReq, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return "", err
@@ -641,9 +677,9 @@ func GetCapturedPaymentForLink(linkID string) (string, error) {
 	}
 
 	var result struct {
-		Status   string `json:"status"`    // "created", "partially_paid", "expired", "cancelled", "paid"
-		AmountPaid int64 `json:"amount_paid"`
-		Payments []struct {
+		Status     string `json:"status"` // "created", "partially_paid", "expired", "cancelled", "paid"
+		AmountPaid int64  `json:"amount_paid"`
+		Payments   []struct {
 			PaymentID string `json:"payment_id"`
 			Amount    int64  `json:"amount"`
 			Status    string `json:"status"` // "captured", "failed", etc.
@@ -666,7 +702,6 @@ func GetCapturedPaymentForLink(linkID string) (string, error) {
 
 	return "", nil
 }
-
 
 // ManualQRResponse holds Razorpay UPI QR creation result.
 type ManualQRResponse struct {
@@ -787,7 +822,6 @@ func GetCapturedPaymentForQR(qrCodeID string) (string, error) {
 	}
 	return "", nil
 }
-
 
 // getRazorpayCredentials returns standardized credentials with env fallbacks
 func getRazorpayCredentials() (string, string) {

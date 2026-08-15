@@ -240,7 +240,7 @@ func loadBookedUsers(category string, entityID string, statuses []string) ([]Aud
 	var tx *gorm.DB
 	var orderCol string
 	switch strings.ToLower(strings.TrimSpace(category)) {
-	case "event":
+	case "event", "events":
 		tx = config.DB.Table("bookings").Select("user_id, user_email, user_name, user_phone, created_at as booked_at").Where("event_id = ?", entityID)
 		orderCol = "created_at"
 	case "play":
@@ -275,14 +275,21 @@ func dedupeRecipients(recipients []AudienceRecipient) []AudienceRecipient {
 	seen := map[string]bool{}
 	deduped := make([]AudienceRecipient, 0, len(recipients))
 	for _, recipient := range recipients {
-		key := recipient.Type + ":" + recipient.ID
-		if recipient.ID == "" {
-			key = recipient.Type + ":" + recipient.Email + ":" + recipient.Phone
+		key := ""
+		if recipient.Email != "" {
+			key = "email:" + strings.ToLower(strings.TrimSpace(recipient.Email))
+		} else if recipient.ID != "" {
+			key = recipient.Type + ":id:" + recipient.ID
+		} else if recipient.Phone != "" {
+			key = "phone:" + recipient.Phone
 		}
-		if seen[key] {
+
+		if key != "" && seen[key] {
 			continue
 		}
-		seen[key] = true
+		if key != "" {
+			seen[key] = true
+		}
 		deduped = append(deduped, recipient)
 	}
 	return deduped

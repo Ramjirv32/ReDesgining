@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Activity, Building, ShieldCheck, FileText, ShieldAlert,
   Users, Ticket, Heart, Calendar, Play, Coffee, Shield, Grid, DollarSign,
-  FileCheck, HeartHandshake, Tag, Percent, Bell, MessageSquare, ShieldAlert as Guard,
+  FileCheck, HeartHandshake, Tag, Percent, Bell, Send, MessageSquare, ShieldAlert as Guard,
   Image as ImageIcon, Database, Cpu, UserCheck, BarChart3, Lock, LogOut, Search, Menu, ChevronDown, AlertCircle
 } from 'lucide-react';
 
@@ -36,6 +36,7 @@ const DonationsRefundsPanel = dynamic(() => import('./panels/DonationsRefunds'))
 const DiscountCouponsPanel = dynamic(() => import('./panels/DiscountCoupons'));
 const DynamicOffersPanel = dynamic(() => import('./panels/DynamicOffers'));
 const PushNotificationsPanel = dynamic(() => import('./panels/PushNotifications'));
+const PushBookingRemindersPanel = dynamic(() => import('./panels/PushBookingReminders'));
 const SupportTicketsPanel = dynamic(() => import('./panels/SupportTickets'));
 const SecurityLogsPanel = dynamic(() => import('./panels/SecurityLogs'));
 const AssetManagerPanel = dynamic(() => import('./panels/AssetManager'));
@@ -92,6 +93,7 @@ const tabRegistry: TabDefinition[] = [
   { id: 'coupons', name: 'Discount Coupons', icon: Tag, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DiscountCouponsPanel /> },
   { id: 'offers', name: 'Dynamic Offers', icon: Percent, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DynamicOffersPanel /> },
   { id: 'notifications', name: 'Push Notifications', icon: Bell, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <PushNotificationsPanel /> },
+  { id: 'push-booking-reminders', name: 'Push Booking Reminders', icon: Send, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <PushBookingRemindersPanel /> },
   { id: 'support', name: 'Support Tickets', icon: MessageSquare, category: 'SUPPORT & SECURITY', mode: 'live', render: () => <SupportTicketsPanel /> },
   { id: 'seclogs', name: 'Security Audit Logs', icon: Guard, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <SecurityLogsPanel /> },
   { id: 'assets', name: 'Asset Manager', icon: ImageIcon, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <AssetManagerPanel /> },

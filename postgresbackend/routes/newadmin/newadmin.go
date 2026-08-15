@@ -6,6 +6,7 @@ import (
 	adminoffer "ticpin-backend/controller/admin/offer"
 	adminorgs "ticpin-backend/controller/admin/organizers"
 	panctrl "ticpin-backend/controller/admin/pan"
+	newadminctrl "ticpin-backend/controller/newadmin"
 	statsctrl "ticpin-backend/controller/newadmin/stats"
 	orgmedia "ticpin-backend/controller/organizer/media"
 	"ticpin-backend/middleware"
@@ -63,6 +64,12 @@ func NewAdminRoutes(app *fiber.App) {
 	admin.Post("/notifications/preview", adminnotification.PreviewNotificationAudience)
 	admin.Post("/notifications", adminnotification.SendNotification)
 	admin.Get("/notifications", adminnotification.ListNotifications)
+
+	// Booking Reminders Nudges
+	admin.Get("/booking-reminders/organizers", newadminctrl.GetVerifiedOrganizersForReminders)
+	admin.Get("/booking-reminders/items", newadminctrl.GetOrganizerItemsForReminders)
+	admin.Get("/booking-reminders/bookings", newadminctrl.GetItemBookingsForReminders)
+	admin.Post("/booking-reminders/send", newadminctrl.SendBookingReminderPush)
 
 	admin.Post("/upload-media", orgmedia.UploadMedia)
 

@@ -215,7 +215,10 @@ export default function PushNotificationsPanel() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
+    if (!title.trim()) {
+      alert('Please enter a notice title');
+      return;
+    }
     setSending(true);
     try {
       const payload = buildPayload();
