@@ -19,6 +19,7 @@ type notificationRequest struct {
 	EntityName       string                   `json:"entity_name"`
 	AudienceMode     string                   `json:"audience_mode"`
 	BookingStatuses  []string                 `json:"booking_statuses"`
+	DateFilter       string                   `json:"date_filter"`
 }
 
 func SendNotification(c *fiber.Ctx) error {
@@ -39,6 +40,7 @@ func SendNotification(c *fiber.Ctx) error {
 		EntityName:      req.EntityName,
 		AudienceMode:    req.AudienceMode,
 		BookingStatuses: req.BookingStatuses,
+		DateFilter:      req.DateFilter,
 	})
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
@@ -66,6 +68,7 @@ func SendNotification(c *fiber.Ctx) error {
 		EntityName:      req.EntityName,
 		AudienceMode:    req.AudienceMode,
 		BookingStatuses: req.BookingStatuses,
+		DateFilter:      req.DateFilter,
 	}); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -91,6 +94,7 @@ func PreviewNotificationAudience(c *fiber.Ctx) error {
 		EntityName:      req.EntityName,
 		AudienceMode:    req.AudienceMode,
 		BookingStatuses: req.BookingStatuses,
+		DateFilter:      req.DateFilter,
 	})
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
