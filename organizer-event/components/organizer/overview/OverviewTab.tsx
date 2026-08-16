@@ -464,7 +464,7 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
       </div>
 
       {/* Row 4: Ticket Category Earnings & Organizer net share */}
-      <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col">
+      {/* <div className="bg-white rounded-[15px] p-[14px_16px] border border-[#AEAEAE]/60 flex flex-col">
         <div className="text-[13px] font-bold mb-[12px]">Ticket Earnings Breakdown & Net Organizer Revenue</div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
@@ -519,7 +519,7 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
             </tbody>
           </table>
         </div>
-      </div>
+      </div> */}
     </div>
   );
 }

@@ -71,7 +71,7 @@ export default function PushNotificationsPanel() {
   const [listingOptions, setListingOptions] = useState<AdminListing[]>([]);
   const [selectedEntityId, setSelectedEntityId] = useState('');
   const [selectedEntityName, setSelectedEntityName] = useState('');
-  const [bookingStatuses, setBookingStatuses] = useState<string[]>(['booked', 'confirmed', 'completed']);
+  const [bookingStatuses, setBookingStatuses] = useState<string[]>(['booked', 'confirmed', 'completed', 'checked_in', 'checked_out']);
   const [dateFilter, setDateFilter] = useState<'all' | 'today'>('all');
   const [preview, setPreview] = useState<NotificationAudiencePreview | null>(null);
 

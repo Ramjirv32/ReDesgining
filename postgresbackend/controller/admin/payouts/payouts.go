@@ -60,13 +60,17 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 
 	merged := make(map[string]*PayoutRequest)
 
-	addBooking := func(orgID string, grandTotal float64, netPayout float64, status string, requestedAt *time.Time) {
+	addBooking := func(orgID string, grandTotal float64, netPayout float64, orderAmount float64, status string, requestedAt *time.Time) {
 		reqAt := time.Time{}
 		if requestedAt != nil {
 			reqAt = *requestedAt
 		}
 		if netPayout == 0 {
-			netPayout = grandTotal * 0.95
+			if orderAmount > 0 {
+				netPayout = orderAmount
+			} else {
+				netPayout = grandTotal * 0.94
+			}
 		}
 		if existing, ok := merged[orgID]; ok {
 			existing.TotalAmount += grandTotal
@@ -104,7 +108,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "created_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -121,7 +125,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -138,7 +142,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -257,7 +261,11 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			for _, b := range bE {
 				netPayout := b.NetPayout
 				if netPayout == 0 {
-					netPayout = b.GrandTotal * 0.95
+					if b.OrderAmount > 0 {
+						netPayout = b.OrderAmount
+					} else {
+						netPayout = b.GrandTotal * 0.94
+					}
 				}
 				netPayoutSum += netPayout
 			}
@@ -278,7 +286,11 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			for _, b := range bP {
 				netPayout := b.NetPayout
 				if netPayout == 0 {
-					netPayout = b.GrandTotal * 0.95
+					if b.OrderAmount > 0 {
+						netPayout = b.OrderAmount
+					} else {
+						netPayout = b.GrandTotal * 0.94
+					}
 				}
 				netPayoutSum += netPayout
 			}
@@ -299,7 +311,11 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			for _, b := range bD {
 				netPayout := b.NetPayout
 				if netPayout == 0 {
-					netPayout = b.GrandTotal * 0.95
+					if b.OrderAmount > 0 {
+						netPayout = b.OrderAmount
+					} else {
+						netPayout = b.GrandTotal * 0.94
+					}
 				}
 				netPayoutSum += netPayout
 			}
@@ -410,7 +426,11 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 		for _, b := range bE {
 			netPayout := b.NetPayout
 			if netPayout == 0 {
-				netPayout = b.GrandTotal * 0.95
+				if b.OrderAmount > 0 {
+					netPayout = b.OrderAmount
+				} else {
+					netPayout = b.GrandTotal * 0.94
+				}
 			}
 			results = append(results, fiber.Map{
 				"id":               b.ID,
@@ -439,7 +459,11 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 		for _, b := range bP {
 			netPayout := b.NetPayout
 			if netPayout == 0 {
-				netPayout = b.GrandTotal * 0.95
+				if b.OrderAmount > 0 {
+					netPayout = b.OrderAmount
+				} else {
+					netPayout = b.GrandTotal * 0.94
+				}
 			}
 			results = append(results, fiber.Map{
 				"id":               b.ID,
@@ -468,7 +492,11 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 		for _, b := range bD {
 			netPayout := b.NetPayout
 			if netPayout == 0 {
-				netPayout = b.GrandTotal * 0.95
+				if b.OrderAmount > 0 {
+					netPayout = b.OrderAmount
+				} else {
+					netPayout = b.GrandTotal * 0.94
+				}
 			}
 			results = append(results, fiber.Map{
 				"id":               b.ID,
