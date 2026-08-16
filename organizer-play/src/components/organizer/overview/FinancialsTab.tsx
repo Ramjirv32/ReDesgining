@@ -29,11 +29,12 @@ export default function FinancialsTab({
     let available = 0;
     let previous = 0;
     bookings.forEach(b => {
+      const payoutVal = b.net_payout || b.order_amount || (b.grand_total * 0.94);
       if (b.payout_status === 'none' || !b.payout_status) {
-        available += b.net_payout || (b.grand_total * 0.95);
+        available += payoutVal;
       }
       if (b.payout_status === 'approved') {
-        previous += b.net_payout || (b.grand_total * 0.95);
+        previous += payoutVal;
       }
     });
     setAvailableBalance(available);
@@ -68,7 +69,7 @@ export default function FinancialsTab({
             <div className="mt-2 text-3xl font-bold text-slate-800">₹ {availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-slate-400 mt-1">As of {new Date().toLocaleDateString()}</p>
           </div>
-          <button 
+          <button
             onClick={() => setShowModal(true)}
             disabled={availableBalance === 0 || triggeringPayout}
             className="mt-6 w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600 text-white rounded-md text-sm font-semibold transition-colors flex items-center justify-center gap-2"
@@ -108,10 +109,10 @@ export default function FinancialsTab({
             <button className="text-sm font-semibold text-slate-500 hover:text-slate-700 pb-3">Ondemand Settlements</button>
           </div>
         </div>
-        
+
         <div className="p-4 border-b border-slate-100 flex items-center gap-6 overflow-x-auto text-sm font-medium text-slate-600">
           {['All', 'Created', 'Processed', 'Failed', 'Initiated'].map(filter => (
-            <button 
+            <button
               key={filter}
               onClick={() => setActiveFilter(filter)}
               className={activeFilter === filter ? "px-3 py-1 bg-slate-100 text-slate-800 rounded-full font-semibold" : "px-3 py-1 hover:text-slate-800"}
@@ -154,9 +155,9 @@ export default function FinancialsTab({
                   const isProcessed = b.payout_status === 'approved';
                   const isFailed = b.payout_status === 'rejected';
                   const isCreated = b.payout_status === 'pending_approval';
-                  
+
                   const mappedStatus = isProcessed ? 'Processed' : isFailed ? 'Failed' : isCreated ? 'Created' : 'Available';
-                  
+
                   return (
                     <tr key={b.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 text-slate-600 whitespace-nowrap">
@@ -169,14 +170,14 @@ export default function FinancialsTab({
                         {b.utr_number ? b.utr_number : (isProcessed ? 'Processing...' : '-')}
                       </td>
                       <td className="px-6 py-4 text-right font-medium whitespace-nowrap">
-                        ₹{(b.net_payout || b.grand_total * 0.95).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ₹{(b.net_payout || b.order_amount || (b.grand_total * 0.94)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className={`inline-flex items-center gap-1.5 font-medium
-                          ${isProcessed ? 'text-emerald-600' : 
-                            isFailed ? 'text-red-600' : 
-                            isCreated ? 'text-amber-600' :
-                            'text-slate-600'}`}>
+                          ${isProcessed ? 'text-emerald-600' :
+                            isFailed ? 'text-red-600' :
+                              isCreated ? 'text-amber-600' :
+                                'text-slate-600'}`}>
                           {isProcessed && <CheckCircle2 size={14} className="text-emerald-500 fill-emerald-100" />}
                           {isFailed && <X size={14} className="bg-red-100 rounded-full text-red-600 p-0.5" />}
                           {isCreated && <Clock size={14} className="text-amber-500" />}
@@ -202,10 +203,10 @@ export default function FinancialsTab({
                 <X size={20} />
               </button>
             </div>
-            
+
             <div className="p-6 space-y-4 text-sm text-slate-600">
               <p>You are opting in for instant settlements. By enabling this, all available payments will be settled immediately to your linked bank account.</p>
-              
+
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div className="flex justify-between font-semibold text-slate-800">
                   <span>Fee Structure</span>
@@ -231,13 +232,13 @@ export default function FinancialsTab({
             </div>
 
             <div className="p-5 border-t border-slate-200 flex justify-end gap-3 bg-slate-50">
-              <button 
+              <button
                 onClick={() => setShowModal(false)}
                 className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800"
               >
                 Cancel
               </button>
-              <button 
+              <button
                 onClick={onEnableNow}
                 disabled={triggeringPayout}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
