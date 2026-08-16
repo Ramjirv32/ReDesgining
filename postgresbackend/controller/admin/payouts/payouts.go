@@ -60,17 +60,13 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 
 	merged := make(map[string]*PayoutRequest)
 
-	addBooking := func(orgID string, grandTotal float64, netPayout float64, orderAmount float64, status string, requestedAt *time.Time) {
+	addBooking := func(orgID string, grandTotal float64, netPayout float64, status string, requestedAt *time.Time) {
 		reqAt := time.Time{}
 		if requestedAt != nil {
 			reqAt = *requestedAt
 		}
 		if netPayout == 0 {
-			if orderAmount > 0 {
-				netPayout = orderAmount
-			} else {
-				netPayout = grandTotal * 0.94
-			}
+			netPayout = grandTotal * 0.94
 		}
 		if existing, ok := merged[orgID]; ok {
 			existing.TotalAmount += grandTotal
@@ -108,7 +104,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "created_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -125,7 +121,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -142,7 +138,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.OrderAmount, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}

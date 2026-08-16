@@ -29,7 +29,7 @@ export default function FinancialsTab({
     let available = 0;
     let previous = 0;
     bookings.forEach(b => {
-      const payoutVal = b.net_payout || b.order_amount || (b.grand_total * 0.94);
+      const payoutVal = b.net_payout || (b.grand_total * 0.94);
       if (b.payout_status === 'none' || !b.payout_status) {
         available += payoutVal;
       }
@@ -170,7 +170,7 @@ export default function FinancialsTab({
                         {b.utr_number ? b.utr_number : (isProcessed ? 'Processing...' : '-')}
                       </td>
                       <td className="px-6 py-4 text-right font-medium whitespace-nowrap">
-                        ₹{(b.net_payout || b.order_amount || (b.grand_total * 0.94)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ₹{(b.net_payout || (b.grand_total * 0.94)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className={`inline-flex items-center gap-1.5 font-medium
