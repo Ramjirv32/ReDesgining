@@ -1014,7 +1014,8 @@ func GetScannerAnalytics(c *fiber.Ctx) error {
 		}
 	}
 
-	event, err := GetActiveEvent(orgID)
+	eventID := c.Query("event_id")
+	event, err := GetActiveEvent(orgID, eventID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
 	}
@@ -1145,12 +1146,23 @@ func GetScannerAnalytics(c *fiber.Ctx) error {
 // GetScannerAttendees proxies the organizer attendee list behind scanner JWT auth.
 // Used by the Flutter scanner app's AttendeeListScreen.
 func GetScannerAttendees(c *fiber.Ctx) error {
-	_, err := AuthenticateScanner(c)
+	claims, err := AuthenticateScanner(c)
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	event, err := GetActiveEvent()
+	var orgID string
+	if claims.Role == "admin" || claims.Role == "organizer" {
+		orgID = claims.ID
+	} else if claims.Role == "verifier" {
+		var verifier models.Verifier
+		if errV := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; errV == nil {
+			orgID = verifier.OrganizerID
+		}
+	}
+
+	eventID := c.Query("event_id")
+	event, err := GetActiveEvent(orgID, eventID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
 	}
