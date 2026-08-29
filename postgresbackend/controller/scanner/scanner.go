@@ -21,7 +21,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 type ScannerClaims struct {
@@ -109,10 +108,24 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 		if err := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; err != nil {
 			return nil, errors.New("unauthorized: verifier phone not registered")
 		}
-		activeEvent, errEv := GetActiveEvent(verifier.OrganizerID)
-		if errEv == nil && !scannerEventBypassEnabled() {
-			if verifier.OrganizerID != activeEvent.OrganizerID && activeEvent.ID != "none" {
-				return nil, errors.New("unauthorized: verifier is not authorized for the active event")
+		
+		// If verifier has a specific event assigned, verify against it
+		var activeEvent *models.Event
+		var errEv error
+		
+		if verifier.EventID != "" {
+			activeEvent, errEv = GetActiveEvent(verifier.OrganizerID, verifier.EventID)
+			if errEv == nil && !scannerEventBypassEnabled() {
+				if activeEvent.ID != verifier.EventID {
+					return nil, errors.New("unauthorized: verifier is not authorized for this specific event")
+				}
+			}
+		} else {
+			activeEvent, errEv = GetActiveEvent(verifier.OrganizerID)
+			if errEv == nil && !scannerEventBypassEnabled() {
+				if verifier.OrganizerID != activeEvent.OrganizerID && activeEvent.ID != "none" {
+					return nil, errors.New("unauthorized: verifier is not authorized for the active event")
+				}
 			}
 		}
 	} else {
@@ -139,24 +152,14 @@ func SendScannerOTP(c *fiber.Ctx) error {
 			return c.Status(400).JSON(fiber.Map{"error": "admin email is required"})
 		}
 
-		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && !scannerEventBypassEnabled() {
-			var eventOrg models.Organizer
-			if errOrg := config.DB.Where("id = ?", activeEvent.OrganizerID).First(&eventOrg).Error; errOrg == nil {
-				if email != strings.ToLower(eventOrg.Email) {
-					return c.Status(403).JSON(fiber.Map{"error": "forbidden: you are not the creator of the active event"})
-				}
-			}
-		}
-
 		var org models.Organizer
-		err := config.DB.Where("email = ? AND (role = 'admin' OR is_verified = true)", email).First(&org).Error
+		err := config.DB.Where("LOWER(email) = LOWER(?) AND (role = 'admin' OR role = 'organizer' OR is_verified = true)", email).First(&org).Error
 		if err != nil {
-			return c.Status(404).JSON(fiber.Map{"error": "admin account not found"})
+			return c.Status(404).JSON(fiber.Map{"error": "organizer account not found for this email"})
 		}
 
 		if err := organizersvc.SendOTP(email, "admin"); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "failed to send OTP email: " + err.Error()})
 		}
 
 		return c.JSON(fiber.Map{"message": "admin OTP sent to email successfully"})
@@ -173,14 +176,6 @@ func SendScannerOTP(c *fiber.Ctx) error {
 			return c.Status(404).JSON(fiber.Map{"error": "verifier phone is not registered by Admin"})
 		}
 
-		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && !scannerEventBypassEnabled() {
-			if verifier.OrganizerID != activeEvent.OrganizerID {
-				return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
-			}
-		}
-
-		// Twilio OTP is removed. User logs in directly using their password key.
 		return c.JSON(fiber.Map{"message": "Please enter your admin-generated 6-digit password key to log in"})
 	}
 
@@ -205,16 +200,6 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			return c.Status(400).JSON(fiber.Map{"error": "email and OTP are required"})
 		}
 
-		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && !scannerEventBypassEnabled() {
-			var eventOrg models.Organizer
-			if errOrg := config.DB.Where("id = ?", activeEvent.OrganizerID).First(&eventOrg).Error; errOrg == nil {
-				if email != strings.ToLower(eventOrg.Email) {
-					return c.Status(403).JSON(fiber.Map{"error": "forbidden: you are not the creator of the active event"})
-				}
-			}
-		}
-
 		org, err := organizersvc.VerifyOTP(email, req.OTP, "admin")
 		if err != nil {
 			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
@@ -237,6 +222,7 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 		})
 
 		return c.JSON(fiber.Map{
+			"token":   token,
 			"message": "logged in successfully as admin",
 			"role":    "admin",
 			"email":   org.Email,
@@ -266,13 +252,6 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 			return c.Status(404).JSON(fiber.Map{"error": "verifier phone is not registered"})
 		}
 
-		activeEvent, errEv := GetActiveEvent()
-		if errEv == nil && !scannerEventBypassEnabled() {
-			if verifier.OrganizerID != activeEvent.OrganizerID {
-				return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
-			}
-		}
-
 		// Validate key (try plaintext comparison, then fallback to bcrypt for existing hashes)
 		if verifier.Password != inputPassword {
 			if err := bcrypt.CompareHashAndPassword([]byte(verifier.Password), []byte(inputPassword)); err != nil {
@@ -296,11 +275,13 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 		})
 
 		return c.JSON(fiber.Map{
+			"token":   token,
 			"message": "logged in successfully as verifier",
 			"role":    "verifier",
-			"phone":   normalized,
-			"id":      normalized,
+			"phone":   verifier.Phone,
+			"id":      verifier.Phone,
 			"name":    verifier.Name,
+			"gate":    verifier.Gate,
 		})
 	}
 
@@ -334,7 +315,7 @@ func VerifyVerifierPasswordKey(c *fiber.Ctx) error {
 
 	activeEvent, errEv := GetActiveEvent()
 	if errEv == nil && !scannerEventBypassEnabled() {
-		if verifier.OrganizerID != activeEvent.OrganizerID {
+		if verifier.OrganizerID != activeEvent.OrganizerID && activeEvent.ID != "none" {
 			return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
 		}
 	}
@@ -383,9 +364,10 @@ func CreateVerifier(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Name  string `json:"name"`
-		Phone string `json:"phone"`
-		Gate  string `json:"gate"`
+		Name    string `json:"name"`
+		Phone   string `json:"phone"`
+		Gate    string `json:"gate"`
+		EventID string `json:"eventId"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
@@ -405,6 +387,8 @@ func CreateVerifier(c *fiber.Ctx) error {
 	if gate == "" {
 		gate = "Main Gate"
 	}
+
+	eventID := strings.TrimSpace(req.EventID)
 
 	normalized := otpService.NormalizePhone(phone)
 
@@ -430,6 +414,7 @@ func CreateVerifier(c *fiber.Ctx) error {
 		Phone:       normalized,
 		Name:        name,
 		OrganizerID: claims.ID,
+		EventID:     eventID,
 		Gate:        gate,
 		Password:    plainPassword,
 		CreatedAt:   time.Now(),
@@ -472,6 +457,7 @@ func ListVerifiers(c *fiber.Ctx) error {
 	type VerifierResponse struct {
 		Phone       string    `json:"phone"`
 		OrganizerID string    `json:"organizerId"`
+		EventID     string    `json:"eventId"`
 		Name        string    `json:"name"`
 		Gate        string    `json:"gate"`
 		Password    string    `json:"password"`
@@ -483,6 +469,7 @@ func ListVerifiers(c *fiber.Ctx) error {
 		resp[i] = VerifierResponse{
 			Phone:       v.Phone,
 			OrganizerID: v.OrganizerID,
+			EventID:     v.EventID,
 			Name:        v.Name,
 			Gate:        v.Gate,
 			Password:    v.Password,
@@ -494,11 +481,14 @@ func ListVerifiers(c *fiber.Ctx) error {
 }
 
 // GetActiveEvent retrieves the active event configuration for the scanner portal.
-// Accepts optional organizerID to scope the query to events belonging to a specific organizer.
-func GetActiveEvent(organizerID ...string) (*models.Event, error) {
-	var orgID string
-	if len(organizerID) > 0 {
-		orgID = organizerID[0]
+// Accepts optional organizerID and eventID to scope the query.
+func GetActiveEvent(args ...string) (*models.Event, error) {
+	var orgID, eventID string
+	if len(args) > 0 {
+		orgID = args[0]
+	}
+	if len(args) > 1 {
+		eventID = args[1]
 	}
 
 	var event models.Event
@@ -508,6 +498,25 @@ func GetActiveEvent(organizerID ...string) (*models.Event, error) {
 	}
 	now := time.Now().In(location)
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
+
+	mockEvent := models.Event{
+		ID:           "none",
+		Name:         "No Active Event",
+		VenueName:    "No Venue",
+		VenueAddress: "No Venue Address",
+		City:         "No City",
+		Time:         "00:00 AM",
+		Date:         now,
+		Status:       "none",
+	}
+
+	// 0. Try finding the specific event if eventID is provided
+	if eventID != "" {
+		err := config.DB.Where("id = ? AND status = ? AND is_canceled = ?", eventID, "approved", false).First(&event).Error
+		if err == nil {
+			return &event, nil
+		}
+	}
 
 	// 1. Try finding active/approved event for the specific organizer if provided
 	if orgID != "" {
@@ -530,6 +539,9 @@ func GetActiveEvent(organizerID ...string) (*models.Event, error) {
 		if err == nil {
 			return &event, nil
 		}
+
+		// Organizer has no active events -> Return No Active Event (do NOT show other organizers' events)
+		return &mockEvent, nil
 	}
 
 	// 2. Global fallback for global admin or when no organizer filter is given
@@ -542,9 +554,6 @@ func GetActiveEvent(organizerID ...string) (*models.Event, error) {
 	if err == nil {
 		return &event, nil
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
 
 	err = config.DB.
 		Where("status = ? AND is_canceled = ?", "approved", false).
@@ -554,20 +563,7 @@ func GetActiveEvent(organizerID ...string) (*models.Event, error) {
 	if err == nil {
 		return &event, nil
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
 
-	mockEvent := models.Event{
-		ID:           "none",
-		Name:         "No Active Event",
-		VenueName:    "No Venue",
-		VenueAddress: "No Venue Address",
-		City:         "No City",
-		Time:         "00:00 AM",
-		Date:         now,
-		Status:       "none",
-	}
 	return &mockEvent, nil
 }
 
@@ -1272,6 +1268,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 		Phone    string `json:"phone"`
 		Gate     string `json:"gate"`
 		Password string `json:"password"`
+		EventID  string `json:"eventId"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
@@ -1281,6 +1278,7 @@ func UpdateVerifier(c *fiber.Ctx) error {
 	newPhone := strings.TrimSpace(req.Phone)
 	gate := strings.TrimSpace(req.Gate)
 	password := strings.TrimSpace(req.Password)
+	eventID := strings.TrimSpace(req.EventID)
 	if newPhone == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "new phone number is required"})
 	}
@@ -1299,8 +1297,9 @@ func UpdateVerifier(c *fiber.Ctx) error {
 	}
 
 	updates := map[string]interface{}{
-		"phone": normalizedNew,
-		"gate":  gate,
+		"phone":   normalizedNew,
+		"gate":    gate,
+		"event_id": eventID,
 	}
 	if newName != "" {
 		updates["name"] = newName

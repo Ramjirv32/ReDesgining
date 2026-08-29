@@ -7,6 +7,7 @@ import (
 type Verifier struct {
 	Phone       string    `gorm:"primaryKey;type:varchar(20);not null" json:"phone"`
 	OrganizerID string    `gorm:"type:varchar(36);index;not null;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"organizerId"`
+	EventID     string    `gorm:"type:varchar(50);index" json:"eventId"` // Optional: to tie a verifier to a specific event
 	Name        string    `gorm:"type:varchar(255)" json:"name"`
 	Gate        string    `gorm:"type:varchar(100)" json:"gate"`
 	Password    string    `gorm:"type:varchar(255);not null" json:"-"`

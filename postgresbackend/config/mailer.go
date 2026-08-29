@@ -312,15 +312,13 @@ func SendUnifiedOTP(toEmail, otp string, category string) error {
 
 	fmt.Printf("\n🔑 [OTP LOG] GENERATED OTP FOR %s (%s): %s\n\n", toEmail, category, otp)
 
-	// Dispatch email sending in background so HTTP response returns instantly (~20ms)
-	// and never blocks user UI for 45s on SMTP network timeouts
-	go func() {
-		if err := sendOTP(from, pass, toEmail, subject, body); err != nil {
-			fmt.Printf("❌ Background OTP email send failed for %s: %v\n", toEmail, err)
-		} else {
-			fmt.Printf("✅ Background OTP email successfully sent to %s\n", toEmail)
-		}
-	}()
+	// Send email synchronously so Vercel doesn't kill the serverless function prematurely
+	if err := sendOTP(from, pass, toEmail, subject, body); err != nil {
+		fmt.Printf("❌ OTP email send failed for %s: %v\n", toEmail, err)
+		// We still return nil to not block the user if email fails, but it ran synchronously
+	} else {
+		fmt.Printf("✅ OTP email successfully sent to %s\n", toEmail)
+	}
 
 	return nil
 }
