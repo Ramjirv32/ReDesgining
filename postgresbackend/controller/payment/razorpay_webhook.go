@@ -175,8 +175,12 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		case "event":
 			var booking models.Booking
 			searchIDs := []string{}
-			if primaryID != "" { searchIDs = append(searchIDs, primaryID) }
-			if rzpOrderID != "" { searchIDs = append(searchIDs, rzpOrderID) }
+			if primaryID != "" {
+				searchIDs = append(searchIDs, primaryID)
+			}
+			if rzpOrderID != "" {
+				searchIDs = append(searchIDs, rzpOrderID)
+			}
 			if err := config.DB.Where("payment_id IN ? OR order_id IN ? OR id IN ?", searchIDs, searchIDs, searchIDs).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
 					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
@@ -206,7 +210,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 						bookingIDToEmail := booking.ID
 						go func() {
-							bookingservice.SendConfirmationEmail(bookingIDToEmail, "events")
+							bookingservice.SendConfirmationEmailWithRetry(bookingIDToEmail, "events")
 						}()
 						processedSuccessfully = true
 					}

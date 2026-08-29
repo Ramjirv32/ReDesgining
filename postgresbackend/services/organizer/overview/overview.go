@@ -288,11 +288,12 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 			}
 		}
 		price := cat.Price
-		bookingFeeInclusive := math.Round((price*0.06)*100) / 100
+		gross := float64(qty) * price
+		// Booking fee is 6% of the total booking amount (per category), NOT per ticket.
+		bookingFeeInclusive := math.Round((gross*0.06)*100) / 100
 		baseFee := math.Round((bookingFeeInclusive/1.18)*100) / 100
 		gst := math.Round((bookingFeeInclusive-baseFee)*100) / 100
-		totalPaid := price + bookingFeeInclusive
-		gross := float64(qty) * price
+		totalPaid := gross + bookingFeeInclusive
 		orgRevenue := gross
 
 		earningsList = append(earningsList, EarningRow{

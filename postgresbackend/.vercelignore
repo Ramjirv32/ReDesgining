@@ -1,0 +1,14 @@
+node_modules/
+uploads/
+db_dumps/
+*.log
+*.pdf
+*.docx
+main
+server
+server_test
+ticpin-backend
+d
+k
+.git/
+.env

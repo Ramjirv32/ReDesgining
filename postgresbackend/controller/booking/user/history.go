@@ -41,7 +41,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking
-	query := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	query := config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
@@ -106,7 +106,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	query = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	query = config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
@@ -172,7 +172,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
-	query = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone)
+	query = config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
@@ -262,8 +262,8 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
-		authUserID, authPhone, authPhone, emailParam).Find(&events).Error
+	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
+		authUserID, authPhone, emailParam).Find(&events).Error
 	if err == nil && len(events) > 0 {
 		eventIDs := make([]string, 0, len(events))
 		for _, b := range events {
@@ -320,8 +320,8 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
-		authUserID, authPhone, authPhone, emailParam).Find(&dinings).Error
+	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
+		authUserID, authPhone, emailParam).Find(&dinings).Error
 	if err == nil && len(dinings) > 0 {
 		diningIDs := make([]string, 0, len(dinings))
 		for _, b := range dinings {
@@ -377,8 +377,8 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ? OR user_email = ?",
-		authUserID, authPhone, authPhone, emailParam).Find(&plays).Error
+	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
+		authUserID, authPhone, emailParam).Find(&plays).Error
 	if err == nil && len(plays) > 0 {
 		playIDs := make([]string, 0, len(plays))
 		for _, b := range plays {

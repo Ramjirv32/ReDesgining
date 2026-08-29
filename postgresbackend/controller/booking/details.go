@@ -96,7 +96,7 @@ func GetBookingDetails(c *fiber.Ctx) error {
 					}
 				}
 				if resolved {
-					go bookingsvc.SendConfirmationEmail(locked.ID, "events")
+					go bookingsvc.SendConfirmationEmailWithRetry(locked.ID, "events")
 				}
 				return nil
 			})

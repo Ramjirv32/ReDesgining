@@ -218,10 +218,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 					}
 					go func(id string, cat string) {
-						err := bookingservice.SendConfirmationEmail(id, cat)
-						if err != nil {
-							fmt.Printf("DEBUG: Error sending confirmation email via Cashfree: %v\n", err)
-						}
+						bookingservice.SendConfirmationEmailWithRetry(id, cat)
 					}(orderID, t.category)
 				}
 				continue

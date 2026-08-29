@@ -29,6 +29,7 @@ type AttendeeLog struct {
 	UserName        string    `json:"user_name"`
 	UserEmail       string    `json:"user_email"`
 	BookingCategory string    `json:"booking_category"`
+	TicketCount     int       `json:"ticket_count"`
 	GateEntered     string    `json:"gate_entered"`
 	VerifiedBy      string    `json:"verified_by"`
 	Status          string    `json:"status"` // "Checked-in" or "Checked-out"
@@ -42,6 +43,7 @@ type UnverifiedBooking struct {
 	UserName        string `json:"user_name"`
 	UserEmail       string `json:"user_email"`
 	BookingCategory string `json:"booking_category"`
+	TicketCount     int    `json:"ticket_count"`
 	Status          string `json:"status"`
 }
 
@@ -203,6 +205,7 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
 			Select("verified_bookings.id, verified_bookings.booking_id, verified_bookings.user_name, bookings.user_email, "+
 				"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, "+
+				"COALESCE((SELECT SUM(bt.quantity) FROM booking_tickets bt WHERE bt.booking_id = bookings.id), 1) AS ticket_count, "+
 				"verified_bookings.gate AS gate_entered, verified_bookings.verified_by, verified_bookings.status, verified_bookings.verified_at AS booked_at, "+
 				"verified_bookings.check_in_time_str, verified_bookings.check_out_time_str").
 			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
@@ -251,6 +254,7 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 	config.DB.Session(&gorm.Session{SkipHooks: true}).Table("bookings").
 		Select("bookings.booking_id, bookings.user_name, bookings.user_email, "+
 			"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, "+
+			"COALESCE((SELECT SUM(bt.quantity) FROM booking_tickets bt WHERE bt.booking_id = bookings.id), 1) AS ticket_count, "+
 			"bookings.status").
 		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ?", eventID, organizerID, bookingstatus.PendingVerificationStatuses()).
 		Where("NOT EXISTS (SELECT 1 FROM verified_bookings vb WHERE vb.booking_id = bookings.booking_id AND vb.status = 'checked_in')").

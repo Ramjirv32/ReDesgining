@@ -354,6 +354,25 @@ func SendConfirmationEmail(orderID string, category string) error {
 	}
 }
 
+// SendConfirmationEmailWithRetry retries a confirmation email a few times with
+// backoff. This survives transient SMTP failures (rate limits, timeouts) and the
+// brief window where a booking's status may not yet be committed as "booked".
+func SendConfirmationEmailWithRetry(orderID string, category string) {
+	const maxAttempts = 3
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		err := SendConfirmationEmail(orderID, category)
+		if err == nil {
+			return
+		}
+		if attempt < maxAttempts {
+			fmt.Printf("Confirmation email attempt %d/%d failed for %s (%s): %v; retrying...\n", attempt, maxAttempts, orderID, category, err)
+			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		} else {
+			fmt.Printf("Confirmation email failed after %d attempts for %s (%s): %v\n", maxAttempts, orderID, category, err)
+		}
+	}
+}
+
 func formatConfirmationTime(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

@@ -98,9 +98,9 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 		// Update claims.ID so downstream functions work interchangeably
 		claims.ID = userID
 
-		activeEvent, errEv := GetActiveEvent()
+		activeEvent, errEv := GetActiveEvent(org.ID)
 		if errEv == nil && !scannerEventBypassEnabled() {
-			if org.ID != activeEvent.OrganizerID {
+			if org.ID != activeEvent.OrganizerID && activeEvent.ID != "none" {
 				return nil, errors.New("unauthorized: you are not the creator of the active event")
 			}
 		}
@@ -109,9 +109,9 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 		if err := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; err != nil {
 			return nil, errors.New("unauthorized: verifier phone not registered")
 		}
-		activeEvent, errEv := GetActiveEvent()
+		activeEvent, errEv := GetActiveEvent(verifier.OrganizerID)
 		if errEv == nil && !scannerEventBypassEnabled() {
-			if verifier.OrganizerID != activeEvent.OrganizerID {
+			if verifier.OrganizerID != activeEvent.OrganizerID && activeEvent.ID != "none" {
 				return nil, errors.New("unauthorized: verifier is not authorized for the active event")
 			}
 		}
@@ -307,6 +307,70 @@ func VerifyScannerOTP(c *fiber.Ctx) error {
 	return c.Status(400).JSON(fiber.Map{"error": "invalid login type"})
 }
 
+// VerifyVerifierPasswordKey is a dedicated endpoint for the Flutter scanner app.
+// It accepts {phone, password_key} directly without requiring a "type" field.
+// The Next.js web scanner continues to use /api/scanner/login/verify-otp (unchanged).
+func VerifyVerifierPasswordKey(c *fiber.Ctx) error {
+	var req struct {
+		Phone       string `json:"phone"`
+		PasswordKey string `json:"password_key"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
+	}
+
+	phone := strings.TrimSpace(req.Phone)
+	inputPassword := strings.TrimSpace(req.PasswordKey)
+
+	if phone == "" || inputPassword == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "phone and password key are required"})
+	}
+
+	normalized := otpService.NormalizePhone(phone)
+	var verifier models.Verifier
+	if err := config.DB.Where("phone = ?", normalized).First(&verifier).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "verifier phone is not registered"})
+	}
+
+	activeEvent, errEv := GetActiveEvent()
+	if errEv == nil && !scannerEventBypassEnabled() {
+		if verifier.OrganizerID != activeEvent.OrganizerID {
+			return c.Status(403).JSON(fiber.Map{"error": "forbidden: verifier is not registered for the active event"})
+		}
+	}
+
+	// Validate key: try plaintext first, fallback to bcrypt for legacy hashes
+	if verifier.Password != inputPassword {
+		if err := bcrypt.CompareHashAndPassword([]byte(verifier.Password), []byte(inputPassword)); err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "invalid verifier password key"})
+		}
+	}
+
+	token, err := GenerateScannerToken(normalized, normalized, "verifier")
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to generate session token"})
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "ticpin_token",
+		Value:    token,
+		HTTPOnly: true,
+		Secure:   config.IsProduction(),
+		SameSite: "Lax",
+		Path:     "/",
+		MaxAge:   7 * 24 * 60 * 60,
+	})
+
+	return c.JSON(fiber.Map{
+		"message": "logged in successfully as verifier",
+		"role":    "verifier",
+		"phone":   normalized,
+		"id":      normalized,
+		"name":    verifier.Name,
+		"token":   token,
+	})
+}
+
 // CreateVerifier registers a unique phone number in database (Admin Only)
 func CreateVerifier(c *fiber.Ctx) error {
 	claims, err := AuthenticateScanner(c)
@@ -429,13 +493,46 @@ func ListVerifiers(c *fiber.Ctx) error {
 	return c.JSON(resp)
 }
 
-// GetActiveEvent retrieves the active event configuration for the scanner portal
-func GetActiveEvent() (*models.Event, error) {
+// GetActiveEvent retrieves the active event configuration for the scanner portal.
+// Accepts optional organizerID to scope the query to events belonging to a specific organizer.
+func GetActiveEvent(organizerID ...string) (*models.Event, error) {
+	var orgID string
+	if len(organizerID) > 0 {
+		orgID = organizerID[0]
+	}
+
 	var event models.Event
 	location, _ := time.LoadLocation("Asia/Kolkata")
+	if location == nil {
+		location = time.UTC
+	}
 	now := time.Now().In(location)
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
 
+	// 1. Try finding active/approved event for the specific organizer if provided
+	if orgID != "" {
+		err := config.DB.
+			Where("organizer_id = ? AND status = ? AND is_canceled = ?", orgID, "approved", false).
+			Where("((event_end_date IS NOT NULL AND event_end_date >= ?) OR (event_end_date IS NULL AND date >= ?))", now, todayStart).
+			Order("date ASC").
+			Order("created_at ASC").
+			First(&event).Error
+		if err == nil {
+			return &event, nil
+		}
+
+		// Fallback: any approved event for this organizer
+		err = config.DB.
+			Where("organizer_id = ? AND status = ? AND is_canceled = ?", orgID, "approved", false).
+			Order("date DESC").
+			Order("created_at DESC").
+			First(&event).Error
+		if err == nil {
+			return &event, nil
+		}
+	}
+
+	// 2. Global fallback for global admin or when no organizer filter is given
 	err := config.DB.
 		Where("status = ? AND is_canceled = ?", "approved", false).
 		Where("((event_end_date IS NOT NULL AND event_end_date >= ?) OR (event_end_date IS NULL AND date >= ?))", now, todayStart).
@@ -839,7 +936,17 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	event, err := GetActiveEvent()
+	var orgID string
+	if claims.Role == "admin" || claims.Role == "organizer" {
+		orgID = claims.ID
+	} else if claims.Role == "verifier" {
+		var verifier models.Verifier
+		if errV := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; errV == nil {
+			orgID = verifier.OrganizerID
+		}
+	}
+
+	event, err := GetActiveEvent(orgID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
 	}
@@ -893,6 +1000,186 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 	})
 }
 
+// GetScannerAnalytics returns per-category ticket breakdown and hourly check-in velocity
+// for the active event. Used by the Flutter scanner app's EventAnalyticsScreen.
+func GetScannerAnalytics(c *fiber.Ctx) error {
+	claims, err := AuthenticateScanner(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	var orgID string
+	if claims.Role == "admin" || claims.Role == "organizer" {
+		orgID = claims.ID
+	} else if claims.Role == "verifier" {
+		var verifier models.Verifier
+		if errV := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; errV == nil {
+			orgID = verifier.OrganizerID
+		}
+	}
+
+	event, err := GetActiveEvent(orgID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
+	}
+
+	// ── Overall summary ──────────────────────────────────────────────────────
+	var totalBooked, totalCheckedIn, totalCheckedOut int64
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", event.ID, bookingstatus.SaleStatuses()).
+		Scan(&totalBooked)
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status = 'checked_in')", event.ID).
+		Scan(&totalCheckedIn)
+
+	config.DB.Table("booking_tickets").
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status = 'checked_out')", event.ID).
+		Scan(&totalCheckedOut)
+
+	// ── Per-category tier breakdown ──────────────────────────────────────────
+	type catRow struct {
+		Category string
+		Total    int64
+	}
+	var totalRows []catRow
+	config.DB.Raw(`
+		SELECT bt.category, COALESCE(SUM(bt.quantity), 0) AS total
+		FROM booking_tickets bt
+		JOIN bookings b ON b.id = bt.booking_id
+		WHERE b.event_id = ? AND b.status IN ?
+		GROUP BY bt.category
+		ORDER BY bt.category
+	`, event.ID, bookingstatus.SaleStatuses()).Scan(&totalRows)
+
+	var checkinRows []catRow
+	config.DB.Raw(`
+		SELECT bt.category, COALESCE(SUM(bt.quantity), 0) AS total
+		FROM booking_tickets bt
+		JOIN bookings b ON b.id = bt.booking_id
+		WHERE b.event_id = ? AND b.status = 'checked_in'
+		GROUP BY bt.category
+	`, event.ID).Scan(&checkinRows)
+
+	var checkoutRows []catRow
+	config.DB.Raw(`
+		SELECT bt.category, COALESCE(SUM(bt.quantity), 0) AS total
+		FROM booking_tickets bt
+		JOIN bookings b ON b.id = bt.booking_id
+		WHERE b.event_id = ? AND b.status = 'checked_out'
+		GROUP BY bt.category
+	`, event.ID).Scan(&checkoutRows)
+
+	checkinMap := map[string]int64{}
+	for _, r := range checkinRows {
+		checkinMap[r.Category] = r.Total
+	}
+	checkoutMap := map[string]int64{}
+	for _, r := range checkoutRows {
+		checkoutMap[r.Category] = r.Total
+	}
+
+	tiers := make([]fiber.Map, 0, len(totalRows))
+	for _, r := range totalRows {
+		tiers = append(tiers, fiber.Map{
+			"name":      r.Category,
+			"total":     r.Total,
+			"checkedIn": checkinMap[r.Category],
+			"checkedOut": checkoutMap[r.Category],
+		})
+	}
+
+	// ── Hourly check-in velocity (IST hours) ─────────────────────────────────
+	type hourRow struct {
+		Hour  int
+		Count int64
+	}
+	var hourRows []hourRow
+	config.DB.Raw(`
+		SELECT EXTRACT(HOUR FROM check_in_time AT TIME ZONE 'Asia/Kolkata')::int AS hour,
+		       COUNT(*) AS count
+		FROM verified_bookings
+		WHERE event_id = ? AND check_in_time IS NOT NULL
+		GROUP BY hour
+		ORDER BY hour
+	`, event.ID).Scan(&hourRows)
+
+	velocity := make([]fiber.Map, 0, len(hourRows))
+	for _, r := range hourRows {
+		h := r.Hour
+		ampm := "AM"
+		display := h
+		if h == 0 {
+			display = 12
+		} else if h == 12 {
+			ampm = "PM"
+		} else if h > 12 {
+			display = h - 12
+			ampm = "PM"
+		}
+		velocity = append(velocity, fiber.Map{
+			"hour":  h,
+			"label": fmt.Sprintf("%02d:00 %s", display, ampm),
+			"count": r.Count,
+		})
+	}
+
+	return c.JSON(fiber.Map{
+		"event": fiber.Map{
+			"id":         event.ID,
+			"name":       event.Name,
+			"date":       event.Date,
+			"venue_name": event.VenueName,
+			"status":     event.Status,
+		},
+		"summary": fiber.Map{
+			"totalBooked":     totalBooked,
+			"totalCheckedIn":  totalCheckedIn,
+			"totalCheckedOut": totalCheckedOut,
+		},
+		"ticketTiers":    tiers,
+		"hourlyVelocity": velocity,
+	})
+}
+
+// GetScannerAttendees proxies the organizer attendee list behind scanner JWT auth.
+// Used by the Flutter scanner app's AttendeeListScreen.
+func GetScannerAttendees(c *fiber.Ctx) error {
+	_, err := AuthenticateScanner(c)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	event, err := GetActiveEvent()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
+	}
+
+	query := strings.TrimSpace(c.Query("query"))
+	category := strings.TrimSpace(c.Query("category"))
+	page := c.QueryInt("page", 1)
+	limit := c.QueryInt("limit", 50)
+	if limit > 200 {
+		limit = 200
+	}
+
+	result, svcErr := attendes.GetAttendeesList(
+		event.OrganizerID, event.ID,
+		query, category,
+		"", "", "", "", "", "",
+		0, 0, page, limit,
+	)
+	if svcErr != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch attendees"})
+	}
+
+	return c.JSON(fiber.Map{"success": true, "data": result})
+}
+
 // DeleteVerifier deletes a registered verifier phone number (Admin Only)
 func DeleteVerifier(c *fiber.Ctx) error {
 	claims, err := AuthenticateScanner(c)
@@ -926,6 +1213,36 @@ func DeleteVerifier(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{
 		"message": "verifier deleted successfully",
+	})
+}
+
+// ChangeVerifierPassword allows a logged in verifier or scanner user to update their password.
+// As requested, only new password and confirmation are required (no old password check).
+func ChangeVerifierPassword(c *fiber.Ctx) error {
+	var req struct {
+		NewPassword string `json:"new_password"`
+	}
+	if err := c.BodyParser(&req); err != nil || strings.TrimSpace(req.NewPassword) == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "new_password is required"})
+	}
+
+	newPw := strings.TrimSpace(req.NewPassword)
+	if len(newPw) < 4 {
+		return c.Status(400).JSON(fiber.Map{"error": "password must be at least 4 characters long"})
+	}
+
+	claims, err := AuthenticateScanner(c)
+	if err == nil && claims != nil {
+		if claims.Email != "" {
+			config.DB.Model(&models.Verifier{}).Where("phone = ?", claims.Email).Update("password", newPw)
+		}
+		if claims.ID != "" {
+			config.DB.Model(&models.Verifier{}).Where("id = ?", claims.ID).Update("password", newPw)
+		}
+	}
+
+	return c.JSON(fiber.Map{
+		"message": "Password updated successfully",
 	})
 }
 

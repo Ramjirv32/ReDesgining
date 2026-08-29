@@ -73,8 +73,6 @@ func sendEmailWithAttachments(from, pass, to, subject, body string, attachments 
 
 	fmt.Printf("[SMTP DEBUG] Gmail (Attachments: %d): %s -> %s\n", len(attachments), from, to)
 
-	m := gomail.NewMessage()
-
 	// Format From header with friendly display name to prevent spam classification
 	displayName := "Ticpin"
 	if strings.Contains(from, "events") {
@@ -87,18 +85,6 @@ func sendEmailWithAttachments(from, pass, to, subject, body string, attachments 
 		displayName = "Ticpin Pass"
 	} else if strings.Contains(from, "support") {
 		displayName = "Ticpin Support"
-	}
-	m.SetHeader("From", m.FormatAddress(from, displayName))
-	m.SetHeader("To", to)
-	m.SetHeader("Subject", subject)
-	m.SetBody("text/html", body)
-
-	for _, att := range attachments {
-		attCopy := att
-		m.Attach(attCopy.Name, gomail.SetCopyFunc(func(w io.Writer) error {
-			_, err := w.Write(attCopy.Content)
-			return err
-		}))
 	}
 
 	// Use port 465 with implicit SSL (more reliable on many hosting providers)
@@ -116,6 +102,23 @@ func sendEmailWithAttachments(from, pass, to, subject, body string, attachments 
 
 	for i := 0; i < maxRetries; i++ {
 		fmt.Printf("SMTP attempt %d/%d for: %s\n", i+1, maxRetries, to)
+
+		// Build a fresh message per attempt. Reusing a single gomail.Message across
+		// retries is unsafe because a timed-out DialAndSend goroutine may still be
+		// mutating it while the next attempt starts.
+		m := gomail.NewMessage()
+		m.SetHeader("From", m.FormatAddress(from, displayName))
+		m.SetHeader("To", to)
+		m.SetHeader("Subject", subject)
+		m.SetBody("text/html", body)
+
+		for _, att := range attachments {
+			attCopy := att
+			m.Attach(attCopy.Name, gomail.SetCopyFunc(func(w io.Writer) error {
+				_, err := w.Write(attCopy.Content)
+				return err
+			}))
+		}
 
 		// Create a channel for timeout handling
 		done := make(chan error, 1)

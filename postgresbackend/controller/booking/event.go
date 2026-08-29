@@ -155,9 +155,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 				// Send confirmation email in background
 				go func(id string) {
-					if err := bookingsvc.SendConfirmationEmail(id, "events"); err != nil {
-						fmt.Printf("Failed to send events confirmation email (idempotency path): %v\n", err)
-					}
+					bookingsvc.SendConfirmationEmailWithRetry(id, "events")
 				}(existing.ID)
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "booking confirmed",
@@ -284,8 +282,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid order amount"})
 	}
 
-	// Verify booking fee (6% standard)
-	expectedFee := float64(int(expectedSubtotal * 0.06))
+	// Verify booking fee (6% standard, rounded to match frontend Math.round)
+	expectedFee := math.Round(expectedSubtotal * 0.06)
 	if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
 		req.BookingFee = expectedFee
 	}
@@ -556,9 +554,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	// Send confirmation email
 	if booking.Status == "booked" || booking.Status == "confirmed" {
 		go func(id string) {
-			if err := bookingsvc.SendConfirmationEmail(id, "events"); err != nil {
-				fmt.Printf("❌ Failed to send events confirmation email (new booking): %v\n", err)
-			}
+			bookingsvc.SendConfirmationEmailWithRetry(id, "events")
 		}(booking.ID)
 	}
 

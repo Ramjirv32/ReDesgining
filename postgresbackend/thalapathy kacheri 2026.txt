@@ -1,0 +1,2472 @@
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+
+TAX INVOICE
+Organizer Details
+
+JAMES THANGADURAI ISAAC IMMANUEL / successeventsalm@gmail.com
+
+Organizer GSTIN
+
+N/A
+
+Organizer Address
+
+Tamil Nadu - 33
+
+Place of Supply
+
+Tamil Nadu - 33
+
+Order ID
+
+order_TI99sJOdFPNHrN
+
+Invoice Number
+
+VT/INV/ORYURBVA
+
+Invoice Date
+
+August 17, 2026
+
+Reverse Charge Applicability
+
+No
+
+Payment Mode
+
+RAZORPAY
+
+Transaction Ref. No.
+
+pay_TI9A1yfQMr183L
+
+SAC Number
+
+998554
+
+S No.
+1
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+2
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+3
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+142.37
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+12.82
+
+SGST @9.00%
+
+12.81
+
+Total Amount
+
+168.00
+
+S No.
+4
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+2796.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+2796.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+5
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+6
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+7
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+8
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+9
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+76.27
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+6.87
+
+SGST @9.00%
+
+6.86
+
+Total Amount
+
+90.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+10
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1497.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1497.00
+
+S No.
+11
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+12
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+13
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+25.42
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.29
+
+SGST @9.00%
+
+2.29
+
+Total Amount
+
+30.00
+
+S No.
+14
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+499.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+499.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+15
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+406.78
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+36.61
+
+SGST @9.00%
+
+36.61
+
+Total Amount
+
+480.00
+
+S No.
+16
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+7992.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+7992.00
+
+S No.
+17
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+152.54
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+13.73
+
+SGST @9.00%
+
+13.73
+
+Total Amount
+
+180.00
+
+S No.
+18
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+2997.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+2997.00
+
+S No.
+19
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+20
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+S No.
+21
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+71.19
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+6.41
+
+SGST @9.00%
+
+6.40
+
+Total Amount
+
+84.00
+
+S No.
+22
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1398.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1398.00
+
+S No.
+23
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+24
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+25
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+26
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+999.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+999.00
+
+S No.
+27
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+28
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+29
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+30
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+31
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+71.19
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+6.41
+
+SGST @9.00%
+
+6.40
+
+Total Amount
+
+84.00
+
+S No.
+32
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1398.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1398.00
+
+S No.
+33
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+34
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+35
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+36
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+999.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+999.00
+
+S No.
+37
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+38
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+999.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+999.00
+
+S No.
+39
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+25.42
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.29
+
+SGST @9.00%
+
+2.29
+
+Total Amount
+
+30.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+40
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+499.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+499.00
+
+S No.
+41
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+30.51
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.75
+
+SGST @9.00%
+
+2.74
+
+Total Amount
+
+36.00
+
+S No.
+42
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+598.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+598.00
+
+S No.
+43
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+44
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+45
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+46
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1996.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1996.00
+
+S No.
+47
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+48
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+S No.
+49
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+25.42
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.29
+
+SGST @9.00%
+
+2.29
+
+Total Amount
+
+30.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+50
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+499.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+499.00
+
+S No.
+51
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+61.02
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+5.49
+
+SGST @9.00%
+
+5.49
+
+Total Amount
+
+72.00
+
+S No.
+52
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1196.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1196.00
+
+S No.
+53
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+54
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+55
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+56
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+999.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+999.00
+
+S No.
+57
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+30.51
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.75
+
+SGST @9.00%
+
+2.74
+
+Total Amount
+
+36.00
+
+S No.
+58
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+598.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+598.00
+
+S No.
+59
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+30.51
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+2.75
+
+SGST @9.00%
+
+2.74
+
+Total Amount
+
+36.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+60
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+598.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+598.00
+
+S No.
+61
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+152.54
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+13.73
+
+SGST @9.00%
+
+13.73
+
+Total Amount
+
+180.00
+
+S No.
+62
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+2997.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+2997.00
+
+S No.
+63
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+64
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+65
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+254.24
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+22.88
+
+SGST @9.00%
+
+22.88
+
+Total Amount
+
+300.00
+
+S No.
+66
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+4995.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+4995.00
+
+S No.
+67
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+45.76
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.12
+
+SGST @9.00%
+
+4.12
+
+Total Amount
+
+54.00
+
+S No.
+68
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+897.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+897.00
+
+S No.
+69
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+70
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+999.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+999.00
+
+S No.
+71
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+101.69
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+9.15
+
+SGST @9.00%
+
+9.16
+
+Total Amount
+
+120.00
+
+S No.
+72
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1998.00
+
+S No.
+73
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+74
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+75
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+50.85
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+4.58
+
+SGST @9.00%
+
+4.57
+
+Total Amount
+
+60.00
+
+S No.
+76
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+998.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+998.00
+
+S No.
+77
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+15.25
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+1.38
+
+SGST @9.00%
+
+1.37
+
+Total Amount
+
+18.00
+
+S No.
+78
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+299.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+299.00
+
+S No.
+79
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+61.02
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+5.49
+
+SGST @9.00%
+
+5.49
+
+Total Amount
+
+72.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+80
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1196.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1196.00
+
+S No.
+81
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+15.25
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+1.38
+
+SGST @9.00%
+
+1.37
+
+Total Amount
+
+18.00
+
+S No.
+82
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+299.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+299.00
+
+S No.
+83
+
+Description
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+15.25
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+1.38
+
+SGST @9.00%
+
+1.37
+
+Total Amount
+
+18.00
+
+S No.
+84
+
+Description
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+Amount
+299.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+299.00
+
+VELRONA TECHNOLOGIES PRIVATE LIMITED
+Address: 1st Floor 22B Kambar Street, Kamatchipuram, Ondipudur, Coimbatore, Tamil Nadu, 641016.
+PAN: AALCV3663L
+GSTIN: 33AALCV3663L1ZV
+S No.
+85
+
+Description
+
+Amount
+
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+15.25
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+1.38
+
+SGST @9.00%
+
+1.37
+
+Total Amount
+
+18.00
+
+S No.
+86
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+299.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+299.00
+
+S No.
+87
+
+Description
+
+Amount
+
+Booking Fee - Thalapthy Celebration 2026 Live Music Concert
+
+61.02
+
+SAC: 998554
+Less: Discount
+
+-
+
+CGST @9.00%
+
+5.49
+
+SGST @9.00%
+
+5.49
+
+Total Amount
+
+72.00
+
+S No.
+88
+
+Description
+
+Amount
+
+Ticket Booking - Thalapthy Celebration 2026 Live Music Concert
+
+1196.00
+
+SAC: 9996
+Less: Discount
+
+-
+
+CGST @9.00%
+
+0.00
+
+SGST @9.00%
+
+0.00
+
+Total Amount
+
+1196.00
+
+TOTAL TAX (CGST + SGST)
+
+614.17
+
+GRAND TOTAL
+
+71027.00
+
+Amount in Words: Seventy One Thousand Twenty Seven Rupees only
+Tax Amount in Words: Six Hundred and Fourteen Rupees and Seventeen Paise only
+
+For VELRONA TECHNOLOGIES PRIVATE LIMITED
+
+Authorised Signatory
+
+CIN: U73100TZ2025PTC035834
+
+

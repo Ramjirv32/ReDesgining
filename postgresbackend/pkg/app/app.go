@@ -79,7 +79,7 @@ func InitApp() *fiber.App {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
-		if os.Getenv("SKIP_MIGRATIONS") != "true" {
+		if os.Getenv("VERCEL") != "1" && os.Getenv("SKIP_MIGRATIONS") != "true" {
 			if err := config.DB.AutoMigrate(&models.Gate{}, &models.Verifier{}, &models.VerifiedBooking{}, &models.GateControlLog{}); err != nil {
 				stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
 			} else {
@@ -294,10 +294,11 @@ func InitApp() *fiber.App {
 			return c.Next()
 		}
 
-		// Allow public GET requests to listings to bypass CORS origin validation
-		if c.Method() == "GET" {
+		// Allow public GET/scanner requests to bypass origin validation
+		if c.Method() == "GET" || strings.HasPrefix(c.Path(), "/api/scanner") {
 			path := c.Path()
-			if strings.HasPrefix(path, "/api/events") ||
+			if strings.HasPrefix(path, "/api/scanner") ||
+				strings.HasPrefix(path, "/api/events") ||
 				strings.HasPrefix(path, "/api/manual-booking") ||
 				strings.HasPrefix(path, "/api/play") ||
 				strings.HasPrefix(path, "/api/dining") ||
