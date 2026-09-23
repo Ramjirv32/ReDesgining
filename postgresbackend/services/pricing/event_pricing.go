@@ -287,8 +287,8 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 		discountedTicketSubtotal = 0
 	}
 
-	// 8. Calculate Booking Fee (6% standard rule, math.Round)
-	bookingFeeGross := math.Round(ticketSubtotal * 0.06)
+	// 8. Calculate Booking Fee (6% standard rule, with 2 decimal precision)
+	bookingFeeGross := math.Round((ticketSubtotal * 0.06) * 100) / 100
 
 	// 9. GST extraction (18% inclusive inside booking fee)
 	platformFeeBeforeGST := math.Round((bookingFeeGross/1.18)*100) / 100
