@@ -113,7 +113,7 @@ func GenerateOrganizerToken(organizerID, email, role string, isAdmin bool, categ
 		IsAdmin:        isAdmin,
 		CategoryStatus: categoryStatus,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(7 * 24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(30 * 24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
@@ -149,7 +149,7 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		SameSite: sameSite,
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   7 * 24 * 60 * 60,
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 
 	info := SessionInfo{
@@ -169,7 +169,7 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		SameSite: sameSite,
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   7 * 24 * 60 * 60,
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 
 	c.Cookie(&fiber.Cookie{
@@ -180,7 +180,7 @@ func SetAuthCookies(c *fiber.Ctx, organizerID, email, role, vertical string, isA
 		SameSite: sameSite,
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   7 * 24 * 60 * 60,
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 	return nil
 }
@@ -280,7 +280,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		SameSite: "Strict",
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   5 * 24 * 60 * 60,
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 
 	info := SessionInfo{
@@ -300,7 +300,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		SameSite: "Strict",
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   5 * 24 * 60 * 60,
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 
 	return nil
