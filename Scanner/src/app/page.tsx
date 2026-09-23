@@ -952,6 +952,28 @@ export default function TicketScannerPage() {
   };
 
   const triggerBottomSheet = (ticket: ScannedTicket) => {
+    // Client-side date check in addition to backend response
+    let isUpcomingOrPast = (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming" || ticket.event_lifecycle === "past");
+    if (!isUpcomingOrPast && ticket.date && ticket.date !== "TBA") {
+      const ticketDate = new Date(ticket.date);
+      const today = new Date();
+      const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
+      const ticketZero = new Date(ticketDate.getFullYear(), ticketDate.getMonth(), ticketDate.getDate(), 0, 0, 0);
+      if (ticketZero.getTime() > todayZero.getTime()) {
+        const diffDays = Math.round((ticketZero.getTime() - todayZero.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays === 1) {
+          ticket.check_in_button_text = "EVENT IS TOMORROW";
+          ticket.check_in_blocked_reason = "Event is on tomorrow";
+        } else {
+          ticket.check_in_button_text = `STARTS ON ${ticketDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+          ticket.check_in_blocked_reason = `Event starts on ${ticketDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+        }
+        ticket.can_check_in = false;
+        ticket.event_lifecycle = "upcoming";
+        isUpcomingOrPast = true;
+      }
+    }
+
     setScannedTicket(ticket);
     setVerifying(false);
 
@@ -961,7 +983,7 @@ export default function TicketScannerPage() {
       setSheetStatus("already_checked_out");
     } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
       setSheetStatus("already_checked_in");
-    } else if (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming" || ticket.event_lifecycle === "past") {
+    } else if (isUpcomingOrPast) {
       setSheetStatus("not_live");
       playSound("success");
     } else {
