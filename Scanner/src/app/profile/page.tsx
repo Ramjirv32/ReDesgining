@@ -1,4 +1,5 @@
 "use client";
+import { formatTime12Hr } from "@/utils/timeFormat";
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -95,7 +96,7 @@ export default function ProfilePage() {
             venueName:
               data.event.venue_name || data.event.venueName || "Main Venue",
             date: eventDate,
-            time: data.event.time || "08:00 PM",
+            time: formatTime12Hr(data.event.time),
           });
         }
         if (data.verifier_gate) {

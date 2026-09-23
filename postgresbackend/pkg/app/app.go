@@ -358,7 +358,7 @@ func InitApp() *fiber.App {
 	})
 
 	// CORS — single source of truth + explicit defaults
-	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
+	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
 	envOrigins := os.Getenv("CORS_ORIGINS")
 	corsOrigins := defaultOrigins
 	if envOrigins != "" {

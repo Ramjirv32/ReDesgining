@@ -38,10 +38,9 @@ func JWTSecret() []byte {
 				"Generate a secure 32+ character random string with: openssl rand -base64 32")
 		}
 
-		// In development, generate random secret
+		// In development, use a stable persistent secret across restarts
 		if s == "" {
-			log.Println("WARNING: JWT_SECRET not set in development. Using generated secret.")
-			s = "dev-secret-" + time.Now().Format("20060102150405") // Unique per startup
+			s = "0EUIvUpeQ4/M5mEW6uIhxioHo0O18mnu8PdtvzQtE2w="
 		}
 
 		// Validate minimum length

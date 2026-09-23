@@ -22,7 +22,7 @@ import (
 
 func main() {
 	// Load environment variables from .env file
-	_ = godotenv.Load()
+	_ = godotenv.Load(".env", "../.env", "../../.env")
 
 	// Enforce that all required environment variables are loaded
 	if err := config.ValidateEnvironment(); err != nil {

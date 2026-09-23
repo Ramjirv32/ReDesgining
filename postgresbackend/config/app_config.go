@@ -41,7 +41,7 @@ func InitConfig() {
 		Env:                    getEnv("ENV", "development"),
 		Port:                   port,
 		PostgresDSN:            getEnv("DATABASE_URL", "host=localhost user=postgres password=postgres dbname=ticpin port=5432 sslmode=disable"),
-		JWTSecret:              getEnv("JWT_SECRET", ""),
+		JWTSecret:              getEnv("JWT_SECRET", "0EUIvUpeQ4/M5mEW6uIhxioHo0O18mnu8PdtvzQtE2w="),
 		PlayEmail:              getEnv("PLAY_EMAIL", ""),
 		PlayAppPass:            getEnv("PLAY_APP_PASSWORD", ""),
 		DiningEmail:            getEnv("DINING_EMAIL", ""),

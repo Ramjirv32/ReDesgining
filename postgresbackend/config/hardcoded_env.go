@@ -9,7 +9,7 @@ import (
 
 func init() {
 	// Load environment variables from .env file during package initialization
-	_ = godotenv.Load()
+	_ = godotenv.Load(".env", "../.env", "../../.env")
 }
 
 // ValidateEnvironment checks that all required environment variables are loaded and not empty.
@@ -60,7 +60,7 @@ func ValidateEnvironment() error {
 		_ = os.Setenv("PORT", "9000")
 	}
 	if os.Getenv("CORS_ORIGINS") == "" {
-		_ = os.Setenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,https://ticpin.in")
+		_ = os.Setenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,https://ticpin.in")
 	}
 	if os.Getenv("USE_FIREBASE") == "" {
 		_ = os.Setenv("USE_FIREBASE", "true")
