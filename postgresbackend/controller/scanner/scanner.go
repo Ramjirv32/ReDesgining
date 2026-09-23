@@ -156,13 +156,13 @@ func AuthorizeScannerEvent(claims *ScannerClaims, eventID string) (*models.Event
 		if err != nil {
 			var verifier models.Verifier
 			if config.DB.Where("phone = ? AND event_id = ?", claims.ID, eventID).First(&verifier).Error != nil {
-				return nil, errors.New("verifier is not authorized for this event")
+				return nil, errors.New("You are not a verifier of this event")
 			}
 			if verifier.OrganizerID != event.OrganizerID {
-				return nil, errors.New("verifier is not authorized for this event")
+				return nil, errors.New("You are not a verifier of this event")
 			}
 		} else if assignment.OrganizerID != event.OrganizerID {
-			return nil, errors.New("verifier assignment does not match event organizer")
+			return nil, errors.New("You are not a verifier of this event")
 		}
 		return &event, nil
 	}
@@ -171,7 +171,7 @@ func AuthorizeScannerEvent(claims *ScannerClaims, eventID string) (*models.Event
 		return nil, errors.New("invalid scanner role")
 	}
 	if event.OrganizerID != claims.ID && event.OrganizerID != claims.OrganizerID {
-		return nil, errors.New("scanner is not authorized for this event")
+		return nil, errors.New("You are not a verifier of this event")
 	}
 	return &event, nil
 }
@@ -765,7 +765,7 @@ func PublicCheckIn(c *fiber.Ctx) error {
 	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
 		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
 		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
-		return c.Status(404).JSON(fiber.Map{"error": "booking not found in ticket database"})
+		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
 	}
 
 	// 2. Validate booking belongs to the active event
@@ -782,32 +782,29 @@ func PublicCheckIn(c *fiber.Ctx) error {
 			location = time.UTC
 		}
 		nowLocal := time.Now().In(location)
+		
+		// Event date comparison
+		eventDate := activeEvent.Date.In(location)
+		today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
+		eventDay := time.Date(eventDate.Year(), eventDate.Month(), eventDate.Day(), 0, 0, 0, 0, location)
+		
 		eventStart, eventEnd := ScannerEventWindow(activeEvent, location)
+
 		if nowLocal.Before(eventStart) {
 			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
 			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			
+			if today.Add(24 * time.Hour).Equal(eventDay) {
+				return c.Status(400).JSON(fiber.Map{"error": "Event starts on Tomorrow"})
+			}
+			
 			eventDateFormatted := activeEvent.Date.Format("2006-01-02")
-			eventTimeFormatted := activeEvent.Time
-			if eventTimeFormatted == "" {
-				eventTimeFormatted = "scheduled time"
-			}
-			eventVenueFormatted := activeEvent.VenueName
-			if eventVenueFormatted == "" {
-				eventVenueFormatted = activeEvent.City
-			}
-			msg := fmt.Sprintf("Event not yet started. Will start on %s at %s, %s", eventDateFormatted, eventTimeFormatted, eventVenueFormatted)
-			return c.Status(400).JSON(fiber.Map{
-				"error": msg,
-				"code":  "EVENT_NOT_STARTED",
-			})
+			return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("Event starts on %s", eventDateFormatted)})
 		}
 		if nowLocal.After(eventEnd) {
 			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
 			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			return c.Status(400).JSON(fiber.Map{
-				"error": "Event expired",
-				"code":  "EVENT_EXPIRED",
-			})
+			return c.Status(400).JSON(fiber.Map{"error": "Event is Closed"})
 		}
 	}
 
@@ -819,7 +816,7 @@ func PublicCheckIn(c *fiber.Ctx) error {
 	}
 	defer tx.Rollback()
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "booking not found in ticket database"})
+		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
 	}
 	if booking.EventID != activeEvent.ID {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "ticket booking is for a different event"})
@@ -1030,7 +1027,7 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
 		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
 		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
-		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
 	}
 
 	if booking.EventID != activeEvent.ID {
@@ -1046,32 +1043,29 @@ func PublicCheckOut(c *fiber.Ctx) error {
 			location = time.UTC
 		}
 		nowLocal := time.Now().In(location)
+		
+		// Event date comparison
+		eventDate := activeEvent.Date.In(location)
+		today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
+		eventDay := time.Date(eventDate.Year(), eventDate.Month(), eventDate.Day(), 0, 0, 0, 0, location)
+		
 		eventStart, eventEnd := ScannerEventWindow(activeEvent, location)
+
 		if nowLocal.Before(eventStart) {
 			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
 			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
+			
+			if today.Add(24 * time.Hour).Equal(eventDay) {
+				return c.Status(400).JSON(fiber.Map{"error": "Event starts on Tomorrow"})
+			}
+			
 			eventDateFormatted := activeEvent.Date.Format("2006-01-02")
-			eventTimeFormatted := activeEvent.Time
-			if eventTimeFormatted == "" {
-				eventTimeFormatted = "scheduled time"
-			}
-			eventVenueFormatted := activeEvent.VenueName
-			if eventVenueFormatted == "" {
-				eventVenueFormatted = activeEvent.City
-			}
-			msg := fmt.Sprintf("Event not yet started. Will start on %s at %s, %s", eventDateFormatted, eventTimeFormatted, eventVenueFormatted)
-			return c.Status(400).JSON(fiber.Map{
-				"error": msg,
-				"code":  "EVENT_NOT_STARTED",
-			})
+			return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("Event starts on %s", eventDateFormatted)})
 		}
 		if nowLocal.After(eventEnd) {
 			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
 			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			return c.Status(400).JSON(fiber.Map{
-				"error": "Event expired",
-				"code":  "EVENT_EXPIRED",
-			})
+			return c.Status(400).JSON(fiber.Map{"error": "Event is Closed"})
 		}
 	}
 
@@ -1081,7 +1075,7 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	}
 	defer tx.Rollback()
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
 	}
 	if booking.EventID != activeEvent.ID {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "ticket booking is for a different event"})

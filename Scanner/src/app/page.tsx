@@ -1712,9 +1712,11 @@ export default function TicketScannerPage() {
                         {/* Scan error banner */}
                         {scannerError && (
                           <div className={`absolute top-5 left-5 right-5 z-30 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-xl transition-all ${
-                            scannerError.includes("Event not yet started")
+                            scannerError === "Event starts on Tomorrow" || scannerError.startsWith("Event starts on")
                               ? "border-amber-400/80 bg-amber-950/95 text-amber-100"
-                              : scannerError.includes("expired")
+                              : scannerError === "Event is Closed"
+                              ? "border-gray-400/50 bg-gray-900/95 text-gray-200"
+                              : scannerError === "Not a valid QR" || scannerError.includes("not a verifier")
                               ? "border-rose-400/80 bg-rose-950/95 text-rose-100"
                               : "border-red-300/60 bg-red-950/85 text-white"
                           }`}>

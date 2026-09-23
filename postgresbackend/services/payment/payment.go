@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"math/rand"
 	"net/http"
 	"os"
@@ -129,9 +130,14 @@ func CreateOrderCashfree(req OrderRequest) (*OrderResponse, error) {
 	expiry := time.Now().Add(30 * time.Minute).In(time.FixedZone("IST", 5*3600+30*60)).
 		Format("2006-01-02T15:04:05-07:00")
 
+	orderAmount := req.OrderAmount
+	if orderAmount < 1.0 && orderAmount > 0 {
+		orderAmount = 1.0 // Cashfree requires minimum ₹1.00
+	}
+
 	payload := map[string]interface{}{
 		"order_id":          req.OrderID,
-		"order_amount":      req.OrderAmount,
+		"order_amount":      orderAmount,
 		"order_currency":    req.Currency,
 		"order_expiry_time": expiry,
 		"customer_details": map[string]string{
@@ -202,7 +208,10 @@ func CreateOrderCashfree(req OrderRequest) (*OrderResponse, error) {
 func CreateOrderRazorpay(req OrderRequest) (*OrderResponse, error) {
 	keyID, keySecret := getRazorpayCredentials()
 
-	amountPaise := int64(req.OrderAmount * 100)
+	amountPaise := int64(math.Round(req.OrderAmount * 100))
+	if amountPaise < 100 && amountPaise > 0 {
+		amountPaise = 100 // Razorpay minimum charge is 100 paise (₹1.00)
+	}
 	payload := map[string]interface{}{
 		"amount":   amountPaise,
 		"currency": req.Currency,
@@ -229,6 +238,7 @@ func CreateOrderRazorpay(req OrderRequest) (*OrderResponse, error) {
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
+	fmt.Printf("DEBUG: Razorpay Order Creation Response: Status %d, Body: %s\n", resp.StatusCode, string(body))
 	var result map[string]interface{}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("razorpay response parse error: %s", string(body))

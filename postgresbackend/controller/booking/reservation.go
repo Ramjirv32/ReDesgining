@@ -414,13 +414,27 @@ func StartPaymentProcess(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reservation not found"})
 	}
 
-	// 1. Verify standard reservation hasn't expired yet
+	// 1. If already in PENDING_PAYMENT and still valid, return success idempotently
+	if res.Status == "PENDING_PAYMENT" {
+		if res.PaymentExpiresAt != nil && res.PaymentExpiresAt.After(time.Now()) {
+			return c.JSON(fiber.Map{
+				"success":            true,
+				"status":             "PENDING_PAYMENT",
+				"payment_expires_at": *res.PaymentExpiresAt,
+			})
+		}
+		// Payment window expired
+		config.DB.Model(&models.EventReservation{}).Where("id = ?", res.ID).Update("status", "EXPIRED")
+		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your payment reservation window has expired. Please select tickets again."})
+	}
+
+	// 2. Verify standard reservation hasn't expired yet
 	if res.Status == "EXPIRED" || (res.Status == "PENDING" && res.ExpiresAt.Before(time.Now())) {
 		config.DB.Model(&models.EventReservation{}).Where("id = ? AND status = 'PENDING'", res.ID).Update("status", "EXPIRED")
 		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your reservation has expired. Please select tickets again."})
 	}
 
-	// 2. Transition to PENDING_PAYMENT conditionally
+	// 3. Transition to PENDING_PAYMENT conditionally
 	paymentExpiresAt := time.Now().Add(5 * time.Minute)
 	now := time.Now()
 
@@ -519,4 +533,44 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{"success": true, "status": finalStatus})
+}
+
+func VerifyReservation(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store, max-age=0")
+
+	var req struct {
+		EventID       string `json:"event_id"`
+		ReservationID string `json:"reservation_id"`
+	}
+
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
+	}
+
+	if req.EventID == "" || req.ReservationID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "event_id and reservation_id are required"})
+	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	var res models.EventReservation
+	err := config.DB.Where(
+		"id = ? AND event_id = ? AND user_id = ?",
+		req.ReservationID, req.EventID, authUserID,
+	).Where(
+		"((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+		time.Now(), time.Now(),
+	).First(&res).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return c.JSON(fiber.Map{"valid": false})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database error"})
+	}
+
+	return c.JSON(fiber.Map{"valid": true})
 }

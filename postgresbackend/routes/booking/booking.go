@@ -18,6 +18,7 @@ func BookingRoutes(app *fiber.App) {
 	app.Get("/api/bookings/events/active-reservation", middleware.RequireUserAuth, bookingctrl.GetActiveReservation)
 	app.Post("/api/bookings/events/reserve", middleware.RequireUserAuth, bookingctrl.CreateReservation)
 	app.Post("/api/bookings/events/unlock-reservation", middleware.RequireUserAuth, bookingctrl.UnlockReservation)
+	app.Post("/api/bookings/events/verify-reservation", middleware.RequireUserAuth, bookingctrl.VerifyReservation)
 	app.Post("/api/bookings/events/start-payment", middleware.RequireUserAuth, bookingctrl.StartPaymentProcess)
 	app.Post("/api/bookings/events/fail-payment", middleware.RequireUserAuth, bookingctrl.FailPaymentProcess)
 

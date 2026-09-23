@@ -80,6 +80,7 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 	}, gateway)
 
 	if err != nil {
+		fmt.Printf("ERROR: payment.CreateOrderWithGateway failed: %v\n", err)
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
