@@ -92,12 +92,23 @@ export default function TicketScannerPage() {
 
   // Active Event state
   const [activeEvent, setActiveEvent] = useState<{ id: string; name: string; venueName: string; date: string; time: string } | null>(null);
+  const [selectedVerifierEventId, setSelectedVerifierEventId] = useState<string>("");
 
   const [rememberMe, setRememberMe] = useState(true);
   const [slideAnimClass, setSlideAnimClass] = useState("");
 
   // Navigation states
   const [activeTab, setActiveTab] = useState<"scanner" | "verifiers">("scanner");
+
+  // Detect ?tab=verifiers on mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "verifiers") {
+        setActiveTab("verifiers");
+      }
+    }
+  }, []);
 
   // Load saved Remember Me login credentials on mount
   useEffect(() => {
@@ -369,11 +380,18 @@ export default function TicketScannerPage() {
         };
       });
       setScannerEvents(events);
-      if (events.length > 0 && (!activeEvent || !events.some((e: any) => e.id === activeEvent.id))) {
+      if (events.length > 0) {
         const preferred = events.find((e: any) => e.isLive) || events[0];
-        setActiveEvent(preferred);
-        if (preferred.gate) setVerifierGate(preferred.gate);
-        fetchActiveEvent(preferred.id);
+        if (!activeEvent || !events.some((e: any) => e.id === activeEvent.id)) {
+          setActiveEvent(preferred);
+          if (preferred.gate) setVerifierGate(preferred.gate);
+          fetchActiveEvent(preferred.id);
+        }
+        if (!selectedVerifierEventId) {
+          setSelectedVerifierEventId(preferred.id);
+          fetchVerifiers(preferred.id);
+          fetchGates(preferred.id);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch scanner events:", err);
@@ -396,13 +414,13 @@ export default function TicketScannerPage() {
       }
       if (response.ok) {
         const data = await response.json();
-        if (data.event) {
-          const eventDate = new Date(data.event.date).toLocaleDateString("en-US", {
+        if (data.event && data.event.id && data.event.id !== "none") {
+          const eventDate = data.event.date ? new Date(data.event.date).toLocaleDateString("en-US", {
             weekday: "short",
             month: "short",
             day: "numeric",
             year: "numeric"
-          });
+          }) : "";
           setActiveEvent({
             id: data.event.id,
             name: data.event.name,
@@ -433,14 +451,16 @@ export default function TicketScannerPage() {
   // Fetch verifiers list if admin is authenticated
   useEffect(() => {
     if (isLoggedIn && userRole === "admin") {
-      fetchVerifiers();
+      fetchVerifiers(selectedVerifierEventId || activeEvent?.id);
     }
   }, [isLoggedIn, userRole]);
 
-  const fetchVerifiers = async () => {
+  const fetchVerifiers = async (eventId?: string) => {
     try {
       const backendUrl = "/backend";
-      const response = await fetch(`${backendUrl}/api/scanner/verifiers`, {
+      const targetId = eventId !== undefined ? eventId : (selectedVerifierEventId || activeEvent?.id || "");
+      const queryParam = targetId ? `?event_id=${encodeURIComponent(targetId)}` : "";
+      const response = await fetch(`${backendUrl}/api/scanner/verifiers${queryParam}`, {
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
         },
@@ -459,10 +479,12 @@ export default function TicketScannerPage() {
     }
   };
 
-  const fetchGates = async () => {
+  const fetchGates = async (eventId?: string) => {
     if (userRole !== "admin") return;
     try {
-      const response = await fetch("/backend/api/scanner/gates", {
+      const targetId = eventId !== undefined ? eventId : (selectedVerifierEventId || activeEvent?.id || "");
+      const queryParam = targetId ? `?event_id=${encodeURIComponent(targetId)}` : "";
+      const response = await fetch(`/backend/api/scanner/gates${queryParam}`, {
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
         },
@@ -606,13 +628,20 @@ export default function TicketScannerPage() {
 
     try {
       const backendUrl = "/backend";
+      const targetEventId = selectedVerifierEventId || activeEvent?.id || "";
       const response = await fetch(`${backendUrl}/api/scanner/verifiers`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
         },
-        body: JSON.stringify({ name: newVerifierName, phone: newVerifierPhone, gate: selectedGate }),
+        body: JSON.stringify({
+          name: newVerifierName,
+          phone: newVerifierPhone,
+          gate: selectedGate,
+          eventId: targetEventId,
+          event_id: targetEventId
+        }),
         credentials: "include"
       });
 
@@ -620,7 +649,7 @@ export default function TicketScannerPage() {
       if (response.ok) {
         setNewVerifierName("");
         setNewVerifierPhone("");
-        fetchVerifiers();
+        fetchVerifiers(targetEventId);
         playSound("success");
         setCreatedVerifier({ ...data.verifier, password: data.password || data.verifier?.password });
       } else {
@@ -649,7 +678,7 @@ export default function TicketScannerPage() {
       const data = await response.json();
       if (response.ok) {
         setDeleteConfirmPhone(null);
-        fetchVerifiers();
+        fetchVerifiers(selectedVerifierEventId || activeEvent?.id);
         playSound("success");
       } else {
         alert(data.error || "Failed to delete verifier");
@@ -672,14 +701,20 @@ export default function TicketScannerPage() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
         },
-        body: JSON.stringify({ phone: newPhone, gate, name }),
+        body: JSON.stringify({
+          phone: newPhone,
+          gate,
+          name,
+          eventId: selectedVerifierEventId || activeEvent?.id,
+          event_id: selectedVerifierEventId || activeEvent?.id
+        }),
         credentials: "include"
       });
 
       const data = await response.json();
       if (response.ok) {
         setEditingVerifier(null);
-        fetchVerifiers();
+        fetchVerifiers(selectedVerifierEventId || activeEvent?.id);
         playSound("success");
       } else {
         setEditError(data.error || "Failed to update verifier");
@@ -1817,6 +1852,40 @@ export default function TicketScannerPage() {
                     <div>
                       <h2 className="text-[22px] font-black text-black leading-none">Gate Verifiers</h2>
                       <p className="text-gray-400 text-xs mt-1 font-medium">Register and manage gate scanner accounts</p>
+                    </div>
+
+                    {/* Event Filter Dropdown */}
+                    <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-sm space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                          Filter By Event
+                        </label>
+                        {scannerEvents.length > 0 && (
+                          <span className="text-[10px] font-bold text-[#5331EA] bg-indigo-50 border border-indigo-100/50 px-2 py-0.5 rounded-full">
+                            {scannerEvents.length} {scannerEvents.length === 1 ? "Event" : "Events"}
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        value={selectedVerifierEventId || activeEvent?.id || ""}
+                        onChange={(e) => {
+                          const newId = e.target.value;
+                          setSelectedVerifierEventId(newId);
+                          const chosen = scannerEvents.find(ev => ev.id === newId);
+                          if (chosen) {
+                            setActiveEvent(chosen);
+                          }
+                          fetchVerifiers(newId);
+                          fetchGates(newId);
+                        }}
+                        className="w-full h-11 px-3.5 bg-[#F5F5F7] border border-gray-100 focus:border-[#5331EA] rounded-xl text-sm outline-none text-black font-semibold cursor-pointer"
+                      >
+                        {scannerEvents.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.name} {ev.date ? `(${ev.date})` : ""}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     {/* Manage Gates */}

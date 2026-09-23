@@ -415,10 +415,11 @@ func CreateVerifier(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Name    string `json:"name"`
-		Phone   string `json:"phone"`
-		Gate    string `json:"gate"`
-		EventID string `json:"eventId"`
+		Name              string `json:"name"`
+		Phone             string `json:"phone"`
+		Gate              string `json:"gate"`
+		EventID           string `json:"eventId"`
+		EventIDUnderscore string `json:"event_id"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
@@ -441,6 +442,9 @@ func CreateVerifier(c *fiber.Ctx) error {
 	}
 
 	eventID := strings.TrimSpace(req.EventID)
+	if eventID == "" {
+		eventID = strings.TrimSpace(req.EventIDUnderscore)
+	}
 	if eventID != "" {
 		var event models.Event
 		if err := config.DB.Where("id = ? AND organizer_id = ?", eventID, claims.ID).First(&event).Error; err != nil {
@@ -521,7 +525,7 @@ func CreateVerifier(c *fiber.Ctx) error {
 	})
 }
 
-// ListVerifiers lists all registered verifiers (Admin Only)
+// ListVerifiers lists all registered verifiers (Admin/Organizer Only)
 func ListVerifiers(c *fiber.Ctx) error {
 	claims, err := AuthenticateScanner(c)
 	if err != nil {
@@ -532,36 +536,72 @@ func ListVerifiers(c *fiber.Ctx) error {
 		return c.Status(403).JSON(fiber.Map{"error": "forbidden: only admins can view verifiers list"})
 	}
 
+	orgID := claims.ID
+	if orgID == "" {
+		orgID = claims.OrganizerID
+	}
+
+	eventID := strings.TrimSpace(c.Query("event_id"))
+	if eventID == "" {
+		eventID = strings.TrimSpace(c.Query("eventId"))
+	}
+
 	var verifiers []models.Verifier
-	if claims.Role == "admin" {
-		if err := config.DB.Order("created_at desc").Find(&verifiers).Error; err != nil {
+	phonesMap := make(map[string]bool)
+	gateByPhone := make(map[string]string)
+
+	if eventID != "" {
+		// 1. Fetch assignments for this specific event and organizer
+		var assignments []models.VerifierEventAssignment
+		config.DB.Where("organizer_id = ? AND event_id = ? AND is_active = ?", orgID, eventID, true).Find(&assignments)
+		for _, a := range assignments {
+			phonesMap[a.Phone] = true
+			if a.Gate != "" {
+				gateByPhone[a.Phone] = a.Gate
+			}
+		}
+
+		// 2. Fetch direct verifiers tied to this event and organizer
+		var directVerifiers []models.Verifier
+		config.DB.Where("organizer_id = ? AND event_id = ?", orgID, eventID).Find(&directVerifiers)
+		for _, v := range directVerifiers {
+			phonesMap[v.Phone] = true
+			if _, exists := gateByPhone[v.Phone]; !exists && v.Gate != "" {
+				gateByPhone[v.Phone] = v.Gate
+			}
+		}
+	} else {
+		// Fetch all assignments and direct verifiers for this organizer
+		var assignments []models.VerifierEventAssignment
+		config.DB.Where("organizer_id = ? AND is_active = ?", orgID, true).Find(&assignments)
+		for _, a := range assignments {
+			phonesMap[a.Phone] = true
+			if a.Gate != "" {
+				gateByPhone[a.Phone] = a.Gate
+			}
+		}
+
+		var directVerifiers []models.Verifier
+		config.DB.Where("organizer_id = ?", orgID).Find(&directVerifiers)
+		for _, v := range directVerifiers {
+			phonesMap[v.Phone] = true
+			if _, exists := gateByPhone[v.Phone]; !exists && v.Gate != "" {
+				gateByPhone[v.Phone] = v.Gate
+			}
+		}
+	}
+
+	phones := make([]string, 0, len(phonesMap))
+	for p := range phonesMap {
+		phones = append(phones, p)
+	}
+
+	if len(phones) > 0 {
+		if err := config.DB.Where("phone IN ?", phones).Order("created_at desc").Find(&verifiers).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": "failed to list verifiers"})
 		}
 	} else {
-		var assignments []models.VerifierEventAssignment
-		config.DB.Where("organizer_id = ? AND is_active = ?", claims.ID, true).Find(&assignments)
-
-		phonesMap := make(map[string]bool)
-		for _, a := range assignments {
-			phonesMap[a.Phone] = true
-		}
-		var directVerifiers []models.Verifier
-		config.DB.Where("organizer_id = ?", claims.ID).Find(&directVerifiers)
-		for _, v := range directVerifiers {
-			phonesMap[v.Phone] = true
-		}
-
-		phones := make([]string, 0, len(phonesMap))
-		for p := range phonesMap {
-			phones = append(phones, p)
-		}
-		if len(phones) > 0 {
-			if err := config.DB.Where("phone IN ?", phones).Order("created_at desc").Find(&verifiers).Error; err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "failed to list verifiers"})
-			}
-		} else {
-			verifiers = []models.Verifier{}
-		}
+		verifiers = []models.Verifier{}
 	}
 
 	type VerifierResponse struct {
@@ -577,21 +617,33 @@ func ListVerifiers(c *fiber.Ctx) error {
 	resp := make([]VerifierResponse, len(verifiers))
 	for i, v := range verifiers {
 		var assignments []models.VerifierEventAssignment
-		if claims.Role == "admin" {
-			config.DB.Where("phone = ? AND is_active = ?", v.Phone, true).Order("created_at asc").Find(&assignments)
-		} else {
-			config.DB.Where("phone = ? AND organizer_id = ? AND is_active = ?", v.Phone, claims.ID, true).Order("created_at asc").Find(&assignments)
+		q := config.DB.Where("phone = ? AND organizer_id = ? AND is_active = ?", v.Phone, orgID, true)
+		if eventID != "" {
+			q = q.Where("event_id = ?", eventID)
 		}
+		q.Order("created_at asc").Find(&assignments)
+
 		assignmentResponse := make([]fiber.Map, 0, len(assignments))
 		for _, assignment := range assignments {
-			assignmentResponse = append(assignmentResponse, fiber.Map{"id": assignment.ID, "eventId": assignment.EventID, "gate": assignment.Gate, "isActive": assignment.IsActive})
+			assignmentResponse = append(assignmentResponse, fiber.Map{
+				"id":       assignment.ID,
+				"eventId":  assignment.EventID,
+				"gate":     assignment.Gate,
+				"isActive": assignment.IsActive,
+			})
 		}
+
+		assignedGate := v.Gate
+		if g, ok := gateByPhone[v.Phone]; ok && g != "" {
+			assignedGate = g
+		}
+
 		resp[i] = VerifierResponse{
 			Phone:       v.Phone,
-			OrganizerID: v.OrganizerID,
-			EventID:     v.EventID,
+			OrganizerID: orgID,
+			EventID:     eventID,
 			Name:        v.Name,
-			Gate:        v.Gate,
+			Gate:        assignedGate,
 			CreatedAt:   v.CreatedAt,
 			Assignments: assignmentResponse,
 		}
@@ -605,10 +657,10 @@ func ListVerifiers(c *fiber.Ctx) error {
 func GetActiveEvent(args ...string) (*models.Event, error) {
 	var orgID, eventID string
 	if len(args) > 0 {
-		orgID = args[0]
+		orgID = strings.TrimSpace(args[0])
 	}
 	if len(args) > 1 {
-		eventID = args[1]
+		eventID = strings.TrimSpace(args[1])
 	}
 
 	var event models.Event
@@ -632,16 +684,18 @@ func GetActiveEvent(args ...string) (*models.Event, error) {
 
 	// 0. Try finding the specific event if eventID is provided
 	if eventID != "" {
-		err := config.DB.Where("id = ? AND status = ? AND is_canceled = ?", eventID, "approved", false).
-			Where("(event_end_date IS NOT NULL AND event_end_date >= ?) OR (event_end_date IS NULL AND date >= ?)", now, todayStart).
-			First(&event).Error
-		if err == nil {
+		q := config.DB.Where("(id = ? OR slug = ?) AND status = ? AND is_canceled = ?", eventID, eventID, "approved", false)
+		if orgID != "" {
+			q = q.Where("organizer_id = ?", orgID)
+		}
+		if err := q.First(&event).Error; err == nil {
 			return &event, nil
 		}
 	}
 
 	// 1. Try finding active/approved event for the specific organizer if provided
 	if orgID != "" {
+		// First attempt: within active time window
 		err := config.DB.
 			Where("organizer_id = ? AND status = ? AND is_canceled = ?", orgID, "approved", false).
 			Where("((event_end_date IS NOT NULL AND event_end_date >= ?) OR (event_end_date IS NULL AND date >= ?))", now, todayStart).
@@ -652,7 +706,17 @@ func GetActiveEvent(args ...string) (*models.Event, error) {
 			return &event, nil
 		}
 
-		// Organizer has no active events -> Return No Active Event (do NOT show other organizers' events)
+		// Fallback: If no event in strict live window, return the organizer's latest approved event
+		errFallback := config.DB.
+			Where("organizer_id = ? AND status = ? AND is_canceled = ?", orgID, "approved", false).
+			Order("date DESC").
+			Order("created_at DESC").
+			First(&event).Error
+		if errFallback == nil {
+			return &event, nil
+		}
+
+		// Organizer has no approved events -> Return No Active Event
 		return &mockEvent, nil
 	}
 
@@ -664,6 +728,16 @@ func GetActiveEvent(args ...string) (*models.Event, error) {
 		Order("created_at ASC").
 		First(&event).Error
 	if err == nil {
+		return &event, nil
+	}
+
+	// Fallback global: latest approved event
+	errFallback := config.DB.
+		Where("status = ? AND is_canceled = ?", "approved", false).
+		Order("date DESC").
+		Order("created_at DESC").
+		First(&event).Error
+	if errFallback == nil {
 		return &event, nil
 	}
 
@@ -1218,6 +1292,9 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 	}
 
 	requestedEventID := strings.TrimSpace(c.Query("event_id"))
+	if requestedEventID == "" {
+		requestedEventID = strings.TrimSpace(c.Query("eventId"))
+	}
 	if claims.Role == "verifier" {
 		if requestedEventID == "" {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{
@@ -1238,6 +1315,9 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 	var orgID string
 	if claims.Role == "admin" || claims.Role == "organizer" {
 		orgID = claims.ID
+		if orgID == "" {
+			orgID = claims.OrganizerID
+		}
 	} else if claims.Role == "verifier" {
 		var verifier models.Verifier
 		if errV := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; errV == nil {
@@ -1245,7 +1325,7 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 		}
 	}
 
-	event, err := GetActiveEvent(orgID)
+	event, err := GetActiveEvent(orgID, requestedEventID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event"})
 	}
@@ -1351,10 +1431,14 @@ func GetScannerEvents(c *fiber.Ctx) error {
 		if len(eventIDs) > 0 {
 			query = query.Where("id IN ?", eventIDs)
 		} else {
+			// Strictly return empty if no assignments are found
 			return c.JSON(fiber.Map{"events": []fiber.Map{}})
 		}
-	} else {
+	} else if claims.Role == "admin" || claims.Role == "organizer" {
 		query = query.Where("organizer_id = ?", claims.ID)
+	} else {
+		// Non-admin/non-organizer/non-verifier roles get no events
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Access denied"})
 	}
 
 	var events []models.Event
@@ -1620,6 +1704,8 @@ func DeleteVerifier(c *fiber.Ctx) error {
 	if err := config.DB.Delete(&verifier).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to delete verifier"})
 	}
+
+	config.DB.Where("phone = ? AND organizer_id = ?", normalized, claims.ID).Delete(&models.VerifierEventAssignment{})
 
 	return c.JSON(fiber.Map{
 		"message": "verifier deleted successfully",

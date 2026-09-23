@@ -85,7 +85,7 @@ export default function HomePage() {
       const token = localStorage.getItem("scanner_token");
       if (!token) return;
 
-      // 1. Fetch assigned scanner events to get all live events
+      // 1. Fetch assigned scanner events to get all live/approved events
       const eventsRes = await fetch(`${backendUrl}/api/scanner/events`, {
         headers: { "Authorization": `Bearer ${token}` },
         credentials: "include"
@@ -93,29 +93,33 @@ export default function HomePage() {
       if (eventsRes.ok) {
         const eventsData = await eventsRes.json();
         const rawEvents = eventsData.events || [];
-        const liveList = rawEvents
-          .filter((entry: any) => entry.is_live || entry.lifecycle_status === "live")
-          .map((entry: any) => {
-            const ev = entry.event || entry;
-            const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              year: "numeric"
-            }) : "";
-            return {
-              id: ev.id || entry.event_id,
-              name: ev.name || "Ticpin Event",
-              venueName: ev.venue_name || ev.venueName || "Main Venue",
-              date: eventDate,
-              time: ev.time || "08:00 PM",
-              portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
-              status: "live"
-            };
-          });
-        setLiveEvents(liveList);
+        const allMapped = rawEvents.map((entry: any) => {
+          const ev = entry.event || entry;
+          const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            year: "numeric"
+          }) : "";
+          const isLive = entry.is_live || entry.lifecycle_status === "live";
+          return {
+            id: ev.id || entry.event_id,
+            name: ev.name || "Ticpin Event",
+            venueName: ev.venue_name || ev.venueName || "Main Venue",
+            date: eventDate,
+            time: ev.time || "08:00 PM",
+            portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
+            status: entry.lifecycle_status || (isLive ? "live" : "upcoming")
+          };
+        });
+
+        const liveList = allMapped.filter((entry: any) => entry.status === "live");
         if (liveList.length > 0) {
+          setLiveEvents(liveList);
           setActiveEvent(liveList[0]);
+        } else if (allMapped.length > 0) {
+          setLiveEvents(allMapped);
+          setActiveEvent(allMapped[0]);
         }
       }
 
@@ -126,6 +130,29 @@ export default function HomePage() {
       });
       if (statsRes.ok) {
         const data = await statsRes.json();
+        if (data.event && data.event.id && data.event.id !== "none") {
+          const ev = data.event;
+          const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            year: "numeric"
+          }) : "";
+          const activeEvObj = {
+            id: ev.id,
+            name: ev.name || "Ticpin Event",
+            venueName: ev.venue_name || ev.venueName || "Main Venue",
+            date: eventDate,
+            time: ev.time || "08:00 PM",
+            portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
+            status: "live"
+          };
+          setActiveEvent(activeEvObj);
+          setLiveEvents((prev) => {
+            if (prev.length === 0) return [activeEvObj];
+            return prev;
+          });
+        }
         if (data.stats) {
           setStats({
             totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
