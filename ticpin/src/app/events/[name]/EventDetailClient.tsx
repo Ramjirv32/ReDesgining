@@ -491,29 +491,31 @@ export default function EventDetailClient({ event, id, offers = [] }: EventDetai
                             <section className="space-y-4">
                                 <div className="flex items-center justify-between">
                                     <h2 className="text-2xl font-semibold text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>Exclusive Event Offers</h2>
-                                    <span className="text-xs font-semibold text-purple-700 bg-purple-100 px-3 py-1 rounded-full uppercase tracking-wider">
-                                        Auto-applied at checkout
-                                    </span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {offers.map((offer) => (
-                                        <div key={offer.id} className="p-5 bg-gradient-to-br from-[#FAF8FF] to-[#F3EFFF] rounded-[16px] border border-[#DCD0F7] shadow-sm flex items-start gap-4">
-                                            <div className="w-12 h-12 rounded-xl bg-[#866BFF] text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-sm">
-                                                {offer.discount_type === 'percent' ? `${offer.discount_value}%` : `₹${offer.discount_value}`}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <h3 className="font-bold text-black text-lg truncate" style={{ fontFamily: 'var(--font-anek-latin)' }}>{offer.title}</h3>
-                                                    <span className="text-[11px] bg-green-100 text-green-800 font-bold px-2 py-0.5 rounded-md shrink-0">
-                                                        {offer.discount_type === 'percent' ? `${offer.discount_value}% OFF` : `₹${offer.discount_value} OFF`}
-                                                    </span>
+                                        <div key={offer.id} className="relative overflow-hidden p-5 rounded-[16px] border border-[#DCD0F7] shadow-sm flex items-start gap-4 bg-[#FAF8FF]">
+                                            {offer.image && (
+                                                <div
+                                                    className="absolute inset-0 bg-cover bg-center pointer-events-none"
+                                                    style={{ backgroundImage: `url(${offer.image})` }}
+                                                />
+                                            )}
+                                            <div className="relative flex items-start gap-4 w-full">
+                                                <div className="w-12 h-12 rounded-xl bg-[#866BFF] text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-sm">
+                                                    {offer.discount_type === 'percent' ? `${offer.discount_value}%` : `₹${offer.discount_value}`}
                                                 </div>
-                                                {offer.description && (
-                                                    <p className="text-sm text-[#686868] mt-1 line-clamp-2">{offer.description}</p>
-                                                )}
-                                                <p className="text-xs text-[#866BFF] font-medium mt-2 flex items-center gap-1">
-                                                    ✨ No code needed — best offer selected automatically
-                                                </p>
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <h3 className="font-bold text-black text-lg truncate" style={{ fontFamily: 'var(--font-anek-latin)' }}>{offer.title}</h3>
+                                                        <span className="text-[11px] bg-green-100 text-green-800 font-bold px-2 py-0.5 rounded-md shrink-0">
+                                                            {offer.discount_type === 'percent' ? `${offer.discount_value}% OFF` : `₹${offer.discount_value} OFF`}
+                                                        </span>
+                                                    </div>
+                                                    {offer.description && (
+                                                        <p className="text-sm text-[#686868] mt-1 line-clamp-2">{offer.description}</p>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
                                     ))}

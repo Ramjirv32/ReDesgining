@@ -964,11 +964,11 @@ Rules:
                             {offers.map((offer) => (
                                 <div
                                     key={offer.id}
-                                    className="relative overflow-hidden rounded-[14px] border border-purple-200/80 p-4 shadow-sm bg-gradient-to-r from-purple-50/70 to-indigo-50/50"
+                                    className="relative overflow-hidden rounded-[14px] border border-purple-200/80 p-4 shadow-sm bg-[#FAF8FF]"
                                 >
                                     {offer.image && (
                                         <div
-                                            className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none"
+                                            className="absolute inset-0 bg-cover bg-center pointer-events-none"
                                             style={{ backgroundImage: `url(${offer.image})` }}
                                         />
                                     )}
