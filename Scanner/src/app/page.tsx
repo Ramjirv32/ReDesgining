@@ -54,6 +54,10 @@ interface ScannedTicket {
   check_out_time_str?: string;
   verified_gate?: string;
   verified_day?: string;
+  event_lifecycle?: "upcoming" | "live" | "past";
+  can_check_in?: boolean;
+  check_in_blocked_reason?: string;
+  check_in_button_text?: string;
 }
 
 
@@ -923,7 +927,11 @@ export default function TicketScannerPage() {
           check_in_time_str: data.check_in_time_str || "",
           check_out_time_str: data.check_out_time_str || "",
           verified_gate: data.verified_gate || "",
-          verified_day: data.verified_day || ""
+          verified_day: data.verified_day || "",
+          event_lifecycle: data.event_lifecycle,
+          can_check_in: data.can_check_in ?? true,
+          check_in_blocked_reason: data.check_in_blocked_reason,
+          check_in_button_text: data.check_in_button_text
         };
         triggerBottomSheet(ticket);
         return;
@@ -953,6 +961,9 @@ export default function TicketScannerPage() {
       setSheetStatus("already_checked_out");
     } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
       setSheetStatus("already_checked_in");
+    } else if (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming" || ticket.event_lifecycle === "past") {
+      setSheetStatus("not_live");
+      playSound("success");
     } else {
       setSheetStatus("valid");
       playSound("success");
@@ -1660,6 +1671,20 @@ export default function TicketScannerPage() {
                             >
                               TICKET CANCELLED
                             </button>
+                          )}
+
+                          {sheetStatus === "not_live" && (
+                            <div className="space-y-2">
+                              <button
+                                disabled
+                                className="w-full h-11 text-white bg-[#7E75A8] font-bold rounded-[10px] flex items-center justify-center text-[16px] cursor-not-allowed shadow-none uppercase tracking-wide px-3 text-center"
+                              >
+                                {scannedTicket?.check_in_button_text || "EVENT IS TOMORROW"}
+                              </button>
+                              <p className="text-[11px] text-center text-gray-500 font-semibold leading-tight">
+                                {scannedTicket?.check_in_blocked_reason || "Event is not live today"} • Try to scan on event day
+                              </p>
+                            </div>
                           )}
 
                           {sheetStatus === "valid" && (

@@ -288,6 +288,11 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 
 	// Validate event start/end date for scanner verifiers
 	var activeEvent models.Event
+	eventLifecycle := "live"
+	canCheckIn := true
+	checkInBlockedReason := ""
+	checkInButtonText := "CHECK IN"
+
 	if errEv := config.DB.Where("id = ?", eventBooking.EventID).First(&activeEvent).Error; errEv == nil {
 		if !scannerctrl.ScannerEventBypassEnabled() {
 			location, _ := time.LoadLocation("Asia/Kolkata")
@@ -296,27 +301,28 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 			}
 			nowLocal := time.Now().In(location)
 			eventStart, eventEnd := scannerctrl.ScannerEventWindow(&activeEvent, location)
+			nowDay := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
+			startDay := time.Date(eventStart.Year(), eventStart.Month(), eventStart.Day(), 0, 0, 0, 0, location)
+
 			if nowLocal.Before(eventStart) {
-				eventDateFormatted := activeEvent.Date.Format("2006-01-02")
-				eventTimeFormatted := activeEvent.Time
-				if eventTimeFormatted == "" {
-					eventTimeFormatted = "scheduled time"
+				eventLifecycle = "upcoming"
+				canCheckIn = false
+				daysUntil := int(startDay.Sub(nowDay).Hours() / 24)
+				if daysUntil == 1 {
+					checkInBlockedReason = "Event is on tomorrow"
+					checkInButtonText = "Event is Tomorrow"
+				} else if daysUntil > 1 {
+					checkInBlockedReason = fmt.Sprintf("Event starts on %s", activeEvent.Date.In(location).Format("02 Jan 2006"))
+					checkInButtonText = fmt.Sprintf("Starts on %s", activeEvent.Date.In(location).Format("02 Jan 2006"))
+				} else {
+					checkInBlockedReason = fmt.Sprintf("Event starts today at %s", activeEvent.Time)
+					checkInButtonText = fmt.Sprintf("Starts at %s", activeEvent.Time)
 				}
-				eventVenueFormatted := activeEvent.VenueName
-				if eventVenueFormatted == "" {
-					eventVenueFormatted = activeEvent.City
-				}
-				msg := fmt.Sprintf("Event not yet started. Will start on %s at %s, %s", eventDateFormatted, eventTimeFormatted, eventVenueFormatted)
-				return c.Status(400).JSON(fiber.Map{
-					"error": msg,
-					"code":  "EVENT_NOT_STARTED",
-				})
-			}
-			if nowLocal.After(eventEnd) {
-				return c.Status(400).JSON(fiber.Map{
-					"error": "Event expired",
-					"code":  "EVENT_EXPIRED",
-				})
+			} else if nowLocal.After(eventEnd) {
+				eventLifecycle = "past"
+				canCheckIn = false
+				checkInBlockedReason = "Event expired"
+				checkInButtonText = "Event Expired"
 			}
 		}
 	}
@@ -324,6 +330,10 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	booking := interface{}(&eventBooking)
 	bookingType := "event"
 	response := buildBookingResponse(booking, bookingType)
+	response["event_lifecycle"] = eventLifecycle
+	response["can_check_in"] = canCheckIn
+	response["check_in_blocked_reason"] = checkInBlockedReason
+	response["check_in_button_text"] = checkInButtonText
 
 	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.
 	// QR payload will be: TICPIN:<token>
