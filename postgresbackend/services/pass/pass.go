@@ -340,6 +340,9 @@ func restoreBenefit(passID, benefitType string) (*models.TicpinPass, error) {
 }
 
 func ExpireOld() error {
+	if config.DB == nil {
+		return fmt.Errorf("database not initialized")
+	}
 	now := time.Now()
 	return config.DB.Model(&models.TicpinPass{}).Where("status = ? AND end_date < ?", "active", now).Updates(map[string]interface{}{
 		"status":     "expired",

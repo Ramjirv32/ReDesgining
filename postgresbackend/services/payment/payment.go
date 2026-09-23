@@ -566,7 +566,10 @@ func CreateRazorpayPaymentLink(amount float64, referenceID, description, custome
 		return nil, fmt.Errorf("razorpay credentials not configured")
 	}
 
-	amountPaise := int64(amount * 100)
+	amountPaise := int64(math.Round(amount * 100))
+	if amountPaise < 100 && amountPaise > 0 {
+		amountPaise = 100 // Minimum Razorpay link amount is 100 paise (₹1.00)
+	}
 	payload := map[string]interface{}{
 		"amount":          amountPaise,
 		"currency":        "INR",
@@ -728,7 +731,10 @@ func CreateRazorpayUPIQR(amount float64, name, description string, notes map[str
 		return nil, fmt.Errorf("razorpay credentials not configured")
 	}
 
-	amountPaise := int64(amount * 100)
+	amountPaise := int64(math.Round(amount * 100))
+	if amountPaise < 100 && amountPaise > 0 {
+		amountPaise = 100 // Minimum Razorpay charge is 100 paise (₹1.00)
+	}
 	payload := map[string]interface{}{
 		"type":           "upi_qr",
 		"name":           name,

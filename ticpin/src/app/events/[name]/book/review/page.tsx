@@ -1524,7 +1524,7 @@ export default function ReviewBookingPage() {
       return;
     }
 
-    if (grandTotal === 0) {
+    if (grandTotal <= 0) {
       const freeId = isPassApplied
         ? `PASS_${cart.pass_id}_${Date.now()}`
         : `FREE_BOOKING_${Date.now()}`;
@@ -1657,9 +1657,13 @@ export default function ReviewBookingPage() {
       } else {
         // Razorpay — inline modal, no redirect needed
         await loadScript("https://checkout.razorpay.com/v1/checkout.js");
+        const rzpAmountPaise =
+          Math.round(grandTotal * 100) < 100 && grandTotal > 0
+            ? 100
+            : Math.round(grandTotal * 100);
         const options = {
           key: orderRes.razorpay_key,
-          amount: grandTotal * 100,
+          amount: rzpAmountPaise,
           currency: "INR",
           order_id: orderRes.order_id,
           name: "Ticpin",

@@ -107,6 +107,14 @@ func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeS
 		mediaURL = "https://" + strings.TrimPrefix(mediaURL, "http://")
 	}
 
+	if timeStr != "" {
+		if t, err := time.Parse("15:04", timeStr); err == nil {
+			timeStr = t.Format("03:04 PM")
+		} else if t, err := time.Parse("15:04:00", timeStr); err == nil {
+			timeStr = t.Format("03:04 PM")
+		}
+	}
+
 	payload := map[string]interface{}{
 		"apiKey":       apiKey,
 		"campaignName": "Booking_confirmation",
