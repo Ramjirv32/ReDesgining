@@ -321,8 +321,8 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 			} else if nowLocal.After(eventEnd) {
 				eventLifecycle = "past"
 				canCheckIn = false
-				checkInBlockedReason = "Event expired"
-				checkInButtonText = "Event Expired"
+				checkInBlockedReason = "This event has ended"
+				checkInButtonText = "EVENT ENDED"
 			}
 		}
 	}
@@ -334,6 +334,9 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	response["can_check_in"] = canCheckIn
 	response["check_in_blocked_reason"] = checkInBlockedReason
 	response["check_in_button_text"] = checkInButtonText
+	if activeEvent.EventEndDate != nil {
+		response["event_end_date"] = activeEvent.EventEndDate.Format(time.RFC3339)
+	}
 
 	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.
 	// QR payload will be: TICPIN:<token>

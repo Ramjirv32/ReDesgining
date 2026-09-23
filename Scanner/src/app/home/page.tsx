@@ -1,4 +1,5 @@
 "use client";
+import { formatTime12Hr } from "@/utils/timeFormat";
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -107,7 +108,7 @@ export default function HomePage() {
             name: ev.name || "Ticpin Event",
             venueName: ev.venue_name || ev.venueName || "Main Venue",
             date: eventDate,
-            time: ev.time || "08:00 PM",
+            time: formatTime12Hr(ev.time),
             portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
             status: entry.lifecycle_status || (isLive ? "live" : "upcoming")
           };
@@ -143,7 +144,7 @@ export default function HomePage() {
             name: ev.name || "Ticpin Event",
             venueName: ev.venue_name || ev.venueName || "Main Venue",
             date: eventDate,
-            time: ev.time || "08:00 PM",
+            time: formatTime12Hr(ev.time),
             portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
             status: "live"
           };

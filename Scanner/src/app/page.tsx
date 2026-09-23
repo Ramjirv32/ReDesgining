@@ -1,4 +1,5 @@
 "use client";
+import { formatTime12Hr } from "@/utils/timeFormat";
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -54,6 +55,7 @@ interface ScannedTicket {
   check_out_time_str?: string;
   verified_gate?: string;
   verified_day?: string;
+  event_end_date?: string;
   event_lifecycle?: "upcoming" | "live" | "past";
   can_check_in?: boolean;
   check_in_blocked_reason?: string;
@@ -223,7 +225,7 @@ export default function TicketScannerPage() {
   const [verifying, setVerifying] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [scannedTicket, setScannedTicket] = useState<ScannedTicket | null>(null);
-  const [sheetStatus, setSheetStatus] = useState<"valid" | "already_checked_in" | "already_checked_out" | "cancelled" | "success">("valid");
+  const [sheetStatus, setSheetStatus] = useState<"valid" | "already_checked_in" | "already_checked_out" | "cancelled" | "success" | "not_live" | "event_ended">("valid");
   const [isRescanning, setIsRescanning] = useState(false);
 
   // Session stats state — initialised to zeros; populated from backend on login
@@ -377,7 +379,7 @@ export default function TicketScannerPage() {
           organizerName: event.organizer_name || event.organizerName || event.organizer?.name || event.organizer_id || "Assigned organizer",
           venueName: event.venue_name || event.venueName || "Main Venue",
           date: event.date ? new Date(event.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "",
-          time: event.time || "",
+          time: formatTime12Hr(event.time),
           gate: entry.gate,
           isLive: entry.is_live ?? true,
           lifecycleStatus: entry.lifecycle_status || "live"
@@ -430,7 +432,7 @@ export default function TicketScannerPage() {
             name: data.event.name,
             venueName: data.event.venue_name || data.event.venueName || "Main Venue",
             date: eventDate,
-            time: data.event.time || "08:00 PM"
+            time: formatTime12Hr(data.event.time)
           });
         }
         if (data.stats) {
@@ -919,7 +921,8 @@ export default function TicketScannerPage() {
           eventName: data.event_name || data.eventName || "Ticpin Event",
           venueName: data.venue_name || data.venueName || "Official Venue",
           date: data.date || "TBA",
-          time: data.time || "TBA",
+          time: formatTime12Hr(data.time),
+          event_end_date: data.event_end_date,
           category: data.tickets?.[0]?.category || "Standard",
           quantity: data.tickets ? data.tickets.reduce((acc: number, t: any) => acc + (Number(t.quantity) || 0), 0) : 1,
           status: data.status || "confirmed",
@@ -952,9 +955,32 @@ export default function TicketScannerPage() {
   };
 
   const triggerBottomSheet = (ticket: ScannedTicket) => {
-    // Client-side date check in addition to backend response
-    let isUpcomingOrPast = (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming" || ticket.event_lifecycle === "past");
-    if (!isUpcomingOrPast && ticket.date && ticket.date !== "TBA") {
+    // 1. Check if event is ended (TOP PRIORITY: overrides checked_in, checked_out, or not checked in)
+    const isEventEnded = () => {
+      if (ticket.event_lifecycle === "past") return true;
+      if (ticket.event_end_date) {
+        const endDate = new Date(ticket.event_end_date);
+        if (new Date() > endDate) return true;
+      }
+      if (ticket.date && ticket.date !== "TBA") {
+        const ticketDate = new Date(ticket.date);
+        const today = new Date();
+        const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
+        const ticketZero = new Date(ticketDate.getFullYear(), ticketDate.getMonth(), ticketDate.getDate(), 0, 0, 0);
+        if (ticketZero.getTime() < todayZero.getTime()) {
+          if (!ticket.event_end_date) return true;
+          const endZero = new Date(new Date(ticket.event_end_date).getFullYear(), new Date(ticket.event_end_date).getMonth(), new Date(ticket.event_end_date).getDate(), 23, 59, 59);
+          if (today.getTime() > endZero.getTime()) return true;
+        }
+      }
+      return false;
+    };
+
+    const ended = isEventEnded();
+
+    // 2. Check if event is upcoming (tomorrow / future)
+    let isUpcoming = (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming");
+    if (!isUpcoming && !ended && ticket.date && ticket.date !== "TBA") {
       const ticketDate = new Date(ticket.date);
       const today = new Date();
       const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
@@ -970,20 +996,27 @@ export default function TicketScannerPage() {
         }
         ticket.can_check_in = false;
         ticket.event_lifecycle = "upcoming";
-        isUpcomingOrPast = true;
+        isUpcoming = true;
       }
     }
 
     setScannedTicket(ticket);
     setVerifying(false);
 
-    if (ticket.status === "cancelled" || ticket.status === "refunded") {
+    if (ended) {
+      ticket.check_in_button_text = "EVENT ENDED";
+      ticket.check_in_blocked_reason = "This event has ended";
+      ticket.can_check_in = false;
+      ticket.event_lifecycle = "past";
+      setSheetStatus("event_ended");
+      playSound("error");
+    } else if (ticket.status === "cancelled" || ticket.status === "refunded") {
       setSheetStatus("cancelled");
     } else if (ticket.status === "checked_out" || ticket.verified_status === "checked_out") {
       setSheetStatus("already_checked_out");
     } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
       setSheetStatus("already_checked_in");
-    } else if (isUpcomingOrPast) {
+    } else if (isUpcoming) {
       setSheetStatus("not_live");
       playSound("success");
     } else {
@@ -1645,20 +1678,49 @@ export default function TicketScannerPage() {
                             <div className="flex justify-between py-2">
                               <span className="text-[#686868] font-medium">Status</span>
                               <span className={`font-bold uppercase ${
-                                scannedTicket.status === 'checked_in'
+                                sheetStatus === 'event_ended'
+                                  ? 'text-[#A33D3D]'
+                                  : sheetStatus === 'not_live'
+                                  ? 'text-[#7E75A8]'
+                                  : scannedTicket.status === 'checked_in' || scannedTicket.verified_status === 'checked_in'
                                   ? 'text-emerald-600'
-                                  : scannedTicket.status === 'checked_out'
+                                  : scannedTicket.status === 'checked_out' || scannedTicket.verified_status === 'checked_out'
                                   ? 'text-gray-500'
                                   : scannedTicket.status === 'cancelled' || scannedTicket.status === 'refunded'
                                   ? 'text-red-500'
                                   : 'text-[#5331EA]'
-                              }`}>{scannedTicket.status?.replace('_', ' ')}</span>
+                              }`}>
+                                {sheetStatus === 'event_ended'
+                                  ? 'EVENT ENDED'
+                                  : sheetStatus === 'not_live'
+                                  ? (scannedTicket.check_in_button_text || 'NOT LIVE')
+                                  : (scannedTicket.status?.replace('_', ' ') || 'CONFIRMED')}
+                              </span>
                             </div>
                           </div>
                         </div>
 
                         {/* Actions Area */}
                         <div className="w-full max-w-[352px] mx-auto space-y-3 pb-2 shrink-0 text-center">
+                          {sheetStatus === "event_ended" && (
+                            <div className="space-y-2">
+                              {scannedTicket.verified_status && (
+                                <div className="text-xs font-semibold text-gray-600 bg-gray-100 p-2 rounded-lg text-center">
+                                  Previous Activity: <span className="font-bold text-black capitalize">{scannedTicket.verified_status.replace('_', ' ')}</span> {scannedTicket.verified_day ? `(${scannedTicket.verified_day})` : ""}
+                                </div>
+                              )}
+                              <button
+                                disabled
+                                className="w-full h-11 text-white bg-[#A33D3D] font-bold rounded-[10px] flex items-center justify-center text-[18px] cursor-not-allowed shadow-none uppercase tracking-wide px-3 text-center"
+                              >
+                                EVENT ENDED
+                              </button>
+                              <p className="text-[11px] text-center text-red-500 font-semibold leading-tight">
+                                This event has ended • Tickets can no longer be verified or checked in
+                              </p>
+                            </div>
+                          )}
+
                           {sheetStatus === "already_checked_out" && (
                             <div className="flex flex-col gap-2 items-center text-sm font-medium text-gray-700 bg-gray-100 p-3 rounded-lg">
                               <div>Check-In: <span className="text-black">{scannedTicket.verified_day} {scannedTicket.check_in_time_str}</span></div>
