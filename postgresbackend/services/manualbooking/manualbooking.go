@@ -311,7 +311,16 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			}
 		}
 
-		grandTotal := math.Max(0, expectedSubtotal-discountAmount+bookingFee)
+		if discountAmount >= expectedSubtotal {
+			discountAmount = expectedSubtotal
+		} else if (expectedSubtotal - discountAmount) > 0 && (expectedSubtotal - discountAmount) < 1.0 {
+			discountAmount = math.Max(0, expectedSubtotal-1.0)
+		}
+
+		grandTotal := math.Round(math.Max(0, expectedSubtotal-discountAmount+bookingFee)*100) / 100
+		if grandTotal > 0 && grandTotal < 1.0 {
+			grandTotal = 1.0
+		}
 
 		b := models.Booking{
 			IsManual:       true,

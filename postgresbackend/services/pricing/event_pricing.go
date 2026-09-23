@@ -275,8 +275,11 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	// 7. Cap total discounts at ticket subtotal
 	rawTotalDiscount := offerDiscount + couponDiscount + ticpassDiscount
 	totalDiscount := rawTotalDiscount
-	if totalDiscount > ticketSubtotal {
+	if totalDiscount >= ticketSubtotal {
 		totalDiscount = ticketSubtotal
+	} else if (ticketSubtotal - totalDiscount) > 0 && (ticketSubtotal - totalDiscount) < 1.0 {
+		// If discount would leave a fractional amount under ₹1.00, keep minimum payable at ₹1.00
+		totalDiscount = math.Max(0, ticketSubtotal-1.0)
 	}
 
 	discountedTicketSubtotal := ticketSubtotal - totalDiscount
@@ -318,9 +321,11 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	}
 
 	// 10. Grand total calculation
-	grandTotal := discountedTicketSubtotal + bookingFeeGross + params.DonationAmount
+	grandTotal := math.Round((discountedTicketSubtotal + bookingFeeGross + params.DonationAmount)*100) / 100
 	if grandTotal < 0 {
 		grandTotal = 0
+	} else if grandTotal > 0 && grandTotal < 1.0 {
+		grandTotal = 1.0
 	}
 
 	return &EventPricingResult{

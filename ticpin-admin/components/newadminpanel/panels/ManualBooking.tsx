@@ -597,7 +597,7 @@ export default function ManualBookingPanel() {
                         </div>
 
                         {/* Layout Canvas View */}
-                        <div className="border border-gray-200 rounded-lg overflow-hidden bg-slate-900 shadow-inner">
+                        <div className="border border-gray-200 rounded-lg overflow-hidden bg-white shadow-inner">
                           <div className="relative w-full" style={{ paddingTop: `${(canvasHeight / canvasWidth) * 100}%` }}>
                             <div className="absolute inset-0 p-2">
                               {layoutSections.map((el) => {
