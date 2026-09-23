@@ -38,7 +38,7 @@ func ValidateOffer(offerID string, entityType string, entityID string, orderAmou
 		return nil, errors.New("offer has expired")
 	}
 
-	if entityType != "" && offer.AppliesTo != "" && offer.AppliesTo != entityType {
+	if entityType == "" || offer.AppliesTo != entityType {
 		return nil, errors.New("offer does not apply to this entity type")
 	}
 
@@ -54,6 +54,13 @@ func ValidateOffer(offerID string, entityType string, entityID string, orderAmou
 
 	if !applies {
 		return nil, errors.New("offer does not apply to this entity")
+	}
+
+	if orderAmount < 0 {
+		return nil, errors.New("order amount cannot be negative")
+	}
+	if offer.DiscountValue < 0 || (offer.DiscountType == "percent" && offer.DiscountValue > 100) {
+		return nil, errors.New("offer discount is invalid")
 	}
 
 	var discountAmount float64
@@ -98,7 +105,8 @@ func GetForEntity(entityType string, entityID string) ([]models.EventOffer, erro
 func GetByCategory(category string) ([]models.EventOffer, error) {
 	var offers []models.EventOffer
 	now := time.Now()
-	err := config.DB.Where("applies_to = ? AND is_active = ? AND valid_until > ?",
+	err := config.DB.Where(
+		"applies_to = ? AND is_active = ? AND valid_until > ? AND (entity_ids IS NULL OR entity_ids::jsonb = '[]'::jsonb)",
 		category, true, now).Find(&offers).Error
 	return offers, err
 }
@@ -144,7 +152,7 @@ func ValidateOfferTx(tx *gorm.DB, offerID string, entityType string, entityID st
 		return nil, errors.New("offer has expired")
 	}
 
-	if entityType != "" && offer.AppliesTo != "" && offer.AppliesTo != entityType {
+	if entityType == "" || offer.AppliesTo != entityType {
 		return nil, errors.New("offer does not apply to this entity type")
 	}
 
@@ -160,6 +168,13 @@ func ValidateOfferTx(tx *gorm.DB, offerID string, entityType string, entityID st
 
 	if !applies {
 		return nil, errors.New("offer does not apply to this entity")
+	}
+
+	if orderAmount < 0 {
+		return nil, errors.New("order amount cannot be negative")
+	}
+	if offer.DiscountValue < 0 || (offer.DiscountType == "percent" && offer.DiscountValue > 100) {
+		return nil, errors.New("offer discount is invalid")
 	}
 
 	var discountAmount float64
@@ -260,4 +275,3 @@ func GetBestOfferForEntityTx(tx *gorm.DB, entityType string, entityID string, or
 		DiscountAmount: maxDiscount,
 	}, nil
 }
-

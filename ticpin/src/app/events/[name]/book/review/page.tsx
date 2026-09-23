@@ -58,7 +58,7 @@ import BillingDetailsForm from "./BillingDetailsForm";
 import MobileReviewBooking from "@/components/mobile/MobileReviewBooking";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { isEventBookingClosed } from "@/lib/event-booking";
+import { isEventBookingClosed, isEventBookingNotOpenedYet } from "@/lib/event-booking";
 import { trackMetaEvent } from "@/lib/metaPixel";
 
 interface CartData {
@@ -316,7 +316,7 @@ export default function ReviewBookingPage() {
 
       // Check event existence and status FIRST before any session or reservation check
       const currentEvent = await fetchCurrentEvent();
-      if (!currentEvent) {
+      if (!currentEvent || isEventBookingClosed(currentEvent, nowMs, true) || isEventBookingNotOpenedYet(currentEvent, nowMs)) {
         setIsNotFound(true);
         setIsValidating(false);
         return;
@@ -348,8 +348,8 @@ export default function ReviewBookingPage() {
 
       let savedCart = sessionStorage.getItem("ticpin_cart");
       
-      // If cart exists in sessionStorage AND Zustand has a reservation, skip backend check
-      // (User is navigating back from tickets page - reservation is still valid)
+      // If cart exists in sessionStorage AND Zustand has a reservation, verify with backend
+      // to ensure reservation is still valid (handles refresh, duplicate tabs, stale state)
       if (savedCart && reservationStore.reservationId && reservationStore.hasActiveReservation()) {
         const parsedCart = safeJsonParse<CartData>(savedCart);
         if (!parsedCart || !isCurrentEventCart(parsedCart, currentEvent.id)) {
@@ -359,6 +359,30 @@ export default function ReviewBookingPage() {
           setIsValidating(false);
           return;
         }
+        
+        // Always verify reservation with backend
+        try {
+          const verifyRes = await bookingApi.verifyReservation(parsedCart.eventId, reservationStore.reservationId);
+          if (!verifyRes || !verifyRes.valid) {
+            // Reservation is no longer valid
+            clearEventBookingStorage();
+            reservationStore.clearReservation();
+            toast.error("Your reservation has expired. Please select your tickets again.");
+            router.replace(`/events/${name}/book`);
+            setIsValidating(false);
+            return;
+          }
+        } catch (err) {
+          console.error("Failed to verify reservation:", err);
+          // On verification failure, clear state and redirect
+          clearEventBookingStorage();
+          reservationStore.clearReservation();
+          toast.error("Unable to verify your reservation. Please try again.");
+          router.replace(`/events/${name}/book`);
+          setIsValidating(false);
+          return;
+        }
+        
         setCart(parsedCart);
         if (parsedCart.type === "event" && parsedCart.eventId) {
           setEventData((prev: any) => ({ ...prev, id: parsedCart.eventId, name: parsedCart.eventName }));
@@ -490,12 +514,13 @@ export default function ReviewBookingPage() {
           setIsValidating(false);
           return;
         }
-        // Check if event booking is closed
+        // Check if event booking is closed or not opened yet
         const isClosed = isEventBookingClosed(data, nowMs, true);
+        const notOpenedYet = isEventBookingNotOpenedYet(data, nowMs);
 
-        if (isClosed) {
-          toast.error("Bookings for this event are closed.");
-          router.replace(`/events/${name}`);
+        if (isClosed || notOpenedYet) {
+          setIsNotFound(true);
+          setIsValidating(false);
           return;
         }
         setEventData(data);
@@ -1465,6 +1490,39 @@ export default function ReviewBookingPage() {
     }
 
     // Booking email is informational for this booking; no duplicate-account blocking needed.
+
+    // Validate event state one more time before payment
+    try {
+      const latestEventRes = await fetch(`/backend/api/events/${encodeURIComponent(name)}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const latestEvent = await latestEventRes.json();
+      
+      if (!latestEvent || latestEvent.error || 
+          (latestEvent.status && latestEvent.status.toLowerCase() !== "approved") ||
+          latestEvent.is_sales_paused || 
+          latestEvent.is_canceled ||
+          isEventBookingClosed(latestEvent, nowMs) ||
+          isEventBookingNotOpenedYet(latestEvent, nowMs)) {
+        
+        const errorMsg = latestEvent?.is_sales_paused ? "Sales are paused for this event" :
+                         latestEvent?.is_canceled ? "This event has been cancelled" :
+                         isEventBookingClosed(latestEvent, nowMs) ? "Booking for this event is closed" :
+                         isEventBookingNotOpenedYet(latestEvent, nowMs) ? "Tickets for this event have not opened yet" :
+                         "This event is not available for booking";
+        
+        toast.error(errorMsg);
+        clearEventBookingStorage();
+        reservationStore.clearReservation();
+        router.replace(`/events/${name}`);
+        return;
+      }
+    } catch (err) {
+      console.error("Failed to validate event state before payment:", err);
+      toast.error("Unable to validate event status. Please try again.");
+      return;
+    }
 
     if (grandTotal === 0) {
       const freeId = isPassApplied

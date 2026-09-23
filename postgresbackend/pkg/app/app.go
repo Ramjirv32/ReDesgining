@@ -383,7 +383,8 @@ func InitApp() *fiber.App {
 			return c.Next()
 		}
 
-		// Allow public GET/scanner requests to bypass origin validation
+		// Public read-only endpoints do not require an Origin header, but an
+		// untrusted Origin must still be rejected for authenticated requests.
 		if c.Method() == "GET" || strings.HasPrefix(c.Path(), "/api/scanner") {
 			path := c.Path()
 			if strings.HasPrefix(path, "/api/scanner") ||
@@ -399,12 +400,13 @@ func InitApp() *fiber.App {
 				strings.HasPrefix(path, "/api/organizer/check-email") ||
 				strings.HasPrefix(path, "/api/pass/check-email") ||
 				strings.HasPrefix(path, "/api/chat/questions") {
-				return c.Next()
+				if c.Get("Origin") == "" {
+					return c.Next()
+				}
 			}
 		}
 
 		origin := c.Get("Origin")
-		referer := c.Get("Referer")
 		internalKey := c.Get("X-Ticpin-Internal")
 
 		// If it's a direct backend-to-backend Next.js request, we inject this header
@@ -413,13 +415,13 @@ func InitApp() *fiber.App {
 		}
 
 		isValid := true
-		if origin != "" || referer != "" {
+		if origin != "" {
 			isValid = false
 			for _, domain := range allowedOriginList {
 				if domain == "" {
 					continue
 				}
-				if matchesAllowedOrigin(origin, domain) || matchesAllowedOrigin(referer, domain) {
+				if matchesAllowedOrigin(origin, domain) {
 					isValid = true
 					break
 				}

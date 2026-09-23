@@ -156,10 +156,19 @@ func CreateReservation(c *fiber.Ctx) error {
 
 		// Also clear the requested previous reservation ID if it was different
 		if req.PreviousReservationID != "" && (activeUserRes.ID == "" || req.PreviousReservationID != activeUserRes.ID) {
-			if err := tx.Where("reservation_id = ?", req.PreviousReservationID).Delete(&models.ReservationTicket{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("id = ? AND user_id = ? AND event_id = ? AND (booking_id IS NULL OR booking_id = '')", req.PreviousReservationID, req.UserID, req.EventID).Delete(&models.EventReservation{}).Error; err != nil {
+			var previous models.EventReservation
+			err := tx.Where(
+				"id = ? AND user_id = ? AND event_id = ? AND (booking_id IS NULL OR booking_id = '')",
+				req.PreviousReservationID, req.UserID, req.EventID,
+			).First(&previous).Error
+			if err == nil {
+				if err := tx.Where("reservation_id = ?", previous.ID).Delete(&models.ReservationTicket{}).Error; err != nil {
+					return err
+				}
+				if err := tx.Delete(&previous).Error; err != nil {
+					return err
+				}
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
 		}
@@ -233,16 +242,20 @@ func CreateReservation(c *fiber.Ctx) error {
 			}
 		}
 
+		requestedQty := make(map[string]int, len(req.Tickets))
 		for _, reqTicket := range req.Tickets {
 			if reqTicket.Quantity <= 0 {
 				return fmt.Errorf("invalid ticket quantity for %s", reqTicket.Category)
 			}
+			requestedQty[reqTicket.Category] += reqTicket.Quantity
+		}
+		for category, quantity := range requestedQty {
 
 			var categoryCapacity int
 			foundCategory := false
 
 			for _, tc := range ticketCategories {
-				if tc.Name == reqTicket.Category {
+				if tc.Name == category {
 					categoryCapacity = tc.Capacity
 					foundCategory = true
 					break
@@ -250,24 +263,24 @@ func CreateReservation(c *fiber.Ctx) error {
 			}
 
 			if !foundCategory {
-				return fmt.Errorf("invalid ticket category: %s", reqTicket.Category)
+				return fmt.Errorf("invalid ticket category: %s", category)
 			}
 
 			totalLimit := categoryCapacity
-			if hasLayoutAvailableMap[reqTicket.Category] {
-				totalLimit = layoutAvailableMap[reqTicket.Category]
+			if hasLayoutAvailableMap[category] {
+				totalLimit = layoutAvailableMap[category]
 			} else if categoryCapacity <= 0 {
 				// Capacity <= 0 with no explicit available limit is treated as unlimited
 				continue
 			}
 
-			currentReserved := bookedQty[reqTicket.Category]
-			if currentReserved+reqTicket.Quantity > totalLimit {
+			currentReserved := bookedQty[category]
+			if currentReserved+quantity > totalLimit {
 				available := totalLimit - currentReserved
 				if available < 0 {
 					available = 0
 				}
-				return fmt.Errorf("Only %d tickets available for %s category (currently locked/booked by others)", available, reqTicket.Category)
+				return fmt.Errorf("Only %d tickets available for %s category (currently locked/booked by others)", available, category)
 			}
 		}
 

@@ -3,6 +3,7 @@ package mobile
 import (
 	"errors"
 	"strings"
+	"time"
 	bookingservice "ticpin-backend/services/booking"
 	diningservice "ticpin-backend/services/dining"
 	eventservice "ticpin-backend/services/event"
@@ -47,7 +48,7 @@ func GetHomeData() (interface{}, interface{}, interface{}, error) {
 // GetEventDetails returns a specific event and its active offers
 func GetEventDetails(id string) (*models.Event, []models.EventOffer, error) {
 	event, err := eventservice.GetByID(id, false)
-	if err != nil || event == nil || event.Status != "approved" {
+	if err != nil || event == nil || !eventservice.IsViewable(event, time.Now()) {
 		return nil, nil, errors.New("event not found")
 	}
 	offers, _ := offerservice.GetForEntity("event", event.ID)

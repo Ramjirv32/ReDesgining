@@ -212,7 +212,7 @@ export const bookingApi = {
     getEventOffers: async (eventId: string): Promise<OfferItem[]> => {
         const res = await fetch(`${BASE}/events/${eventId}/offers`);
         const data = await res.json();
-        if (!res.ok) return [];
+        if (!res.ok || !Array.isArray(data)) throw new Error(`Failed to load event offers (${res.status})`);
         return data as OfferItem[];
     },
 
@@ -236,7 +236,9 @@ export const bookingApi = {
     getEventAvailability: async (eventId: string): Promise<AvailabilityResult> => {
         const res = await fetch(`${BASE}/events/${eventId}/availability`);
         const data = await res.json();
-        if (!res.ok) return { booked: {} };
+        if (!res.ok || !data || typeof data.booked !== 'object' || Array.isArray(data.booked)) {
+            throw new Error(`Failed to load event availability (${res.status})`);
+        }
         return data as AvailabilityResult;
     },
 

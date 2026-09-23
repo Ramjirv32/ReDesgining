@@ -10,6 +10,7 @@ import { toast } from '@/components/ui/Toast';
 import { bookingApi } from '@/lib/api/booking';
 import { getMinPrice, formatEventDateUTC, formatEventDateUTCWithDay, slugify } from '@/lib/utils';
 import { isEventBookingClosed, isEventBookingNotOpenedYet } from '@/lib/event-booking';
+import { useCurrentTime } from '@/hooks/use-current-time';
 import AuthModal from '@/components/modals/AuthModal';
 
 interface OfferRecord {
@@ -135,14 +136,16 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
         }
     };
 
-    const bookingStatus = useMemo(() => {
-        if (!event) return { isClosed: false, notOpenedYet: false, text: 'Book tickets' };
+    const nowMs = useCurrentTime();
 
-        if (isEventBookingClosed(event, Date.now())) {
-            return { isClosed: true, notOpenedYet: false, text: 'Tickets closed' };
+    const bookingStatus = useMemo(() => {
+        if (!event) return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS' };
+
+        if (isEventBookingClosed(event, nowMs)) {
+            return { isClosed: true, notOpenedYet: false, text: 'TICKETS CLOSED' };
         }
 
-        if (isEventBookingNotOpenedYet(event, Date.now())) {
+        if (isEventBookingNotOpenedYet(event, nowMs)) {
             const openDate = new Date(event.ticket_open_date!);
             const formatted = openDate.toLocaleDateString('en-IN', {
                 day: 'numeric',
@@ -152,11 +155,11 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
                 minute: '2-digit',
                 hour12: true
             });
-            return { isClosed: false, notOpenedYet: true, text: `Opens on ${formatted}` };
+            return { isClosed: false, notOpenedYet: true, text: `OPENS ON ${formatted.toUpperCase()}` };
         }
 
-        return { isClosed: false, notOpenedYet: false, text: 'Book tickets' };
-    }, [event]);
+        return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS' };
+    }, [event, nowMs]);
 
     const closedBooking = bookingStatus.isClosed || bookingStatus.notOpenedYet;
     const [openAccordion, setOpenAccordion] = useState<string | null>(null);
@@ -626,7 +629,11 @@ Rules:
 
     const handleBook = () => {
         if (closedBooking) {
-            toast.error('Booking for this event is closed!');
+            if (bookingStatus.notOpenedYet) {
+                toast.error('Tickets for this event have not opened yet!');
+            } else {
+                toast.error('Booking for this event is closed!');
+            }
             return;
         }
         if (!session) {

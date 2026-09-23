@@ -48,7 +48,7 @@ export function readScopedTempCounts(eventId: string): EventCartTicket[] | null 
     sessionStorage.getItem('ticpin_temp_counts'),
   );
 
-  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed)) return null;
   if (parsed?.eventId === eventId && Array.isArray(parsed.tickets)) return parsed.tickets;
   return null;
 }

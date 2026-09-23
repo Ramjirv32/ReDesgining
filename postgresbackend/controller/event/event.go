@@ -46,7 +46,7 @@ func GetEventByID(c *fiber.Ctx) error {
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("event", id); ok {
 		if e, ok := cached.(*models.Event); ok {
-			if !eventservice.IsBookable(e, time.Now()) {
+			if !eventservice.IsViewable(e, time.Now()) {
 				return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 			}
 			eventservice.UpdateDynamicPriceStartsFrom(e)
@@ -59,7 +59,7 @@ func GetEventByID(c *fiber.Ctx) error {
 		// unredacted cached payload to a public caller.
 	}
 	event, err := eventservice.GetByID(id, false)
-	if err != nil || !eventservice.IsBookable(event, time.Now()) {
+	if err != nil || !eventservice.IsViewable(event, time.Now()) {
 		return c.Status(404).JSON(fiber.Map{"error": "Event not found"})
 	}
 	eventservice.UpdateDynamicPriceStartsFrom(event)
@@ -100,7 +100,7 @@ func GetEventAvailability(c *fiber.Ctx) error {
 	}
 
 	event, err := eventservice.GetByID(eventId, false)
-	if err != nil || !eventservice.IsBookable(event, time.Now()) {
+	if err != nil || !eventservice.IsViewable(event, time.Now()) {
 		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
 	}
 
@@ -124,7 +124,7 @@ func GetEventOffers(c *fiber.Ctx) error {
 	}
 
 	event, err := eventservice.GetByID(eventId, false)
-	if err != nil || !eventservice.IsBookable(event, time.Now()) {
+	if err != nil || !eventservice.IsViewable(event, time.Now()) {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "event not found"})
 	}
 	offers, err := offersvc.GetForEntity("event", event.ID)

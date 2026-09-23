@@ -462,6 +462,9 @@ func Create(e *models.Event) error {
 }
 
 func GetAll(category string, artist string, limit int, after string) ([]models.Event, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
 	cacheManager := cache.NewCacheManager()
 	cacheParams := []interface{}{category, artist, limit, after}
 	if cached, found := cacheManager.GetList("event", cacheParams); found {
@@ -477,7 +480,9 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		}
 	}
 
-	query := config.DB.Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) >= ?)", "approved", false, time.Now())
+	now := time.Now()
+	// Only show events that are not expired (event end date has not passed)
+	query := config.DB.Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) > ?)", "approved", false, now)
 	if category != "" && category != "all" {
 		query = query.Where("category = ?", category)
 	}
@@ -487,10 +492,6 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	if after != "" {
 		query = query.Where("events.id > ?", after)
 	}
-	if limit <= 0 || limit > 100 {
-		limit = 20
-	}
-
 	var events []models.Event
 	// Public cards only need booking and display data. Private payout and
 	// contact associations are intentionally not loaded on this endpoint.
@@ -535,7 +536,7 @@ func GetAllForAdmin(category string, limit int, after string) ([]models.Event, s
 	}
 
 	nextCursor := ""
-	if len(events) > 0 {
+	if len(events) >= limit {
 		nextCursor = events[len(events)-1].ID
 	}
 
@@ -706,21 +707,27 @@ func Update(id string, organizerID string, update *models.Event, suppliedFields 
 	}
 
 	var openToCheck *time.Time
-	if update.TicketOpenDate != nil {
+	if _, supplied := suppliedFields["ticket_open_date"]; supplied && string(suppliedFields["ticket_open_date"]) == "null" {
+		openToCheck = nil
+	} else if update.TicketOpenDate != nil {
 		openToCheck = update.TicketOpenDate
 	} else {
 		openToCheck = original.TicketOpenDate
 	}
 
 	var closeToCheck *time.Time
-	if update.TicketCloseDate != nil {
+	if _, supplied := suppliedFields["ticket_close_date"]; supplied && string(suppliedFields["ticket_close_date"]) == "null" {
+		closeToCheck = nil
+	} else if update.TicketCloseDate != nil {
 		closeToCheck = update.TicketCloseDate
 	} else {
 		closeToCheck = original.TicketCloseDate
 	}
 
 	var endToCheck *time.Time
-	if update.EventEndDate != nil {
+	if _, supplied := suppliedFields["event_end_date"]; supplied && string(suppliedFields["event_end_date"]) == "null" {
+		endToCheck = nil
+	} else if update.EventEndDate != nil {
 		endToCheck = update.EventEndDate
 	} else {
 		endToCheck = original.EventEndDate
@@ -790,13 +797,19 @@ func Update(id string, organizerID string, update *models.Event, suppliedFields 
 	if !update.Date.IsZero() {
 		original.Date = update.Date
 	}
-	if update.TicketOpenDate != nil {
+	if raw, supplied := suppliedFields["ticket_open_date"]; supplied && string(raw) == "null" {
+		original.TicketOpenDate = nil
+	} else if update.TicketOpenDate != nil {
 		original.TicketOpenDate = update.TicketOpenDate
 	}
-	if update.TicketCloseDate != nil {
+	if raw, supplied := suppliedFields["ticket_close_date"]; supplied && string(raw) == "null" {
+		original.TicketCloseDate = nil
+	} else if update.TicketCloseDate != nil {
 		original.TicketCloseDate = update.TicketCloseDate
 	}
-	if update.EventEndDate != nil {
+	if raw, supplied := suppliedFields["event_end_date"]; supplied && string(raw) == "null" {
+		original.EventEndDate = nil
+	} else if update.EventEndDate != nil {
 		original.EventEndDate = update.EventEndDate
 	} else if original.EventEndDate == nil {
 		defaultEndDate := original.Date.Add(24 * time.Hour)
@@ -905,14 +918,19 @@ func Update(id string, organizerID string, update *models.Event, suppliedFields 
 
 		// Removed validation: it is perfectly valid for sum of categories (totalCapacity) to exceed totalTickets (shared venue capacity)
 
-		// Explicitly hard-delete old categories since frontend strips IDs resulting in duplicates
-		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.TicketCategory{}).Error; err != nil {
+		// Retain removed categories as soft-deleted history so existing booking
+		// ticket rows continue to reference their original category metadata.
+		if err := tx.Where("event_id = ?", original.ID).Delete(&models.TicketCategory{}).Error; err != nil {
 			return err
 		}
 
 		// Insert the new ones
 		original.TicketCategories = nil
 		if len(cleanCategories) > 0 {
+			for i := range cleanCategories {
+				cleanCategories[i].ID = 0
+				cleanCategories[i].EventID = original.ID
+			}
 			if err := tx.Model(&original).Association("TicketCategories").Append(cleanCategories); err != nil {
 				return err
 			}
@@ -959,7 +977,7 @@ func Update(id string, organizerID string, update *models.Event, suppliedFields 
 	if !update.Date.IsZero() && !update.Date.Equal(previous.Date) {
 		criticalChange = true
 	}
-	if update.EventEndDate != nil && (previous.EventEndDate == nil || !update.EventEndDate.Equal(*previous.EventEndDate)) {
+	if _, supplied := suppliedFields["event_end_date"]; supplied && ((previous.EventEndDate == nil) != (original.EventEndDate == nil) || (original.EventEndDate != nil && !original.EventEndDate.Equal(*previous.EventEndDate))) {
 		criticalChange = true
 	}
 	if update.Name != "" && update.Name != previous.Name {
@@ -974,10 +992,10 @@ func Update(id string, organizerID string, update *models.Event, suppliedFields 
 	if ticketCategoriesAreChanged {
 		criticalChange = true
 	}
-	if update.TicketOpenDate != nil && (previous.TicketOpenDate == nil || !update.TicketOpenDate.Equal(*previous.TicketOpenDate)) {
+	if _, supplied := suppliedFields["ticket_open_date"]; supplied && ((previous.TicketOpenDate == nil) != (original.TicketOpenDate == nil) || (original.TicketOpenDate != nil && !original.TicketOpenDate.Equal(*previous.TicketOpenDate))) {
 		criticalChange = true
 	}
-	if update.TicketCloseDate != nil && (previous.TicketCloseDate == nil || !update.TicketCloseDate.Equal(*previous.TicketCloseDate)) {
+	if _, supplied := suppliedFields["ticket_close_date"]; supplied && ((previous.TicketCloseDate == nil) != (original.TicketCloseDate == nil) || (original.TicketCloseDate != nil && !original.TicketCloseDate.Equal(*previous.TicketCloseDate))) {
 		criticalChange = true
 	}
 

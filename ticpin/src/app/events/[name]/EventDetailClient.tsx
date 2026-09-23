@@ -206,7 +206,7 @@ export default function EventDetailClient({ event, id, offers = [] }: EventDetai
     const minPrice = useMemo(() => getMinPrice(event, bookedMap), [event, bookedMap]);
 
     const isSoldOut = useMemo(() => {
-        if (!availabilityLoaded) return false;
+        if (!availabilityLoaded) return null; // Return null while loading to indicate unknown state
         let categories: TicketCategory[] = event.ticket_categories || [];
         if (event.is_layout_based && event.layout_json) {
             const layout = safeJsonParse<any>(event.layout_json);
@@ -227,25 +227,27 @@ export default function EventDetailClient({ event, id, offers = [] }: EventDetai
         if (categories.length === 0) return false;
         for (const cat of categories) {
             const limit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
+            // Treat invalid/missing capacity as unavailable (fail safe)
             if (limit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) {
-                return false;
+                return true; // No valid capacity info - treat as sold out
             }
+            // Explicit unlimited capacity indicator
             if (limit >= 999999) {
-                return false;
+                return false; // Has unlimited capacity
             }
             const booked = bookedMap[cat.name] ?? 0;
             if (Math.max(0, limit - booked) > 0) {
-                return false;
+                return false; // Has available tickets
             }
         }
-        return true;
+        return true; // All categories are sold out
     }, [event, bookedMap, availabilityLoaded]);
 
     const bookingStatus = useMemo(() => {
-        if (!event) return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS' };
+        if (!event) return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS', isLoading: true };
 
         if (isEventBookingClosed(event, nowMs)) {
-            return { isClosed: true, notOpenedYet: false, text: 'TICKETS CLOSED' };
+            return { isClosed: true, notOpenedYet: false, text: 'TICKETS CLOSED', isLoading: false };
         }
 
         if (isEventBookingNotOpenedYet(event, nowMs)) {
@@ -258,17 +260,22 @@ export default function EventDetailClient({ event, id, offers = [] }: EventDetai
                 minute: '2-digit',
                 hour12: true
             });
-            return { isClosed: false, notOpenedYet: true, text: `OPENS ON ${formatted.toUpperCase()}` };
+            return { isClosed: false, notOpenedYet: true, text: `OPENS ON ${formatted.toUpperCase()}`, isLoading: false };
+        }
+
+        // If availability is still loading, show loading state
+        if (isSoldOut === null) {
+            return { isClosed: false, notOpenedYet: false, text: 'CHECKING AVAILABILITY...', isLoading: true };
         }
 
         if (isSoldOut) {
-            return { isClosed: true, notOpenedYet: false, text: 'SOLD OUT' };
+            return { isClosed: true, notOpenedYet: false, text: 'SOLD OUT', isLoading: false };
         }
 
-        return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS' };
+        return { isClosed: false, notOpenedYet: false, text: 'BOOK TICKETS', isLoading: false };
     }, [event, nowMs, isSoldOut]);
 
-    const closedBooking = bookingStatus.isClosed || bookingStatus.notOpenedYet;
+    const closedBooking = bookingStatus.isClosed || bookingStatus.notOpenedYet || bookingStatus.isLoading;
 
     // Reset state + scroll to top when navigating to a new event (handles back/forward)
     useEffect(() => {
@@ -287,7 +294,13 @@ export default function EventDetailClient({ event, id, offers = [] }: EventDetai
 
     const handleBook = async () => {
         if (closedBooking) {
-            toast.error('Booking for this event is closed!');
+            if (bookingStatus.notOpenedYet) {
+                toast.error('Tickets for this event have not opened yet!');
+            } else if (bookingStatus.isClosed) {
+                toast.error('Booking for this event is closed!');
+            } else {
+                toast.error('Please wait while we check availability...');
+            }
             return;
         }
         try {
