@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -69,13 +70,44 @@ func ListEvents(c *fiber.Ctx) error {
 	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&events).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
+	}
+
+	// Batch load organizers for all events to supply organizer_email
+	organizerIDs := make([]string, 0)
+	for _, e := range events {
+		if e.OrganizerID != "" {
+			organizerIDs = append(organizerIDs, e.OrganizerID)
+		}
+	}
+	orgMap := make(map[string]string)
+	if len(organizerIDs) > 0 {
+		var orgs []models.Organizer
+		config.DB.Where("id IN ?", organizerIDs).Find(&orgs)
+		for _, org := range orgs {
+			if org.Email != "" {
+				orgMap[org.ID] = org.Email
+			} else if org.Name != "" {
+				orgMap[org.ID] = org.Name
+			}
+		}
+	}
+
+	var responseEvents []map[string]interface{}
+	for _, e := range events {
+		eBytes, _ := json.Marshal(e)
+		var eMap map[string]interface{}
+		_ = json.Unmarshal(eBytes, &eMap)
+		if email, exists := orgMap[e.OrganizerID]; exists {
+			eMap["organizer_email"] = email
+		}
+		responseEvents = append(responseEvents, eMap)
 	}
 
 	totalPages := (total + int64(limit) - 1) / int64(limit)
 
 	return c.JSON(fiber.Map{
-		"data":       events,
+		"data":       responseEvents,
 		"total":      total,
 		"page":       page,
 		"limit":      limit,
@@ -127,7 +159,7 @@ func GetEvent(c *fiber.Ctx) error {
 func CreateEvent(c *fiber.Ctx) error {
 	var event models.Event
 	if err := c.BodyParser(&event); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if event.OrganizerID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "organizer_id is required"})
@@ -140,7 +172,7 @@ func CreateEvent(c *fiber.Ctx) error {
 	event.UpdatedAt = time.Now()
 
 	if err := config.DB.Session(&gorm.Session{FullSaveAssociations: true}).Create(&event).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("event")
@@ -151,7 +183,7 @@ func UpdateEvent(c *fiber.Ctx) error {
 	id := c.Params("id")
 	var event models.Event
 	if err := c.BodyParser(&event); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	var existing models.Event
@@ -178,7 +210,7 @@ func UpdateEvent(c *fiber.Ctx) error {
 		tx.Where("event_id = ?", id).Delete(&models.PaymentDetails{})
 		return tx.Session(&gorm.Session{FullSaveAssociations: true}).Save(&event).Error
 	}); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("event")
@@ -210,7 +242,7 @@ func DeleteEvent(c *fiber.Ctx) error {
 	})
 	
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// Check for timeout

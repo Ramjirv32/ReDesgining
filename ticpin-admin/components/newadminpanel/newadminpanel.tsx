@@ -32,11 +32,11 @@ const BookingsMasterPanel = dynamic(() => import('./panels/BookingsMaster'));
 const PayoutSettlementsPanel = dynamic(() => import('./panels/PayoutSettlements'));
 const OfflineReceiptsPanel = dynamic(() => import('./panels/OfflineReceipts'));
 const ReceiptVerificationPanel = dynamic(() => import('./panels/ReceiptVerification'));
+const BookingRemindersPanel = dynamic(() => import('./panels/BookingReminders'));
 const DonationsRefundsPanel = dynamic(() => import('./panels/DonationsRefunds'));
 const DiscountCouponsPanel = dynamic(() => import('./panels/DiscountCoupons'));
 const DynamicOffersPanel = dynamic(() => import('./panels/DynamicOffers'));
 const PushNotificationsPanel = dynamic(() => import('./panels/PushNotifications'));
-const PushBookingRemindersPanel = dynamic(() => import('./panels/PushBookingReminders'));
 const SupportTicketsPanel = dynamic(() => import('./panels/SupportTickets'));
 const SecurityLogsPanel = dynamic(() => import('./panels/SecurityLogs'));
 const AssetManagerPanel = dynamic(() => import('./panels/AssetManager'));
@@ -45,6 +45,7 @@ const CacheManagementPanel = dynamic(() => import('./panels/CacheManagement'));
 const AdminDirectoryPanel = dynamic(() => import('./panels/AdminDirectory'));
 const SalesVelocityPanel = dynamic(() => import('./panels/SalesVelocity'));
 const RateLimitsPanel = dynamic(() => import('./panels/RateLimits'));
+const TaxPDFDownloadsPanel = dynamic(() => import('./panels/TaxPDFDownloads'));
 
 type PanelMode = 'live' | 'legacy' | 'mock' | 'coming_soon';
 
@@ -76,31 +77,29 @@ const tabRegistry: TabDefinition[] = [
   { id: 'orgs', name: 'Organizer Directory', icon: Building, category: 'ORGANIZERS & VENDORS', mode: 'live', render: () => <OrganizerDirectoryPanel /> },
   { id: 'kyc', name: 'KYC & Approvals', icon: ShieldCheck, category: 'ORGANIZERS & VENDORS', mode: 'live', render: () => <KYCApprovalsPanel /> },
   { id: 'agreements', name: 'Agreements & Contracts', icon: FileText, category: 'ORGANIZERS & VENDORS', mode: 'live', render: () => <AgreementsPanel /> },
-  { id: 'credlogs', name: 'Credential Logs', icon: ShieldAlert, category: 'ORGANIZERS & VENDORS', mode: 'mock', render: () => <CredentialLogsPanel /> },
   { id: 'users', name: 'User Directory', icon: Users, category: 'USERS & CUSTOMERS', mode: 'live', render: () => <UserDirectoryPanel /> },
   { id: 'ticpass', name: 'Ticpass Management', icon: Ticket, category: 'USERS & CUSTOMERS', mode: 'legacy', render: () => <TicpassManagementPanel /> },
   { id: 'preferences', name: 'User Preferences', icon: Heart, category: 'USERS & CUSTOMERS', mode: 'legacy', render: () => <UserPreferencesPanel /> },
   { id: 'events', name: 'Events Inventory', icon: Calendar, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <EventsPanel /> },
   { id: 'play', name: 'Play (Turfs)', icon: Play, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <PlayPanel /> },
   { id: 'dining', name: 'Dining Partners', icon: Coffee, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <DiningPanel /> },
-  { id: 'scanners', name: 'Gate Scanners', icon: Shield, category: 'INVENTORY & LISTINGS', mode: 'coming_soon', render: () => <GateScannersPanel /> },
+  { id: 'scanners', name: 'Gate Scanners', icon: Shield, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <GateScannersPanel /> },
   { id: 'manual-booking', name: 'Manual Booking', icon: Ticket, category: 'INVENTORY & LISTINGS', mode: 'live', render: () => <ManualBookingPanel /> },
   { id: 'bookings', name: 'All Bookings Master', icon: Grid, category: 'FINANCIALS & PAYOUTS', mode: 'live', render: () => <BookingsMasterPanel /> },
+  { id: 'booking-reminders', name: 'Booking Reminders', icon: Bell, category: 'FINANCIALS & PAYOUTS', mode: 'live', render: () => <BookingRemindersPanel /> },
   { id: 'payouts', name: 'Payout Settlements', icon: DollarSign, category: 'FINANCIALS & PAYOUTS', mode: 'legacy', render: () => <PayoutSettlementsPanel /> },
-  { id: 'receipts', name: 'Offline Receipts', icon: FileCheck, category: 'FINANCIALS & PAYOUTS', mode: 'mock', render: () => <OfflineReceiptsPanel /> },
   { id: 'receipt-verification', name: 'Receipt Verification', icon: FileCheck, category: 'FINANCIALS & PAYOUTS', mode: 'legacy', render: () => <ReceiptVerificationPanel /> },
   { id: 'refunds', name: 'Donations & Refunds', icon: HeartHandshake, category: 'FINANCIALS & PAYOUTS', mode: 'mock', render: () => <DonationsRefundsPanel /> },
+  { id: 'tax-pdf', name: 'Tax PDF Downloads', icon: FileText, category: 'FINANCIALS & PAYOUTS', mode: 'live', render: () => <TaxPDFDownloadsPanel /> },
   { id: 'coupons', name: 'Discount Coupons', icon: Tag, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DiscountCouponsPanel /> },
   { id: 'offers', name: 'Dynamic Offers', icon: Percent, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <DynamicOffersPanel /> },
   { id: 'notifications', name: 'Push Notifications', icon: Bell, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <PushNotificationsPanel /> },
-  { id: 'push-booking-reminders', name: 'Push Booking Reminders', icon: Send, category: 'MARKETING & ENGAGEMENT', mode: 'live', render: () => <PushBookingRemindersPanel /> },
   { id: 'support', name: 'Support Tickets', icon: MessageSquare, category: 'SUPPORT & SECURITY', mode: 'live', render: () => <SupportTicketsPanel /> },
   { id: 'seclogs', name: 'Security Audit Logs', icon: Guard, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <SecurityLogsPanel /> },
   { id: 'assets', name: 'Asset Manager', icon: ImageIcon, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <AssetManagerPanel /> },
   { id: 'ratelimits', name: 'API Rate Limits', icon: Lock, category: 'SUPPORT & SECURITY', mode: 'mock', render: () => <RateLimitsPanel /> },
   { id: 'database', name: 'Database Editor (CRUD)', icon: Database, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <DatabaseEditorPanel /> },
   { id: 'cache', name: 'Cache Management', icon: Cpu, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <CacheManagementPanel /> },
-  { id: 'admins', name: 'Admin Directory', icon: UserCheck, category: 'SYSTEM (SUPER ADMIN)', mode: 'mock', render: () => <AdminDirectoryPanel /> },
 ];
 
 const UnavailablePanel = ({ tabId }: { tabId: string }) => (
@@ -130,7 +129,7 @@ const getStoredAdminProfile = (): AdminProfile => {
   const fallback = { name: 'Super Admin', email: 'admin@ticpin.in' };
   if (typeof window === 'undefined') return fallback;
 
-  const rawProfile = window.sessionStorage.getItem('ticpin_newadmin_profile');
+  const rawProfile = window.sessionStorage.getItem('ticpin_newadmin_profile') || window.localStorage.getItem('ticpin_newadmin_profile');
   if (!rawProfile) return fallback;
 
   try {
@@ -142,6 +141,7 @@ const getStoredAdminProfile = (): AdminProfile => {
     };
   } catch {
     window.sessionStorage.removeItem('ticpin_newadmin_profile');
+    window.localStorage.removeItem('ticpin_newadmin_profile');
     return fallback;
   }
 };
@@ -275,9 +275,6 @@ export default function NewAdminPanel() {
                           {modeLabel}
                         </span>
                       ) : null}
-                      {item.id === 'kyc' && (
-                        <span className="rounded-sm bg-[#d9383a] px-2 py-0.5 text-[10px] font-bold text-white">4</span>
-                      )}
                       {item.id === 'payouts' && (
                         <span className="rounded-sm bg-[#f2b84b] px-2 py-0.5 text-[10px] font-bold text-[#213844]">2</span>
                       )}
@@ -317,13 +314,7 @@ export default function NewAdminPanel() {
             </span>
           </div>
 
-          <div className="flex items-center gap-6">
-            {/* Balance Indicator Widget - inspired by "My Balance" in screenshot */}
-            <div className="hidden md:flex items-center bg-[#153e63] border border-[#1e4e7a] rounded-lg px-4 py-1.5 text-xs shadow-inner">
-              <span className="text-zinc-300 mr-2">Wallet Gross Revenue:</span>
-              <span className="font-bold text-emerald-400">₹4,82,450.00/-</span>
-            </div>
-
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-3">
               <div className="relative p-1.5 hover:bg-[#153e63] rounded-full transition-colors cursor-pointer">
                 <Bell className="w-4 h-4 text-zinc-200" />

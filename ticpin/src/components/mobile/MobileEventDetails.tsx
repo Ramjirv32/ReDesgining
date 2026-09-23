@@ -947,6 +947,46 @@ Rules:
                     </div>
                 </div>
 
+                {/* Active Event Offers */}
+                {offers && offers.length > 0 && (
+                    <div className="mb-8">
+                        <div className="flex items-center justify-between mb-3">
+                            <h2 className="text-[20px] font-semibold text-black" style={{ lineHeight: '22px' }}>Event Offers</h2>
+                        </div>
+                        <div className="space-y-3">
+                            {offers.map((offer) => (
+                                <div
+                                    key={offer.id}
+                                    className="relative overflow-hidden rounded-[14px] border border-purple-200/80 p-4 shadow-sm bg-gradient-to-r from-purple-50/70 to-indigo-50/50"
+                                >
+                                    {offer.image && (
+                                        <div
+                                            className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none"
+                                            style={{ backgroundImage: `url(${offer.image})` }}
+                                        />
+                                    )}
+                                    <div className="relative flex items-center gap-3.5">
+                                        <div className="w-11 h-11 rounded-[10px] bg-[#866BFF] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+                                            {offer.discount_type === 'percent' ? `${offer.discount_value}%` : `₹${offer.discount_value}`}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <h3 className="text-[15px] font-semibold text-black truncate">{offer.title}</h3>
+                                                <span className="text-[10px] bg-green-100 text-green-700 font-bold px-1.5 py-0.5 rounded">
+                                                    {offer.discount_type === 'percent' ? `${offer.discount_value}% OFF` : `₹${offer.discount_value} OFF`}
+                                                </span>
+                                            </div>
+                                            {offer.description && (
+                                                <p className="text-[12px] text-[#686868] mt-0.5 line-clamp-2">{offer.description}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* About the event */}
                 <div className="mb-8">
                     <h2 className="text-[20px] font-semibold text-black mb-2" style={{ lineHeight: '22px' }}>About the event</h2>

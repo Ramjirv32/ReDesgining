@@ -1,14 +1,39 @@
 package events
 
 import (
+	"encoding/json"
 	"fmt"
-	"time"
+	"log"
+	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/models"
 	eventservice "ticpin-backend/services/event"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 )
+
+func eventMutationError(c *fiber.Ctx, operation string, err error) error {
+	message := err.Error()
+	lowerMessage := strings.ToLower(message)
+
+	if strings.Contains(lowerMessage, "not verified") || strings.Contains(lowerMessage, "not approved") {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": message})
+	}
+
+	for _, validationMessage := range []string{
+		"must be", "cannot be", "has already passed", "not found or not owned",
+	} {
+		if strings.Contains(lowerMessage, strings.ToLower(validationMessage)) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": message})
+		}
+	}
+
+	log.Printf("event %s failed for organizer %s: %v", operation, c.Locals("organizerId"), err)
+	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+		"error": "We couldn't save the event due to a server error. Please try again. If it continues, contact support.",
+	})
+}
 
 func CreateOrganizerEvent(c *fiber.Ctx) error {
 	authOrgID, ok := c.Locals("organizerId").(string)
@@ -19,7 +44,7 @@ func CreateOrganizerEvent(c *fiber.Ctx) error {
 	var event models.Event
 	if err := c.BodyParser(&event); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "The event details could not be read. Please refresh the page and try again.",
 		})
 	}
 	event.OrganizerID = authOrgID
@@ -57,9 +82,7 @@ func CreateOrganizerEvent(c *fiber.Ctx) error {
 	}
 
 	if err := eventservice.Create(&event); err != nil {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"error": err.Error(),
-		})
+		return eventMutationError(c, "creation", err)
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
@@ -77,7 +100,7 @@ func GetOrganizerEvents(c *fiber.Ctx) error {
 	events, err := eventservice.GetByOrganizer(authOrgID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	return c.JSON(events)
@@ -100,7 +123,7 @@ func GetOrganizerEventByID(c *fiber.Ctx) error {
 
 	// Verify ownership
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to view this event",
 		})
 	}
@@ -118,15 +141,17 @@ func UpdateOrganizerEvent(c *fiber.Ctx) error {
 	var body models.Event
 	if err := c.BodyParser(&body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "The updated event details could not be read. Please refresh the page and try again.",
 		})
+	}
+	var suppliedFields map[string]json.RawMessage
+	if err := json.Unmarshal(c.Body(), &suppliedFields); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "The updated event details are not valid JSON."})
 	}
 	body.OrganizerID = ""
 
-	if err := eventservice.Update(eventID, authOrgID, &body); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
-		})
+	if err := eventservice.Update(eventID, authOrgID, &body, suppliedFields); err != nil {
+		return eventMutationError(c, "update", err)
 	}
 
 	cm := cache.NewCacheManager()
@@ -144,7 +169,7 @@ func DeleteOrganizerEvent(c *fiber.Ctx) error {
 
 	if err := eventservice.Delete(eventID, authOrgID); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 

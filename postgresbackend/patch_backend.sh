@@ -1,0 +1,1 @@
+sed -i 's/Revenue    float64      `json:"revenue"`/Revenue    float64      `json:"revenue"`\n\tTotalUserPaid float64 `json:"totalUserPaid"`\n\tBaseTicketSales float64 `json:"baseTicketSales"`\n\tTicpinBookingFee float64 `json:"ticpinBookingFee"`/g' /home/ramji/Desktop/FinalTickpinDesgin/postgresbackend/services/organizer/myevents/myevents.go

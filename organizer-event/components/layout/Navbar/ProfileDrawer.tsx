@@ -8,6 +8,11 @@ import {
     LogOut,
     ArrowLeft,
     ChevronLeft,
+    ShieldCheck,
+    ClipboardList,
+    MessageCircle,
+    FileText,
+    PlayCircle,
 } from 'lucide-react';
 
 interface ProfileDrawerProps {

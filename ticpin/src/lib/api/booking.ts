@@ -105,6 +105,47 @@ export interface PaymentOrderResponse {
     razorpay_key?: string;       // Razorpay
 }
 
+export interface EventQuotePayload {
+    event_id: string;
+    reservation_id?: string;
+    tickets?: BookingTicketItem[];
+    coupon_code?: string;
+    offer_id?: string;
+    use_ticpass?: boolean;
+    donation_amount?: number;
+    billing_state?: string;
+}
+
+export interface EventPricingQuote {
+    ticket_subtotal: number;
+    discounted_ticket_subtotal: number;
+    booking_fee: number;
+    platform_fee_before_gst: number;
+    total_gst: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    automatic_offer: {
+        id: string;
+        title: string;
+        discount_type: 'percent' | 'flat';
+        discount_value: number;
+        discount_amount: number;
+    } | null;
+    coupon: {
+        code: string;
+        discount_amount: number;
+    } | null;
+    ticpass_applied: boolean;
+    ticpass_discount_amount: number;
+    total_discount: number;
+    donation_amount: number;
+    grand_total: number;
+    organizer_id?: string;
+    organizer_state?: string;
+    tickets?: BookingTicketItem[];
+}
+
 export interface BookingResult {
     booking_id: string;
     grand_total: number;
@@ -119,7 +160,7 @@ export interface OfferItem {
     description: string;
     discount_type: 'percent' | 'flat';
     discount_value: number;
-    valid_until: string;
+    valid_until?: string;
 }
 
 export interface CouponValidateResult {
@@ -377,6 +418,13 @@ export const bookingApi = {
         return fetchWithAuth<any>(`${BASE}/bookings/events/unlock-reservation`, {
             method: 'POST',
             body: JSON.stringify({ reservation_id: reservationId }),
+        });
+    },
+
+    getEventQuote: async (payload: EventQuotePayload): Promise<EventPricingQuote> => {
+        return fetchWithAuth<EventPricingQuote>(`${BASE}/bookings/events/quote`, {
+            method: 'POST',
+            body: JSON.stringify(payload),
         });
     },
 };

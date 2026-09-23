@@ -13,11 +13,11 @@ import (
 func CreateProfile(c *fiber.Ctx) error {
 	var p models.Profile
 	if err := c.BodyParser(&p); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if err := profilesvc.Create(&p); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.Status(201).JSON(p)
 }
@@ -53,7 +53,7 @@ type UpdateProfileRequest struct {
 func UpdateProfile(c *fiber.Ctx) error {
 	var req UpdateProfileRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	p := models.Profile{
@@ -77,7 +77,7 @@ func UpdateProfile(c *fiber.Ctx) error {
 	}
 
 	if err := profilesvc.Update(c.Params("userId"), &p); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -97,7 +97,7 @@ func UploadProfilePhoto(c *fiber.Ctx) error {
 
 	src, err := file.Open()
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	defer src.Close()
 
@@ -107,7 +107,7 @@ func UploadProfilePhoto(c *fiber.Ctx) error {
 	}
 
 	if err := profilesvc.UpdatePhoto(userID, photoURL); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"url": photoURL})
 }

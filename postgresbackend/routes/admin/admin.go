@@ -1,6 +1,7 @@
 package admin
 
 import (
+	bookingreminder "ticpin-backend/controller/admin/bookingreminder"
 	admincoupon "ticpin-backend/controller/admin/coupon"
 	adminlistings "ticpin-backend/controller/admin/listings"
 	adminnotification "ticpin-backend/controller/admin/notification"
@@ -27,13 +28,27 @@ func AdminRoutes(app *fiber.App) {
 
 	admin.Get("/stats", adminstats.GetStats)
 
-	admin.Get("/organizers", adminorgs.ListOrganizers)
-	admin.Get("/organizers/:id", adminorgs.GetOrganizerDetail)
+	// Organizers - Redirect to newadmin routes (legacy routes being deprecated)
+	admin.Get("/organizers", func(c *fiber.Ctx) error {
+		return c.Redirect("/api/admin/newadmin/organizers?"+c.Request().URI().QueryArgs().String(), 307)
+	})
+	admin.Get("/organizers/:id", func(c *fiber.Ctx) error {
+		return c.Redirect("/api/admin/newadmin/organizers/"+c.Params("id"), 307)
+	})
+	admin.Put("/organizers/:id/status", func(c *fiber.Ctx) error {
+		return c.Redirect("/api/admin/newadmin/organizers/"+c.Params("id")+"/status", 307)
+	})
+	admin.Put("/organizers/:id", func(c *fiber.Ctx) error {
+		return c.Redirect("/api/admin/newadmin/organizers/"+c.Params("id"), 307)
+	})
+	admin.Delete("/organizers/:id", func(c *fiber.Ctx) error {
+		return c.Redirect("/api/admin/newadmin/organizers/"+c.Params("id"), 307)
+	})
+
+	// Keep PAN and Agreement routes at legacy for backward compatibility (special token handling)
 	admin.Get("/organizers/:id/agreement/:category", adminorgs.GetOrganizerAgreementPDF)
+	admin.Get("/organizers/:id/pan-doc", adminorgs.GetOrganizerPANDoc)
 	admin.Post("/organizers/:id/agreement/:category/secure", adminorgs.SecureLegacyAgreementPDF)
-	admin.Put("/organizers/:id/status", adminorgs.UpdateCategoryStatus)
-	admin.Put("/organizers/:id", adminorgs.UpdateOrganizer)
-	admin.Delete("/organizers/:id", adminorgs.DeleteOrganizer)
 
 	admin.Get("/events", adminlistings.ListAllEvents)
 	admin.Put("/events/:id/status", adminlistings.UpdateEventStatus)
@@ -72,6 +87,11 @@ func AdminRoutes(app *fiber.App) {
 	admin.Post("/notifications", adminnotification.SendNotification)
 	admin.Get("/notifications", adminnotification.ListNotifications)
 
+	// Booking Reminder routes
+	admin.Post("/booking-reminders/send", bookingreminder.SendReminder)
+	admin.Get("/booking-reminders/pending", bookingreminder.ListPendingReminders)
+	admin.Post("/booking-reminders/bulk-send", bookingreminder.BulkSendReminder)
+
 	// Ticpin Pass Management
 	admin.Get("/passes", adminpass.ListAllPasses)
 	admin.Post("/passes", adminpass.CreateAdminPass)
@@ -102,5 +122,11 @@ func AdminRoutes(app *fiber.App) {
 	admin.Get("/receipt-verification/receipt/:category/:bookingId", receiptverification.ViewReceipt)
 	admin.Get("/receipt-verification/invoice/:category/:bookingId", receiptverification.ViewInvoice)
 	admin.Post("/receipt-verification/approve", receiptverification.Approve)
+
+	// Tax PDF Downloads
+	admin.Get("/tax-pdf/categories", adminpayouts.GetTaxPDFCategories)
+	admin.Get("/tax-pdf/organizers", adminpayouts.GetTaxPDFOrganizers)
+	admin.Get("/tax-pdf/items", adminpayouts.GetTaxPDFItems)
+	admin.Post("/tax-pdf/generate", adminpayouts.GenerateTaxPDF)
 
 }

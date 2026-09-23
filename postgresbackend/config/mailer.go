@@ -425,10 +425,18 @@ func SendSaleNotification(toEmail string, data SaleNotificationData) error {
 func SendNotificationEmail(toEmail, subject, content, imageURL string) error {
 	accounts := GetEmailSenderRotationList("events")
 
-	bodyContentHTML := ""
-	cleanContent := strings.TrimSpace(content)
 	cleanSubject := strings.TrimSpace(subject)
+	cleanContent := strings.TrimSpace(content)
+
+	titleHTML := ""
+	if cleanSubject != "" {
+		titleHTML = fmt.Sprintf(`<h2 style="margin:0 0 12px 0; font-size:18px; color:#111827; font-weight:700;">%s</h2>`, cleanSubject)
+	}
+
+	bodyContentHTML := ""
 	if cleanContent != "" && cleanContent != cleanSubject {
+		bodyContentHTML = fmt.Sprintf(`<div style="margin:16px 0; font-size:15px; color:#333333; line-height:1.6;">%s</div>`, content)
+	} else if cleanContent != "" {
 		bodyContentHTML = fmt.Sprintf(`<div style="margin:16px 0; font-size:15px; color:#333333; line-height:1.6;">%s</div>`, content)
 	}
 
@@ -444,11 +452,12 @@ func SendNotificationEmail(toEmail, subject, content, imageURL string) error {
   <div style="background:#ffffff; border:1px solid #e5e7eb; border-radius:16px; padding:24px; box-shadow:0 2px 8px rgba(0,0,0,0.05);">
     %s
     %s
+    %s
     <hr style="border:none; border-top:1px solid #f3f4f6; margin-top:24px; margin-bottom:16px;"/>
     <p style="color:#9ca3af; font-size:12px; margin:0; text-align:center;">Team Ticpin • <a href="https://ticpin.in" style="color:#5331EA; text-decoration:none;">ticpin.in</a></p>
   </div>
 </body>
-</html>`, bodyContentHTML, imageHTML)
+</html>`, titleHTML, bodyContentHTML, imageHTML)
 
 	if len(accounts) == 0 {
 		from := os.Getenv("EVENTS_EMAIL")
@@ -487,6 +496,10 @@ func SendNotificationEmail(toEmail, subject, content, imageURL string) error {
 	}
 
 	return fmt.Errorf("all notification email accounts failed: %w", lastErr)
+}
+
+func SendSimpleEmail(toEmail, subject, content string) error {
+	return SendNotificationEmail(toEmail, subject, content, "")
 }
 
 func SendCancellationEmail(toEmail, bookingID, category, venueName, date, grandTotal string) error {

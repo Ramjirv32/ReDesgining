@@ -133,30 +133,51 @@ export interface AvailabilityResult {
     booked: Record<string, number>;
 }
 
+function parseBookingError(data: any, text: string, status: number, fallback: string): string {
+    const trimmed = (text || '').trim();
+    if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(status)) {
+            return 'Backend server is currently offline. Please try again shortly.';
+        }
+        return `Server error (${status}). Please try again.`;
+    }
+    return data?.error || data?.message || fallback;
+}
+
+async function safeFetchJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: any; text: string }> {
+    const res = await fetch(url, init);
+    const text = await res.text();
+    let data: any = {};
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        data = {};
+    }
+    return { ok: res.ok, status: res.status, data, text };
+}
+
 export const bookingApi = {
     /** Create a payment order (picks Cashfree or Razorpay via traffic weight) */
     createPaymentOrder: async (payload: PaymentOrderRequest): Promise<PaymentOrderResponse> => {
-        const res = await fetch(`${BASE}/payment/create-order`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/payment/create-order`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Payment order creation failed');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Payment order creation failed'));
         return data as PaymentOrderResponse;
     },
 
     /** Create an event booking (no auth required) */
     createEventBooking: async (payload: CreateBookingPayload): Promise<BookingResult> => {
-        const res = await fetch(`${BASE}/bookings/events`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/events`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Booking failed');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Booking failed'));
         return data as BookingResult;
     },
 
@@ -167,7 +188,7 @@ export const bookingApi = {
         orderAmount: number,
         userId?: string
     ): Promise<CouponValidateResult> => {
-        const res = await fetch(`${BASE}/coupons/validate`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/coupons/validate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
@@ -177,80 +198,70 @@ export const bookingApi = {
                 order_amount: orderAmount,
                 user_id: userId,
             }),
-        });const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Invalid coupon');
+        });
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Invalid coupon'));
         return data as CouponValidateResult;
     },
 
     /** Create a dining booking */
     createDiningBooking: async (payload: CreateDiningPayload): Promise<BookingResult> => {
-        const res = await fetch(`${BASE}/bookings/dining`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/dining`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Dining booking failed');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Dining booking failed'));
         return data as BookingResult;
     },
 
     /** Create a play booking */
     createPlayBooking: async (payload: CreatePlayPayload): Promise<BookingResult> => {
-        const res = await fetch(`${BASE}/bookings/play`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/play`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Play booking failed');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Play booking failed'));
         return data as BookingResult;
     },
 
     /** Get active offers for an event */
     getEventOffers: async (eventId: string): Promise<OfferItem[]> => {
-        const res = await fetch(`${BASE}/events/${eventId}/offers`);
-        const data = await res.json();
-        if (!res.ok) return [];
+        const { ok, data } = await safeFetchJson(`${BASE}/events/${eventId}/offers`);
+        if (!ok) return [];
         return data as OfferItem[];
     },
 
     /** Get active offers for dining */
     getDiningOffers: async (diningId: string): Promise<OfferItem[]> => {
-        const res = await fetch(`${BASE}/dining/${diningId}/offers`);
-        const data = await res.json();
-        if (!res.ok) return [];
+        const { ok, data } = await safeFetchJson(`${BASE}/dining/${diningId}/offers`);
+        if (!ok) return [];
         return data as OfferItem[];
     },
 
     /** Get active offers for play */
     getPlayOffers: async (playId: string): Promise<OfferItem[]> => {
-        const res = await fetch(`${BASE}/play/${playId}/offers`);
-        const data = await res.json();
-        if (!res.ok) return [];
+        const { ok, data } = await safeFetchJson(`${BASE}/play/${playId}/offers`);
+        if (!ok) return [];
         return data as OfferItem[];
     },
 
     /** Get seat availability (booked counts) for an event */
     getEventAvailability: async (eventId: string): Promise<AvailabilityResult> => {
-        const res = await fetch(`${BASE}/events/${eventId}/availability`);
-        const data = await res.json();
-        if (!res.ok) return { booked: {} };
+        const { ok, data } = await safeFetchJson(`${BASE}/events/${eventId}/availability`);
+        if (!ok) return { booked: {} };
         return data as AvailabilityResult;
     },
 
-    /** Get active coupons for a category.
-     *  Pass userId to also receive user-specific coupons for that user;
-     *  without it only global (unrestricted) coupons are returned.
-     */
+    /** Get active coupons for a category. */
     getCouponsByCategory: async (category: string, userId?: string): Promise<any[]> => {
         const url = userId
             ? `${BASE}/coupons/${category}?user_id=${encodeURIComponent(userId)}`
             : `${BASE}/coupons/${category}`;
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!res.ok) return [];
+        const { ok, data } = await safeFetchJson(url);
+        if (!ok) return [];
         return Array.isArray(data) ? data : [];
     },
     /** Fetch all bookings for a user by multiple identifiers */
@@ -260,14 +271,13 @@ export const bookingApi = {
         if (phone) params.append('phone', phone);
         if (userId) params.append('userId', userId);
         
-        const res = await fetch(`${BASE}/bookings/user/history?${params.toString()}`, {
+        const { ok, status, data } = await safeFetchJson(`${BASE}/bookings/user/history?${params.toString()}`, {
             credentials: 'include',
         });
-        if (res.status === 401) {
+        if (status === 401) {
             throw new Error('UNAUTHORIZED');
         }
-        const data = await res.json();
-        if (!res.ok) return [];
+        if (!ok) return [];
         return Array.isArray(data) ? data : [];
     },
     /** Get detailed booking information by ID */
@@ -275,11 +285,10 @@ export const bookingApi = {
         const url = userId
             ? `${BASE}/bookings/${bookingId}?user_id=${encodeURIComponent(userId)}`
             : `${BASE}/bookings/${bookingId}`;
-        const res = await fetch(url, {
+        const { ok, status, data, text } = await safeFetchJson(url, {
             credentials: 'include',
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to get booking details');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Failed to get booking details'));
         return data;
     },
 
@@ -290,14 +299,13 @@ export const bookingApi = {
         if (phone) params.append('phone', phone);
         if (userId) params.append('userId', userId);
         
-        const res = await fetch(`${BASE}/mobile/bookings?${params.toString()}`, {
+        const { ok, status, data } = await safeFetchJson(`${BASE}/mobile/bookings?${params.toString()}`, {
             credentials: 'include',
         });
-        if (res.status === 401) {
+        if (status === 401) {
             throw new Error('UNAUTHORIZED');
         }
-        const data = await res.json();
-        if (!res.ok) return [];
+        if (!ok) return [];
         return Array.isArray(data) ? data : [];
     },
 
@@ -306,28 +314,25 @@ export const bookingApi = {
         const url = userId
             ? `${BASE}/mobile/bookings/${bookingId}?user_id=${encodeURIComponent(userId)}`
             : `${BASE}/mobile/bookings/${bookingId}`;
-        const res = await fetch(url, {
+        const { ok, status, data, text } = await safeFetchJson(url, {
             credentials: 'include',
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to get booking details');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Failed to get booking details'));
         return data;
     },
-
 
     cancelBooking: async (id: string, category: string, reason?: string, donationAmount?: number): Promise<{ message: string }> => {
         const bodyData: any = {};
         if (reason) bodyData.reason = reason;
         if (donationAmount !== undefined) bodyData.donationAmount = donationAmount;
 
-        const res = await fetch(`${BASE}/bookings/${id}/cancel?category=${category}`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/${id}/cancel?category=${category}`, {
             method: 'PUT',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: Object.keys(bodyData).length > 0 ? JSON.stringify(bodyData) : undefined,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to cancel booking');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Failed to cancel booking'));
         return data;
     },
 
@@ -336,11 +341,10 @@ export const bookingApi = {
         if (reservationId) {
             url += `&reservation_id=${encodeURIComponent(reservationId)}`;
         }
-        const res = await fetch(url, {
+        const { ok, data } = await safeFetchJson(url, {
             credentials: 'include',
         });
-        const data = await res.json();
-        if (!res.ok) return { active: false };
+        if (!ok) return { active: false };
         return data;
     },
 
@@ -349,26 +353,24 @@ export const bookingApi = {
         if (previousReservationId) {
             payload.previous_reservation_id = previousReservationId;
         }
-        const res = await fetch(`${BASE}/bookings/events/reserve`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/events/reserve`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to create reservation');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Failed to create reservation'));
         return data;
     },
 
     unlockReservation: async (reservationId: string): Promise<any> => {
-        const res = await fetch(`${BASE}/bookings/events/unlock-reservation`, {
+        const { ok, status, data, text } = await safeFetchJson(`${BASE}/bookings/events/unlock-reservation`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({ reservation_id: reservationId }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to unlock reservation');
+        if (!ok) throw new Error(parseBookingError(data, text, status, 'Failed to unlock reservation'));
         return data;
     },
 };

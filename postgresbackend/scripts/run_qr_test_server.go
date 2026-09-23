@@ -194,7 +194,7 @@ func main() {
 		req, err := http.NewRequest("POST", "https://api.razorpay.com/v1/payments/qr_codes", bytes.NewBuffer(jsonBytes))
 		if err != nil {
 			w.WriteHeader(500)
-			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			json.NewEncoder(w).Encode(map[string]string{"error": "Something went wrong. Please try again."})
 			return
 		}
 
@@ -205,7 +205,7 @@ func main() {
 		resp, err := client.Do(req)
 		if err != nil {
 			w.WriteHeader(500)
-			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			json.NewEncoder(w).Encode(map[string]string{"error": "Something went wrong. Please try again."})
 			return
 		}
 		defer resp.Body.Close()

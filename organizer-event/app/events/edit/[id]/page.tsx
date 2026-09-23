@@ -167,6 +167,15 @@ export default function EditEventPage() {
     const [uploading, setUploading] = useState<Record<string, boolean>>({});
     const [submitLoading, setSubmitLoading] = useState(false);
     const [submitMsg, setSubmitMsg] = useState('');
+    const showSubmitError = (message: string) => {
+        const cleanMessage = message.replace(/^❌\s*/, '');
+        setSubmitMsg(`❌ ${cleanMessage}`);
+        toast.error(cleanMessage, 7000);
+    };
+    const showSubmitSuccess = (message: string) => {
+        setSubmitMsg(`✅ ${message}`);
+        toast.success(message);
+    };
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
     const [selections, setSelections] = useState({ category: 'Select Category', subCategory: 'Select Sub-Category', city: 'Select City' });
     const [hasCheckedSession, setHasCheckedSession] = useState(false);
@@ -182,7 +191,7 @@ export default function EditEventPage() {
     const mapRef = useRef<HTMLDivElement>(null);
     const googleMapInstance = useRef<any>(null);
     const markerInstance = useRef<any>(null);
-    const API_KEY = "google-map-key";
+    const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
     const [replacingGalleryIndex, setReplacingGalleryIndex] = useState<number | null>(null);
 
     useEffect(() => {
@@ -855,47 +864,47 @@ export default function EditEventPage() {
 
         // Validate required fields
         if (!eventName.trim()) {
-            setSubmitMsg('❌ Event name is required. Please scroll to the top and fill it in.');
+            showSubmitError('Event name is required. Please scroll to the top and fill it in.');
             scrollToField('event-name-input');
             return;
         }
         if (selections.category === 'Select Category') {
-            setSubmitMsg('❌ Please select a category.');
+            showSubmitError('Please select a category.');
             scrollToField('category-dropdown');
             return;
         }
         if (selections.city === 'Select City') {
-            setSubmitMsg('❌ Please select a city.');
+            showSubmitError('Please select a city.');
             scrollToField('city-dropdown');
             return;
         }
         if (!eventDate) {
-            setSubmitMsg('❌ Event date is required. Please choose an event date.');
+            showSubmitError('Event date is required. Please choose an event date.');
             scrollToField('event-date-input');
             return;
         }
         if (!eventTime || eventTime === '00:00') {
-            setSubmitMsg('❌ Event time is required. Please set an event time.');
+            showSubmitError('Event time is required. Please set an event time.');
             scrollToField('event-time-start');
             return;
         }
         if (!duration) {
-            setSubmitMsg('❌ Event duration is required. Please enter a duration.');
+            showSubmitError('Event duration is required. Please enter a duration.');
             scrollToField('event-duration-input');
             return;
         }
         if (!ticketOpenDate) {
-            setSubmitMsg('❌ Ticket open date is required. Please set the ticket opening date.');
+            showSubmitError('Ticket open date is required. Please set the ticket opening date.');
             scrollToField('ticket-open-date-input');
             return;
         }
         if (!ticketCloseDate) {
-            setSubmitMsg('❌ Ticket close date is required. Please set the ticket closing date.');
+            showSubmitError('Ticket close date is required. Please set the ticket closing date.');
             scrollToField('ticket-close-date-input');
             return;
         }
         if (!portraitUrl || !landscapeUrl) {
-            setSubmitMsg('❌ Please upload both portrait and landscape images.');
+            showSubmitError('Please upload both portrait and landscape images.');
             scrollToField('portrait-upload');
             return;
         }
@@ -932,15 +941,15 @@ export default function EditEventPage() {
         const endTimeObj = eEnd ? new Date(eEnd) : null;
 
         if (openTimeObj && closeTimeObj && openTimeObj >= closeTimeObj) {
-            setSubmitMsg('Ticket Open Date & Time must be strictly before Ticket Close Date & Time.');
+            showSubmitError('Ticket Open Date & Time must be before Ticket Close Date & Time.');
             return;
         }
         if (closeTimeObj && endTimeObj && closeTimeObj > endTimeObj) {
-            setSubmitMsg('Ticket Close Date & Time cannot be after Event End Date & Time.');
+            showSubmitError('Ticket Close Date & Time cannot be after Event End Date & Time.');
             return;
         }
         if (startDateTime && endTimeObj && startDateTime >= endTimeObj) {
-            setSubmitMsg('Event Start Date & Time must be strictly before Event End Date & Time.');
+            showSubmitError('Event Start Date & Time must be before Event End Date & Time.');
             return;
         }
 
@@ -1019,14 +1028,14 @@ export default function EditEventPage() {
             sessionStorage.removeItem('ticket-layout-json');
             sessionStorage.removeItem('is-layout-based');
             sessionStorage.removeItem('ticket-editor-return-url');
-            setSubmitMsg('✅ Event updated successfully!');
+            showSubmitSuccess('Event updated successfully!');
             setTimeout(() => router.push('/?category=events'), 1800);
         } catch (err) {
             const rawMsg = err instanceof Error ? err.message : 'Update failed.';
             if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
-                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+                showSubmitError('We could not update the event because of a server error. Please try again.');
             } else {
-                setSubmitMsg(rawMsg);
+                showSubmitError(rawMsg);
             }
         } finally {
             setSubmitLoading(false);

@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"time"
+
 	dbctrl "ticpin-backend/controller/organizer/overview/dashboard"
 	"ticpin-backend/middleware"
 
@@ -11,6 +13,6 @@ func OverviewRoutes(app *fiber.App) {
 	overview := app.Group("/api/organizer/overview", middleware.RequireAuth)
 
 	// Dashboard tab overview
-	overview.Get("/dashboard", dbctrl.GetDashboardOverviewHandler)
+	overview.Get("/dashboard", middleware.CacheResponse(2*time.Minute, "org_dashboard"), dbctrl.GetDashboardOverviewHandler)
 }
 

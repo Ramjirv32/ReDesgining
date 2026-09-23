@@ -313,7 +313,7 @@
       "afterFiles": [
         {
           "source": "/backend/:path*",
-          "destination": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io/:path*"
+          "destination": "https://consolebackendserver.ticpin.in/:path*"
         }
       ],
       "fallback": []

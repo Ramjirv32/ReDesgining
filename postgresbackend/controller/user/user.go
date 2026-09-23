@@ -12,11 +12,11 @@ import (
 func CreateUser(c *fiber.Ctx) error {
 	var u models.User
 	if err := c.BodyParser(&u); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if err := userservice.Create(&u); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create user. Please try again."})
 	}
 	return c.JSON(u)
 }
@@ -26,12 +26,12 @@ func LoginUser(c *fiber.Ctx) error {
 		Phone string `json:"phone"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	u, err := userservice.Login(req.Phone)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Login failed. Please try again."})
 	}
 
 	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {

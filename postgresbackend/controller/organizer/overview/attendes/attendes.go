@@ -22,6 +22,7 @@ func GetAttendeesListHandler(c *fiber.Ctx) error {
 	category := c.Query("category")
 	gate := c.Query("gate")
 	verifier := c.Query("verifier")
+	status := c.Query("status")
 	datePeriod := c.Query("datePeriod")
 	fromDate := c.Query("fromDate")
 	toDate := c.Query("toDate")
@@ -33,9 +34,9 @@ func GetAttendeesListHandler(c *fiber.Ctx) error {
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "100"))
 
-	data, err := attendes.GetAttendeesList(orgID, eventID, query, category, gate, verifier, datePeriod, fromDate, toDate, timePeriod, startMin, endMin, page, limit)
+	data, err := attendes.GetAttendeesList(orgID, eventID, query, category, gate, verifier, status, datePeriod, fromDate, toDate, timePeriod, startMin, endMin, page, limit)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -69,7 +70,7 @@ func VerifyAttendeeHandler(c *fiber.Ctx) error {
 
 	err := attendes.VerifyAttendee(orgID, req.BookingID, gate, "Organizer Dashboard")
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	return c.JSON(fiber.Map{
@@ -77,4 +78,3 @@ func VerifyAttendeeHandler(c *fiber.Ctx) error {
 		"message": "Attendee checked in successfully",
 	})
 }
-

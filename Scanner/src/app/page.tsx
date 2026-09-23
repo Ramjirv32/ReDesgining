@@ -30,7 +30,8 @@ import {
   UserCheck,
   Trash2,
   Edit,
-  Copy
+  Copy,
+  Loader2
 } from "lucide-react";
 
 // Types
@@ -42,6 +43,7 @@ interface ScannedTicket {
   venueName: string;
   date: string;
   time: string;
+  organizerName?: string;
   category: string;
   quantity: number;
   status: "booked" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "refunded";
@@ -91,8 +93,46 @@ export default function TicketScannerPage() {
   // Active Event state
   const [activeEvent, setActiveEvent] = useState<{ id: string; name: string; venueName: string; date: string; time: string } | null>(null);
 
+  const [rememberMe, setRememberMe] = useState(true);
+  const [slideAnimClass, setSlideAnimClass] = useState("");
+
   // Navigation states
   const [activeTab, setActiveTab] = useState<"scanner" | "verifiers">("scanner");
+
+  // Load saved Remember Me login credentials on mount
+  useEffect(() => {
+    const savedRem = localStorage.getItem("scanner_remember_me");
+    if (savedRem !== null) {
+      setRememberMe(savedRem === "true");
+    }
+    const savedEmail = localStorage.getItem("scanner_saved_email");
+    const savedPhone = localStorage.getItem("scanner_saved_phone");
+    if (savedEmail) setLoginEmail(savedEmail);
+    if (savedPhone) setLoginPhone(savedPhone);
+  }, []);
+
+  // Track tab index for horizontal slide transitions
+  useEffect(() => {
+    const prevStr = sessionStorage.getItem("scanner_current_tab_index");
+    const currentIndex = activeTab === "verifiers" ? 2 : 1;
+    if (prevStr !== null) {
+      const prev = Number(prevStr);
+      if (prev === 0 || prev === 3) {
+        setSlideAnimClass("slide-from-left");
+      } else if (currentIndex > prev) {
+        setSlideAnimClass("slide-from-right");
+      } else if (currentIndex < prev) {
+        setSlideAnimClass("slide-from-left");
+      }
+    }
+    sessionStorage.setItem("scanner_current_tab_index", String(currentIndex));
+  }, [activeTab]);
+
+  const navigateTab = (path: string) => {
+    const currentIdx = activeTab === "verifiers" ? 2 : 1;
+    sessionStorage.setItem("scanner_current_tab_index", String(currentIdx));
+    router.push(path);
+  };
 
   // Camera & jsQR scanner states
   const [cameraPermission, setCameraPermission] = useState<"pending" | "granted" | "denied">("pending");
@@ -101,6 +141,17 @@ export default function TicketScannerPage() {
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [scannerError, setScannerError] = useState<string | null>(null);
+  const [scannerEvents, setScannerEvents] = useState<Array<{
+    id: string;
+    name: string;
+    organizerName?: string;
+    venueName: string;
+    date: string;
+    time: string;
+    gate?: string;
+    isLive?: boolean;
+    lifecycleStatus?: string;
+  }>>([]);
   const [cameraDisabledManually, setCameraDisabledManually] = useState(false);
   const [showPermissionErrorPopup, setShowPermissionErrorPopup] = useState(false);
 
@@ -116,6 +167,41 @@ export default function TicketScannerPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+
+  // 6-digit OTP box handlers with copy & paste support
+  const handleOtpDigitChange = (index: number, value: string) => {
+    const digit = value.replace(/\D/g, "").slice(-1);
+    const currentDigits = (otpCode + "      ").slice(0, 6).split("");
+    currentDigits[index] = digit || " ";
+    const newCode = currentDigits.join("").replace(/\s+$/g, "");
+    setOtpCode(newCode);
+
+    if (digit && index < 5) {
+      otpInputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace") {
+      const currentDigits = (otpCode + "      ").slice(0, 6).split("");
+      if (!currentDigits[index] || currentDigits[index] === " ") {
+        if (index > 0) {
+          otpInputsRef.current[index - 1]?.focus();
+        }
+      }
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (pasted) {
+      setOtpCode(pasted);
+      const focusIndex = Math.min(pasted.length, 5);
+      otpInputsRef.current[focusIndex]?.focus();
+    }
+  };
 
   // Verification bottom sheet states
   const [showBottomSheet, setShowBottomSheet] = useState(false);
@@ -205,13 +291,13 @@ export default function TicketScannerPage() {
     const gate = localStorage.getItem("scanner_gate");
     if (role && id && token) {
       // Verify the token is still valid with the backend
-      fetch("/backend/api/scanner/active-event", {
+      fetch("/backend/api/scanner/events", {
         headers: { "Authorization": `Bearer ${token}` },
         credentials: "include"
       }).then(res => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           // Token invalid/expired — auto logout
-          forceLogout("Your session has expired or is no longer authorized. Please log in again.");
+          forceLogout("Your session has expired. Please log in again.");
           return;
         }
         // Token is valid — restore session
@@ -227,35 +313,6 @@ export default function TicketScannerPage() {
         } else {
           setActiveTab("scanner");
         }
-
-        // Also parse stats from the response if available
-        res.json().then(data => {
-          if (data?.event) {
-            const eventDate = new Date(data.event.date).toLocaleDateString("en-US", {
-              weekday: "short", month: "short", day: "numeric", year: "numeric"
-            });
-            setActiveEvent({
-              id: data.event.id,
-              name: data.event.name,
-              venueName: data.event.venue_name || data.event.venueName || "Main Venue",
-              date: eventDate,
-              time: data.event.time || "08:00 PM"
-            });
-          }
-          if (data?.stats) {
-            setStats({
-              totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
-              totalBooked: Number(data.stats.totalBooked || 0),
-              totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
-              totalAttendees: Number(data.stats.totalAttendees || 0),
-              cancelledTickets: Number(data.stats.cancelledTickets || 0)
-            });
-          }
-          if (data?.verifier_gate) {
-            setVerifierGate(data.verifier_gate);
-            localStorage.setItem("scanner_gate", data.verifier_gate);
-          }
-        }).catch(() => {});
       }).catch(() => {
         // Network error on mount — restore session optimistically (device may be offline)
         setIsLoggedIn(true);
@@ -276,23 +333,65 @@ export default function TicketScannerPage() {
   // Fetch active event details on login
   useEffect(() => {
     if (isLoggedIn) {
-      fetchActiveEvent();
-      fetchGates();
+      fetchScannerEvents();
+      if (userRole === "admin") {
+        fetchGates();
+      }
     }
-  }, [isLoggedIn]);
+  }, [isLoggedIn, userRole]);
 
-  const fetchActiveEvent = async () => {
+  const fetchScannerEvents = async () => {
     try {
       const backendUrl = "/backend";
-      const response = await fetch(`${backendUrl}/api/scanner/active-event`, {
+      const token = localStorage.getItem("scanner_token");
+      const response = await fetch(`${backendUrl}/api/scanner/events`, {
+        headers: { "Authorization": `Bearer ${token}` },
+        credentials: "include"
+      });
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
+        return;
+      }
+      if (!response.ok) return;
+      const data = await response.json();
+      const events = (data.events || []).map((entry: any) => {
+        const event = entry.event || entry;
+        return {
+          id: event.id || entry.event_id,
+          name: event.name || "Ticpin Event",
+          organizerName: event.organizer_name || event.organizerName || event.organizer?.name || event.organizer_id || "Assigned organizer",
+          venueName: event.venue_name || event.venueName || "Main Venue",
+          date: event.date ? new Date(event.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "",
+          time: event.time || "",
+          gate: entry.gate,
+          isLive: entry.is_live ?? true,
+          lifecycleStatus: entry.lifecycle_status || "live"
+        };
+      });
+      setScannerEvents(events);
+      if (events.length > 0 && (!activeEvent || !events.some((e: any) => e.id === activeEvent.id))) {
+        const preferred = events.find((e: any) => e.isLive) || events[0];
+        setActiveEvent(preferred);
+        if (preferred.gate) setVerifierGate(preferred.gate);
+        fetchActiveEvent(preferred.id);
+      }
+    } catch (err) {
+      console.error("Failed to fetch scanner events:", err);
+    }
+  };
+
+  const fetchActiveEvent = async (eventId?: string) => {
+    try {
+      const backendUrl = "/backend";
+      const eventQuery = eventId ? `?event_id=${encodeURIComponent(eventId)}` : "";
+      const response = await fetch(`${backendUrl}/api/scanner/active-event${eventQuery}`, {
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
         },
         credentials: "include"
       });
-      // Auto-logout on unauthorized/forbidden
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -347,9 +446,8 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
-      // Auto-logout on unauthorized/forbidden
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your admin session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your admin session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -362,6 +460,7 @@ export default function TicketScannerPage() {
   };
 
   const fetchGates = async () => {
+    if (userRole !== "admin") return;
     try {
       const response = await fetch("/backend/api/scanner/gates", {
         headers: {
@@ -369,9 +468,8 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
-      // Auto-logout on unauthorized/forbidden
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -453,6 +551,16 @@ export default function TicketScannerPage() {
         setUserRole(data.role);
         setUserIdentifier(data.role === "admin" ? data.email : data.phone);
 
+        if (rememberMe) {
+          localStorage.setItem("scanner_remember_me", "true");
+          if (loginEmail) localStorage.setItem("scanner_saved_email", loginEmail);
+          if (loginPhone) localStorage.setItem("scanner_saved_phone", loginPhone);
+        } else {
+          localStorage.setItem("scanner_remember_me", "false");
+          localStorage.removeItem("scanner_saved_email");
+          localStorage.removeItem("scanner_saved_phone");
+        }
+
         // Fetch active event details & verifier gate immediately
         setTimeout(() => {
           fetchActiveEvent();
@@ -461,8 +569,6 @@ export default function TicketScannerPage() {
         // Reset login form
         setOtpSent(false);
         setOtpCode("");
-        setLoginEmail("");
-        setLoginPhone("");
 
         if (data.role === "admin") {
           setActiveTab("verifiers");
@@ -470,8 +576,18 @@ export default function TicketScannerPage() {
           setActiveTab("scanner");
         }
         playSound("success");
+        // Redirect directly to Home page (/home) upon login completion
+        router.push("/home");
       } else {
-        setLoginError(data.error || "Invalid OTP");
+        const errorMsg = data.error || "Invalid OTP";
+
+        // Handle OTP expiration specifically
+        if (errorMsg.toLowerCase().includes('otp expired') || errorMsg.toLowerCase().includes('expired')) {
+          setLoginError("OTP has expired. Please request a new one.");
+          setOtpSent(false);
+        } else {
+          setLoginError(errorMsg);
+        }
         playSound("error");
       }
     } catch (err) {
@@ -742,14 +858,15 @@ export default function TicketScannerPage() {
       // 1. Try fetching from the actual API endpoint
       const backendUrl = "/backend";
       const token = localStorage.getItem("scanner_token");
-      const response = await fetch(`${backendUrl}/api/bookings/public/${ticketId}`, {
+      const eventQuery = activeEvent?.id ? `?event_id=${encodeURIComponent(activeEvent.id)}` : "";
+      const response = await fetch(`${backendUrl}/api/bookings/public/${ticketId}${eventQuery}`, {
         headers: {
           "Authorization": `Bearer ${token}`
         },
         credentials: "include"
       });
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -829,10 +946,13 @@ export default function TicketScannerPage() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
+        body: JSON.stringify({
+          event_id: activeEvent?.id || undefined,
+        }),
         credentials: "include"
       });
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -905,8 +1025,8 @@ export default function TicketScannerPage() {
         },
         credentials: "include"
       });
-      if (response.status === 401 || response.status === 403) {
-        forceLogout("Your session is no longer authorized. You have been logged out.");
+      if (response.status === 401) {
+        forceLogout("Your session has expired. Please log in again.");
         return;
       }
       if (response.ok) {
@@ -1075,72 +1195,104 @@ export default function TicketScannerPage() {
               {/* Form */}
               <form onSubmit={otpSent ? handleVerifyOTP : handleSendOTP} className="space-y-4">
                 {!otpSent ? (
-                  loginMode === "admin" ? (
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">
-                        Admin Email
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        placeholder="admin@ticpin.com"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">
-                        Registered Mobile
-                      </label>
-                      <div className="relative flex items-center">
-                        <span className="absolute left-4 text-sm font-semibold text-gray-500 flex items-center gap-1.5 pointer-events-none">
-                          <span>🇮🇳</span>
-                          <span>+91</span>
-                        </span>
+                  <>
+                    {loginMode === "admin" ? (
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">
+                          Admin Email
+                        </label>
                         <input
-                          type="tel"
+                          type="email"
                           required
-                          placeholder="XXXXX XXXXX"
-                          value={loginPhone.startsWith("+91") ? loginPhone.slice(3) : loginPhone}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/\D/g, "");
-                            setLoginPhone("+91" + val);
-                          }}
-                          className="w-full h-12 pl-16 pr-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                          placeholder="admin@ticpin.com"
+                          value={loginEmail}
+                          onChange={(e) => setLoginEmail(e.target.value)}
+                          className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
                         />
                       </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block px-1">
+                          Registered Mobile
+                        </label>
+                        <div className="relative flex items-center">
+                          <span className="absolute left-4 text-sm font-semibold text-gray-500 flex items-center gap-1.5 pointer-events-none">
+                            <span>🇮🇳</span>
+                            <span>+91</span>
+                          </span>
+                          <input
+                            type="tel"
+                            required
+                            placeholder="XXXXX XXXXX"
+                            value={loginPhone.startsWith("+91") ? loginPhone.slice(3) : loginPhone}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/\D/g, "");
+                              setLoginPhone("+91" + val);
+                            }}
+                            className="w-full h-12 pl-16 pr-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-sm outline-none transition-all text-black"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Remember Me Toggle */}
+                    <div className="flex items-center justify-between px-1 py-1">
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={rememberMe}
+                          onChange={(e) => setRememberMe(e.target.checked)}
+                          className="w-4 h-4 rounded border-gray-300 text-[#5331EA] focus:ring-[#5331EA] accent-[#5331EA] cursor-pointer"
+                        />
+                        <span className="text-xs font-semibold text-gray-700">Remember Me</span>
+                      </label>
+                      <span className="text-[10px] text-gray-400 font-medium">Save login credentials</span>
                     </div>
-                  )
+                  </>
                 ) : (
                   <div className="space-y-2">
                     <div className="flex justify-between items-center px-1">
                       <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-                        {loginMode === "admin" ? "Enter OTP Code" : "Enter Password Key"}
+                        {loginMode === "admin" ? "ENTER OTP CODE" : "ENTER VERIFICATION KEY"}
                       </label>
                       <button
                         type="button"
-                        onClick={() => setOtpSent(false)}
+                        onClick={() => { setOtpSent(false); setOtpCode(""); }}
                         className="text-xs text-[#5331EA] font-bold"
                       >
                         Change {loginMode === "admin" ? "Email" : "Phone"}
                       </button>
                     </div>
-                    <input
-                      type="text"
-                      required
-                      maxLength={6}
-                      placeholder={loginMode === "admin" ? "Enter 6-digit OTP" : "Enter 6-digit key"}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value)}
-                      className="w-full h-12 px-4 bg-white border border-gray-200 focus:border-[#5331EA] rounded-xl text-center font-extrabold tracking-widest text-lg outline-none transition-all text-black"
-                    />
-                    {loginMode === "verifier" && (
-                      <p className="text-[10px] text-gray-400 text-center font-semibold mt-1">
-                        Please enter the 6-digit password key created by your admin.
-                      </p>
-                    )}
+
+                    {/* 6 Individual Square OTP Input Boxes */}
+                    <div className="flex justify-between items-center gap-2 py-1" onPaste={handleOtpPaste}>
+                      {Array.from({ length: 6 }).map((_, idx) => {
+                        const digitVal = (otpCode[idx] && otpCode[idx] !== " ") ? otpCode[idx] : "";
+                        return (
+                          <input
+                            key={idx}
+                            ref={(el) => { otpInputsRef.current[idx] = el; }}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            maxLength={1}
+                            value={digitVal}
+                            onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                            onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                            className={`w-11 h-13 text-center text-xl font-extrabold border-2 rounded-xl outline-none transition-all text-black ${
+                              digitVal
+                                ? "border-[#5331EA] bg-[#5331EA]/5 shadow-sm"
+                                : "border-gray-200 bg-white focus:border-[#5331EA]"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-gray-400 text-center font-semibold mt-1">
+                      {loginMode === "verifier"
+                        ? "Enter the 6-digit OTP or verification key sent to WhatsApp."
+                        : "Enter the 6-digit OTP code sent to your admin email."}
+                    </p>
                   </div>
                 )}
 
@@ -1252,6 +1404,8 @@ export default function TicketScannerPage() {
                 </button>
               )}
             </header>
+
+
 
             {/* Main Tabs Body (Camera Stream or Stats/Profile Dashboard) */}
             <main className={`flex-grow relative overflow-hidden flex flex-col ${(activeTab === "scanner" && scannedTicket !== null) ? "bg-transparent" : "bg-[#F5F7FB]"
@@ -1443,7 +1597,7 @@ export default function TicketScannerPage() {
                               <div>Check-Out: <span className="text-black">{scannedTicket.verified_day} {scannedTicket.check_out_time_str}</span></div>
                             </div>
                           )}
-                          
+
                           {sheetStatus === "already_checked_in" && (
                             <>
                               <div className="text-sm font-medium text-gray-700 bg-emerald-50 text-emerald-700 p-3 rounded-lg mb-2">
@@ -1454,7 +1608,12 @@ export default function TicketScannerPage() {
                                 disabled={checkingIn}
                                 className="w-[254px] h-11 bg-[#CECECE] hover:bg-[#b5b5b5] text-[#ED4D1B] font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none mx-auto block"
                               >
-                                {checkingIn ? "PROCESSING..." : "CHECK OUT"}
+                                {checkingIn ? (
+                                  <span className="inline-flex items-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-label="Checking out" />
+                                    PROCESSING...
+                                  </span>
+                                ) : "CHECK OUT"}
                               </button>
                             </>
                           )}
@@ -1474,7 +1633,12 @@ export default function TicketScannerPage() {
                               disabled={checkingIn}
                               className="w-full h-11 text-white bg-[#AC9BF7] hover:bg-[#907ef0] font-medium rounded-[10px] flex items-center justify-center text-[20px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none"
                             >
-                              {checkingIn ? "PROCESSING..." : "CHECK IN"}
+                              {checkingIn ? (
+                                <span className="inline-flex items-center gap-2">
+                                  <Loader2 className="h-4 w-4 animate-spin" aria-label="Checking in" />
+                                  PROCESSING...
+                                </span>
+                              ) : "CHECK IN"}
                             </button>
                           )}
                         </div>
@@ -1547,7 +1711,13 @@ export default function TicketScannerPage() {
 
                         {/* Scan error banner */}
                         {scannerError && (
-                          <div className="absolute top-5 left-5 right-5 z-30 rounded-2xl border border-red-300/60 bg-red-950/85 px-4 py-3 text-sm font-semibold text-white shadow-xl">
+                          <div className={`absolute top-5 left-5 right-5 z-30 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-xl transition-all ${
+                            scannerError.includes("Event not yet started")
+                              ? "border-amber-400/80 bg-amber-950/95 text-amber-100"
+                              : scannerError.includes("expired")
+                              ? "border-rose-400/80 bg-rose-950/95 text-rose-100"
+                              : "border-red-300/60 bg-red-950/85 text-white"
+                          }`}>
                             {scannerError}
                           </div>
                         )}
@@ -1946,7 +2116,7 @@ export default function TicketScannerPage() {
                   </p>
                 </div>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -2127,12 +2297,12 @@ export default function TicketScannerPage() {
               <div className="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-3 shrink-0">
                 <Camera size={20} />
               </div>
-              
+
               <h3 className="text-sm font-bold text-gray-900 mb-1.5">Camera Permission Error</h3>
               <p className="text-[11px] text-gray-500 mb-4 leading-relaxed">
                 Camera access is denied. Please allow camera permissions to scan tickets, or enter the Booking ID manually.
               </p>
-              
+
               <div className="flex flex-col gap-2 w-full">
                 <button
                   onClick={() => {
@@ -2143,7 +2313,7 @@ export default function TicketScannerPage() {
                 >
                   Try Scanning Again
                 </button>
-                
+
                 <button
                   onClick={() => {
                     setShowPermissionErrorPopup(false);
@@ -2154,7 +2324,7 @@ export default function TicketScannerPage() {
                 >
                   Enter Booking ID Manually
                 </button>
-                
+
                 <button
                   onClick={() => {
                     setShowPermissionErrorPopup(false);
@@ -2182,7 +2352,7 @@ export default function TicketScannerPage() {
         .animate-scan-laser {
           animation: scan-laser 2.2s infinite ease-in-out;
         }
-        
+
         @media (max-height: 740px) {
           .after-scan-container {
             padding-top: 0.5rem !important;
@@ -2269,7 +2439,7 @@ export default function TicketScannerPage() {
             padding-right: 0.75rem !important;
           }
         }
-        
+
         @media (min-width: 768px) and (max-height: 900px) {
           .scanner-phone-card {
             width: 360px !important;

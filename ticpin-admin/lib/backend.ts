@@ -4,7 +4,7 @@ const isBrowser = typeof window !== 'undefined';
 
 export const BACKEND_ORIGIN = isBrowser
   ? ''  // same-origin: Next.js /backend rewrite handles it
-  : (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io');
+  : (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'https://postgresbackend.vercel.app');
 
 export const BACKEND_API_BASE = isBrowser
   ? '/backend/api'  // proxied via next.config.ts rewrites

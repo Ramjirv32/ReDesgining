@@ -8,18 +8,13 @@ import {
   Users,
   QrCode,
   IndianRupee,
-  Activity,
   ArrowLeft,
   RefreshCw,
   Settings,
   Megaphone,
-  Facebook,
-  Twitter,
-  Youtube,
-  Instagram,
-  Linkedin,
   LogOut,
-  Ticket
+  Ticket,
+  WifiOff
 } from 'lucide-react';
 import { eventsApi } from '@/lib/api/events';
 import { BookingData, Verifier, Gate } from './types';
@@ -50,6 +45,7 @@ export default function OrganizerOverview() {
   const [listing, setListing] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [dataWarning, setDataWarning] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
 
   // States for sub-features
@@ -72,18 +68,13 @@ export default function OrganizerOverview() {
   const [newVerifierName, setNewVerifierName] = useState('');
   const [newVerifierPhone, setNewVerifierPhone] = useState('');
   const [newVerifierGate, setNewVerifierGate] = useState('');
+  const [newVerifierKey, setNewVerifierKey] = useState('');
   const [verifierError, setVerifierError] = useState('');
   const [verifierSuccess, setVerifierSuccess] = useState('');
   const [loadingVerifiers, setLoadingVerifiers] = useState(false);
 
   // Live stats
   const [liveStats, setLiveStats] = useState({ totalBooked: 0, totalCheckedIn: 0, cancelledTickets: 0 });
-
-  // Event form edits
-  const [editName, setEditName] = useState('');
-  const [editCity, setEditCity] = useState('');
-  const [editStatus, setEditStatus] = useState('');
-  const [updatingListing, setUpdatingListing] = useState(false);
 
   const theme = {
     bg: 'rgba(211, 203, 245, 0.08)',
@@ -117,9 +108,6 @@ export default function OrganizerOverview() {
       if (data && status === 'approved') {
         setIsAuthorized(true);
         setListing(data);
-        setEditName(data.name || '');
-        setEditCity(data.city || '');
-        setEditStatus(data.status || 'pending');
       } else {
         setIsAuthorized(false);
         setListing(null);
@@ -129,7 +117,7 @@ export default function OrganizerOverview() {
       console.warn('Listing API failed:', err);
       setIsAuthorized(false);
       setListing(null);
-      router.replace('/');
+      setError(err instanceof Error ? err.message : 'Unable to load this event dashboard. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -138,6 +126,7 @@ export default function OrganizerOverview() {
   const fetchBookings = useCallback(async () => {
     if (!id) return;
     setLoadingBookings(true);
+    setDataWarning('');
     try {
       const res = await fetch(`/backend/api/organizer/payouts?item_id=${id}&category=${vertical === 'events' ? 'event' : vertical}&limit=200`, {
         credentials: 'include'
@@ -145,9 +134,13 @@ export default function OrganizerOverview() {
       if (res.ok) {
         const data = await res.json();
         setBookings(data.bookings || []);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setDataWarning(data.error || 'Bookings could not be loaded. Please retry.');
       }
     } catch (err) {
       console.error('Failed to load bookings:', err);
+      setDataWarning('Bookings could not be loaded because of a network error.');
     } finally {
       setLoadingBookings(false);
     }
@@ -164,9 +157,13 @@ export default function OrganizerOverview() {
         if (Array.isArray(data)) {
           setVerifiers(data);
         }
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setVerifierError(data.error || 'Verifiers could not be loaded.');
       }
     } catch (err) {
       console.error('Failed to load verifiers:', err);
+      setVerifierError('Verifiers could not be loaded because of a network error.');
     } finally {
       setLoadingVerifiers(false);
     }
@@ -183,9 +180,13 @@ export default function OrganizerOverview() {
         if (Array.isArray(data)) {
           setGates(data);
         }
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setVerifierError(data.error || 'Gates could not be loaded.');
       }
     } catch (err) {
       console.error('Failed to load gates:', err);
+      setVerifierError('Gates could not be loaded because of a network error.');
     } finally {
       setLoadingGates(false);
     }
@@ -201,9 +202,13 @@ export default function OrganizerOverview() {
         if (data.stats) {
           setLiveStats(data.stats);
         }
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setVerifierError(data.error || 'Live gate statistics could not be loaded.');
       }
     } catch (err) {
       console.error('Failed to load live stats:', err);
+      setVerifierError('Live gate statistics could not be loaded because of a network error.');
     }
   }, []);
 
@@ -225,49 +230,10 @@ export default function OrganizerOverview() {
     }
   }, [activeSection, fetchVerifiers, fetchGates, fetchLiveStats]);
 
-  const handleUpdateStatus = async (status: string) => {
-    if (!id || !listing) return;
-    setUpdatingListing(true);
-    try {
-      const payload = { ...listing, status };
-      await eventsApi.update(id, payload);
-      setListing(payload);
-      setEditStatus(status);
-    } catch (err: any) {
-      alert(err.message || 'Failed to update status');
-    } finally {
-      setUpdatingListing(false);
-    }
-  };
-
-  const handleSaveDetails = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!id || !listing) return;
-    setUpdatingListing(true);
-    try {
-      const payload = {
-        ...listing,
-        name: editName,
-        city: editCity
-      };
-      await eventsApi.update(id, payload);
-      setListing(payload);
-      alert('Listing updated successfully!');
-    } catch (err: any) {
-      alert(err.message || 'Failed to save listing');
-    } finally {
-      setUpdatingListing(false);
-    }
-  };
-
   const handleAddVerifier = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerifierError('');
     setVerifierSuccess('');
-    if (!newVerifierName) {
-      setVerifierError('Name is required');
-      return;
-    }
     if (!newVerifierPhone) {
       setVerifierError('Phone number is required');
       return;
@@ -277,17 +243,23 @@ export default function OrganizerOverview() {
       const res = await fetch('/backend/api/scanner/verifiers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newVerifierName, phone: newVerifierPhone, gate: newVerifierGate || 'Main Gate' }),
+        body: JSON.stringify({
+          name: newVerifierName || newVerifierPhone,
+          phone: newVerifierPhone,
+          gate: newVerifierGate || 'Main Gate',
+          eventId: id
+        }),
         credentials: 'include'
       });
       const data = await res.json();
       if (!res.ok) {
         setVerifierError(data.error || 'Failed to register verifier');
       } else {
-        setVerifierSuccess(`Verifier registered! Temp Key: ${data.password || 'Generated Key'}`);
+        setVerifierSuccess('Verifier assigned successfully. The verifier can sign in with WhatsApp OTP.');
         setNewVerifierName('');
         setNewVerifierPhone('');
         setNewVerifierGate('');
+        setNewVerifierKey('');
         fetchVerifiers();
       }
     } catch (err) {
@@ -296,7 +268,6 @@ export default function OrganizerOverview() {
   };
 
   const handleDeleteVerifier = async (phone: string) => {
-    if (!confirm('Are you sure you want to delete this gate verifier?')) return;
     try {
       const res = await fetch(`/backend/api/scanner/verifiers/${encodeURIComponent(phone)}`, {
         method: 'DELETE',
@@ -304,31 +275,33 @@ export default function OrganizerOverview() {
       });
       if (res.ok) {
         setVerifiers(prev => prev.filter(v => v.phone !== phone));
+        setVerifierSuccess('Verifier removed successfully');
       } else {
         const data = await res.json();
-        alert(data.error || 'Failed to delete verifier');
+        setVerifierError(data.error || 'Failed to delete verifier');
       }
     } catch (err) {
-      alert('Network error deleting verifier');
+      setVerifierError('Network error deleting verifier');
     }
   };
 
-  const handleUpdateVerifier = async (originalPhone: string, newPhone: string, name: string, gate: string) => {
+  const handleUpdateVerifier = async (originalPhone: string, newPhone: string, name: string, gate: string, password?: string) => {
     try {
       const res = await fetch(`/backend/api/scanner/verifiers/${encodeURIComponent(originalPhone)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: newPhone, name, gate }),
+        body: JSON.stringify({ phone: newPhone, name, gate, password }),
         credentials: 'include'
       });
       if (res.ok) {
         fetchVerifiers();
+        setVerifierSuccess('Verifier updated successfully');
       } else {
         const data = await res.json();
-        alert(data.error || 'Failed to update verifier');
+        setVerifierError(data.error || 'Failed to update verifier');
       }
     } catch (err) {
-      alert('Network error updating verifier');
+      setVerifierError('Network error updating verifier');
     }
   };
 
@@ -348,15 +321,14 @@ export default function OrganizerOverview() {
         fetchGates();
       } else {
         const data = await res.json();
-        alert(data.error || 'Failed to create gate');
+        setVerifierError(data.error || 'Failed to create gate');
       }
     } catch (err) {
-      alert('Network error creating gate');
+      setVerifierError('Network error creating gate');
     }
   };
 
   const handleDeleteGate = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this gate?')) return;
     try {
       const res = await fetch(`/backend/api/scanner/gates/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -366,28 +338,32 @@ export default function OrganizerOverview() {
         fetchGates();
       } else {
         const data = await res.json();
-        alert(data.error || 'Failed to delete gate');
+        setVerifierError(data.error || 'Failed to delete gate');
       }
     } catch (err) {
-      alert('Network error deleting gate');
+      setVerifierError('Network error deleting gate');
     }
   };
 
-  const handleTriggerPayout = async () => {
+  const handleTriggerPayout = async (bookingIds?: string[]) => {
     setTriggeringPayout(true);
     setPayoutMessage('');
     try {
       const res = await fetch('/backend/api/organizer/payouts/trigger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id: id, category: vertical === 'events' ? 'event' : vertical }),
+        body: JSON.stringify({
+          item_id: id,
+          category: vertical === 'events' ? 'event' : vertical,
+          booking_ids: bookingIds && bookingIds.length > 0 ? bookingIds : undefined
+        }),
         credentials: 'include'
       });
       const data = await res.json();
       if (!res.ok) {
         setPayoutMessage(data.error || 'Failed to trigger payout request');
       } else {
-        setPayoutMessage('Instant settlement enabled! Bookings are queued for payout.');
+        setPayoutMessage('Payout request submitted successfully! Pending Admin approval.');
         fetchBookings(); // Refresh bookings to update payout_status to 'pending_approval'
       }
     } catch (err) {
@@ -399,7 +375,21 @@ export default function OrganizerOverview() {
 
   const handleExportCSV = () => {
     if (bookings.length === 0) return;
-    const headers = ['Booking ID', 'Customer Name', 'Email', 'Phone', 'Amount paid', 'Discount', 'Status', 'Date'];
+    const headers = [
+      'Booking ID',
+      'Customer Name',
+      'Email',
+      'Phone',
+      'Amount paid',
+      'Total Discount',
+      'Offer Title',
+      'Offer Discount',
+      'Coupon Code',
+      'Coupon Discount',
+      'Ticpass Discount',
+      'Status',
+      'Date'
+    ];
     const rows = bookings.map(b => [
       b.booking_id,
       b.user_name,
@@ -407,11 +397,16 @@ export default function OrganizerOverview() {
       b.user_phone,
       b.grand_total,
       b.discount_amount,
+      (b as any).offer_title || (b as any).offerTitle || '',
+      (b as any).offer_discount_amount || (b as any).offerDiscount || 0,
+      (b as any).coupon_code || (b as any).couponCode || '',
+      (b as any).coupon_discount_amount || (b as any).couponDiscount || 0,
+      (b as any).ticpass_discount_amount || (b as any).ticpassDiscount || 0,
       b.status,
       new Date(b.booked_at).toLocaleString()
     ]);
     const csvContent = "data:text/csv;charset=utf-8,"
-      + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -447,118 +442,108 @@ export default function OrganizerOverview() {
     );
   }
 
-  if (!isAuthorized) {
-    return null;
-  }
-
   if (error || !listing) {
+    const isServerDown =
+      (error || '').toLowerCase().includes('internal server error') ||
+      (error || '').toLowerCase().includes('failed to fetch') ||
+      (error || '').toLowerCase().includes('network');
+
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 p-8 text-center bg-[#f8f9fb] font-sans">
-        <RefreshCw className="text-red-500" size={50} />
-        <h2 className="text-2xl font-semibold text-black">Dashboard Load Failed</h2>
-        <p className="text-zinc-500 max-w-md">{error || 'Event listing details not found.'}</p>
-        <button
-          onClick={() => router.push(`/?category=${vertical}`)}
-          className="px-6 py-2.5 bg-black text-white rounded-xl font-medium"
-        >
-          Back to Dashboard
-        </button>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 p-8 text-center bg-[#f8fafc] font-sans">
+        <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center mx-auto text-amber-600 shadow-xs mb-2">
+          <WifiOff className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-black text-slate-900">
+          {isServerDown ? 'Server Connection Issue' : 'Dashboard Load Failed'}
+        </h2>
+        <p className="text-xs text-slate-500 font-bold max-w-md leading-relaxed">
+          {isServerDown
+            ? 'The backend server is currently unreachable. Please ensure the server is running and click retry below.'
+            : (error || 'Event listing details not found.')}
+        </p>
+        <div className="flex items-center gap-3 mt-2">
+          <button
+            onClick={() => router.push(`/`)}
+            className="px-5 py-2.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-xl font-black text-xs transition-all shadow-xs cursor-pointer"
+          >
+            Back to Dashboard
+          </button>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 bg-[#0070e0] hover:bg-[#0060c0] text-white rounded-xl font-black text-xs transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw size={14} /> Try Again
+          </button>
+        </div>
       </div>
     );
   }
 
+  if (!isAuthorized) {
+    return null;
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f9fb] text-[#1c1525] font-sans select-none">
+    <div className="organizer-overview-shell min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 font-sans select-text">
 
-      {/* Top Navbar */}
-      <header className="h-[60px] bg-white border-b border-[#edeef4] px-6 flex items-center justify-between shrink-0 z-20">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={() => router.push(`/?category=${vertical}`)}>
-          <span className="font-bold text-lg tracking-tight">Organizer</span>
+      {/* Top Navbar — Deep Navy Theme */}
+      <header className="sticky top-0 h-[60px] bg-[#0f2238] text-white px-6 flex items-center justify-between shrink-0 z-40 shadow-md">
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => router.push('/organizer/dashboard')}>
+          <img
+            src="/ticpin-logo-black.png"
+            alt="TICPIN Logo"
+            className="h-7 w-auto object-contain filter invert"
+          />
+          <span className="font-bold text-sm tracking-tight text-slate-300 flex items-center gap-2 border-l border-white/20 pl-3 font-[family-name:var(--font-anek-latin)]">
+            Organizer Portal
+          </span>
         </div>
 
-        <div className="flex items-center gap-4 relative">
-          <button
-            onClick={handleLogout}
-            className="text-zinc-500 hover:text-red-500 transition-colors p-2 rounded-full hover:bg-red-50"
-            title="Logout"
-          >
-            <LogOut size={20} />
-          </button>
-          <button
-            onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-            className="w-9 h-9 rounded-full bg-zinc-200 border border-zinc-300 flex items-center justify-center overflow-hidden hover:ring-2 ring-[#5331EA] transition-all"
-          >
-            <Users size={20} className="text-zinc-600" />
-          </button>
-
-          {/* User Menu Sidebar/Dropdown */}
-          {isUserMenuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-[#edeef4] rounded-xl shadow-lg py-2 z-50">
-              <div className="px-4 py-2 border-b border-[#edeef4] mb-1">
-                <p className="text-xs text-zinc-500">Signed in as</p>
-                <p className="text-sm font-semibold truncate">Organizer Admin</p>
-              </div>
-              <button
-                onClick={() => router.push('/organizer/profile')}
-                className="w-full text-left px-4 py-2 text-sm text-zinc-600 hover:bg-zinc-50 transition-colors"
-              >
-                My Profile
-              </button>
-              <button
-                onClick={() => router.push('/organizer/profile')}
-                className="w-full text-left px-4 py-2 text-sm text-zinc-600 hover:bg-zinc-50 transition-colors"
-              >
-                Account Settings
-              </button>
-              <div className="border-t border-[#edeef4] mt-1 pt-1">
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50 transition-colors"
-                >
-                  Logout
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <div></div>
       </header>
 
       {/* Main Container */}
       <div className="flex flex-1 flex-row min-h-[calc(100vh-60px)] overflow-hidden">
 
-        {/* Sidebar Navigation */}
-        <aside className="w-[200px] bg-white border-r border-[#edeef4] py-[12px] px-[10px] flex flex-col shrink-0">
-          <nav className="flex-1 space-y-[6px]">
-          {/* ANALYTICS & INSIGHTS */}
-          <div>
-            <div className="text-[10px] font-bold text-[#b3b2c2] tracking-[.6px] mt-[10px] mb-[4px] mx-[6px] uppercase">
-              Analytics & Insights
-            </div>
-            {[
-              { id: 'overview', label: 'Dashboard Home', icon: LayoutDashboard },
-              { id: 'manage', label: 'My Events', icon: Calendar },
-              { id: 'attendees', label: 'Attendees', icon: Users },
-              { id: 'gate', label: 'Gate Control', icon: QrCode },
-              { id: 'manual-booking', label: 'Manual Booking', icon: Ticket },
-              { id: 'analytics', label: 'Revenue Analytics', icon: Activity },
-              { id: 'tickets', label: 'Ticket Overview', icon: IndianRupee },
-            ].map((sec) => {
+        {/* Sidebar Navigation — Dark Navy Theme matching Screenshot 1 */}
+        <aside className="w-[230px] bg-[#132c3f] text-white py-4 px-3 flex flex-col shrink-0 shadow-lg">
+          {/* Back to Organizer Dashboard Button */}
+          <button
+            onClick={() => router.push('/organizer/dashboard')}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 mb-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-black transition-all border border-white/15 cursor-pointer shadow-xs"
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Dashboard</span>
+          </button>
+
+          <nav className="flex-1 space-y-2">
+            {/* ANALYTICS & INSIGHTS */}
+            <div>
+              <div className="text-[11px] font-extrabold text-slate-400 tracking-wider mt-2 mb-2 px-3 uppercase">
+                Analytics & Insights
+              </div>
+              {[
+                { id: 'overview', label: 'Dashboard Home', icon: LayoutDashboard },
+                { id: 'manage', label: 'My Events', icon: Calendar },
+                { id: 'attendees', label: 'Attendees', icon: Users },
+                { id: 'gate', label: 'Gate Control', icon: QrCode },
+                { id: 'manual-booking', label: 'Manual Booking', icon: Ticket },
+              ].map((sec) => {
                 const Icon = sec.icon;
                 const isActive = activeSection === sec.id;
                 return (
                   <button
                     key={sec.id}
                     onClick={() => {
-                      if (sec.id === 'analytics') { router.push('/organizer/analytics'); return; }
-                      if (sec.id === 'tickets') { router.push('/organizer/tickets'); return; }
                       setActiveSection(sec.id as any);
                     }}
-                    className={`w-full flex items-center gap-[8px] px-[10px] py-[7px] rounded-[6px] text-[12.5px] font-medium transition-all duration-200 ${isActive
-                        ? 'bg-[#5331EA] text-white font-semibold'
-                        : 'text-[#5b596e] hover:bg-[#f6f5fb]'
-                      }`}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0070e0] text-white shadow-md font-extrabold'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    }`}
                   >
-                    <Icon size={13} className={isActive ? 'text-white' : 'text-[#5b596e]'} />
+                    <Icon size={19} className={isActive ? 'text-white' : 'text-slate-400'} />
                     <span>{sec.label}</span>
                   </button>
                 );
@@ -567,12 +552,11 @@ export default function OrganizerOverview() {
 
             {/* PAYOUTS */}
             <div>
-              <div className="mt-8 mb-3 px-4 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+              <div className="mt-6 mb-2 px-3 text-[11px] font-extrabold text-slate-400 tracking-wider uppercase">
                 Payouts
               </div>
               {[
                 { id: 'financials', label: 'Payouts', icon: IndianRupee },
-                { id: 'marketing', label: 'Marketing', icon: Megaphone, disabled: true },
               ].map((sec) => {
                 const Icon = sec.icon;
                 const isActive = activeSection === sec.id;
@@ -580,39 +564,15 @@ export default function OrganizerOverview() {
                   <button
                     key={sec.id}
                     onClick={() => {
-                      if (!sec.disabled) setActiveSection(sec.id as any);
+                      setActiveSection(sec.id as any);
                     }}
-                    className={`w-full flex items-center gap-[8px] px-[10px] py-[7px] rounded-[6px] text-[12.5px] font-medium transition-all duration-200 ${isActive
-                        ? 'bg-[#5331EA] text-white font-semibold'
-                        : sec.disabled
-                          ? 'text-[#b3b2c2] font-semibold cursor-not-allowed'
-                          : 'text-[#5b596e] hover:bg-[#f6f5fb]'
-                      }`}
-                    disabled={sec.disabled}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0070e0] text-white shadow-md font-extrabold'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    }`}
                   >
-                    <Icon size={13} className={isActive ? 'text-white' : sec.disabled ? 'text-[#edeef4]' : 'text-[#5b596e]'} />
-                    <span>{sec.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* SETTINGS */}
-            <div>
-              <div className="text-[10px] font-bold text-[#b3b2c2] tracking-[.6px] mt-[10px] mb-[4px] mx-[6px] uppercase">
-                Settings
-              </div>
-              {[
-                { id: 'settings', label: 'Settings', icon: Settings, disabled: true },
-              ].map((sec) => {
-                const Icon = sec.icon;
-                return (
-                  <button
-                    key={sec.id}
-                    disabled
-                    className="w-full flex items-center gap-[8px] px-[10px] py-[7px] rounded-[6px] text-[12.5px] font-medium text-zinc-300 cursor-not-allowed"
-                  >
-                    <Icon size={13} className="text-zinc-300" />
+                    <Icon size={19} className={isActive ? 'text-white' : 'text-slate-400'} />
                     <span>{sec.label}</span>
                   </button>
                 );
@@ -622,8 +582,14 @@ export default function OrganizerOverview() {
         </aside>
 
         {/* Main Content Layout */}
-        <main className="flex-1 p-[14px_18px_6px] overflow-y-auto w-full flex flex-col justify-between">
+        <main className="flex-1 p-5 md:p-7 overflow-y-auto w-full flex flex-col justify-between">
           <div className="w-full">
+            {dataWarning && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="alert">
+                <span>{dataWarning}</span>
+                <button type="button" onClick={() => setDataWarning('')} className="font-black" aria-label="Dismiss warning">×</button>
+              </div>
+            )}
             {/* SECTION 1: OVERVIEW & ANALYTICS */}
             {activeSection === 'overview' && (
               <OverviewTab eventId={id || ''} listingName={listing?.name} listing={listing} />
@@ -631,7 +597,7 @@ export default function OrganizerOverview() {
 
             {/* SECTION 2: EVENT DETAILS & CONTROL */}
             {activeSection === 'manage' && (
-              <EventDetailsTab />
+              <EventDetailsTab eventId={id || ''} />
             )}
 
             {/* SECTION 3: ATTENDEES & BOOKINGS */}
@@ -657,6 +623,8 @@ export default function OrganizerOverview() {
                 setNewVerifierPhone={setNewVerifierPhone}
                 newVerifierGate={newVerifierGate}
                 setNewVerifierGate={setNewVerifierGate}
+                newVerifierKey={newVerifierKey}
+                setNewVerifierKey={setNewVerifierKey}
                 verifierError={verifierError}
                 verifierSuccess={verifierSuccess}
                 handleAddVerifier={handleAddVerifier}

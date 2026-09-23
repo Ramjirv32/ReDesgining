@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   FileText, Loader2, RefreshCw, Search, CheckCircle, Clock,
-  ShieldAlert, DollarSign, MapPin, ExternalLink, Check
+  ShieldAlert, IndianRupee, MapPin, ExternalLink, Check
 } from 'lucide-react';
 import { newAdminApi } from '@/lib/api/admin';
 
@@ -31,7 +31,7 @@ interface Booking {
   receipt_verification_status: string;
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io';
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://postgresbackend.vercel.app';
 
 export default function ReceiptVerificationPanel() {
   const [category, setCategory] = useState<Category>('events');
@@ -288,7 +288,7 @@ export default function ReceiptVerificationPanel() {
               { label: 'Total Bookings', value: String(totalCount), icon: FileText, color: 'text-[#264755]', bg: 'bg-[#eef3f6]' },
               { label: 'Pending Approval', value: String(pendingCount), icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50' },
               { label: 'Verified & Sent', value: String(approvedCount), icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-              { label: 'Approved Revenue', value: `₹${totalRevenue.toFixed(2)}`, icon: DollarSign, color: 'text-blue-600', bg: 'bg-blue-50' },
+              { label: 'Approved Revenue', value: `₹${totalRevenue.toFixed(2)}`, icon: IndianRupee, color: 'text-blue-600', bg: 'bg-blue-50' },
             ].map((stat, i) => {
               const Icon = stat.icon;
               return (

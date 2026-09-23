@@ -1,14 +1,31 @@
 const ADMIN_BASE = '/backend/api/admin';
 const ORG_BASE = '/backend/api/organizer';
 
+function parseResponseError(data: any, text: string, res: Response, fallback: string): string {
+    const trimmed = (text || '').trim();
+    if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+            return 'Backend server is currently offline. Please try again shortly.';
+        }
+        return `Server error (${res.status}). Please try again.`;
+    }
+    return data?.error || data?.message || fallback;
+}
+
 async function adminRequest<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(`${ADMIN_BASE}${path}`, {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         ...options,
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? 'Admin request failed');
+    const text = await res.text();
+    let data: any = {};
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        data = {};
+    }
+    if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Admin request failed'));
     return data as T;
 }
 
@@ -478,8 +495,10 @@ export const adminApi = {
             credentials: 'include',
             body: formData,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Failed to create offer');
+        const text = await res.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+        if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Failed to create offer'));
         return data.offer;
     },
 
@@ -509,8 +528,10 @@ export const adminApi = {
             credentials: 'include',
             body: formData,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Failed to update offer');
+        const text = await res.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+        if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Failed to update offer'));
         return data as { message: string };
     },
 
@@ -542,18 +563,32 @@ export const adminApi = {
     deleteCoupon: (id: string) => adminRequest<{ message: string }>(`/coupons/${id}`, { method: 'DELETE' }),
 
     /** GET /api/coupons/:category — get active coupons for a category (public) */
-    getCouponsByCategory: (category: string) =>
-        fetch(`/backend/api/coupons/${category}`)
-            .then(res => res.json())
-            .then(data => data as CouponRecord[])
-            .catch(() => []),
+    getCouponsByCategory: async (category: string): Promise<CouponRecord[]> => {
+        try {
+            const res = await fetch(`/backend/api/coupons/${category}`);
+            const text = await res.text();
+            const trimmed = (text || '').trim();
+            if (!res.ok || trimmed.startsWith('<')) return [];
+            const data = text ? JSON.parse(text) : [];
+            return Array.isArray(data) ? data : [];
+        } catch {
+            return [];
+        }
+    },
 
     /** GET /api/offers/:category — get active offers for a category (public) */
-    getOffersByCategory: (category: string) =>
-        fetch(`/backend/api/offers/${category}`)
-            .then(res => res.json())
-            .then(data => data as OfferRecord[])
-            .catch(() => []),
+    getOffersByCategory: async (category: string): Promise<OfferRecord[]> => {
+        try {
+            const res = await fetch(`/backend/api/offers/${category}`);
+            const text = await res.text();
+            const trimmed = (text || '').trim();
+            if (!res.ok || trimmed.startsWith('<')) return [];
+            const data = text ? JSON.parse(text) : [];
+            return Array.isArray(data) ? data : [];
+        } catch {
+            return [];
+        }
+    },
 
     /** GET /api/admin/users — for coupon user-selector */
     listUsers: () => adminRequest<UserRecord[]>('/users'),
@@ -646,8 +681,10 @@ export async function uploadMedia(file: File): Promise<string> {
         credentials: 'include',
         body: form,
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? 'Upload failed');
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Upload failed'));
     return data.url as string;
 }
 

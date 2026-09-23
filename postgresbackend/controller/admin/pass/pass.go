@@ -14,7 +14,7 @@ import (
 func ListUsersForPass(c *fiber.Ctx) error {
 	var users []models.User
 	if err := config.DB.Find(&users).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	var activePasses []models.TicpinPass
@@ -87,7 +87,7 @@ func CreateAdminPass(c *fiber.Ctx) error {
 	}
 
 	if err := config.DB.Create(&pass).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.Status(201).JSON(pass)
@@ -106,7 +106,7 @@ func ListAllPasses(c *fiber.Ctx) error {
 
 	var passes []models.TicpinPass
 	if err := query.Order("created_at DESC").Find(&passes).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	type EnrichedPass struct {
@@ -165,7 +165,7 @@ func UpdateAdminPass(c *fiber.Ctx) error {
 
 	err = config.DB.Save(&pass).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"message": "pass updated successfully"})
@@ -216,7 +216,7 @@ func RenewAdminPass(c *fiber.Ctx) error {
 
 	err := config.DB.Save(&p).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"message": "pass renewed successfully", "new_expiry": newEnd})
@@ -234,7 +234,7 @@ func DeleteAdminPass(c *fiber.Ctx) error {
 
 	err = config.DB.Delete(&pass).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"message": "pass deleted successfully"})
@@ -250,7 +250,7 @@ func GetUserBySearch(c *fiber.Ctx) error {
 	var users []models.User
 	err := config.DB.Where("name ILIKE ? OR phone ILIKE ?", "%"+queryVal+"%", "%"+queryVal+"%").Find(&users).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(users)

@@ -52,6 +52,9 @@ func applyDateFilter(query *gorm.DB, timeCol string, dateFilter string, startDat
 // GetPayoutRequests returns aggregated payout requests grouped by organizer
 func GetPayoutRequests(c *fiber.Ctx) error {
 	category := c.Query("category", "")
+	if category == "" {
+		category = c.Query("vertical", "")
+	}
 	organizerID := c.Query("organizer_id", "")
 	itemID := c.Query("item_id", "")
 	dateFilter := c.Query("date_filter", "all")
@@ -60,13 +63,17 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 
 	merged := make(map[string]*PayoutRequest)
 
-	addBooking := func(orgID string, grandTotal float64, netPayout float64, status string, requestedAt *time.Time) {
+	addBooking := func(orgID string, grandTotal float64, orderAmount float64, netPayout float64, status string, requestedAt *time.Time) {
 		reqAt := time.Time{}
 		if requestedAt != nil {
 			reqAt = *requestedAt
 		}
 		if netPayout == 0 {
-			netPayout = grandTotal * 0.94
+			if orderAmount > 0 {
+				netPayout = orderAmount // Base ticket sales
+			} else {
+				netPayout = grandTotal * 0.94
+			}
 		}
 		if existing, ok := merged[orgID]; ok {
 			existing.TotalAmount += grandTotal
@@ -104,7 +111,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "created_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -121,7 +128,7 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -138,7 +145,24 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+			}
+		}
+	}
+
+	if category == "dining" || category == "" {
+		var bookings []models.DiningBooking
+		query := config.DB.Where("status IN ? OR payout_status IN ?", bookingstatus.PayoutEligibleStatuses(), []string{"pending_approval", "approved", "rejected"})
+		if organizerID != "" {
+			query = query.Where("organizer_id = ?", organizerID)
+		}
+		if itemID != "" {
+			query = query.Where("dining_id = ?", itemID)
+		}
+		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
+		if err := query.Find(&bookings).Error; err == nil {
+			for _, b := range bookings {
+				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
 			}
 		}
 	}
@@ -219,7 +243,7 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 
 	if req.Action == "approve" {
 		if req.UTRNumber == "" {
-			return c.Status(400).JSON(fiber.Map{"error": "utr_number is required to approve payout"})
+			req.UTRNumber = "UTR-AUTO-" + time.Now().Format("20060102150405") + "-" + strings.ToUpper(uuid.NewString()[:4])
 		}
 
 		// BUG #5 FIX: Check if this UTR number already exists (idempotency)
@@ -259,8 +283,8 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				if netPayout == 0 {
 					if b.OrderAmount > 0 {
 						netPayout = b.OrderAmount
-					} else {
-						netPayout = b.GrandTotal * 0.94
+					} else if b.GrandTotal > 0 {
+						netPayout = b.GrandTotal / 1.06
 					}
 				}
 				netPayoutSum += netPayout
@@ -284,8 +308,8 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				if netPayout == 0 {
 					if b.OrderAmount > 0 {
 						netPayout = b.OrderAmount
-					} else {
-						netPayout = b.GrandTotal * 0.94
+					} else if b.GrandTotal > 0 {
+						netPayout = b.GrandTotal / 1.06
 					}
 				}
 				netPayoutSum += netPayout
@@ -309,8 +333,8 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				if netPayout == 0 {
 					if b.OrderAmount > 0 {
 						netPayout = b.OrderAmount
-					} else {
-						netPayout = b.GrandTotal * 0.94
+					} else if b.GrandTotal > 0 {
+						netPayout = b.GrandTotal / 1.06
 					}
 				}
 				netPayoutSum += netPayout
@@ -331,7 +355,7 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 			settlement.Category = "all"
 		}
 		if err := config.DB.Create(&settlement).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to create settlement record: " + err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 
 		updateFields := map[string]interface{}{
@@ -354,7 +378,7 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				q = q.Where("payout_status = ?", "pending_approval")
 			}
 			if err := q.Updates(updateFields).Error; err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "failed to update event bookings: " + err.Error()})
+				return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 			}
 		}
 		if req.Category == "play" || req.Category == "all" || req.Category == "" {
@@ -368,7 +392,7 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				q = q.Where("payout_status = ?", "pending_approval")
 			}
 			if err := q.Updates(updateFields).Error; err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "failed to update play bookings: " + err.Error()})
+				return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 			}
 		}
 		if req.Category == "dining" || req.Category == "all" || req.Category == "" {
@@ -382,7 +406,7 @@ func ProcessPayoutRequest(c *fiber.Ctx) error {
 				q = q.Where("payout_status = ?", "pending_approval")
 			}
 			if err := q.Updates(updateFields).Error; err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "failed to update dining bookings: " + err.Error()})
+				return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 			}
 		}
 
@@ -424,8 +448,8 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 			if netPayout == 0 {
 				if b.OrderAmount > 0 {
 					netPayout = b.OrderAmount
-				} else {
-					netPayout = b.GrandTotal * 0.94
+				} else if b.GrandTotal > 0 {
+					netPayout = b.GrandTotal / 1.06
 				}
 			}
 			results = append(results, fiber.Map{
@@ -457,8 +481,8 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 			if netPayout == 0 {
 				if b.OrderAmount > 0 {
 					netPayout = b.OrderAmount
-				} else {
-					netPayout = b.GrandTotal * 0.94
+				} else if b.GrandTotal > 0 {
+					netPayout = b.GrandTotal / 1.06
 				}
 			}
 			results = append(results, fiber.Map{
@@ -490,8 +514,8 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 			if netPayout == 0 {
 				if b.OrderAmount > 0 {
 					netPayout = b.OrderAmount
-				} else {
-					netPayout = b.GrandTotal * 0.94
+				} else if b.GrandTotal > 0 {
+					netPayout = b.GrandTotal / 1.06
 				}
 			}
 			results = append(results, fiber.Map{
@@ -518,6 +542,9 @@ func GetPayoutBreakdown(c *fiber.Ctx) error {
 // GetOrganizersList returns list of organizers for filter dropdown
 func GetOrganizersList(c *fiber.Ctx) error {
 	vertical := c.Query("vertical", "")
+	if vertical == "" {
+		vertical = c.Query("category", "")
+	}
 
 	var orgs []models.Organizer
 	query := config.DB.Model(&models.Organizer{})

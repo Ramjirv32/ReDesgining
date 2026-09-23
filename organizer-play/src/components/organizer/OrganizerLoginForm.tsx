@@ -198,6 +198,11 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
 
                 if (msg === 'user_not_found') {
                     setError('Account not found. Please sign up first.');
+                } else if (msg.includes('OTP expired') || msg.includes('otp expired')) {
+                    // Handle OTP expiration during initial send (shouldn't normally happen)
+                    setError('OTP expired. Please try again.');
+                    setOtpSent(false);
+                    setTimeLeft(0);
                 } else {
                     setError('There is an issue with sending. Please try again.');
                 }
@@ -231,7 +236,20 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                 redirectAfterLogin(redirect || setupPath);
             }
         } catch (e: any) {
-            setError(e instanceof Error ? e.message : 'Invalid OTP');
+            const errorMsg = e instanceof Error ? e.message : 'Invalid OTP';
+            
+            // Handle specific OTP expiration error
+            if (errorMsg.toLowerCase().includes('otp expired') || errorMsg.toLowerCase().includes('expired')) {
+                setError('OTP has expired. Please request a new one.');
+                // Clear OTP state to allow requesting a new one
+                setOtpSent(false);
+                setTimeLeft(0);
+                sessionStorage.removeItem('otp_pending_email');
+                sessionStorage.removeItem('otp_pending_type');
+                setOtpArr(['', '', '', '', '', '']);
+            } else {
+                setError(errorMsg);
+            }
         } finally {
             setLoading(false);
         }
@@ -278,8 +296,14 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                     setTimeLeft(seconds);
                     return;
                 }
+            } else if (msg.includes('OTP expired') || msg.includes('otp expired')) {
+                // Handle OTP expiration during resend
+                setError('OTP expired. Please request a new one.');
+                setOtpSent(false);
+                setTimeLeft(0);
+            } else {
+                setError(msg);
             }
-            setError(msg);
         } finally { setIsResending(false); }
     };
 

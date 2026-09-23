@@ -33,7 +33,7 @@ func AdminLogin(c *fiber.Ctx) error {
 
 	_, err := adminsvc.GetOrCreateByIdentifier(identifier)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to process admin user"})
 	}
 
 	if err := adminsvc.SendOTP(identifier); err != nil {
@@ -61,7 +61,7 @@ func VerifyAdminOTP(c *fiber.Ctx) error {
 
 	adminUser, err := adminsvc.VerifyOTP(req.Identifier, req.OTP)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid or expired OTP"})
 	}
 
 	if err := config.SetAuthCookies(c, adminUser.ID, req.Identifier, "admin", "admin", true, nil); err != nil {

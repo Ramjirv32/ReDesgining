@@ -33,6 +33,17 @@ export interface UserProfile {
     createdAt?: string;
 }
 
+function parseResponseError(data: any, text: string, res: Response, fallback: string): string {
+    const trimmed = (text || '').trim();
+    if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+            return 'Backend server is currently offline. Please try again shortly.';
+        }
+        return `Server error (${res.status}). Please try again.`;
+    }
+    return data?.error || data?.message || fallback;
+}
+
 export const profileApi = {
     getProfile: async (userId: string): Promise<UserProfile | null> => {
         try {
@@ -41,7 +52,8 @@ export const profileApi = {
                 credentials: 'include'
             });
             if (!res.ok) return null;
-            return await res.json();
+            const text = await res.text();
+            return text ? JSON.parse(text) : null;
         } catch (err) {
             console.error('Failed to fetch profile:', err);
             return null;
@@ -55,8 +67,10 @@ export const profileApi = {
             credentials: 'include',
             body: JSON.stringify(profile)
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to update profile');
+        const text = await res.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+        if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Failed to update profile'));
         return data as UserProfile;
     },
 
@@ -67,8 +81,10 @@ export const profileApi = {
             credentials: 'include',
             body: JSON.stringify(profile)
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to create profile');
+        const text = await res.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+        if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Failed to create profile'));
         return data as UserProfile;
     },
 
@@ -81,8 +97,10 @@ export const profileApi = {
             credentials: 'include',
             body: formData
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to upload photo');
+        const text = await res.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+        if (!res.ok) throw new Error(parseResponseError(data, text, res, 'Failed to upload photo'));
         return data as { url: string };
     }
 };

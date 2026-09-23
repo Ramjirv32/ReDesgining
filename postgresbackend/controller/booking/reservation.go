@@ -46,7 +46,7 @@ func GetActiveReservation(c *fiber.Ctx) error {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return c.JSON(fiber.Map{"active": false})
 		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database error", "details": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "database error", "details": "Internal error details suppressed"})
 	}
 
 	timerTarget := res.ExpiresAt
@@ -77,7 +77,7 @@ func CreateReservation(c *fiber.Ctx) error {
 	}
 
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": "Internal request error"})
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
@@ -403,22 +403,27 @@ func StartPaymentProcess(c *fiber.Ctx) error {
 
 	// 1. Verify standard reservation hasn't expired yet
 	if res.Status == "EXPIRED" || (res.Status == "PENDING" && res.ExpiresAt.Before(time.Now())) {
-		config.DB.Model(&res).Update("status", "EXPIRED")
+		config.DB.Model(&models.EventReservation{}).Where("id = ? AND status = 'PENDING'", res.ID).Update("status", "EXPIRED")
 		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your reservation has expired. Please select tickets again."})
 	}
 
-	// 2. Transition to PENDING_PAYMENT with 5-minute grace period
+	// 2. Transition to PENDING_PAYMENT conditionally
 	paymentExpiresAt := time.Now().Add(5 * time.Minute)
 	now := time.Now()
 
-	err := config.DB.Model(&res).Updates(map[string]interface{}{
-		"status":             "PENDING_PAYMENT",
-		"payment_started_at": &now,
-		"payment_expires_at": &paymentExpiresAt,
-	}).Error
+	updateRes := config.DB.Model(&models.EventReservation{}).
+		Where("id = ? AND user_id = ? AND status = 'PENDING' AND expires_at > ?", req.ReservationID, authUserID, now).
+		Updates(map[string]interface{}{
+			"status":             "PENDING_PAYMENT",
+			"payment_started_at": &now,
+			"payment_expires_at": &paymentExpiresAt,
+		})
 
-	if err != nil {
+	if updateRes.Error != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to lock payment state"})
+	}
+	if updateRes.RowsAffected == 0 {
+		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your reservation is no longer active or payment has already started."})
 	}
 
 	// ✅ CACHE INVALIDATION
@@ -453,41 +458,52 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	var res models.EventReservation
-	if err := config.DB.Where("id = ? AND user_id = ?", req.ReservationID, authUserID).First(&res).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reservation not found"})
-	}
-
 	// ✅ CACHE INVALIDATION
 	defer func() {
 		cm := cache.NewCacheManager()
 		cm.InvalidateEntityType("event")
 	}()
 
-	if res.ExpiresAt.After(time.Now()) {
-		// Revert back to standard PENDING so user can resume standard checkout
-		err := config.DB.Model(&res).Updates(map[string]interface{}{
-			"status":             "PENDING",
-			"payment_started_at": nil,
-			"payment_expires_at": nil,
-		}).Error
-		if err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to revert status"})
+	var finalStatus string
+	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+		var res models.EventReservation
+		if err := tx.Where("id = ? AND user_id = ? AND status = 'PENDING_PAYMENT'", req.ReservationID, authUserID).First(&res).Error; err != nil {
+			return errors.New("active payment reservation not found")
 		}
-		return c.JSON(fiber.Map{"success": true, "status": "PENDING"})
-	} else {
-		// Standard reservation expired — clean up the row and its tickets entirely
-		// rather than leaving orphan EXPIRED rows that pollute availability queries.
-		txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+
+		if res.ExpiresAt.After(time.Now()) {
+			// Revert back to standard PENDING so user can resume standard checkout
+			up := tx.Model(&models.EventReservation{}).
+				Where("id = ? AND user_id = ? AND status = 'PENDING_PAYMENT'", res.ID, authUserID).
+				Updates(map[string]interface{}{
+					"status":             "PENDING",
+					"payment_started_at": nil,
+					"payment_expires_at": nil,
+				})
+			if up.Error != nil {
+				return up.Error
+			}
+			if up.RowsAffected == 0 {
+				return errors.New("reservation state conflict")
+			}
+			finalStatus = "PENDING"
+			return nil
+		} else {
+			// Standard reservation expired — clean up tickets and reservation row
 			if err := tx.Where("reservation_id = ?", res.ID).Delete(&models.ReservationTicket{}).Error; err != nil {
 				return err
 			}
-			return tx.Delete(&res).Error
-		})
-		if txErr != nil {
-			// Fallback: just mark as EXPIRED so it is filtered out
-			config.DB.Model(&res).Update("status", "EXPIRED")
+			if err := tx.Where("id = ? AND status = 'PENDING_PAYMENT'", res.ID).Delete(&models.EventReservation{}).Error; err != nil {
+				return err
+			}
+			finalStatus = "EXPIRED"
+			return nil
 		}
-		return c.JSON(fiber.Map{"success": true, "status": "EXPIRED"})
+	})
+
+	if txErr != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": txErr.Error()})
 	}
+
+	return c.JSON(fiber.Map{"success": true, "status": finalStatus})
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path"
+	"strings"
 	"sync"
 	"time"
 
@@ -279,6 +281,30 @@ func (c *TTLCache) Stats() map[string]interface{} {
 
 func matchesPattern(key, pattern string) bool {
 	if pattern == "*" {
+		return true
+	}
+	if matched, err := path.Match(pattern, key); err == nil && matched {
+		return true
+	}
+	if strings.Contains(pattern, "*") {
+		parts := strings.Split(pattern, "*")
+		curr := key
+		for i, part := range parts {
+			if part == "" {
+				continue
+			}
+			idx := strings.Index(curr, part)
+			if idx == -1 {
+				return false
+			}
+			if i == 0 && idx != 0 {
+				return false
+			}
+			curr = curr[idx+len(part):]
+		}
+		if !strings.HasSuffix(pattern, "*") && len(parts) > 0 && parts[len(parts)-1] != "" {
+			return strings.HasSuffix(key, parts[len(parts)-1])
+		}
 		return true
 	}
 	return len(key) >= len(pattern) && key[:len(pattern)] == pattern

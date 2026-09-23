@@ -50,7 +50,7 @@ export default function UserSidebar({ isOpen, onClose }: UserSidebarProps) {
                     if (profile?.profilePhoto) {
                         setProfilePhoto(profile.profilePhoto);
                     }
-                }).catch(() => {});
+                }).catch(err => console.debug('Failed to sync profile photo:', err));
             }
         };
 

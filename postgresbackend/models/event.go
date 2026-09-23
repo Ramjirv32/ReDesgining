@@ -102,6 +102,7 @@ type Event struct {
 	YoutubeVideoURL    string           `gorm:"type:text" json:"youtube_video_url"`
 	ProhibitedItems    []string         `gorm:"serializer:json;type:jsonb" json:"prohibited_items"`
 	FAQs               []FAQ            `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"faqs"`
+	QRTemplateURL      string           `gorm:"type:text" json:"qr_template_url"`
 	ArtistName         string           `gorm:"type:varchar(255)" json:"artist_name"`
 	ArtistImageURL     string           `gorm:"type:text" json:"artist_image_url"`
 	Artists            []Artist         `gorm:"foreignKey:EventID;constraint:OnDelete:CASCADE" json:"artists"`

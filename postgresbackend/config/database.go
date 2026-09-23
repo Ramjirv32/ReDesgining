@@ -41,6 +41,22 @@ func ConnectDB() error {
 
 	log.Println("✅ Database connected successfully")
 
+	// Reminder state is stored per booking in every booking table.
+	for _, table := range []string{"bookings", "play_bookings", "dining_bookings"} {
+		for _, column := range []string{
+			"ADD COLUMN IF NOT EXISTS is_reminder_sent BOOLEAN DEFAULT false",
+			"ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ",
+			"ADD COLUMN IF NOT EXISTS reminder_attempted_at TIMESTAMPTZ",
+			"ADD COLUMN IF NOT EXISTS reminder_status VARCHAR(50) DEFAULT 'NOT DONE'",
+			"ADD COLUMN IF NOT EXISTS reminder_error TEXT",
+		} {
+			if err := DB.Exec("ALTER TABLE " + table + " " + column).Error; err != nil {
+				log.Printf("⚠️ Failed to ensure reminder column on %s: %v", table, err)
+			}
+		}
+	}
+	_ = DB.Exec("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT true")
+
 	sqlDB.SetMaxIdleConns(25)
 	sqlDB.SetMaxOpenConns(80)
 	sqlDB.SetConnMaxLifetime(5 * time.Minute)

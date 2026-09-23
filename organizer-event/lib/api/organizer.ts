@@ -19,7 +19,14 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
 
-  // Check if response is ok BEFORE parsing JSON
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = null;
+  }
+
   if (!res.ok) {
     if (res.status === 401) {
       if (typeof window !== 'undefined') {
@@ -28,20 +35,27 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         window.location.replace('/list-your-events/Login');
       }
     }
-    try {
-      const errorData = await res.json();
-      throw new Error(errorData.error ?? `HTTP ${res.status}: ${res.statusText}`);
-    } catch (e) {
-      // If response is not JSON, try to get text
-      if (e instanceof SyntaxError) {
-        const text = await res.text();
-        throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
+    const trimmed = (text || '').trim();
+    if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+      if ([530, 502, 503, 504].includes(res.status)) {
+        throw new Error('Backend server is currently offline. Please try again shortly.');
       }
-      throw e;
+      throw new Error(`Server error (${res.status}). Please try again.`);
     }
+    let errMsg = data?.error || data?.message;
+    if (!errMsg) {
+      switch (res.status) {
+        case 400: errMsg = 'Bad request. Please check input details.'; break;
+        case 403: errMsg = 'Access denied. You do not have permission.'; break;
+        case 404: errMsg = 'Requested resource not found.'; break;
+        case 422: errMsg = 'Validation error. Please check input data.'; break;
+        case 429: errMsg = 'Too many requests. Please try again shortly.'; break;
+        case 500: errMsg = 'Server error. Please try again later.'; break;
+        default: errMsg = `HTTP ${res.status}: ${res.statusText}`; break;
+      }
+    }
+    throw new Error(errMsg);
   }
-
-  const data = await res.json();
 
   if (isGet) {
     apiCache.set(path, data);
@@ -143,8 +157,19 @@ export const organizerApi = {
     const form = new FormData();
     form.append('file', file);
     const res = await fetch(`${BASE}/organizer/upload-pan`, { method: 'POST', body: form, credentials: 'include' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? 'Upload failed');
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    const trimmed = (text || '').trim();
+    if (!res.ok) {
+      if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+          throw new Error('Backend server is currently offline. Please try again shortly.');
+        }
+        throw new Error(`PAN upload failed (Status ${res.status})`);
+      }
+      throw new Error(data?.error || data?.message || 'PAN upload failed');
+    }
     return data.url as string;
   },
 
@@ -153,8 +178,19 @@ export const organizerApi = {
     const form = new FormData();
     form.append('file', file);
     const res = await fetch(`${BASE}/organizer/upload-profile-photo`, { method: 'POST', body: form, credentials: 'include' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? 'Upload failed');
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    const trimmed = (text || '').trim();
+    if (!res.ok) {
+      if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+          throw new Error('Backend server is currently offline. Please try again shortly.');
+        }
+        throw new Error(`Profile photo upload failed (Status ${res.status})`);
+      }
+      throw new Error(data?.error || data?.message || 'Profile photo upload failed');
+    }
     return data.url as string;
   },
 
@@ -163,8 +199,19 @@ export const organizerApi = {
     const form = new FormData();
     form.append('file', file);
     const res = await fetch(`${BASE}/organizer/upload-media`, { method: 'POST', body: form, credentials: 'include' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? 'Upload failed');
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    const trimmed = (text || '').trim();
+    if (!res.ok) {
+      if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+          throw new Error('Backend server is currently offline. Please try again shortly.');
+        }
+        throw new Error(`Media upload failed (Status ${res.status})`);
+      }
+      throw new Error(data?.error || data?.message || 'Media upload failed');
+    }
     return data.url as string;
   },
 

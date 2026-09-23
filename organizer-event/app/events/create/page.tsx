@@ -248,6 +248,15 @@ const CreateEventPage = () => {
     const [uploading, setUploading] = useState<Record<string, boolean>>({});
     const [submitLoading, setSubmitLoading] = useState(false);
     const [submitMsg, setSubmitMsg] = useState('');
+    const showSubmitError = (message: string) => {
+        const cleanMessage = message.replace(/^❌\s*/, '');
+        setSubmitMsg(`❌ ${cleanMessage}`);
+        toast.error(cleanMessage, 7000);
+    };
+    const showSubmitSuccess = (message: string) => {
+        setSubmitMsg(`✅ ${message}`);
+        toast.success(message);
+    };
 
     // Dropdown States
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -268,7 +277,7 @@ const CreateEventPage = () => {
     const mapRef = useRef<HTMLDivElement>(null);
     const googleMapInstance = useRef<any>(null);
     const markerInstance = useRef<any>(null);
-    const API_KEY = "google-map-key";
+    const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
     // Session check on mount (SSR-safe)
     useEffect(() => {
@@ -661,52 +670,52 @@ const CreateEventPage = () => {
 
         // Validate required fields with scroll-to-field
         if (!eventName.trim()) {
-            setSubmitMsg('❌ Event name is required. Please scroll to the top and fill it in.');
+            showSubmitError('Event name is required. Please scroll to the top and fill it in.');
             scrollToField('create-event-name-input');
             return;
         }
         if (selections.category === 'Select Category') {
-            setSubmitMsg('❌ Please select a category.');
+            showSubmitError('Please select a category.');
             scrollToField('create-category-dropdown');
             return;
         }
         if (selections.city === 'Select City') {
-            setSubmitMsg('❌ Please select a city.');
+            showSubmitError('Please select a city.');
             scrollToField('create-city-dropdown');
             return;
         }
         if (!eventDate) {
-            setSubmitMsg('❌ Event date is required. Please choose an event date.');
+            showSubmitError('Event date is required. Please choose an event date.');
             scrollToField('create-event-date-input');
             return;
         }
         if (!eventTime || eventTime === '00:00') {
-            setSubmitMsg('❌ Event time is required. Please set an event time.');
+            showSubmitError('Event time is required. Please set an event time.');
             scrollToField('create-event-time-start');
             return;
         }
         if (!duration) {
-            setSubmitMsg('❌ Event duration is required. Please enter a duration.');
+            showSubmitError('Event duration is required. Please enter a duration.');
             scrollToField('create-event-duration-input');
             return;
         }
         if (!ticketOpenDate) {
-            setSubmitMsg('❌ Ticket open date is required. Please set the ticket opening date.');
+            showSubmitError('Ticket open date is required. Please set the ticket opening date.');
             scrollToField('create-ticket-open-date-input');
             return;
         }
         if (!ticketCloseDate) {
-            setSubmitMsg('❌ Ticket close date is required. Please set the ticket closing date.');
+            showSubmitError('Ticket close date is required. Please set the ticket closing date.');
             scrollToField('create-ticket-close-date-input');
             return;
         }
         if (!portraitUrl || !landscapeUrl) {
-            setSubmitMsg('❌ Please upload both portrait and landscape card images.');
+            showSubmitError('Please upload both portrait and landscape card images.');
             scrollToField('create-portrait-upload');
             return;
         }
         if (pocs.length === 0) {
-            setSubmitMsg('❌ Please add at least one Point of Contact.');
+            showSubmitError('Please add at least one Point of Contact.');
             scrollToField('create-poc-section');
             return;
         }
@@ -737,15 +746,15 @@ const CreateEventPage = () => {
         const endTimeObj = eEnd ? new Date(eEnd) : null;
 
         if (openTimeObj && closeTimeObj && openTimeObj >= closeTimeObj) {
-            setSubmitMsg('Ticket Open Date & Time must be strictly before Ticket Close Date & Time.');
+            showSubmitError('Ticket Open Date & Time must be before Ticket Close Date & Time.');
             return;
         }
         if (closeTimeObj && endTimeObj && closeTimeObj > endTimeObj) {
-            setSubmitMsg('Ticket Close Date & Time cannot be after Event End Date & Time.');
+            showSubmitError('Ticket Close Date & Time cannot be after Event End Date & Time.');
             return;
         }
         if (startDateTime && endTimeObj && startDateTime >= endTimeObj) {
-            setSubmitMsg('Event Start Date & Time must be strictly before Event End Date & Time.');
+            showSubmitError('Event Start Date & Time must be before Event End Date & Time.');
             return;
         }
 
@@ -820,7 +829,7 @@ const CreateEventPage = () => {
                 is_layout_based: isLayoutBased,
                 layout_json: layoutJson
             });
-            setSubmitMsg('✅ Event created successfully!');
+            showSubmitSuccess('Event created successfully!');
             sessionStorage.removeItem('event-create-draft');
             sessionStorage.removeItem('is-layout-based');
             sessionStorage.removeItem('ticket-layout-json');
@@ -830,9 +839,9 @@ const CreateEventPage = () => {
         } catch (err) {
             const rawMsg = err instanceof Error ? err.message : 'Submission failed.';
             if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
-                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+                showSubmitError('We could not create the event because of a server error. Please try again.');
             } else {
-                setSubmitMsg(rawMsg);
+                showSubmitError(rawMsg);
             }
         } finally {
             setSubmitLoading(false);

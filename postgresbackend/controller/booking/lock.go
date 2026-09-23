@@ -16,7 +16,7 @@ func CreateSlotLock(c *fiber.Ctx) error {
 
 	var req models.LockRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body", "details": "Internal request error"})
 	}
 
 	// Basic validation
@@ -34,7 +34,7 @@ func CreateSlotLock(c *fiber.Ctx) error {
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error":   "Failed to create slot lock",
-			"details": err.Error(),
+			"details": "Internal request error",
 		})
 	}
 

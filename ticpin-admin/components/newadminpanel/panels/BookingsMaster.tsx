@@ -8,7 +8,7 @@ import { formatDateTimeTo12Hour, formatTimeTo12Hour } from '@/lib/utils';
 import {
   Search, CheckCircle, ChevronRight, Loader2, Send, CreditCard, Calendar,
   User, Eye, ArrowLeft, AlertTriangle, FileText, ArrowRight, ShieldCheck, Mail, Phone, MapPin, Printer, Building, Coffee, Activity, X,
-  Ticket, BarChart2, Gem, RefreshCw, AlertCircle, TrendingUp, Percent
+  Ticket, BarChart2, Gem, RefreshCw, AlertCircle, TrendingUp, Percent, Copy
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -355,6 +355,7 @@ function BookingsInnerPanel() {
 
   // Bookings operational state
   const [bookings, setBookings] = useState<Booking[]>(NEWADMIN_DEMO_MODE ? initialMockBookings : []);
+  const [allItemBookings, setAllItemBookings] = useState<Booking[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
   const [organizers, setOrganizers] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
@@ -449,6 +450,23 @@ function BookingsInnerPanel() {
     };
     fetchBookings();
   }, [itemId, vertical, currentPage, pageSize, search, statusFilter]);
+
+  // Fetch all bookings for the active item without pagination limit for universal top metrics & analytics
+  useEffect(() => {
+    if (!itemId || !vertical) {
+      setAllItemBookings([]);
+      return;
+    }
+    const fetchAllBookings = async () => {
+      try {
+        const response = await newAdminApi.getBookingsByItem(itemId, vertical, 1, 10000, '', '');
+        setAllItemBookings(Array.isArray(response.data) ? response.data : []);
+      } catch (err) {
+        console.error('Failed to fetch all item bookings:', err);
+      }
+    };
+    fetchAllBookings();
+  }, [itemId, vertical]);
 
   // Drawer Action States
   const [newNote, setNewNote] = useState('');
@@ -606,10 +624,11 @@ function BookingsInnerPanel() {
     return pages;
   };
 
-  // Derived financial metrics for the active item
+  // Derived financial metrics for the active item (computed across all bookings for the item)
   const itemMetrics = useMemo(() => {
-    if (!itemId || !Array.isArray(bookings)) return null;
-    const scope = bookings.filter(b => b.itemId === itemId);
+    if (!itemId) return null;
+    const sourceBookings = allItemBookings.length > 0 ? allItemBookings : (Array.isArray(bookings) ? bookings : []);
+    const scope = sourceBookings.filter(b => !b.itemId || b.itemId === itemId);
 
     const totalCount = scope.length;
     const successfulCount = scope.filter(b => b.status === 'Successful').length;
@@ -618,7 +637,7 @@ function BookingsInnerPanel() {
 
     const grossRevenue = scope
       .filter(b => b.status === 'Successful')
-      .reduce((sum, b) => sum + b.grandTotal, 0);
+      .reduce((sum, b) => sum + (b.grandTotal ?? 0), 0);
 
     const refundedAmount = scope
       .filter(b => b.status === 'Cancelled')
@@ -637,7 +656,7 @@ function BookingsInnerPanel() {
       refundedAmount,
       retainedCancellationFees
     };
-  }, [bookings, itemId]);
+  }, [allItemBookings, bookings, itemId]);
 
   // Recent bookings specifically for the active event (Level 3 Events Header)
   const recentItemBookings = useMemo(() => {
@@ -1016,10 +1035,6 @@ function BookingsInnerPanel() {
                       <span className="font-bold text-[#23404d]">{activeBooking.userName}</span>
                     </div>
                     <div className="flex justify-between items-center py-1 border-t border-[#f8fafc]">
-                      <span className="text-[#657c88] font-semibold text-xs">Customer ID</span>
-                      <span className="font-semibold text-[#405864] font-mono">{activeBooking.userId}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-1 border-t border-[#f8fafc]">
                       <span className="text-[#657c88] font-semibold text-xs">Email ID</span>
                       <span className="font-semibold text-[#405864] flex items-center gap-1">
                         <Mail className="w-3 h-3 text-slate-400" /> {activeBooking.userEmail}
@@ -1173,7 +1188,24 @@ function BookingsInnerPanel() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm font-semibold">
                     <div className="bg-[#f8fafc] p-3 rounded-sm border border-[#eef2f5] space-y-1">
                       <span className="text-[#657c88] font-bold text-xs uppercase tracking-wider block">Payment Gateway</span>
-                      <span className="font-bold text-[#23404d] text-sm block">{activeBooking.paymentId || 'N/A'}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[#23404d] text-sm block">{activeBooking.paymentId || 'N/A'}</span>
+                        {Boolean(activeBooking.paymentId) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeBooking.paymentId) {
+                                navigator.clipboard.writeText(activeBooking.paymentId);
+                                alert('Payment ID copied to clipboard!');
+                              }
+                            }}
+                            className="text-slate-400 hover:text-[#264755] cursor-pointer p-0.5 rounded hover:bg-slate-200 transition"
+                            title="Copy Payment ID"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                       <span className="text-[10px] text-slate-450 font-mono">Gateway: {activeBooking.paymentGateway || 'Razorpay'}</span>
                     </div>
 
@@ -2113,9 +2145,6 @@ function BookingsInnerPanel() {
             )}
             <div className="flex-1 space-y-3">
               <div>
-                <span className="inline-block bg-slate-100 text-slate-700 text-[9px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded border border-slate-200">
-                  ACTIVE LISTING SCOPE
-                </span>
                 <h2 className="text-xl font-bold text-[#213844] mt-1">{activeItem?.name}</h2>
                 {activeItem?.description && (
                   <p className="text-xs text-[#5e7581] mt-1 line-clamp-2 leading-relaxed">
@@ -2129,13 +2158,9 @@ function BookingsInnerPanel() {
                   <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                   <span>Venue: {activeItem?.venue} {activeItem?.location ? `(${activeItem.location})` : ''}</span>
                 </div>
-                <div className="flex items-center gap-2 text-xs fo  nt-semibold text-[#405864]">
-                  <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>Date & Time: {activeItem?.dateTime}</span>
-                </div>
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#405864]">
-                  <CreditCard className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Price Range: {activeItem?.priceRange}</span>
+                  <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>Date & Time: {activeItem?.dateTime || activeItem?.date || activeItem?.date_time || activeItem?.event_date || activeItem?.schedule || (filteredBookings.length > 0 ? filteredBookings[0].date : '') || 'N/A'}</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#405864]">
                   <Building className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -2178,16 +2203,21 @@ function BookingsInnerPanel() {
                   <div className="bg-white border border-[#d5dee5] rounded-sm p-5 shadow-sm space-y-2">
                     <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Gross Sales Volume</span>
                     <span className="block text-2xl font-semibold text-[#213844]">₹{itemMetrics.grossRevenue}</span>
-                    <div className="text-[10px] text-[#1d8a43] font-bold uppercase tracking-wider flex items-center gap-1">
-                      ✓ Paid & Cleared Settlements
-                    </div>
                   </div>
 
                   <div className="bg-white border border-[#d5dee5] rounded-sm p-5 shadow-sm space-y-2">
                     <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Total Transactions</span>
                     <span className="block text-2xl font-semibold text-[#213844]">{itemMetrics.totalCount}</span>
                     <div className="text-xs text-[#58707d]">
-                      Successful: <span className="font-bold text-[#23404d]">{itemMetrics.successfulCount}</span> | Failed: <span className="font-bold text-[#23404d]">{itemMetrics.failedCount}</span>
+                      Successful: <span className="font-bold text-[#1d8a43]">{itemMetrics.successfulCount}</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-[#d5dee5] rounded-sm p-5 shadow-sm space-y-2">
+                    <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Failed Transactions</span>
+                    <span className="block text-2xl font-semibold text-[#af4242]">{itemMetrics.failedCount}</span>
+                    <div className="text-xs text-[#af4242] font-semibold">
+                      Abandoned / Failed
                     </div>
                   </div>
 
@@ -2197,57 +2227,6 @@ function BookingsInnerPanel() {
                     <div className="text-[10px] text-amber-600 font-bold uppercase tracking-wider">
                       {itemMetrics.totalCount > 0 ? Math.round((itemMetrics.cancelledCount / itemMetrics.totalCount) * 100) : 0}% Cancellation Rate
                     </div>
-                  </div>
-
-                  <div className="bg-white border border-[#d5dee5] rounded-sm p-5 shadow-sm space-y-2">
-                    <span className="block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Cancellations Audit</span>
-                    <span className="block text-2xl font-semibold text-[#af4242]">₹{itemMetrics.refundedAmount}</span>
-                    <div className="text-xs text-[#58707d] truncate">
-                      Refunded: <span className="font-bold text-[#af4242]">₹{itemMetrics.refundedAmount}</span> | Penalty: <span className="font-bold text-[#1d8a43]">₹{itemMetrics.retainedCancellationFees}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* RECENT BOOKINGS HIGHLIGHT SECTION FOR EVENTS VERTICAL */}
-              {vertical === 'events' && recentItemBookings.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 border-b border-[#e2e8ec] pb-2">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">Recent Event Activity Highlight</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {recentItemBookings.map((b) => (
-                      <div key={b.id} className="bg-white border border-[#d5dee5] rounded-sm p-4 shadow-sm hover:border-[#264755] transition-all relative flex flex-col justify-between min-h-[140px] group">
-                        <div className="space-y-1">
-                          <div className="flex justify-between items-start">
-                            <span className="text-[10px] font-mono text-slate-450 bg-slate-100 px-1.5 py-0.5 rounded uppercase">{b.bookingId}</span>
-                            <span className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase border ${b.status === 'Successful'
-                                ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
-                                : b.status === 'Cancelled'
-                                  ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                                  : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                              }`}>
-                              {b.status}
-                            </span>
-                          </div>
-                          <h4 className="font-semibold text-[#213844] text-xs truncate mt-2 uppercase">{b.itemName}</h4>
-                          <p className="text-xs text-[#7b8f9c] truncate">Customer: {b.userName}</p>
-                          <p className="text-[10px] text-slate-400">{b.date}</p>
-                        </div>
-
-                        <div className="flex justify-between items-center border-t border-[#f8fafc] pt-2 mt-3">
-                          <span className="font-bold text-xs text-[#23404d]">₹{b.grandTotal}</span>
-                          <button
-                            type="button"
-                            onClick={() => selectBooking(b.id)}
-                            className="text-xs font-semibold uppercase text-[#1f68b3] hover:text-[#0f4d89] hover:underline flex items-center gap-1 cursor-pointer outline-none animate-pulse"
-                          >
-                            Quick View <Eye className="w-3.5 h-3.5 inline" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}
@@ -2341,68 +2320,93 @@ function BookingsInnerPanel() {
                       <thead className="bg-[#fbfcfd] text-[#213844] border-b border-[#e2e8ec]">
                         <tr>
                           <th className="px-3 py-4 font-semibold w-28">Booking ID</th>
-                          <th className="px-3 py-4 font-semibold">Customer Purchaser</th>
-                          <th className="px-3 py-4 font-semibold">Tiers & Quantities</th>
+                          <th className="px-3 py-4 font-semibold">Email</th>
+                          <th className="px-3 py-4 font-semibold">Name</th>
+                          <th className="px-3 py-4 font-semibold">Ticket Category & Qty</th>
+                          <th className="px-3 py-4 font-semibold w-24 text-right">Ticket Price</th>
+                          <th className="px-3 py-4 font-semibold w-28 text-right">Booking Charge (Excl. GST)</th>
+                          <th className="px-3 py-4 font-semibold w-24 text-right">GST (18%)</th>
+                          <th className="px-3 py-4 font-semibold w-28 text-right">Total Booking Fee</th>
                           <th className="px-3 py-4 font-semibold w-28 text-right">Grand Total</th>
                           <th className="px-3 py-4 font-semibold w-36">Date & Time</th>
-                          <th className="px-3 py-4 font-semibold w-28">Status</th>
-                          <th className="px-3 py-4 font-semibold text-right w-24">Actions</th>
+                          <th className="px-3 py-4 font-semibold w-24">Status</th>
+                          <th className="px-3 py-4 font-semibold text-right w-20">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {paginatedBookings.map((b) => (
-                          <tr key={b.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
-                            <td className="px-3 py-4 text-[#24404d]">
-                              <button
-                                type="button"
-                                onClick={() => selectBooking(b.id)}
-                                className="font-bold text-[#1f68b3] hover:text-[#0f4d89] hover:underline uppercase outline-none cursor-pointer text-left font-mono text-xs"
-                              >
-                                {b.bookingId}
-                              </button>
-                            </td>
-                            <td className="px-3 py-4 text-[#23404d]">
-                              <div className="font-semibold">{b.userName}</div>
-                              <div className="mt-1 text-xs text-[#7b8f9c]">{b.userEmail}</div>
-                            </td>
-                            <td className="px-3 py-4 text-[#405864]">
-                              {b.tickets && b.tickets.length > 0 ? (
-                                b.tickets.map((t, idx) => (
-                                  <div key={idx} className="mb-0.5 last:mb-0">
-                                    <span className="font-bold uppercase text-[10px] bg-slate-100 text-[#23404d] px-1 py-0.5 rounded-sm">{t.category}</span>
-                                    <span className="text-xs text-[#7b8f9c] ml-1.5">(Qty: {t.quantity})</span>
-                                  </div>
-                                ))
-                              ) : (
-                                <span className="text-xs text-[#7b8f9c]">No ticket allocations</span>
-                              )}
-                            </td>
-                            <td className="px-3 py-4 text-right text-[#23404d] font-bold">
-                              ₹{b.status === 'Cancelled' ? b.penaltyAmount : b.grandTotal}
-                            </td>
-                            <td className="px-3 py-4 text-[#405864] text-xs font-mono">{b.date}</td>
-                            <td className="px-3 py-4">
-                              <span className={`rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide border ${b.status === 'Successful'
-                                  ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
-                                  : b.status === 'Cancelled'
-                                    ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
-                                    : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
-                                }`}>
-                                {b.status === 'Successful' ? 'Done' : b.status}
-                              </span>
-                            </td>
-                            <td className="px-3 py-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => selectBooking(b.id)}
-                                className="text-xs font-bold text-[#1f68b3] hover:text-[#0f4d89] transition-all cursor-pointer underline"
-                                title="View Detail Ledger"
-                              >
-                                View
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {paginatedBookings.map((b) => {
+                          const totalBookingFee = b.bookingFee ?? b.platformFee ?? 0;
+                          const baseBookingFee = Math.round((totalBookingFee / 1.18) * 100) / 100;
+                          const bookingGst = Math.round((totalBookingFee - baseBookingFee) * 100) / 100;
+
+                          return (
+                            <tr key={b.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                              <td className="px-3 py-4 text-[#24404d]">
+                                <button
+                                  type="button"
+                                  onClick={() => selectBooking(b.id)}
+                                  className="font-bold text-[#1f68b3] hover:text-[#0f4d89] hover:underline uppercase outline-none cursor-pointer text-left font-mono text-xs"
+                                >
+                                  {b.bookingId}
+                                </button>
+                              </td>
+                              <td className="px-3 py-4 text-[#405864] text-xs font-semibold">
+                                {b.userEmail}
+                              </td>
+                              <td className="px-3 py-4 text-[#23404d] font-semibold">
+                                {b.userName}
+                              </td>
+                              <td className="px-3 py-4 text-[#405864]">
+                                {b.tickets && b.tickets.length > 0 ? (
+                                  b.tickets.map((t, idx) => (
+                                    <div key={idx} className="mb-0.5 last:mb-0">
+                                      <span className="font-bold uppercase text-[10px] bg-slate-100 text-[#23404d] px-1 py-0.5 rounded-sm">{t.category}</span>
+                                      <span className="text-xs text-[#7b8f9c] ml-1.5">(Qty: {t.quantity})</span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-[#7b8f9c]">No ticket allocations</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-4 text-right text-[#405864] font-semibold">
+                                ₹{b.orderAmount ?? b.ticketPrice ?? 0}
+                              </td>
+                              <td className="px-3 py-4 text-right text-[#405864] font-semibold">
+                                +₹{baseBookingFee}
+                              </td>
+                              <td className="px-3 py-4 text-right text-[#657c88] font-semibold">
+                                +₹{bookingGst}
+                              </td>
+                              <td className="px-3 py-4 text-right text-[#23404d] font-bold">
+                                +₹{totalBookingFee}
+                              </td>
+                              <td className="px-3 py-4 text-right text-[#23404d] font-bold">
+                                ₹{b.status === 'Cancelled' ? b.penaltyAmount : b.grandTotal}
+                              </td>
+                              <td className="px-3 py-4 text-[#405864] text-xs font-mono">{b.date}</td>
+                              <td className="px-3 py-4">
+                                <span className={`rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide border ${b.status === 'Successful'
+                                    ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
+                                    : b.status === 'Cancelled'
+                                      ? 'bg-[#fffbf0] text-[#b38f36] border-[#fde8c2]'
+                                      : 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
+                                  }`}>
+                                  {b.status === 'Successful' ? 'Done' : b.status}
+                                </span>
+                              </td>
+                              <td className="px-3 py-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => selectBooking(b.id)}
+                                  className="text-xs font-bold text-[#1f68b3] hover:text-[#0f4d89] transition-all cursor-pointer underline"
+                                  title="View Detail Ledger"
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   )}
@@ -2422,9 +2426,9 @@ function BookingsInnerPanel() {
                         }}
                         className="h-8 rounded-sm border border-[#d4dbe0] bg-white px-2 text-xs outline-none transition focus:border-[#2b5263] cursor-pointer font-bold"
                       >
-                        <option value={20}>20</option>
-                        <option value={50}>50</option>
                         <option value={100}>100</option>
+                        <option value={50}>50</option>
+                        <option value={20}>20</option>
                       </select>
                       <span>entries</span>
                     </div>
@@ -2474,7 +2478,7 @@ function BookingsInnerPanel() {
             // PERFORMANCE ANALYTICS & AUDIT VIEW — driven from real booking data
             <div className="mt-2 border border-[#d5dee5] rounded-sm bg-white overflow-hidden shadow-sm">
               <BookingsAnalyticsView
-                bookings={bookings}
+                bookings={allItemBookings.length > 0 ? allItemBookings : bookings}
                 itemId={itemId}
                 vertical={vertical}
                 activeItem={activeItem}

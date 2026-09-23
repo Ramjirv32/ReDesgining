@@ -32,13 +32,25 @@ export default function ProfilePage() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  // Auth check on mount
+  const [slideAnimClass, setSlideAnimClass] = useState("");
+
+  // Auth check and tab slide direction on mount
   useEffect(() => {
+    const prevStr = sessionStorage.getItem("scanner_current_tab_index");
+    if (prevStr !== null) {
+      const prev = Number(prevStr);
+      if (3 > prev) {
+        setSlideAnimClass("slide-from-right");
+      } else if (3 < prev) {
+        setSlideAnimClass("slide-from-left");
+      }
+    }
+    sessionStorage.setItem("scanner_current_tab_index", "3");
+
     const role = localStorage.getItem("scanner_role");
     const id = localStorage.getItem("scanner_id");
-    const token = localStorage.getItem("scanner_token");
     const gate = localStorage.getItem("scanner_gate");
-    if (!token) {
+    if (!role) {
       router.push("/");
     } else {
       setIsLoggedIn(true);
@@ -50,6 +62,11 @@ export default function ProfilePage() {
       fetchActiveEvent();
     }
   }, [router]);
+
+  const navigateTab = (path: string) => {
+    sessionStorage.setItem("scanner_current_tab_index", "3");
+    router.push(path);
+  };
 
   const fetchActiveEvent = async () => {
     try {
@@ -294,20 +311,13 @@ export default function ProfilePage() {
         <footer className={`h-[79px] w-full grid ${userRole === "admin" ? "grid-cols-4" : "grid-cols-3"} shrink-0 relative z-40 bg-white border-t border-[#F0F0F0]`}>
           {/* TAB 1: Home Button */}
           <button
-            onClick={() => router.push("/home")}
+            onClick={() => navigateTab("/home")}
             className="flex flex-col items-center justify-center cursor-pointer space-y-1"
           >
-            <svg
-              className="w-[26px] h-[26px] transition-colors"
-              viewBox="0 0 28 28"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M10.6566 24.2362V20.6689C10.6566 19.7582 11.4002 19.02 12.3175 19.02H15.6707C16.1112 19.02 16.5337 19.1937 16.8452 19.5029C17.1567 19.8122 17.3317 20.2316 17.3317 20.6689V24.2362C17.3289 24.6148 17.4784 24.9788 17.7471 25.2475C18.0158 25.5162 18.3814 25.6673 18.7628 25.6673H21.0505C22.1189 25.6701 23.1446 25.2506 23.901 24.5016C24.6575 23.7525 25.0827 22.7355 25.0827 21.6748V11.512C25.0827 10.6552 24.7001 9.84247 24.0381 9.29276L16.2557 3.1225C14.902 2.04064 12.9623 2.07557 11.649 3.20546L4.0442 9.29276C3.35088 9.82626 2.93649 10.6414 2.91602 11.512V21.6644C2.91602 23.8751 4.72129 25.6673 6.94822 25.6673H9.18369C9.97578 25.6673 10.6195 25.0329 10.6253 24.2466L10.6566 24.2362Z"
-                fill="#686868"
-              />
-            </svg>
+            <Home
+              className="w-[26px] h-[26px] transition-colors text-[#686868]"
+              strokeWidth={2}
+            />
             <span className="text-[12px] font-medium transition-colors text-[#686868]">
               Home
             </span>
@@ -315,7 +325,7 @@ export default function ProfilePage() {
 
           {/* TAB 2: Scanner Button */}
           <button
-            onClick={() => router.push("/")}
+            onClick={() => navigateTab("/")}
             className="flex flex-col items-center justify-center cursor-pointer space-y-1"
           >
             <svg
@@ -337,12 +347,11 @@ export default function ProfilePage() {
           {/* TAB 3: Verifiers Button (Admin Only) */}
           {userRole === "admin" && (
             <button
-              onClick={() => router.push("/?tab=verifiers")}
+              onClick={() => navigateTab("/?tab=verifiers")}
               className="flex flex-col items-center justify-center cursor-pointer space-y-1"
             >
               <UserCheck
-                className="w-[26px] h-[26px] transition-colors"
-                stroke="#686868"
+                className="w-[26px] h-[26px] transition-colors text-[#686868]"
                 strokeWidth={2}
               />
               <span className="text-[12px] font-medium transition-colors text-[#686868]">

@@ -199,7 +199,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 
 	var offerObjID string
 	if req.OfferID != "" {
-		offerResult, err := offersvc.ValidateOffer(req.OfferID, req.DiningID, req.OrderAmount)
+		offerResult, err := offersvc.ValidateOffer(req.OfferID, "dining", req.DiningID, req.OrderAmount)
 		if err == nil {
 			offerObjID = offerResult.Offer.ID
 			discountAmount += offerResult.DiscountAmount
@@ -363,7 +363,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 				}
 			}
 		}
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	// ✅ CACHE INVALIDATION

@@ -216,7 +216,7 @@ func SendBackupOTPHandler(c *fiber.Ctx) error {
 		Category   string `json:"category"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	identifier := req.Identifier
@@ -230,9 +230,9 @@ func SendBackupOTPHandler(c *fiber.Ctx) error {
 	err := organizersvc.SendBackupOTP(organizerID, identifier, req.Category)
 	if err != nil {
 		if strings.Contains(err.Error(), "_already_in_use") {
-			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(400).JSON(fiber.Map{"error": "This number/email is already linked to another account."})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": "failed to send otp: " + err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.JSON(fiber.Map{"message": "backup otp sent"})
 }
@@ -247,7 +247,7 @@ func VerifyBackupOTPHandler(c *fiber.Ctx) error {
 		OTP string `json:"otp"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if req.OTP == "" {
@@ -256,6 +256,9 @@ func VerifyBackupOTPHandler(c *fiber.Ctx) error {
 
 	err := organizersvc.VerifyBackupOTP(organizerID, req.OTP)
 	if err != nil {
+		if err.Error() == "invalid otp" {
+			return c.Status(400).JSON(fiber.Map{"error": "Incorrect OTP code. Please check and try again."})
+		}
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.JSON(fiber.Map{"message": "backup otp verified"})
@@ -269,7 +272,11 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 		Category string `json:"category"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid input format. Please check the form data."})
+	}
+
+	if strings.TrimSpace(req.PAN) == "" || strings.TrimSpace(req.Name) == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "PAN number and Name as on PAN are required."})
 	}
 
 	category := req.Category
@@ -279,7 +286,7 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 
 	if err := organizersvc.CheckPANDuplicate(req.PAN, organizerID); err != nil {
 		if err.Error() == "pan_already_used" {
-			return c.Status(400).JSON(fiber.Map{"error": "pan_already_used"})
+			return c.Status(400).JSON(fiber.Map{"error": "This PAN card is already registered with another account."})
 		}
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -330,7 +337,7 @@ func VerifyPANHandler(c *fiber.Ctx) error {
 			}
 			config.DB.Create(&original)
 		} else {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Failed to save verification state. Please try again."})
 		}
 	} else {
 		original.PAN = req.PAN
@@ -352,7 +359,7 @@ func FetchGSTHandler(c *fiber.Ctx) error {
 	pan := c.Query("pan")
 	category := c.Query("category")
 	if pan == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "pan is required"})
+		return c.Status(400).JSON(fiber.Map{"error": "PAN number is required to fetch GST details."})
 	}
 
 	if existing, err := organizersvc.GetExistingSetup(organizerID); err == nil && existing != nil {

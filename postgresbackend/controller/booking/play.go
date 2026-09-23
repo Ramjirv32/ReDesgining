@@ -15,7 +15,7 @@ import (
 	"ticpin-backend/services/payment"
 	"ticpin-backend/utils"
 	"time"
-
+    "math"
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 )
@@ -338,7 +338,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	}
 
 	// 3. Verify booking fee (13% standard)
-	expectedFee := float64(int(expectedSubtotal * 0.13))
+	expectedFee := math.Round(expectedSubtotal * 0.13)
 	if req.BookingFee < expectedFee-1 || req.BookingFee > expectedFee+1 {
 		req.BookingFee = expectedFee
 	}
@@ -359,7 +359,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 	var offerObjID string
 	if req.OfferID != "" {
-		offerResult, err := offersvc.ValidateOffer(req.OfferID, req.PlayID, req.OrderAmount)
+		offerResult, err := offersvc.ValidateOffer(req.OfferID, "play", req.PlayID, req.OrderAmount)
 		if err == nil {
 			offerObjID = offerResult.Offer.ID
 			discountAmount += offerResult.DiscountAmount
@@ -485,7 +485,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	if ticpassToDecrement && passID != "" && (booking.Status == "booked" || booking.Status == "confirmed") {
 		_, err = passsvc.UseTurfBooking(passID)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "failed to apply Ticpass benefit: " + err.Error()})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 		}
 		ticpassDecremented = true
 	}
@@ -509,7 +509,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 				req.PlayID, req.Date, req.Slot, booking.ID).Delete(&models.SlotLock{})
 		}
 
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	// ✅ CACHE INVALIDATION
@@ -585,7 +585,7 @@ func GetPlaySlotAvailability(c *fiber.Ctx) error {
 
 	slots, err := bookingsvc.GetPlayBookedSlots(play.ID, date, lockKey)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	return c.JSON(fiber.Map{"booked_slots": slots})
 }

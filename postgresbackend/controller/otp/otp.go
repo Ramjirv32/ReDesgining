@@ -16,7 +16,7 @@ func SendOTP(c *fiber.Ctx) error {
 		Category string `json:"category"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	identifier := req.Email
@@ -39,7 +39,7 @@ func SendOTP(c *fiber.Ctx) error {
 			msg := strings.TrimPrefix(err.Error(), "cooldown:")
 			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -54,7 +54,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 		Token string `json:"token"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if req.Token == "" {
@@ -63,7 +63,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 
 	identifier, err := otp.VerifyOTP(req.Token)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	// For user phone logins, automatically create/log in the user session
@@ -75,7 +75,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 
 	u, err := userservice.Login(phone)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {

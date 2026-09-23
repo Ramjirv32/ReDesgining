@@ -44,13 +44,13 @@ func UploadEventImage(c *fiber.Ctx) error {
 	// Validate file type
 	contentType := fileHeader.Header.Get("Content-Type")
 	validTypes := map[string]bool{
-		"image/jpeg":       true,
-		"image/png":        true,
-		"image/webp":       true,
-		"image/gif":        true,
-		"image/svg+xml":    true,
-		"video/mp4":        imageType == "card", // Allow video for card
-		"video/quicktime":  imageType == "card",
+		"image/jpeg":      true,
+		"image/png":       true,
+		"image/webp":      true,
+		"image/gif":       true,
+		"image/svg+xml":   true,
+		"video/mp4":       imageType == "card", // Allow video for card
+		"video/quicktime": imageType == "card",
 	}
 
 	if !validTypes[contentType] {
@@ -76,7 +76,7 @@ func UploadEventImage(c *fiber.Ctx) error {
 	}
 
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to modify this event",
 		})
 	}
@@ -190,7 +190,7 @@ func UploadEventGalleryImages(c *fiber.Ctx) error {
 	}
 
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to modify this event",
 		})
 	}
@@ -293,9 +293,9 @@ func UploadEventGalleryImages(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{
-		"urls":   uploadedURLs,
-		"errors": uploadErrors,
-		"total":  len(files),
+		"urls":       uploadedURLs,
+		"errors":     uploadErrors,
+		"total":      len(files),
 		"successful": len(uploadedURLs),
 		"failed":     len(uploadErrors),
 	})

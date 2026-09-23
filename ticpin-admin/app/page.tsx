@@ -36,7 +36,9 @@ const hasBackendAdminSession = () => {
 
 const getStoredAuthStatus = () => {
   if (typeof window === 'undefined') return false;
-  const hasLocalAuth = window.sessionStorage.getItem('ticpin_newadmin_auth') === 'true';
+  const hasLocalAuth =
+    window.sessionStorage.getItem('ticpin_newadmin_auth') === 'true' ||
+    window.localStorage.getItem('ticpin_newadmin_auth') === 'true';
   return hasLocalAuth && hasBackendAdminSession();
 };
 
@@ -57,6 +59,9 @@ export default function NewAdminPanelPage() {
       sessionStorage.removeItem('ticpin_newadmin_auth');
       sessionStorage.removeItem('ticpin_newadmin_profile');
       sessionStorage.removeItem('ticpin_newadmin_token');
+      localStorage.removeItem('ticpin_newadmin_auth');
+      localStorage.removeItem('ticpin_newadmin_profile');
+      localStorage.removeItem('ticpin_newadmin_token');
       notifyAdminAuthChange();
     }
   }, []);
@@ -66,13 +71,19 @@ export default function NewAdminPanelPage() {
     const normalizedEmail = profile.email.toLowerCase().trim();
     const displayName = profile.name?.trim() || normalizedEmail.split('@')[0] || 'Super Admin';
 
-    sessionStorage.setItem('ticpin_newadmin_auth', 'true');
-    sessionStorage.setItem('ticpin_newadmin_profile', JSON.stringify({
+    const profileData = JSON.stringify({
       id: profile.id || '',
       email: normalizedEmail,
       name: displayName,
       isAdmin: profile.isAdmin ?? true,
-    }));
+    });
+
+    sessionStorage.setItem('ticpin_newadmin_auth', 'true');
+    sessionStorage.setItem('ticpin_newadmin_profile', profileData);
+
+    localStorage.setItem('ticpin_newadmin_auth', 'true');
+    localStorage.setItem('ticpin_newadmin_profile', profileData);
+
     notifyAdminAuthChange();
   };
 
@@ -115,6 +126,7 @@ export default function NewAdminPanelPage() {
       if (res.isAdmin) {
         if (res.token) {
           sessionStorage.setItem('ticpin_newadmin_token', res.token);
+          localStorage.setItem('ticpin_newadmin_token', res.token);
         }
         saveAdminSession({
           id: res.id,
@@ -130,6 +142,9 @@ export default function NewAdminPanelPage() {
       sessionStorage.removeItem('ticpin_newadmin_auth');
       sessionStorage.removeItem('ticpin_newadmin_profile');
       sessionStorage.removeItem('ticpin_newadmin_token');
+      localStorage.removeItem('ticpin_newadmin_auth');
+      localStorage.removeItem('ticpin_newadmin_profile');
+      localStorage.removeItem('ticpin_newadmin_token');
       notifyAdminAuthChange();
       setError(err instanceof Error ? err.message : 'Verification failed. Please check the code.');
     } finally {

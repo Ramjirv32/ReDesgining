@@ -56,3 +56,7 @@ node_modules/
 
 # Deploy scripts containing configuration or credentials
 deploy-scanner.sh
+
+# Scanner app build artifacts (too large for GitHub)
+scanner-app/build/
+scanner-app/.dart_tool/

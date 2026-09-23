@@ -183,9 +183,10 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 			}
 			if err := config.DB.Where("payment_id IN ? OR order_id IN ? OR id IN ?", searchIDs, searchIDs, searchIDs).First(&booking).Error; err == nil {
 				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
+					var rowsUpdated int64
 					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 						result := tx.Model(&booking).
-							Where("status <> ?", "booked").
+							Where("id = ? AND status IN ('pending', 'failed')", booking.ID).
 							Updates(map[string]interface{}{
 								"status":         "booked",
 								"paid_at":        now,
@@ -196,7 +197,8 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 						if result.Error != nil {
 							return result.Error
 						}
-						if result.RowsAffected > 0 {
+						rowsUpdated = result.RowsAffected
+						if rowsUpdated > 0 {
 							// Update reservation status to CONFIRMED
 							tx.Model(&models.EventReservation{}).
 								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", booking.EventID, booking.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
@@ -206,17 +208,19 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 						return nil
 					})
 					if txErr == nil {
-						fmt.Printf("DEBUG: Successfully updated event booking for Order ID: %s, Booking ID: %s\n", orderID, booking.BookingID)
-						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
-						bookingIDToEmail := booking.ID
-						go func() {
-							bookingservice.SendConfirmationEmailWithRetry(bookingIDToEmail, "events")
-						}()
+						fmt.Printf("DEBUG: Successfully processed event booking for Order ID: %s, Booking ID: %s (updated: %v)\n", orderID, booking.BookingID, rowsUpdated > 0)
+						if rowsUpdated > 0 {
+							attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
+							bookingIDToEmail := booking.ID
+							go func() {
+								bookingservice.SendConfirmationEmailWithRetry(bookingIDToEmail, "events")
+							}()
+						}
 						processedSuccessfully = true
 					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Event Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
-					config.DB.Model(&booking).Update("status", "failed")
+					config.DB.Model(&booking).Where("id = ? AND status = 'pending'", booking.ID).Update("status", "failed")
 					processedSuccessfully = true
 				}
 			}
@@ -363,7 +367,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		tables := []interface{}{&models.Booking{}, &models.PlayBooking{}, &models.DiningBooking{}}
 		for _, m := range tables {
 			result := config.DB.Model(m).
-				Where("payment_id = ? OR order_id = ?", orderID, orderID).
+				Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).
 				Updates(updateFields)
 			if result.Error == nil && result.RowsAffected > 0 {
 				fmt.Printf("DEBUG: Successfully updated booking status to 'failed' for Order ID: %s\n", orderID)

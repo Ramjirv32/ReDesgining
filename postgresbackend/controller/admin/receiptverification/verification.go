@@ -25,19 +25,19 @@ func GetItems(c *fiber.Ctx) error {
 	var err error
 
 	switch category {
-	case "events":
+	case "events", "event":
 		err = config.DB.Model(&models.Booking{}).
 			Select("DISTINCT event_id as id, event_name as name").
 			Where("event_id != '' AND event_name != ''").
 			Order("event_name ASC").
 			Scan(&items).Error
-	case "dining":
+	case "dining", "dinings":
 		err = config.DB.Model(&models.DiningBooking{}).
 			Select("DISTINCT dining_id as id, venue_name as name").
 			Where("dining_id != '' AND venue_name != ''").
 			Order("venue_name ASC").
 			Scan(&items).Error
-	case "play":
+	case "play", "plays":
 		err = config.DB.Model(&models.PlayBooking{}).
 			Select("DISTINCT play_id as id, venue_name as name").
 			Where("play_id != '' AND venue_name != ''").
@@ -48,7 +48,7 @@ func GetItems(c *fiber.Ctx) error {
 	}
 
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to query items: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(items)
@@ -64,10 +64,10 @@ func GetBookings(c *fiber.Ctx) error {
 	}
 
 	switch category {
-	case "events":
+	case "events", "event":
 		var bookings []models.Booking
 		if err := config.DB.Where("event_id = ?", itemId).Order("created_at DESC").Find(&bookings).Error; err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 		for i := range bookings {
 			b := &bookings[i]
@@ -81,7 +81,7 @@ func GetBookings(c *fiber.Ctx) error {
 	case "dining":
 		var bookings []models.DiningBooking
 		if err := config.DB.Where("dining_id = ?", itemId).Order("booked_at DESC").Find(&bookings).Error; err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 		var response []models.Booking
 		for i := range bookings {
@@ -99,7 +99,7 @@ func GetBookings(c *fiber.Ctx) error {
 	case "play":
 		var bookings []models.PlayBooking
 		if err := config.DB.Where("play_id = ?", itemId).Order("booked_at DESC").Find(&bookings).Error; err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 		var response []models.Booking
 		for i := range bookings {
@@ -122,7 +122,7 @@ func GetBookings(c *fiber.Ctx) error {
 // Helper to fetch and map booking of any category to unified models.Booking
 func getUnifiedBooking(category string, bookingID string) (*models.Booking, error) {
 	switch category {
-	case "events":
+	case "events", "event":
 		var b models.Booking
 		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&b).Error; err != nil {
 			return nil, err
@@ -133,7 +133,7 @@ func getUnifiedBooking(category string, bookingID string) (*models.Booking, erro
 		bookingService.PopulateTaxesAndBranding(&b)
 		return &b, nil
 
-	case "dining":
+	case "dining", "dinings":
 		var db models.DiningBooking
 		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&db).Error; err != nil {
 			return nil, err
@@ -146,7 +146,7 @@ func getUnifiedBooking(category string, bookingID string) (*models.Booking, erro
 		}
 		return b, nil
 
-	case "play":
+	case "play", "plays":
 		var pb models.PlayBooking
 		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&pb).Error; err != nil {
 			return nil, err
@@ -171,7 +171,7 @@ func ViewReceipt(c *fiber.Ctx) error {
 
 	b, err := getUnifiedBooking(category, bookingId)
 	if err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "booking not found: " + err.Error()})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	orgName := "Velrona Technologies Private Limited"
@@ -182,7 +182,7 @@ func ViewReceipt(c *fiber.Ctx) error {
 
 	pdfBytes, err := bookingService.GenerateReceiptPDF(b, orgName)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to generate PDF: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	c.Set("Content-Type", "application/pdf")
@@ -197,12 +197,12 @@ func ViewInvoice(c *fiber.Ctx) error {
 
 	b, err := getUnifiedBooking(category, bookingId)
 	if err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "booking not found: " + err.Error()})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	pdfBytes, err := bookingService.GenerateInvoicePDF(b)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to generate PDF: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	c.Set("Content-Type", "application/pdf")
@@ -219,7 +219,7 @@ type ApprovePayload struct {
 func Approve(c *fiber.Ctx) error {
 	var payload ApprovePayload
 	if err := c.BodyParser(&payload); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid payload: " + err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if payload.Category == "" || payload.BookingID == "" {
@@ -228,7 +228,7 @@ func Approve(c *fiber.Ctx) error {
 
 	b, err := getUnifiedBooking(payload.Category, payload.BookingID)
 	if err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "booking not found: " + err.Error()})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	orgName := "Velrona Technologies Private Limited"
@@ -240,12 +240,12 @@ func Approve(c *fiber.Ctx) error {
 	// 1. Generate PDFs
 	receiptBytes, err := bookingService.GenerateReceiptPDF(b, orgName)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to generate receipt PDF: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	invoiceBytes, err := bookingService.GenerateInvoicePDF(b)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to generate invoice PDF: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// 2. Send Email with both attachments
@@ -257,7 +257,7 @@ func Approve(c *fiber.Ctx) error {
 
 	// 3. Update database verification status and populated tax fields
 	switch payload.Category {
-	case "events":
+	case "events", "event":
 		err = config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", payload.BookingID, payload.BookingID).Updates(map[string]interface{}{
 			"receipt_verification_status": "approved",
 			"cgst":                        b.CGST,
@@ -268,7 +268,7 @@ func Approve(c *fiber.Ctx) error {
 			"organizer_state":             b.OrganizerState,
 		}).Error
 
-	case "dining":
+	case "dining", "dinings":
 		err = config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", payload.BookingID, payload.BookingID).Updates(map[string]interface{}{
 			"receipt_verification_status": "approved",
 			"cgst":                        b.CGST,
@@ -279,7 +279,7 @@ func Approve(c *fiber.Ctx) error {
 			"organizer_state":             b.OrganizerState,
 		}).Error
 
-	case "play":
+	case "play", "plays":
 		err = config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", payload.BookingID, payload.BookingID).Updates(map[string]interface{}{
 			"receipt_verification_status": "approved",
 			"cgst":                        b.CGST,
@@ -292,7 +292,7 @@ func Approve(c *fiber.Ctx) error {
 	}
 
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to update database status: " + err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"message": "Receipt & Tax Invoice approved, stored, and sent as separate emails successfully"})

@@ -268,7 +268,7 @@ const CreateEventPage = () => {
     const mapRef = useRef<HTMLDivElement>(null);
     const googleMapInstance = useRef<any>(null);
     const markerInstance = useRef<any>(null);
-    const API_KEY = "google-map-key";
+    const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
     // Session check on mount (SSR-safe)
     useEffect(() => {

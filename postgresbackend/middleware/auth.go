@@ -4,6 +4,7 @@ import (
 	stdlog "log"
 	"strings"
 	"ticpin-backend/config"
+	"ticpin-backend/models"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
@@ -196,8 +197,12 @@ func RequireCategoryApproval(category string) fiber.Handler {
 			return c.Next()
 		}
 
-		approvals, ok := c.Locals("approvals").(map[string]string)
-		if !ok || approvals == nil || approvals[category] != "approved" {
+		organizerID, _ := c.Locals("organizerId").(string)
+		var organizer models.Organizer
+		if organizerID == "" || config.DB.Select("id", "category_status", "event_status", "play_status", "dining_status").First(&organizer, "id = ?", organizerID).Error != nil {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unable to verify organizer approval"})
+		}
+		if organizer.CategoryStatus == nil || organizer.CategoryStatus[category] != "approved" {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"error": "forbidden: your application for " + category + " is not approved yet",
 			})

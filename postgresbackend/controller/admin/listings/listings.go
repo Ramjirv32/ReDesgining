@@ -46,7 +46,7 @@ func ListAllEvents(c *fiber.Ctx) error {
 
 	events, nextCursor, err := eventservice.GetAllForAdmin("", limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"data":        events,
@@ -71,7 +71,7 @@ func UpdateEventStatus(c *fiber.Ctx) error {
 		"updated_at": time.Now(),
 	}).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -99,7 +99,7 @@ func UpdateEvent(c *fiber.Ctx) error {
 
 	err = config.DB.Save(&update).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -114,7 +114,7 @@ func ListAllDining(c *fiber.Ctx) error {
 
 	dinings, nextCursor, err := diningservice.GetAllForAdmin("", limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"data":        dinings,
@@ -139,7 +139,7 @@ func UpdateDiningStatus(c *fiber.Ctx) error {
 		"updated_at": time.Now(),
 	}).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -167,7 +167,7 @@ func UpdateDining(c *fiber.Ctx) error {
 
 	err = config.DB.Save(&update).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -182,7 +182,7 @@ func ListAllPlay(c *fiber.Ctx) error {
 
 	plays, nextCursor, err := playservice.GetAll("", "", limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"data":        plays,
@@ -218,7 +218,7 @@ func UpdatePlayStatus(c *fiber.Ctx) error {
 		"updated_at": time.Now(),
 	}).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -249,7 +249,7 @@ func UpdatePlay(c *fiber.Ctx) error {
 
 	err = config.DB.Model(&existingPlay).Updates(update).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()
@@ -260,21 +260,21 @@ func UpdatePlay(c *fiber.Ctx) error {
 
 func DeleteEvent(c *fiber.Ctx) error {
 	if err := deleteDoc("events", c.Params("id")); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "event deleted"})
 }
 
 func DeleteDining(c *fiber.Ctx) error {
 	if err := deleteDoc("dinings", c.Params("id")); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "dining deleted"})
 }
 
 func DeletePlay(c *fiber.Ctx) error {
 	if err := deleteDoc("plays", c.Params("id")); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "play deleted"})
 }

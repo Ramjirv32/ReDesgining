@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  DollarSign, ChevronRight, ChevronLeft,
+  IndianRupee, ChevronRight, ChevronLeft,
   Search, ArrowRight, Building2, MapPin, Inbox, RefreshCw,
-  Gamepad2, Music, Utensils
+  Gamepad2, Music, Utensils, CheckCircle
 } from 'lucide-react';
 import { newAdminApi } from '@/lib/api/admin';
 
@@ -358,9 +358,36 @@ export default function PayoutSettlementsPanel() {
   );
 
   const safeOrgBookings = Array.isArray(orgBookings) ? orgBookings : [];
-  const selectedNetTotal = safeOrgBookings
-    .filter(b => selectedBookings.includes(b?.id))
+  
+  // Universal metrics across ALL bookings for the current listing
+  const universalTicketSales = safeOrgBookings.reduce((sum, b) => {
+    const grandTotal = b?.grand_total || b?.grandTotal || 0;
+    const totalFee = b?.booking_fee || b?.bookingFee || Math.max(0, grandTotal - (b?.net_payout || 0));
+    return sum + Math.max(0, grandTotal - totalFee);
+  }, 0);
+
+  const universalApprovedPayouts = safeOrgBookings
+    .filter(b => b?.payout_status === 'approved')
     .reduce((sum, b) => sum + (b?.net_payout || 0), 0);
+
+  const universalRemainingPayouts = safeOrgBookings
+    .filter(b => b?.payout_status !== 'approved' && b?.payout_status !== 'rejected')
+    .reduce((sum, b) => sum + (b?.net_payout || 0), 0);
+
+  const universalTicpinFee = safeOrgBookings.reduce((sum, b) => {
+    const grandTotal = b?.grand_total || b?.grandTotal || 0;
+    return sum + Math.max(0, grandTotal - (b?.net_payout || 0));
+  }, 0);
+
+  const selectedGrandTotal = safeOrgBookings
+    .filter(b => b?.id && selectedBookings.includes(b.id))
+    .reduce((sum, b) => sum + (b?.grand_total || b?.grandTotal || 0), 0);
+
+  const selectedNetTotal = safeOrgBookings
+    .filter(b => b?.id && selectedBookings.includes(b.id))
+    .reduce((sum, b) => sum + (b?.net_payout || 0), 0);
+
+  const selectedTicpinFee = Math.max(0, selectedGrandTotal - selectedNetTotal);
 
   const toggleBookingSelection = (id: string) => {
     setSelectedBookings(prev => 
@@ -399,7 +426,7 @@ export default function PayoutSettlementsPanel() {
       <div className="rounded-t-sm border-b border-[#b8c7d0] bg-[#264755] px-6 py-4 text-white shadow-sm flex items-center justify-between shrink-0">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight flex items-center gap-2">
-            <DollarSign className="h-5.5 w-5.5 text-sky-200" />
+            <IndianRupee className="h-5.5 w-5.5 text-sky-200" />
             Payout Settlements
           </h1>
           <p className="text-slate-350 text-xs mt-1">Verify gross bookings, calculate platform fees, and disburse merchant payouts securely.</p>
@@ -550,7 +577,7 @@ export default function PayoutSettlementsPanel() {
                 className="bg-[#264755] text-white border border-[#1b313b] p-6 rounded-sm shadow-sm hover:bg-[#1f3844] cursor-pointer transition-all flex flex-col justify-between h-40"
               >
                 <div className="w-9 h-9 rounded-sm bg-white/10 flex items-center justify-center text-sky-200">
-                  <DollarSign className="w-5 h-5" />
+                  <IndianRupee className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-semibold text-sm text-sky-200">All Activities</h3>
@@ -594,45 +621,65 @@ export default function PayoutSettlementsPanel() {
             </div>
 
             {/* Ledger summary statistics banner */}
-            <div className="bg-white border border-[#d5dee5] p-6 rounded-sm shadow-sm grid grid-cols-1 md:grid-cols-4 gap-6 items-center">
+            <div className="bg-white border border-[#d5dee5] p-6 rounded-sm shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-center">
               <div className="space-y-1">
-                <span className="text-xs font-semibold text-[#7b8f9c]">Total Revenue Selected</span>
-                <p className="text-xl font-semibold text-[#264755]">₹{selectedNetTotal.toLocaleString('en-IN')}</p>
+                <span className="text-xs font-semibold text-[#7b8f9c]">Total Organizer Revenue</span>
+                <p className="text-xl font-bold text-[#264755]">₹{universalTicketSales.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] text-[#7b8f9c]">Ticket price sum</p>
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-[#7b8f9c]">Total Approved Payouts</span>
+                <p className="text-xl font-bold text-emerald-600">₹{universalApprovedPayouts.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] text-[#7b8f9c]">Disbursed amount</p>
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-[#7b8f9c]">Remaining Payouts</span>
+                <p className="text-xl font-bold text-amber-600">₹{universalRemainingPayouts.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] text-[#7b8f9c]">Pending disbursement</p>
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-[#7b8f9c]">Ticpin Fee & GST</span>
+                <p className="text-xl font-bold text-sky-600">₹{universalTicpinFee.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] text-[#7b8f9c]">Platform commission</p>
               </div>
               <div className="space-y-1">
                 <span className="text-xs font-semibold text-[#7b8f9c]">Selected Bookings</span>
-                <p className="text-xl font-semibold text-[#264755]">{selectedBookings.length} / {orgBookings.length}</p>
+                <p className="text-xl font-bold text-[#264755]">{selectedBookings.length} / {safeOrgBookings.length}</p>
+                <p className="text-[10px] text-[#7b8f9c]">Checked items</p>
               </div>
-              <div className="space-y-1">
-                <span className="text-xs font-semibold text-[#7b8f9c]">Commission Rate</span>
-                <p className="text-xl font-semibold text-amber-600">5.00%</p>
+            </div>
+
+            {/* Action Bar for Payout Processing */}
+            <div className="bg-white border border-[#d5dee5] p-4 rounded-sm shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-[#213844]">
+                  {selectedBookings.length} booking(s) selected
+                </span>
+                <span className="text-xs text-[#6e8591]">
+                  (Net Payout Selected: <span className="font-bold text-emerald-600">₹{selectedNetTotal.toLocaleString('en-IN')}</span>)
+                </span>
               </div>
-              <div className="flex justify-end gap-2 shrink-0">
-                <button 
-                  onClick={() => {
-                    if (selectedBookings.length === 0) return alert('Select at least one booking to settle');
-                    const utr = prompt(`Initiate payment verification for ₹${selectedNetTotal.toLocaleString('en-IN')} across ${selectedBookings.length} transactions. Please enter Bank UTR reference ID:`);
-                    if (utr !== null) {
-                      handleProcessPayout('approve', '', utr);
-                    }
-                  }}
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleProcessPayout('reject')}
                   disabled={processing || selectedBookings.length === 0}
-                  className="inline-flex h-12 items-center rounded-sm bg-[#0bb35f] px-4 text-sm font-semibold text-white transition hover:bg-[#0a9d54] disabled:opacity-50"
+                  className="flex-1 sm:flex-initial px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white rounded-sm text-xs font-bold transition-all cursor-pointer shadow-sm"
                 >
-                  {processing ? 'Processing...' : 'Confirm Disbursal'}
+                  Reject Selected Payouts
                 </button>
-                <button 
+                <button
+                  type="button"
                   onClick={() => {
-                    if (selectedBookings.length === 0) return alert('Select at least one booking to reject');
-                    const reason = prompt('Please specify the rejection or holding reason:');
-                    if (reason) {
-                      handleProcessPayout('reject', reason);
-                    }
+                    const utr = prompt('Enter Bank UTR / Transaction Reference Number (leave blank for auto-generated UTR):');
+                    if (utr === null) return;
+                    handleProcessPayout('approve', '', utr.trim());
                   }}
                   disabled={processing || selectedBookings.length === 0}
-                  className="inline-flex h-12 items-center rounded-sm border border-[#efc6c6] bg-[#fff5f5] px-4 text-sm font-semibold text-[#af4242] transition hover:bg-[#fff0f0] disabled:opacity-50"
+                  className="flex-1 sm:flex-initial px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-sm text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
                 >
-                  Reject / Hold
+                  <CheckCircle className="w-4 h-4" />
+                  Approve Selected Payouts ({selectedBookings.length})
                 </button>
               </div>
             </div>
@@ -701,11 +748,11 @@ export default function PayoutSettlementsPanel() {
             </div>
 
             {/* High-density "God Mode" ledger table view */}
-            <div className="bg-white border border-[#d5dee5] rounded-sm overflow-hidden shadow-sm flex flex-col">
-              <table className="w-full text-sm text-left border-collapse">
+            <div className="bg-white border border-[#d5dee5] rounded-sm overflow-hidden shadow-sm flex flex-col overflow-x-auto">
+              <table className="w-full text-sm text-left border-collapse min-w-[1200px]">
                 <thead>
                   <tr className="bg-[#fbfcfd] text-[#213844] border-b border-[#e2e8ec]">
-                    <th className="px-3 py-4 w-14 text-center">
+                    <th className="px-3 py-4 w-12 text-center">
                       <input 
                         type="checkbox"
                         checked={
@@ -734,77 +781,105 @@ export default function PayoutSettlementsPanel() {
                         className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer"
                       />
                     </th>
-                    <th className="px-3 py-4 font-semibold">Booking ID</th>
-                    <th className="px-3 py-4 font-semibold">User Details</th>
-                    <th className="px-3 py-4 font-semibold text-right">Grand Total</th>
-                    <th className="px-3 py-4 font-semibold text-right">Net Payout</th>
-                    <th className="px-3 py-4 font-semibold">Payout Status</th>
+                    <th className="px-3 py-4 font-semibold w-24">Booking ID</th>
+                    <th className="px-3 py-4 font-semibold">Name</th>
+                    <th className="px-3 py-4 font-semibold">Email</th>
+                    <th className="px-3 py-4 font-semibold">Phone</th>
+                    <th className="px-3 py-4 font-semibold w-36">Booking Date</th>
+                    <th className="px-3 py-4 font-semibold text-right w-28">Ticket Amount</th>
+                    <th className="px-3 py-4 font-semibold text-right w-28">Ticpin Fee (6%)</th>
+                    <th className="px-3 py-4 font-semibold text-right w-24">GST (18%)</th>
+                    <th className="px-3 py-4 font-semibold text-right w-28">Total User Paid</th>
+                    <th className="px-3 py-4 font-semibold text-right w-28">Net Payout</th>
+                    <th className="px-3 py-4 font-semibold w-24">Payout Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-14 text-center text-sm text-[#657c88]">
+                      <td colSpan={12} className="px-4 py-14 text-center text-sm text-[#657c88]">
                         <RefreshCw className="animate-spin w-4 h-4 text-[#264755] inline mr-1.5" />
                         Loading ledger entries...
                       </td>
                     </tr>
                   ) : filteredBookings.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-14 text-center text-sm text-[#657c88]">
+                      <td colSpan={12} className="px-4 py-14 text-center text-sm text-[#657c88]">
                         No matching settlement records in this span range.
                       </td>
                     </tr>
                   ) : (
-                    (filteredBookings || []).map((b, index) => (
-                      <tr 
-                        key={b?.id || index}
-                        className={`border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors ${
-                          b?.id && selectedBookings.includes(b.id) ? 'bg-[#eef3f6]/20' : ''
-                        }`}
-                      >
-                        <td className="px-3 py-4 text-center">
-                          <input 
-                            type="checkbox"
-                            checked={b?.id ? selectedBookings.includes(b.id) : false}
-                            disabled={!b?.id || b?.payout_status === 'approved' || b?.payout_status === 'rejected'}
-                            onChange={() => b?.id && toggleBookingSelection(b.id)}
-                            className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer disabled:opacity-50"
-                          />
-                        </td>
-                        <td className="px-3 py-4 text-xs text-[#7b8f9c]">
-                          {String(b?.booking_id || b?.id || '').slice(-8).toUpperCase()}
-                        </td>
-                        <td className="px-3 py-4">
-                          <div className="space-y-1">
-                            <p className="font-semibold text-[#23404d]">{b?.user_name || 'Guest User'}</p>
-                            <p className="text-xs text-[#7b8f9c]">{b?.user_email || '-'} / {b?.user_phone || '-'}</p>
-                            <p className="text-xs text-[#7b8f9c]">Booked: {(() => {
+                    (filteredBookings || []).map((b, index) => {
+                      const grandTotal = b?.grand_total || b?.grandTotal || 0;
+                      const totalFee = b?.booking_fee || b?.bookingFee || Math.max(0, grandTotal - (b?.net_payout || 0));
+                      const baseFee = Math.round((totalFee / 1.18) * 100) / 100;
+                      const feeGst = Math.round((totalFee - baseFee) * 100) / 100;
+                      const ticketAmount = grandTotal - totalFee;
+
+                      return (
+                        <tr 
+                          key={b?.id || index}
+                          className={`border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] transition-colors ${
+                            b?.id && selectedBookings.includes(b.id) ? 'bg-[#eef3f6]/20' : ''
+                          }`}
+                        >
+                          <td className="px-3 py-4 text-center">
+                            <input 
+                              type="checkbox"
+                              checked={b?.id ? selectedBookings.includes(b.id) : false}
+                              disabled={!b?.id || b?.payout_status === 'approved' || b?.payout_status === 'rejected'}
+                              onChange={() => b?.id && toggleBookingSelection(b.id)}
+                              className="w-4 h-4 rounded border-slate-350 text-[#264755] focus:ring-[#264755] cursor-pointer disabled:opacity-50"
+                            />
+                          </td>
+                          <td className="px-3 py-4 text-xs font-mono font-bold text-[#1f68b3]">
+                            {String(b?.booking_id || b?.id || '').slice(-8).toUpperCase()}
+                          </td>
+                          <td className="px-3 py-4 font-semibold text-[#23404d]">
+                            {b?.user_name || 'Guest User'}
+                          </td>
+                          <td className="px-3 py-4 text-xs text-[#405864] font-medium">
+                            {b?.user_email || '-'}
+                          </td>
+                          <td className="px-3 py-4 text-xs text-[#405864] font-mono">
+                            {b?.user_phone || '-'}
+                          </td>
+                          <td className="px-3 py-4 text-xs text-[#405864] font-mono">
+                            {(() => {
                               if (!b?.booked_at) return 'N/A';
                               const d = new Date(b.booked_at);
                               return Number.isNaN(d.getTime()) ? b.booked_at : d.toLocaleString();
-                            })()}</p>
-                          </div>
-                        </td>
-                        <td className="px-3 py-4 text-right text-[#405864]">
-                          ₹{b?.grand_total ? b.grand_total.toLocaleString('en-IN') : '0'}
-                        </td>
-                        <td className="px-3 py-4 text-right font-semibold text-[#23404d]">
-                          ₹{b?.net_payout ? b.net_payout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                        </td>
-                        <td className="px-3 py-4">
-                          <span className={`inline-flex rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-                            b?.payout_status === 'approved' 
-                              ? 'bg-[#eef9f0] text-[#1d8a43]'
-                              : b?.payout_status === 'rejected'
-                              ? 'bg-[#fff5f5] text-[#af4242]'
-                              : 'bg-[#fffbf0] text-[#b38f36]'
-                          }`}>
-                            {b?.payout_status === 'pending_approval' ? 'Pending' : (b?.payout_status || 'Pending')}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                            })()}
+                          </td>
+                          <td className="px-3 py-4 text-right font-semibold text-[#405864]">
+                            ₹{ticketAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3 py-4 text-right text-[#405864] font-semibold">
+                            +₹{baseFee.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-4 text-right text-[#657c88] font-semibold">
+                            +₹{feeGst.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-4 text-right font-bold text-[#23404d]">
+                            ₹{grandTotal.toLocaleString('en-IN')}
+                          </td>
+                          <td className="px-3 py-4 text-right font-bold text-emerald-700">
+                            ₹{(b?.net_payout || ticketAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3 py-4">
+                            <span className={`inline-flex rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${
+                              b?.payout_status === 'approved' 
+                                ? 'bg-[#eef9f0] text-[#1d8a43]'
+                                : b?.payout_status === 'rejected'
+                                ? 'bg-[#fff5f5] text-[#af4242]'
+                                : 'bg-[#fffbf0] text-[#b38f36]'
+                            }`}>
+                              {b?.payout_status === 'pending_approval' ? 'Pending' : (b?.payout_status || 'Pending')}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

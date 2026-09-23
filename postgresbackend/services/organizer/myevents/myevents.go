@@ -10,6 +10,7 @@ import (
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	bookingsvc "ticpin-backend/services/booking"
 	"ticpin-backend/services/bookingstatus"
 	"time"
 
@@ -31,37 +32,49 @@ type TicketTier struct {
 }
 
 type OrganizedEvent struct {
-	ID         string       `json:"id"`
-	Name       string       `json:"name"`
-	Category   string       `json:"category"`
-	CatType    string       `json:"catType"` // 'Tech' | 'Sports' | 'Expo' | 'Concert'
-	DateTime   string       `json:"dateTime"`
-	Year       string       `json:"year"`
-	Status     string       `json:"status"` // 'Approved' | 'Sales Paused' | 'Completed'
-	Capacity   int          `json:"capacity"`
-	Sold       int          `json:"sold"`
-	Remaining  int          `json:"remaining"`
-	TiersCount int          `json:"tiersCount"`
-	Revenue    float64      `json:"revenue"`
-	ImageBg    string       `json:"imageBg"`
-	Tiers      []TicketTier `json:"tiers"`
+	ID               string       `json:"id"`
+	Name             string       `json:"name"`
+	Category         string       `json:"category"`
+	CatType          string       `json:"catType"`
+	DateTime         string       `json:"dateTime"`
+	Year             string       `json:"year"`
+	Status           string       `json:"status"`
+	Capacity         int          `json:"capacity"`
+	Sold             int          `json:"sold"`
+	Remaining        int          `json:"remaining"`
+	TiersCount       int          `json:"tiersCount"`
+	Revenue          float64      `json:"revenue"`
+	TotalUserPaid    float64      `json:"totalUserPaid"`
+	BaseTicketSales  float64      `json:"baseTicketSales"`
+	TicpinBookingFee float64      `json:"ticpinBookingFee"`
+	ImageBg          string       `json:"imageBg"`
+	Tiers            []TicketTier `json:"tiers"`
 }
-
 type BookingItem struct {
-	ID           string  `json:"id"`
-	Name         string  `json:"name"`
-	Email        string  `json:"email"`
-	Tier         string  `json:"tier"`
-	Qty          int     `json:"qty"`
-	Amount       float64 `json:"amount"`
-	Date         string  `json:"date"`
-	DateIso      string  `json:"dateIso"`
-	Time         string  `json:"time"`
-	Status       string  `json:"status"` // 'Paid' | 'Pending' | 'Refunded' | 'Cancelled' | 'Expired'
-	ImageBg      string  `json:"imageBg"`
-	CancelReason string  `json:"cancelReason,omitempty"`
-	RefundAmount float64 `json:"refundAmount,omitempty"`
-	RefundID     string  `json:"refundId,omitempty"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	Email           string  `json:"email"`
+	Tier            string  `json:"tier"`
+	Qty             int     `json:"qty"`
+	Amount          float64 `json:"amount"`
+	Date            string  `json:"date"`
+	DateIso         string  `json:"dateIso"`
+	Time            string  `json:"time"`
+	Status          string  `json:"status"` // 'Paid' | 'Pending' | 'Refunded' | 'Cancelled' | 'Expired'
+	ImageBg         string  `json:"imageBg"`
+	CancelReason    string  `json:"cancelReason,omitempty"`
+	RefundAmount    float64 `json:"refundAmount,omitempty"`
+	RefundID        string  `json:"refundId,omitempty"`
+	IsCheckedIn     bool    `json:"isCheckedIn"`
+	PaymentMethod   string  `json:"paymentMethod"`
+	TierDetails     string  `json:"tierDetails"`
+	IsEmailSent     bool    `json:"isEmailSent"`
+	OfferDiscount   float64 `json:"offerDiscount"`
+	CouponDiscount  float64 `json:"couponDiscount"`
+	TicpassDiscount float64 `json:"ticpassDiscount"`
+	TotalDiscount   float64 `json:"totalDiscount"`
+	OfferTitle      string  `json:"offerTitle,omitempty"`
+	CouponCode      string  `json:"couponCode,omitempty"`
 }
 
 type MyEventsResponse struct {
@@ -91,8 +104,8 @@ func myEventsCacheKey(organizerID string) string {
 	return fmt.Sprintf("org:%s:myevents", organizerID)
 }
 
-func bookingsCacheKey(organizerID, eventID, query, tier, status, datePeriod, fromDate, toDate string, page, limit int) string {
-	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%d|%d", organizerID, eventID, query, tier, status, datePeriod, fromDate, toDate, page, limit)
+func bookingsCacheKey(organizerID, eventID, query, tier, status, emailStatus, datePeriod, fromDate, toDate string, page, limit int) string {
+	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d", organizerID, eventID, query, tier, status, emailStatus, datePeriod, fromDate, toDate, page, limit)
 	hash := md5.Sum([]byte(raw))
 	return fmt.Sprintf("org:%s:event:%s:bookings:%x", organizerID, eventID, hash[:6])
 }
@@ -217,9 +230,12 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 	}
 
 	type eventAgg struct {
-		soldByCategory map[string]int
-		totalSold      int
-		totalRevenue   float64
+		soldByCategory   map[string]int
+		totalSold        int
+		totalRevenue     float64
+		totalUserPaid    float64
+		baseTicketSales  float64
+		ticpinBookingFee float64
 	}
 	aggMap := make(map[string]*eventAgg)
 	for _, eid := range eventIDs {
@@ -237,6 +253,9 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 		}
 		if bookingstatus.IsSaleStatus(b.Status) {
 			agg.totalRevenue += b.GrandTotal
+			agg.totalUserPaid += b.GrandTotal
+			agg.baseTicketSales += b.OrderAmount
+			agg.ticpinBookingFee += b.BookingFee
 		}
 	}
 
@@ -316,13 +335,16 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 			DateTime:   event.Date.Format("02 Jan") + " - " + event.Time,
 			Year:       event.Date.Format("2006"),
 			Status:     status,
-			Capacity:   overallCapacity,
-			Sold:       agg.totalSold,
-			Remaining:  overallRemaining,
-			TiersCount: len(event.TicketCategories),
-			Revenue:    agg.totalRevenue,
-			ImageBg:    bgColors[i%len(bgColors)],
-			Tiers:      tiers,
+			Capacity:         overallCapacity,
+			Sold:             agg.totalSold,
+			Remaining:        overallRemaining,
+			TiersCount:       len(event.TicketCategories),
+			Revenue:          agg.totalRevenue,
+			TotalUserPaid:    agg.totalUserPaid,
+			BaseTicketSales:  agg.baseTicketSales,
+			TicpinBookingFee: agg.ticpinBookingFee,
+			ImageBg:          bgColors[i%len(bgColors)],
+			Tiers:            tiers,
 		})
 	}
 
@@ -336,7 +358,7 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 // GetEventBookings — DB-level pagination & aggregation with SkipHooks
 // ─────────────────────────────────────────────────────────────────────────────
 
-func GetEventBookings(organizerID string, eventID string, query string, tier string, status string, datePeriod string, fromDate string, toDate string, page int, limit int) (*BookingsResponse, error) {
+func GetEventBookings(organizerID string, eventID string, query string, tier string, status string, emailStatus string, datePeriod string, fromDate string, toDate string, page int, limit int) (*BookingsResponse, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -344,7 +366,7 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		limit = 10
 	}
 
-	cacheKey := bookingsCacheKey(organizerID, eventID, query, tier, status, datePeriod, fromDate, toDate, page, limit)
+	cacheKey := bookingsCacheKey(organizerID, eventID, query, tier, status, emailStatus, datePeriod, fromDate, toDate, page, limit)
 
 	if cached, ok := redisGet(cacheKey); ok {
 		var resp BookingsResponse
@@ -374,6 +396,14 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			queryTx = queryTx.Where("status IN ?", []string{"pending_refund", "refund_failed", "refunded"})
 		} else {
 			queryTx = queryTx.Where("status = ?", statusLower)
+		}
+	}
+
+	if emailStatus != "" && emailStatus != "All" {
+		if strings.EqualFold(emailStatus, "Sent") {
+			queryTx = queryTx.Where("is_email_sent = ?", true)
+		} else if strings.EqualFold(emailStatus, "Not Sent") {
+			queryTx = queryTx.Where("is_email_sent = ?", false)
 		}
 	}
 
@@ -412,7 +442,11 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		TotalAmount float64
 	}
 	var agg aggResult
-	queryTx.Session(&gorm.Session{SkipHooks: true}).Select("COALESCE(SUM(grand_total), 0) AS total_amount").Scan(&agg)
+	saleTx := queryTx.Session(&gorm.Session{SkipHooks: true})
+	if status == "" || status == "All" || status == "All Statuses" {
+		saleTx = saleTx.Where("status IN ?", bookingstatus.SaleStatuses())
+	}
+	saleTx.Select("COALESCE(SUM(grand_total), 0) AS total_amount").Scan(&agg)
 
 	// 4. Aggregate total tickets quantity using SQL with matching filters
 	type qtyResult struct {
@@ -440,6 +474,8 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		} else {
 			qtyQuery = qtyQuery.Where("bookings.status = ?", statusLower)
 		}
+	} else {
+		qtyQuery = qtyQuery.Where("bookings.status IN ?", bookingstatus.SaleStatuses())
 	}
 	if datePeriod != "" && datePeriod != "All" {
 		switch datePeriod {
@@ -484,14 +520,37 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 	bgColors := []string{"bg-[#a78bfa]", "bg-[#f472b6]", "bg-[#60a5fa]", "bg-[#fb7185]", "bg-emerald-400", "bg-amber-400", "bg-teal-400"}
 	bookingItems := make([]BookingItem, 0, len(bookings))
 
+	var verifiedIDs []string
+	config.DB.Model(&models.VerifiedBooking{}).
+		Where("event_id = ? AND status = ?", eventID, "checked_in").
+		Pluck("booking_id", &verifiedIDs)
+
+	checkedInMap := make(map[string]bool)
+	for _, vid := range verifiedIDs {
+		checkedInMap[vid] = true
+	}
+
 	for i, b := range bookings {
 		tierName := ""
 		qty := 0
+		tierCounts := make(map[string]int)
 		for _, t := range b.Tickets {
 			if tierName == "" {
 				tierName = t.Category
 			}
 			qty += t.Quantity
+			if t.Category != "" {
+				tierCounts[t.Category] += t.Quantity
+			}
+		}
+
+		var tierDetailParts []string
+		for cat, count := range tierCounts {
+			tierDetailParts = append(tierDetailParts, fmt.Sprintf("%s (%dx)", cat, count))
+		}
+		tierDetailsStr := strings.Join(tierDetailParts, ", ")
+		if tierDetailsStr == "" {
+			tierDetailsStr = tierName
 		}
 
 		displayStatus := "Expired"
@@ -513,21 +572,47 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			displayStatus = "Expired"
 		}
 
+		isCheckedIn := checkedInMap[b.BookingID] || statusLower == "checked_in"
+
+		offerDisc := b.OfferDiscountAmount
+		couponDisc := b.CouponDiscountAmount
+		ticpassDisc := b.TicpassDiscountAmount
+		totalDisc := b.DiscountAmount
+		if offerDisc == 0 && couponDisc == 0 && ticpassDisc == 0 && totalDisc > 0 {
+			if b.OfferID != "" {
+				offerDisc = totalDisc
+			} else if b.CouponCode != "" {
+				couponDisc = totalDisc
+			} else if b.TicpassApplied {
+				ticpassDisc = totalDisc
+			}
+		}
+
 		bookingItems = append(bookingItems, BookingItem{
-			ID:           b.BookingID,
-			Name:         b.UserName,
-			Email:        b.UserEmail,
-			Tier:         tierName,
-			Qty:          qty,
-			Amount:       b.GrandTotal,
-			Date:         b.BookedAt.Format("Jan 02, 2006"),
-			DateIso:      b.BookedAt.Format("2006-01-02"),
-			Time:         b.BookedAt.Format("03:04 PM"),
-			Status:       displayStatus,
-			ImageBg:      bgColors[i%len(bgColors)],
-			CancelReason: b.CancelReason,
-			RefundAmount: b.RefundAmount,
-			RefundID:     b.RefundID,
+			ID:              b.BookingID,
+			Name:            b.UserName,
+			Email:           b.UserEmail,
+			Tier:            tierName,
+			Qty:             qty,
+			Amount:          b.GrandTotal,
+			Date:            b.BookedAt.Format("Jan 02, 2006"),
+			DateIso:         b.BookedAt.Format("2006-01-02"),
+			Time:            b.BookedAt.Format("03:04 PM"),
+			Status:          displayStatus,
+			ImageBg:         bgColors[i%len(bgColors)],
+			CancelReason:    b.CancelReason,
+			RefundAmount:    b.RefundAmount,
+			RefundID:        b.RefundID,
+			IsCheckedIn:     isCheckedIn,
+			PaymentMethod:   "Online / UPI",
+			TierDetails:     tierDetailsStr,
+			IsEmailSent:     b.IsEmailSent,
+			OfferDiscount:   offerDisc,
+			CouponDiscount:  couponDisc,
+			TicpassDiscount: ticpassDisc,
+			TotalDiscount:   totalDisc,
+			OfferTitle:      b.OfferTitle,
+			CouponCode:      b.CouponCode,
 		})
 	}
 
@@ -544,4 +629,23 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 	redisSet(cacheKey, resp, bookingsCacheTTL)
 
 	return resp, nil
+}
+
+func ResendConfirmationEmail(organizerID, bookingID string) error {
+	if bookingID == "" {
+		return fmt.Errorf("bookingID is required")
+	}
+
+	var b models.Booking
+	if err := config.DB.Where("booking_id = ? OR id = ?", bookingID, bookingID).First(&b).Error; err != nil {
+		return fmt.Errorf("booking not found")
+	}
+
+	if err := bookingsvc.SendConfirmationEmail(b.ID, "events"); err != nil {
+		return fmt.Errorf("failed to send confirmation email: %w", err)
+	}
+
+	config.DB.Model(&models.Booking{}).Where("id = ?", b.ID).Update("is_email_sent", true)
+	InvalidateMyEvents(organizerID)
+	return nil
 }

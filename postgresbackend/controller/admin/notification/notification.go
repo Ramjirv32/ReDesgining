@@ -43,7 +43,7 @@ func SendNotification(c *fiber.Ctx) error {
 		DateFilter:      req.DateFilter,
 	})
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if preview.Count == 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "no recipients matched the selected audience"})
@@ -70,7 +70,7 @@ func SendNotification(c *fiber.Ctx) error {
 		BookingStatuses: req.BookingStatuses,
 		DateFilter:      req.DateFilter,
 	}); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -97,7 +97,7 @@ func PreviewNotificationAudience(c *fiber.Ctx) error {
 		DateFilter:      req.DateFilter,
 	})
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	return c.JSON(preview)
@@ -106,7 +106,7 @@ func PreviewNotificationAudience(c *fiber.Ctx) error {
 func ListNotifications(c *fiber.Ctx) error {
 	list, err := notificationsvc.GetAll()
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(list)
 }

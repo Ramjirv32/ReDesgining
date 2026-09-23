@@ -34,13 +34,8 @@ func ValidateEnvironment() error {
 		"ADMIN_PHONE",
 		"WHATSAPP_BEARER_TOKEN",
 		"FIREBASE_SERVICE_ACCOUNT_JSON",
-		"TWILIO_ACCOUNT_SID",
-		"TWILIO_API_KEY_SID",
-		"TWILIO_API_KEY_SECRET",
-		"TWILIO_SERVICE_SID",
 		"REDIS_HOST",
 		"REDIS_PORT",
-		"REDIS_PASSWORD",
 	}
 
 	var missing []string
@@ -65,7 +60,7 @@ func ValidateEnvironment() error {
 		_ = os.Setenv("PORT", "9000")
 	}
 	if os.Getenv("CORS_ORIGINS") == "" {
-		_ = os.Setenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,https://ticpin.in")
+		_ = os.Setenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,https://ticpin.in")
 	}
 	if os.Getenv("USE_FIREBASE") == "" {
 		_ = os.Setenv("USE_FIREBASE", "true")

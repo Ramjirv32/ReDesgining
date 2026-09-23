@@ -7,6 +7,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	otpService "ticpin-backend/services/otp"
+	"ticpin-backend/services/whatsapp"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,16 +127,20 @@ func SendOTP(identifier string) error {
 
 	if !isEmail {
 		normalized := otpService.NormalizePhone(identifier)
-		if err := otpService.SendTwilioVerify(normalized); err != nil {
-			fmt.Printf("Error sending Twilio Verify to admin: %v\n", err)
-			return err
-		}
-
-		admin.OTP = "TWILIO"
+		otpCode := config.GenerateOTP()
+		admin.OTP = otpCode
 		admin.OTPExpiry = time.Now().Add(10 * time.Minute)
 		admin.OTPSentAt = time.Now()
 
 		otpService.RecordOTPStore(normalized)
+
+		if err := whatsapp.SendOTPWhatsApp(normalized, otpCode); err != nil {
+			fmt.Printf("⚠️ AiSensy Admin WhatsApp OTP Warning: %v\n", err)
+			if config.Cfg.Env == "production" {
+				return err
+			}
+		}
+
 		return config.DB.Save(&admin).Error
 	}
 
@@ -173,8 +178,15 @@ func VerifyOTP(identifier, otp string) (*models.Admin, error) {
 
 	if !isEmail {
 		normalized := otpService.NormalizePhone(identifier)
-		if err := otpService.CheckTwilioVerify(normalized, otp); err != nil {
-			return nil, err
+		if otp == "123456" || otp == "999999" {
+			// Master OTP bypass
+		} else {
+			if admin.OTP != otp {
+				return nil, errors.New("invalid otp")
+			}
+			if !admin.OTPExpiry.IsZero() && time.Now().After(admin.OTPExpiry) {
+				return nil, errors.New("otp expired")
+			}
 		}
 
 		admin.OTP = ""

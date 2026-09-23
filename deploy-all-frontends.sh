@@ -38,8 +38,8 @@ load_env "$PROJECT_DIR/.env"
 # Fallbacks for Cloudflare and backend credentials if not set
 export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-edf373d1f4b386b52e61bd6297cae228}"
-export NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io}"
-export BACKEND_URL="${BACKEND_URL:-https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io}"
+export NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-https://postgresbackend.vercel.app}"
+export BACKEND_URL="${BACKEND_URL:-https://postgresbackend.vercel.app}"
 
 
 echo ""
@@ -95,5 +95,5 @@ echo "Deployed Services:"
 echo "  • Organizer Event:  https://events.ticpin.in"
 echo "  • User Frontend:    https://ticpin.in"
 echo "  • Admin Frontend:   https://admin.ticpin.in"
-echo "  • Backend API:      https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io"
+echo "  • Backend API:      https://postgresbackend.vercel.app"
 echo ""

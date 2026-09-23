@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"math/big"
+	"strings"
 	"time"
 
 	"ticpin-backend/config"
@@ -50,13 +51,16 @@ func CreateTx(tx *gorm.DB, b *models.Booking) error {
 		return err
 	}
 
-	// Issue 30 Fix: Validate ticket sales window
-	now := time.Now()
-	if event.TicketOpenDate != nil && now.Before(*event.TicketOpenDate) {
-		return errors.New("ticket booking has not opened yet for this event")
-	}
-	if event.TicketCloseDate != nil && now.After(*event.TicketCloseDate) {
-		return errors.New("ticket booking has already closed for this event")
+	// Issue 30 Fix: Validate ticket sales window (bypassed for manual bookings)
+	isManual := b.IsManual || b.PaymentGateway == "razorpay_link" || b.PaymentGateway == "cash" || b.PaymentGateway == "offline" || b.PaymentGateway == "manual" || b.PaymentGateway == "upi_direct" || b.PaymentGateway == "bank_transfer" || strings.HasPrefix(b.PaymentID, "OFFLINE-")
+	if !isManual {
+		now := time.Now()
+		if event.TicketOpenDate != nil && now.Before(*event.TicketOpenDate) {
+			return errors.New("ticket booking has not opened yet for this event")
+		}
+		if event.TicketCloseDate != nil && now.After(*event.TicketCloseDate) {
+			return errors.New("ticket booking has already closed for this event")
+		}
 	}
 
 	// Issue 33 Fix: Validate Organizer exists to avoid orphan reference

@@ -1,0 +1,30 @@
+curl -X POST -H "Content-Type: application/json" -d '{
+  "apiKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhNmNhZmQ0ZjA5YTMyN2U0NzhmNmMwZiIsIm5hbWUiOiJWZWxyb25hIFRlY2hub2xvZ2llcyBQcml2YXRlIExpbWl0ZWQiLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNmE2Y2FmZDRmMDlhMzI3ZTQ3OGY2YzBhIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzg4ODQ0MjQ1fQ.qx0JKbCDf0XpDcc2O_7tmAP_thfpDJ-THX_Vir_iGAw",
+  "campaignName": "ticpin auth",
+  "destination": "917708850564",
+  "userName": "Velrona Technologies Private Limited",
+  "templateParams": [
+    "123456"
+  ],
+  "source": "new-landing-page form",
+  "media": {},
+  "buttons": [
+    {
+      "type": "button",
+      "sub_type": "url",
+      "index": 0,
+      "parameters": [
+        {
+          "type": "text",
+          "text": "123456"
+        }
+      ]
+    }
+  ],
+  "carouselCards": [],
+  "location": {},
+  "attributes": {},
+  "paramsFallbackValue": {
+    "FirstName": "user"
+  }
+}' https://backend.aisensy.com/campaign/t1/api/v2

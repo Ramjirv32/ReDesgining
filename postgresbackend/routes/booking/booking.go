@@ -2,7 +2,6 @@ package booking
 
 import (
 	admincoupon "ticpin-backend/controller/admin/coupon"
-	adminoffer "ticpin-backend/controller/admin/offer"
 	bookingctrl "ticpin-backend/controller/booking"
 	bookinguser "ticpin-backend/controller/booking/user"
 	"ticpin-backend/middleware"
@@ -14,6 +13,7 @@ func BookingRoutes(app *fiber.App) {
 
 	// ── Static-segment routes MUST come before parametric /:id routes ──────────
 	// Event Ticket Reservation routes (all under /api/bookings/events/*)
+	app.Post("/api/bookings/events/quote", middleware.OptionalUserAuth, bookingctrl.GetEventQuote)
 	app.Post("/api/bookings/events", middleware.RequireUserAuth, bookingctrl.CreateEventBooking)
 	app.Get("/api/bookings/events/active-reservation", middleware.RequireUserAuth, bookingctrl.GetActiveReservation)
 	app.Post("/api/bookings/events/reserve", middleware.RequireUserAuth, bookingctrl.CreateReservation)
@@ -31,19 +31,13 @@ func BookingRoutes(app *fiber.App) {
 	app.Get("/api/bookings/:id", middleware.RequireUserAuth, bookingctrl.GetBookingDetails)
 	app.Put("/api/bookings/:id/cancel", middleware.RequireUserAuth, bookinguser.CancelBooking)
 
-	app.Get("/api/events/:id/availability", bookingctrl.GetEventAvailability)
 	app.Get("/api/play/:id/booked-slots", bookingctrl.GetPlaySlotAvailability)
-
-	app.Get("/api/events/:id/offers", adminoffer.GetEventOffers)
-	app.Get("/api/dining/:id/offers", adminoffer.GetDiningOffers)
-	app.Get("/api/play/:id/offers", adminoffer.GetPlayOffers)
 
 	// Unified Slot Locking APIs
 	app.Post("/api/booking/lock", bookingctrl.CreateSlotLock)
 	app.Post("/api/booking/unlock", bookingctrl.UnlockSlot)
 	app.Post("/api/booking/unlock-all", bookingctrl.UnlockAllSlots)
 	app.Get("/api/booking/lock/status", bookingctrl.GetUserActiveLocks)
-
 
 	app.Post("/api/coupons/validate", middleware.OptionalUserAuth, admincoupon.ValidateCoupon)
 }

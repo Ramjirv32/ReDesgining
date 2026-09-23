@@ -221,7 +221,7 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	}
 
 	// Enforce scanner authorization so public QR requests can only be performed by logged-in scanner clients
-	_, authErr := scannerctrl.AuthenticateScanner(c)
+	claims, authErr := scannerctrl.AuthenticateScanner(c)
 	if authErr != nil {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: scanner authentication required"})
 	}
@@ -231,6 +231,15 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 
 	if bookingID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "booking ID is required"})
+	}
+	requestedEventID := strings.TrimSpace(c.Query("event_id"))
+	if requestedEventID == "" && claims.Role == "verifier" {
+		return c.Status(400).JSON(fiber.Map{"error": "event_id is required for verifier ticket lookup"})
+	}
+	if requestedEventID != "" {
+		if _, err := scannerctrl.AuthorizeScannerEvent(claims, requestedEventID); err != nil {
+			return c.Status(403).JSON(fiber.Map{"error": "scanner is not authorized for this event"})
+		}
 	}
 
 	// Intercept and decrypt JWT payload if provided
@@ -265,9 +274,51 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		fmt.Printf("DEBUG: Resolved QR token to booking_id: %s\n", bookingID)
 	}
 
-	err := config.DB.Where("booking_id = ?", bookingID).First(&eventBooking).Error
+	bookingQuery := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID)
+	if requestedEventID != "" {
+		bookingQuery = bookingQuery.Where("event_id = ?", requestedEventID)
+	}
+	err := bookingQuery.First(&eventBooking).Error
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+	}
+	if requestedEventID != "" && eventBooking.EventID != requestedEventID {
+		return c.Status(403).JSON(fiber.Map{"error": "ticket belongs to a different event"})
+	}
+
+	// Validate event start/end date for scanner verifiers
+	var activeEvent models.Event
+	if errEv := config.DB.Where("id = ?", eventBooking.EventID).First(&activeEvent).Error; errEv == nil {
+		if !scannerctrl.ScannerEventBypassEnabled() {
+			location, _ := time.LoadLocation("Asia/Kolkata")
+			if location == nil {
+				location = time.UTC
+			}
+			nowLocal := time.Now().In(location)
+			eventStart, eventEnd := scannerctrl.ScannerEventWindow(&activeEvent, location)
+			if nowLocal.Before(eventStart) {
+				eventDateFormatted := activeEvent.Date.Format("2006-01-02")
+				eventTimeFormatted := activeEvent.Time
+				if eventTimeFormatted == "" {
+					eventTimeFormatted = "scheduled time"
+				}
+				eventVenueFormatted := activeEvent.VenueName
+				if eventVenueFormatted == "" {
+					eventVenueFormatted = activeEvent.City
+				}
+				msg := fmt.Sprintf("Event not yet started. Will start on %s at %s, %s", eventDateFormatted, eventTimeFormatted, eventVenueFormatted)
+				return c.Status(400).JSON(fiber.Map{
+					"error": msg,
+					"code":  "EVENT_NOT_STARTED",
+				})
+			}
+			if nowLocal.After(eventEnd) {
+				return c.Status(400).JSON(fiber.Map{
+					"error": "Event expired",
+					"code":  "EVENT_EXPIRED",
+				})
+			}
+		}
 	}
 
 	booking := interface{}(&eventBooking)
@@ -322,6 +373,18 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		response["verified_day"] = ""
 		response["verified_by"] = ""
 		response["verified_at"] = time.Time{}
+	}
+
+	// Always include booking.status as authoritative source for scanner app
+	// (verified_status in VerifiedBooking may lag behind booking.status)
+	if bookingStatus, ok := response["status"].(string); ok && bookingStatus != "" {
+		if response["verified_status"] == "" ||
+			bookingStatus == "checked_in" ||
+			bookingStatus == "partially_checked_in" ||
+			bookingStatus == "confirmed" ||
+			bookingStatus == "booked" {
+			response["verified_status"] = bookingStatus
+		}
 	}
 
 	// Mask phone number and email in public scanner endpoint to protect PII

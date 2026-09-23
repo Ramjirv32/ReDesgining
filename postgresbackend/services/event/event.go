@@ -349,11 +349,6 @@ func ValidateEventDates(ticketOpen, ticketClose *time.Time, eventStart *time.Tim
 			return errors.New("Ticket Open Date must be before Ticket Close Date")
 		}
 	}
-	if ticketOpen != nil && eventStart != nil {
-		if !ticketOpen.Before(eventStart.Add(-24 * time.Hour)) {
-			return errors.New("Ticket Open Date must be at least 1 day before the Event Start Date")
-		}
-	}
 	if ticketClose != nil && eventEnd != nil {
 		if ticketClose.After(*eventEnd) {
 			return errors.New("Ticket Close Date cannot be after Event End Date")
@@ -482,7 +477,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		}
 	}
 
-	query := config.DB.Where("status = ? AND (coalesce(event_end_date, date) > ?)", "approved", time.Now().Add(-24*time.Hour))
+	query := config.DB.Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) >= ?)", "approved", false, time.Now())
 	if category != "" && category != "all" {
 		query = query.Where("category = ?", category)
 	}
@@ -497,7 +492,9 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	}
 
 	var events []models.Event
-	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Order("events.id ASC").Limit(limit).Find(&events).Error
+	// Public cards only need booking and display data. Private payout and
+	// contact associations are intentionally not loaded on this endpoint.
+	err := query.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Order("events.id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return nil, "", err
 	}
@@ -621,16 +618,6 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 	return &e, nil
 }
 
-func GetEventOffers(eventIdentifier string) ([]models.EventOffer, error) {
-	var offers []models.EventOffer
-	now := time.Now()
-	err := config.DB.Where("is_active = ? AND valid_until > ?", true, now).Find(&offers).Error
-	if err != nil {
-		return []models.EventOffer{}, nil
-	}
-	return offers, nil
-}
-
 func GetByName(name string) (*models.Event, error) {
 	var e models.Event
 	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("name = ?", name).First(&e).Error; err != nil {
@@ -651,7 +638,21 @@ func GetByOrganizer(organizerID string) ([]models.Event, error) {
 	return events, nil
 }
 
-func Update(id string, organizerID string, update *models.Event) error {
+func ticketCategoriesChanged(original, updated []models.TicketCategory) bool {
+	if len(original) != len(updated) {
+		return true
+	}
+	for i := range original {
+		if original[i].Name != updated[i].Name || original[i].Price != updated[i].Price ||
+			original[i].Capacity != updated[i].Capacity || original[i].ImageURL != updated[i].ImageURL ||
+			original[i].HasImage != updated[i].HasImage {
+			return true
+		}
+	}
+	return false
+}
+
+func Update(id string, organizerID string, update *models.Event, suppliedFields map[string]json.RawMessage) error {
 	tx := config.DB.Begin()
 	if tx.Error != nil {
 		return tx.Error
@@ -666,6 +667,13 @@ func Update(id string, organizerID string, update *models.Event) error {
 	var original models.Event
 	if err := tx.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("id = ? AND organizer_id = ?", id, organizerID).First(&original).Error; err != nil {
 		return errors.New("event not found or not owned by this organizer")
+	}
+	previous := original
+	cleanCategories := update.TicketCategories
+	ticketCategoriesAreChanged := false
+	if update.TicketCategories != nil {
+		cleanCategories = dedupeTicketCategories(update.TicketCategories)
+		ticketCategoriesAreChanged = ticketCategoriesChanged(previous.TicketCategories, cleanCategories)
 	}
 
 	// Date updates and validations
@@ -770,13 +778,13 @@ func Update(id string, organizerID string, update *models.Event) error {
 		original.Slug = uniqueSlug
 	}
 
-	if update.Category != "" {
+	if _, ok := suppliedFields["category"]; ok {
 		original.Category = update.Category
 	}
-	if update.SubCategory != "" {
+	if _, ok := suppliedFields["sub_category"]; ok {
 		original.SubCategory = update.SubCategory
 	}
-	if update.City != "" {
+	if _, ok := suppliedFields["city"]; ok {
 		original.City = update.City
 	}
 	if !update.Date.IsZero() {
@@ -794,93 +802,70 @@ func Update(id string, organizerID string, update *models.Event) error {
 		defaultEndDate := original.Date.Add(24 * time.Hour)
 		original.EventEndDate = &defaultEndDate
 	}
-	if update.Timezone != "" {
+	if _, ok := suppliedFields["timezone"]; ok {
 		original.Timezone = update.Timezone
 	}
-	original.TotalTicketsAvailable = update.TotalTicketsAvailable
-	original.IsSalesPaused = update.IsSalesPaused
-	original.IsCanceled = update.IsCanceled
-	if original.IsLayoutBased {
-		if update.LayoutJSON != "" {
-			original.LayoutJSON = update.LayoutJSON
-		}
-		if !update.IsLayoutBased && update.TicketCategories == nil {
-			original.IsLayoutBased = true
-		} else if !update.IsLayoutBased {
-			original.IsLayoutBased = false
+	if _, ok := suppliedFields["total_tickets_available"]; ok {
+		original.TotalTicketsAvailable = update.TotalTicketsAvailable
+	}
+	if _, ok := suppliedFields["is_sales_paused"]; ok {
+		original.IsSalesPaused = update.IsSalesPaused
+	}
+	if _, ok := suppliedFields["is_canceled"]; ok {
+		original.IsCanceled = update.IsCanceled
+	}
+	if _, ok := suppliedFields["is_layout_based"]; ok {
+		original.IsLayoutBased = update.IsLayoutBased
+		if !update.IsLayoutBased {
 			original.LayoutJSON = ""
 		}
-	} else {
-		original.IsLayoutBased = update.IsLayoutBased
-		if update.LayoutJSON != "" {
-			original.LayoutJSON = update.LayoutJSON
-		}
+	}
+	if _, ok := suppliedFields["layout_json"]; ok && original.IsLayoutBased {
+		original.LayoutJSON = update.LayoutJSON
 	}
 
-	if update.Time != "" {
+	if _, ok := suppliedFields["time"]; ok {
 		original.Time = update.Time
 	}
-	if update.Duration != "" {
+	if _, ok := suppliedFields["duration"]; ok {
 		original.Duration = update.Duration
 	}
-	if update.VenueName != "" {
+	if _, ok := suppliedFields["venue_name"]; ok {
 		original.VenueName = update.VenueName
 	}
-	if update.VenueAddress != "" {
+	if _, ok := suppliedFields["venue_address"]; ok {
 		original.VenueAddress = update.VenueAddress
 	}
-	if update.GoogleMapLink != "" {
+	if _, ok := suppliedFields["google_map_link"]; ok {
 		original.GoogleMapLink = update.GoogleMapLink
 	}
-	if update.InstagramLink != "" {
+	if _, ok := suppliedFields["instagram_link"]; ok {
 		original.InstagramLink = update.InstagramLink
 	}
-	if update.PortraitImageURL != "" {
+	if _, ok := suppliedFields["portrait_image_url"]; ok {
 		original.PortraitImageURL = update.PortraitImageURL
 	}
-	if update.LandscapeImageURL != "" {
+	if _, ok := suppliedFields["landscape_image_url"]; ok {
 		original.LandscapeImageURL = update.LandscapeImageURL
 	}
-	if update.CardVideoURL != "" {
+	if _, ok := suppliedFields["card_video_url"]; ok {
 		original.CardVideoURL = update.CardVideoURL
 	}
-	if len(update.GalleryURLs) > 0 {
+	if _, ok := suppliedFields["gallery_urls"]; ok {
 		original.GalleryURLs = update.GalleryURLs
 	}
-	if update.Guide.MinAge > 0 {
-		original.Guide.MinAge = update.Guide.MinAge
+	if _, ok := suppliedFields["guide"]; ok {
+		update.Guide.ID = original.Guide.ID
+		update.Guide.EventID = original.ID
+		original.Guide = update.Guide
 	}
-	if len(update.Guide.Languages) > 0 {
-		original.Guide.Languages = update.Guide.Languages
-	}
-	if update.Guide.TicketRequiredAboveAge > 0 {
-		original.Guide.TicketRequiredAboveAge = update.Guide.TicketRequiredAboveAge
-	}
-	if update.Guide.VenueType != "" {
-		original.Guide.VenueType = update.Guide.VenueType
-	}
-	if update.Guide.AudienceType != "" {
-		original.Guide.AudienceType = update.Guide.AudienceType
-	}
-	original.Guide.IsKidFriendly = update.Guide.IsKidFriendly
-	original.Guide.IsPetFriendly = update.Guide.IsPetFriendly
-	original.Guide.GatesOpenBefore = update.Guide.GatesOpenBefore
-	if update.Guide.GatesOpenBeforeValue > 0 {
-		original.Guide.GatesOpenBeforeValue = update.Guide.GatesOpenBeforeValue
-	}
-	if update.Guide.GatesOpenBeforeUnit != "" {
-		original.Guide.GatesOpenBeforeUnit = update.Guide.GatesOpenBeforeUnit
-	}
-	if len(update.Guide.Facilities) > 0 {
-		original.Guide.Facilities = update.Guide.Facilities
-	}
-	if update.EventInstructions != "" {
+	if _, ok := suppliedFields["event_instructions"]; ok {
 		original.EventInstructions = update.EventInstructions
 	}
-	if update.YoutubeVideoURL != "" {
+	if _, ok := suppliedFields["youtube_video_url"]; ok {
 		original.YoutubeVideoURL = update.YoutubeVideoURL
 	}
-	if len(update.ProhibitedItems) > 0 {
+	if _, ok := suppliedFields["prohibited_items"]; ok {
 		original.ProhibitedItems = update.ProhibitedItems
 	}
 	if update.FAQs != nil {
@@ -907,23 +892,19 @@ func Update(id string, organizerID string, update *models.Event) error {
 		}
 	}
 	if update.TicketCategories != nil {
-		cleanCategories := dedupeTicketCategories(update.TicketCategories)
-		
 		// CRITICAL FIX #3: Enforce TotalTicketsAvailable
 		totalCapacity := 0
 		for _, cat := range cleanCategories {
 			totalCapacity += cat.Capacity
 		}
-		
+
 		totalTickets := update.TotalTicketsAvailable
 		if totalTickets == 0 {
 			totalTickets = original.TotalTicketsAvailable
 		}
-		
-		if totalTickets > 0 && totalCapacity > totalTickets {
-			return fmt.Errorf("total ticket capacity (%d) cannot exceed total tickets available (%d)", totalCapacity, totalTickets)
-		}
-		
+
+		// Removed validation: it is perfectly valid for sum of categories (totalCapacity) to exceed totalTickets (shared venue capacity)
+
 		// Explicitly hard-delete old categories since frontend strips IDs resulting in duplicates
 		if err := tx.Unscoped().Where("event_id = ?", original.ID).Delete(&models.TicketCategory{}).Error; err != nil {
 			return err
@@ -940,20 +921,10 @@ func Update(id string, organizerID string, update *models.Event) error {
 			original.PriceStartsFrom = 0
 		}
 	}
-	if update.Payment.OrganizerName != "" {
-		original.Payment.OrganizerName = update.Payment.OrganizerName
-	}
-	if update.Payment.GSTIN != "" {
-		original.Payment.GSTIN = update.Payment.GSTIN
-	}
-	if update.Payment.AccountNumber != "" {
-		original.Payment.AccountNumber = update.Payment.AccountNumber
-	}
-	if update.Payment.IFSC != "" {
-		original.Payment.IFSC = update.Payment.IFSC
-	}
-	if update.Payment.AccountType != "" {
-		original.Payment.AccountType = update.Payment.AccountType
+	if _, ok := suppliedFields["payment"]; ok {
+		update.Payment.ID = original.Payment.ID
+		update.Payment.EventID = original.ID
+		original.Payment = update.Payment
 	}
 	if update.PointsOfContact != nil {
 		cleanContacts := dedupeContactPeople(update.PointsOfContact)
@@ -979,34 +950,34 @@ func Update(id string, organizerID string, update *models.Event) error {
 			}
 		}
 	}
-	if update.Description != "" {
+	if _, ok := suppliedFields["description"]; ok {
 		original.Description = update.Description
 	}
 
 	// Issue 65 Fix: Only reset status to pending if critical details changed
 	criticalChange := false
-	if !update.Date.IsZero() && !update.Date.Equal(original.Date) {
+	if !update.Date.IsZero() && !update.Date.Equal(previous.Date) {
 		criticalChange = true
 	}
-	if update.EventEndDate != nil && (original.EventEndDate == nil || !update.EventEndDate.Equal(*original.EventEndDate)) {
+	if update.EventEndDate != nil && (previous.EventEndDate == nil || !update.EventEndDate.Equal(*previous.EventEndDate)) {
 		criticalChange = true
 	}
-	if update.Name != "" && update.Name != original.Name {
+	if update.Name != "" && update.Name != previous.Name {
 		criticalChange = true
 	}
-	if update.VenueName != "" && update.VenueName != original.VenueName {
+	if _, ok := suppliedFields["venue_name"]; ok && update.VenueName != previous.VenueName {
 		criticalChange = true
 	}
-	if update.VenueAddress != "" && update.VenueAddress != original.VenueAddress {
+	if _, ok := suppliedFields["venue_address"]; ok && update.VenueAddress != previous.VenueAddress {
 		criticalChange = true
 	}
-	if update.TicketCategories != nil {
+	if ticketCategoriesAreChanged {
 		criticalChange = true
 	}
-	if update.TicketOpenDate != nil && (original.TicketOpenDate == nil || !update.TicketOpenDate.Equal(*original.TicketOpenDate)) {
+	if update.TicketOpenDate != nil && (previous.TicketOpenDate == nil || !update.TicketOpenDate.Equal(*previous.TicketOpenDate)) {
 		criticalChange = true
 	}
-	if update.TicketCloseDate != nil && (original.TicketCloseDate == nil || !update.TicketCloseDate.Equal(*original.TicketCloseDate)) {
+	if update.TicketCloseDate != nil && (previous.TicketCloseDate == nil || !update.TicketCloseDate.Equal(*previous.TicketCloseDate)) {
 		criticalChange = true
 	}
 
@@ -1053,7 +1024,7 @@ func Delete(id string, organizerID string) error {
 		Count(&bookingCount).Error; err != nil {
 		return err
 	}
-	
+
 	if bookingCount > 0 {
 		return errors.New(fmt.Sprintf("cannot delete event with %d active bookings - please cancel all tickets first", bookingCount))
 	}

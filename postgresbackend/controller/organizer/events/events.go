@@ -27,12 +27,12 @@ func VerifyOTP(c *fiber.Ctx) error {
 		OTP   string `json:"otp"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	org, err := organizersvc.VerifyOTP(req.Email, req.OTP, "events")
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	isAdmin := organizersvc.IsAdmin(*org)
@@ -86,7 +86,7 @@ func EventsSetup(c *fiber.Ctx) error {
 		SignedIP       string   `json:"signedIP"`
 	}
 	if err := c.BodyParser(&payload); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	setup := &models.OrganizerSetup{
@@ -116,13 +116,13 @@ func EventsSetup(c *fiber.Ctx) error {
 		if err.Error() == "pan_already_used" {
 			return c.Status(400).JSON(fiber.Map{"error": "pan_already_used"})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	if err := organizersvc.SaveSetup(setup); err != nil {
 		if err.Error() == "pan_mismatch" || strings.Contains(err.Error(), "invalid") || err.Error() == "pan_already_used" {
-			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// Generate signed agreement PDF and upload to Cloudinary (non-blocking, only if signature is provided)
@@ -187,11 +187,11 @@ func SubmitVerification(c *fiber.Ctx) error {
 
 	var v models.EventVerification
 	if err := c.BodyParser(&v); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	v.OrganizerID = authOrgID
 	if err := verifysvc.SubmitEventVerification(&v); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.Status(201).JSON(fiber.Map{"message": "verification submitted"})
 }
@@ -201,7 +201,7 @@ func GoogleAuth(c *fiber.Ctx) error {
 		Email string `json:"email"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.Email == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "email required"})
@@ -209,7 +209,7 @@ func GoogleAuth(c *fiber.Ctx) error {
 
 	org, err := organizersvc.GoogleAuth(req.Email)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	isAdmin := organizersvc.IsAdmin(*org)

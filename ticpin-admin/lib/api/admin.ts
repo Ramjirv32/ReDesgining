@@ -1,45 +1,60 @@
 import { BACKEND_API_BASE } from '../backend';
-import { notifyAdminAuthChange } from '../auth/admin';
+import { handleAdmin401 } from '../auth/admin';
 
 const ADMIN_BASE = `${BACKEND_API_BASE}/admin`;
 const NEW_ADMIN_BASE = `${ADMIN_BASE}/newadmin`;
 const ORG_BASE = `${BACKEND_API_BASE}/organizer`;
 
-function clearStaleAdminSession() {
-    if (typeof window === 'undefined') return;
-    window.sessionStorage.removeItem('ticpin_newadmin_auth');
-    window.sessionStorage.removeItem('ticpin_newadmin_profile');
-    window.sessionStorage.removeItem('ticpin_newadmin_token');
-    notifyAdminAuthChange();
+export async function authedAdminFetch(url: string, init?: RequestInit): Promise<Response> {
+    const token = typeof window !== 'undefined' ? (window.sessionStorage.getItem('ticpin_newadmin_token') || window.localStorage.getItem('ticpin_newadmin_token')) : null;
+    const headers = new Headers(init?.headers);
+    if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const res = await fetch(url, {
+        ...init,
+        headers,
+        credentials: 'include',
+    });
+
+    if (res.status === 401) {
+        handleAdmin401();
+    }
+    return res;
 }
 
 async function adminRequest<T>(path: string, options?: RequestInit): Promise<T> {
-    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-
-    const res = await fetch(`${ADMIN_BASE}${path}`, {
+    const res = await authedAdminFetch(`${ADMIN_BASE}${path}`, {
         ...options,
         headers: {
             'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
             ...(options?.headers ?? {}),
         },
-        credentials: 'include',
     });
-    const data = await res.json();
-    if (res.status === 401 && typeof data?.error === 'string' && data.error.includes('missing token')) {
-        clearStaleAdminSession();
-        if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-            window.location.replace('/');
-        }
-    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error ?? 'Admin request failed');
     return data as T;
 }
 
-function normalizeAdminDateTime(value?: string): string | undefined {
+export function normalizeAdminDateTime(value?: string, endOfDay = false): string | undefined {
     if (!value) return undefined;
-    if (value.includes('T')) return value;
-    return `${value}T00:00:00Z`;
+    if (value.includes('T')) {
+        return value.endsWith('Z') || value.includes('+') || value.includes('-') ? value : `${value}Z`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        if (endOfDay) {
+            return `${value}T23:59:59+05:30`;
+        }
+        return `${value}T00:00:00+05:30`;
+    }
+    try {
+        const date = new Date(value);
+        if (!isNaN(date.getTime())) {
+            return date.toISOString();
+        }
+    } catch {}
+    return undefined;
 }
 
 // ─── Organizer types ──────────────────────────────────────────────────────────
@@ -52,6 +67,10 @@ export interface OrganizerListItem {
     isVerified: boolean;
     categoryStatus: Record<string, string>;
     createdAt: string;
+    panCardUrl?: string;
+    panCardPublicID?: string;
+    backupIdentifier?: string;
+    backupType?: string;
 }
 
 export interface OrganizerDetail {
@@ -89,6 +108,18 @@ export interface OrganizerDetail {
         state?: string;
         district?: string;
         profilePhoto?: string;
+        accountHolder?: string;
+        bankName?: string;
+        bankAccountNo?: string;
+        bankIfsc?: string;
+        pan?: string;
+        panName?: string;
+        gstNumber?: string;
+        backupPhone?: string;
+        backupEmail?: string;
+        panCardUrl?: string;
+        signature?: string;
+        agreementPdfUrl?: string;
     };
 }
 
@@ -124,6 +155,7 @@ export interface AdminListing {
     status: ListingStatus;
     organizer_id?: string;
     organizer_name?: string;
+    qr_template_url?: string;
     created_at?: string;
     updated_at?: string;
     createdAt?: string;
@@ -474,18 +506,13 @@ export const adminApi = {
 
     /** POST /api/admin/organizers/:id/pan-card */
     uploadOrganizerPanCard: async (id: string, file: File) => {
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const form = new FormData();
         form.append('pan_card', file);
-        const res = await fetch(`${ADMIN_BASE}/organizers/${id}/pan-card`, {
+        const res = await authedAdminFetch(`${ADMIN_BASE}/organizers/${id}/pan-card`, {
             method: 'POST',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: form,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to upload PAN card');
         return data as { message: string; public_id?: string; uploaded_at?: string };
     },
@@ -499,6 +526,11 @@ export const adminApi = {
     getOrganizerAgreementPreviewUrl: (id: string, category: string) => {
         const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
         return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/organizers/${id}/agreement/${category}?admin_token=${encodeURIComponent(token)}`;
+    },
+
+    getOrganizerPANDocPreviewUrl: (id: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/organizers/${id}/pan-doc?admin_token=${encodeURIComponent(token)}`;
     },
 
     /** DELETE /api/admin/organizers/:id */
@@ -601,6 +633,8 @@ export const adminApi = {
                     if (value instanceof File) {
                         formData.append(key, value);
                     }
+                } else if (key === 'valid_until') {
+                    formData.append(key, normalizeAdminDateTime(String(value), true) ?? String(value));
                 } else if (Array.isArray(value)) {
                     value.forEach(v => formData.append(key, String(v)));
                 } else {
@@ -609,16 +643,11 @@ export const adminApi = {
             }
         }
 
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-        const res = await fetch(`${ADMIN_BASE}/offers`, {
+        const res = await authedAdminFetch(`${ADMIN_BASE}/offers`, {
             method: 'POST',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: formData,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to create offer');
         return data.offer;
     },
@@ -632,9 +661,9 @@ export const adminApi = {
         if (payload.title) formData.append('title', payload.title);
         if (payload.description) formData.append('description', payload.description);
         if (payload.discount_type) formData.append('discount_type', payload.discount_type);
-        if (payload.discount_value) formData.append('discount_value', String(payload.discount_value));
+        if (payload.discount_value !== undefined) formData.append('discount_value', String(payload.discount_value));
         if (payload.applies_to) formData.append('applies_to', payload.applies_to);
-        if (payload.valid_until) formData.append('valid_until', payload.valid_until);
+        if (payload.valid_until) formData.append('valid_until', normalizeAdminDateTime(payload.valid_until, true) ?? payload.valid_until);
         if (payload.is_active !== undefined) formData.append('is_active', String(payload.is_active));
 
         if (payload.entity_ids) {
@@ -644,16 +673,11 @@ export const adminApi = {
             formData.append('image', payload.image);
         }
 
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-        const res = await fetch(`${ADMIN_BASE}/offers/${id}`, {
+        const res = await authedAdminFetch(`${ADMIN_BASE}/offers/${id}`, {
             method: 'PUT',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: formData,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to update offer');
         return data as { message: string };
     },
@@ -789,16 +813,11 @@ export const adminApi = {
 export async function uploadMedia(file: File): Promise<string> {
     const form = new FormData();
     form.append('file', file);
-    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-    const res = await fetch(`${ORG_BASE}/upload-media`, {
+    const res = await authedAdminFetch(`${ORG_BASE}/upload-media`, {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-        },
         body: form,
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error ?? 'Upload failed');
     return data.url as string;
 }
@@ -806,16 +825,11 @@ export async function uploadMedia(file: File): Promise<string> {
 export async function uploadAdminMedia(file: File): Promise<string> {
     const form = new FormData();
     form.append('file', file);
-    const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-    const res = await fetch(`${NEW_ADMIN_BASE}/upload-media`, {
+    const res = await authedAdminFetch(`${NEW_ADMIN_BASE}/upload-media`, {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-        },
         body: form,
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error ?? 'Admin upload failed');
     return data.url as string;
 }
@@ -927,6 +941,22 @@ export const newAdminApi = {
     getBookingDetails: (id: string, vertical: string) =>
         adminRequest<any>(`/newadmin/bookings/${id}?vertical=${encodeURIComponent(vertical)}`),
 
+    // Booking Reminders
+    listBookingReminders: (category = '', status = '', search = '', page = 1, limit = 25) =>
+        adminRequest<{ data: any[]; total: number; page: number; limit: number; total_pages: number }>(
+            `/booking-reminders/pending?category=${encodeURIComponent(category)}&status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}&page=${page}&limit=${limit}`
+        ),
+    sendBookingReminder: (bookingId: string, category: string, force = true) =>
+        adminRequest<{ success: boolean; booking_id: string; error?: string }>(`/booking-reminders/send`, {
+            method: 'POST',
+            body: JSON.stringify({ booking_id: bookingId, category, force }),
+        }),
+    bulkSendBookingReminders: (bookingIds: string[], category: string) =>
+        adminRequest<{ total: number; success: number; failed: number; results: any[] }>(`/booking-reminders/bulk-send`, {
+            method: 'POST',
+            body: JSON.stringify({ booking_ids: bookingIds, category }),
+        }),
+
     // Users
     listUsers: (page = 1, limit = 20, search = '') =>
         adminRequest<{ data: any[]; total: number; page: number; limit: number }>(
@@ -1012,18 +1042,13 @@ export const newAdminApi = {
         }>(`/newadmin/organizers/${id}/pan-card`),
 
     uploadOrganizerPanCard: async (id: string, file: File) => {
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const form = new FormData();
         form.append('pan_card', file);
-        const res = await fetch(`${ADMIN_BASE}/newadmin/organizers/${id}/pan-card`, {
+        const res = await authedAdminFetch(`${ADMIN_BASE}/newadmin/organizers/${id}/pan-card`, {
             method: 'POST',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: form,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to upload PAN card');
         return data as { message: string; public_id?: string; uploaded_at?: string };
     },
@@ -1038,12 +1063,17 @@ export const newAdminApi = {
         return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/newadmin/organizers/${id}/agreement/${category}?admin_token=${encodeURIComponent(token)}`;
     },
 
+    getOrganizerPANDocPreviewUrl: (id: string) => {
+        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/newadmin/organizers/${id}/pan-doc?admin_token=${encodeURIComponent(token)}`;
+    },
+
     deleteOrganizer: (id: string) =>
         adminRequest<{ message: string }>(`/newadmin/organizers/${id}`, { method: 'DELETE' }),
 
     // Payout Settlements (delegate to existing /admin/payouts/* routes)
-    payoutGetOrganizers: (vertical: string) =>
-        adminRequest<{ organizers: Array<{ id: string; name: string; email: string }> }>(`/payouts/organizers?vertical=${encodeURIComponent(vertical)}`),
+    payoutGetOrganizers: (category: string) =>
+        adminRequest<{ organizers: Array<{ id: string; name: string; email: string }> }>(`/payouts/organizers?category=${encodeURIComponent(category)}&vertical=${encodeURIComponent(category)}`),
 
     payoutGetItems: (organizerId: string, category: string) =>
         adminRequest<{ items: Array<{ id: string; name: string }> }>(`/payouts/items?organizer_id=${encodeURIComponent(organizerId)}&category=${encodeURIComponent(category)}`),
@@ -1072,7 +1102,7 @@ export const newAdminApi = {
             body: JSON.stringify({
                 ...payload,
                 valid_from: normalizeAdminDateTime(payload.valid_from),
-                valid_until: normalizeAdminDateTime(payload.valid_until),
+                valid_until: normalizeAdminDateTime(payload.valid_until, true),
             }),
         });
         return res.coupon;
@@ -1087,7 +1117,7 @@ export const newAdminApi = {
             body: JSON.stringify({
                 ...payload,
                 valid_from: normalizeAdminDateTime(payload.valid_from),
-                valid_until: normalizeAdminDateTime(payload.valid_until),
+                valid_until: normalizeAdminDateTime(payload.valid_until, true),
             }),
         }),
     deleteCoupon: (id: string) =>
@@ -1104,7 +1134,7 @@ export const newAdminApi = {
             if (key === 'image') {
                 if (value instanceof File) formData.append(key, value);
             } else if (key === 'valid_until') {
-                formData.append(key, normalizeAdminDateTime(String(value)) ?? '');
+                formData.append(key, normalizeAdminDateTime(String(value), true) ?? String(value));
             } else if (Array.isArray(value)) {
                 value.forEach(v => formData.append(key, String(v)));
             } else {
@@ -1112,42 +1142,32 @@ export const newAdminApi = {
             }
         }
 
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
-        const res = await fetch(`${NEW_ADMIN_BASE}/offers`, {
+        const res = await authedAdminFetch(`${NEW_ADMIN_BASE}/offers`, {
             method: 'POST',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: formData,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to create offer');
         return data.offer as OfferRecord;
     },
     listOffers: () => adminRequest<OfferRecord[]>('/newadmin/offers'),
     updateOffer: async (id: string, payload: Partial<CreateOfferPayload> & { is_active?: boolean }): Promise<{ message: string }> => {
-        const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') : null;
         const formData = new FormData();
         if (payload.title) formData.append('title', payload.title);
         if (payload.description) formData.append('description', payload.description);
         if (payload.discount_type) formData.append('discount_type', payload.discount_type);
         if (payload.discount_value !== undefined) formData.append('discount_value', String(payload.discount_value));
         if (payload.applies_to) formData.append('applies_to', payload.applies_to);
-        if (payload.valid_until) formData.append('valid_until', normalizeAdminDateTime(payload.valid_until) ?? '');
+        if (payload.valid_until) formData.append('valid_until', normalizeAdminDateTime(payload.valid_until, true) ?? payload.valid_until);
         if (payload.is_active !== undefined) formData.append('is_active', String(payload.is_active));
         if (payload.entity_ids) payload.entity_ids.forEach(eid => formData.append('entity_ids', eid));
         if (payload.image) formData.append('image', payload.image);
 
-        const res = await fetch(`${NEW_ADMIN_BASE}/offers/${id}`, {
+        const res = await authedAdminFetch(`${NEW_ADMIN_BASE}/offers/${id}`, {
             method: 'PUT',
-            credentials: 'include',
-            headers: {
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            },
             body: formData,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Failed to update offer');
         return data as { message: string };
     },
@@ -1200,25 +1220,25 @@ export const newAdminApi = {
 
     // Receipt Verification
     getReceiptVerificationItems: (category: string) =>
-        adminRequest<Array<{ id: string; name: string }>>(`/receipt-verification/items?category=${category}`),
+        adminRequest<Array<{ id: string; name: string }>>(`/newadmin/receipt-verification/items?category=${category}`),
 
     getReceiptVerificationBookings: (category: string, itemId: string) =>
-        adminRequest<Array<any>>(`/receipt-verification/bookings?category=${category}&itemId=${itemId}`),
+        adminRequest<Array<any>>(`/newadmin/receipt-verification/bookings?category=${category}&itemId=${itemId}`),
 
     approveReceiptVerification: (category: string, bookingId: string) =>
-        adminRequest<{ message: string }>('/receipt-verification/approve', {
+        adminRequest<{ message: string }>(`/newadmin/receipt-verification/approve`, {
             method: 'POST',
             body: JSON.stringify({ category, bookingId }),
         }),
 
     getReceiptPdfUrl: (category: string, bookingId: string) => {
         const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
-        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/receipt/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/newadmin/receipt-verification/receipt/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
     },
 
     getInvoicePdfUrl: (category: string, bookingId: string) => {
         const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
-        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/receipt-verification/invoice/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/newadmin/receipt-verification/invoice/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
     },
 
     // Platform stats, security logs, donations
@@ -1241,6 +1261,10 @@ export const newAdminApi = {
         adminRequest<{ data: any[]; total: number; page: number; limit: number; totalDonated: number; totalRefunded: number }>(
             `/newadmin/donations?page=${page}&limit=${limit}`
         ),
+
+    // User Preferences
+    getUserPreferences: (limit = 50) =>
+        adminRequest<UserPreferencesResponse>(`/newadmin/users/preferences?limit=${limit}`),
 };
 
 export interface ChatSession {

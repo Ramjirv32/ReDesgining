@@ -296,7 +296,7 @@ export function Canvas({ width, height, stageRef, readOnly, viewState }: Props) 
       onContextMenu={(e) => e.preventDefault()}
     >
       <Stage
-        ref={stageRef}
+        ref={stageRef as React.RefObject<Konva.Stage>}
         width={width}
         height={height}
         x={panX}

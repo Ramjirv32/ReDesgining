@@ -8,6 +8,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"ticpin-backend/services/bookingstatus"
+	eventservice "ticpin-backend/services/event"
 	manualbookingsvc "ticpin-backend/services/manualbooking"
 	"ticpin-backend/services/whatsapp"
 
@@ -31,6 +32,8 @@ type ManualBookingPublicEvent struct {
 	VenueName        string                        `json:"venue_name"`
 	VenueAddress     string                        `json:"venue_address"`
 	PortraitImageURL string                        `json:"portrait_image_url"`
+	Status           string                        `json:"status"`
+	IsBookable       bool                          `json:"is_bookable"`
 	IsLayoutBased    bool                          `json:"is_layout_based"`
 	LayoutJSON       string                        `json:"layout_json"`
 	TicketCategories []ManualBookingPublicCategory `json:"ticket_categories"`
@@ -67,6 +70,20 @@ func computeAvailableCategories(eventID string, categories []models.TicketCatego
 	bookedMap := make(map[string]int)
 	for _, s := range sums {
 		bookedMap[s.Category] = s.Total
+	}
+
+	// Also count active unexpired online reservations
+	var activeReservations []models.EventReservation
+	err := config.DB.Preload("Tickets").Where(
+		"event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+		eventID, time.Now(), time.Now(),
+	).Find(&activeReservations).Error
+	if err == nil {
+		for _, r := range activeReservations {
+			for _, t := range r.Tickets {
+				bookedMap[t.Category] += t.Quantity
+			}
+		}
 	}
 
 	out := make([]ManualBookingPublicCategory, len(categories))
@@ -123,12 +140,12 @@ func patchLayoutJSONAvailability(layoutJSON string, catMap map[string]int) strin
 func ListPublicEvents(c *fiber.Ctx) error {
 	q := strings.TrimSpace(c.Query("q"))
 	var events []models.Event
-	db := config.DB.Preload("TicketCategories").Where("status = ?", "approved")
+	db := config.DB.Preload("TicketCategories").Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) >= ?)", "approved", false, time.Now())
 	if q != "" {
 		db = db.Where("name ILIKE ? OR city ILIKE ?", "%"+q+"%", "%"+q+"%")
 	}
 	if err := db.Order("date asc").Limit(50).Find(&events).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	out := make([]ManualBookingPublicEvent, 0, len(events))
@@ -152,6 +169,8 @@ func ListPublicEvents(c *fiber.Ctx) error {
 			VenueName:        ev.VenueName,
 			VenueAddress:     ev.VenueAddress,
 			PortraitImageURL: ev.PortraitImageURL,
+			Status:           string(eventservice.LifecycleStatusFor(&ev, time.Now())),
+			IsBookable:       eventservice.IsBookable(&ev, time.Now()),
 			IsLayoutBased:    ev.IsLayoutBased,
 			LayoutJSON:       patchLayoutJSONAvailability(ev.LayoutJSON, catMap),
 			TicketCategories: computedCats,
@@ -166,7 +185,7 @@ func GetPublicEvent(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "event id is required"})
 	}
 	var event models.Event
-	if err := config.DB.Preload("TicketCategories").Where("id = ? AND status = ?", id, "approved").First(&event).Error; err != nil {
+	if err := config.DB.Preload("TicketCategories").Where("id = ?", id).First(&event).Error; err != nil || event.IsCanceled || !strings.EqualFold(event.Status, "approved") {
 		return c.Status(404).JSON(fiber.Map{"error": "event not found"})
 	}
 	computedCats := computeAvailableCategories(event.ID, event.TicketCategories)
@@ -184,6 +203,8 @@ func GetPublicEvent(c *fiber.Ctx) error {
 			VenueName:        event.VenueName,
 			VenueAddress:     event.VenueAddress,
 			PortraitImageURL: event.PortraitImageURL,
+			Status:           string(eventservice.LifecycleStatusFor(&event, time.Now())),
+			IsBookable:       eventservice.IsBookable(&event, time.Now()),
 			IsLayoutBased:    event.IsLayoutBased,
 			LayoutJSON:       patchLayoutJSONAvailability(event.LayoutJSON, catMap),
 			TicketCategories: computedCats,
@@ -211,9 +232,9 @@ func SendOTP(c *fiber.Ctx) error {
 
 	if err := manualbookingsvc.SendAdminOTP(admin); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			return c.Status(429).JSON(fiber.Map{"error": strings.TrimPrefix(err.Error(), "cooldown:")})
+			return c.Status(429).JSON(fiber.Map{"error": "Too many attempts. Please wait before retrying."})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "otp sent", "email": admin.Email})
 }
@@ -238,7 +259,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 	}
 
 	if err := manualbookingsvc.VerifyAdminOTP(admin, req.OTP); err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	token, err := config.GenerateManualBookingToken(admin.ID, admin.Email, admin.EventID)
@@ -276,28 +297,51 @@ func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
 	if tokenStr == "" {
 		tokenStr = c.Cookies("mb_token")
 	}
-	if tokenStr == "" {
-		// Check Super Admin session cookie
-		adminToken := c.Cookies(config.AdminAccessCookieName())
-		if adminToken != "" {
-			claims, err := config.ParseOrganizerToken(adminToken)
-			if err == nil && (claims.IsAdmin || claims.Role == "admin") {
-				return &config.ManualBookingClaims{
-					AdminID: "super_admin",
-					Email:   claims.Email,
-					EventID: "",
-				}, nil
-			}
+
+	if tokenStr != "" {
+		claims, err := config.ParseManualBookingToken(tokenStr)
+		if err == nil {
+			return claims, nil
 		}
-		return nil, fiber.NewError(401, "missing authorization token")
 	}
-	return config.ParseManualBookingToken(tokenStr)
+
+	// Check Organizer session cookie (ticpin_token)
+	orgToken := c.Cookies("ticpin_token")
+	if orgToken != "" {
+		claims, err := config.ParseOrganizerToken(orgToken)
+		if err == nil {
+			return &config.ManualBookingClaims{
+				AdminID: claims.OrganizerID,
+				Email:   claims.Email,
+				EventID: "",
+			}, nil
+		}
+	}
+
+	// Check Admin Access session cookie (ticpin_admin_access)
+	adminToken := c.Cookies(config.AdminAccessCookieName())
+	if adminToken != "" {
+		claims, err := config.ParseOrganizerToken(adminToken)
+		if err == nil {
+			adminID := "super_admin"
+			if claims.Role == "organizer" && claims.OrganizerID != "" {
+				adminID = claims.OrganizerID
+			}
+			return &config.ManualBookingClaims{
+				AdminID: adminID,
+				Email:   claims.Email,
+				EventID: "",
+			}, nil
+		}
+	}
+
+	return nil, fiber.NewError(401, "missing authorization token")
 }
 
 func CreateBooking(c *fiber.Ctx) error {
 	claims, err := adminFromHeader(c)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	var req struct {
@@ -312,7 +356,7 @@ func CreateBooking(c *fiber.Ctx) error {
 		BookingFee         float64                `json:"booking_fee"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.CustomerName == "" || req.CustomerPhone == "" || len(req.Tickets) == 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "customer name, phone and tickets are required"})
@@ -329,8 +373,24 @@ func CreateBooking(c *fiber.Ctx) error {
 			Name:     "Super Admin",
 			IsActive: true,
 		}
-	} else if err := config.DB.Where("id = ?", claims.AdminID).First(&admin).Error; err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "admin not found"})
+	} else if err := config.DB.Where("id = ?", claims.AdminID).First(&admin).Error; err == nil {
+		// Validated ManualBookingAdmin - ensure assigned to this event
+		if admin.EventID != eventID {
+			return c.Status(403).JSON(fiber.Map{"error": "admin not authorized for this event"})
+		}
+	} else {
+		// Organizer session - verify event ownership
+		var count int64
+		if err := config.DB.Model(&models.Event{}).Where("id = ? AND organizer_id = ?", eventID, claims.AdminID).Count(&count).Error; err != nil || count == 0 {
+			return c.Status(403).JSON(fiber.Map{"error": "organizer does not own this event"})
+		}
+		admin = models.ManualBookingAdmin{
+			ID:       claims.AdminID,
+			EventID:  eventID,
+			Email:    claims.Email,
+			Name:     "Organizer Admin",
+			IsActive: true,
+		}
 	}
 
 	booking, manual, shortURL, qrImageURL, qrCodeID, err := manualbookingsvc.CreateBooking(&admin, req.CustomerName, req.CustomerPhone, req.CustomerEmail, req.Tickets, req.OrderAmount, req.BookingFee, req.PaymentMethod, req.TransactionID, req.OfflinePaymentMode)
@@ -354,11 +414,28 @@ func CreateBooking(c *fiber.Ctx) error {
 func ListMyBookings(c *fiber.Ctx) error {
 	claims, err := adminFromHeader(c)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
-	bookings, err := manualbookingsvc.ListBookingsByAdmin(claims.AdminID)
+
+	var bookings []models.ManualBooking
+	if claims.AdminID == "super_admin" {
+		err = config.DB.Preload("Tickets").Order("created_at desc").Find(&bookings).Error
+	} else {
+		// Check if claims.AdminID is a ManualBookingAdmin
+		var mba models.ManualBookingAdmin
+		if errMBA := config.DB.Where("id = ?", claims.AdminID).First(&mba).Error; errMBA == nil {
+			bookings, err = manualbookingsvc.ListBookingsByAdmin(claims.AdminID)
+		} else {
+			// Organizer session: find all manual bookings for events owned by this organizer
+			var ownedEvents []string
+			if errEv := config.DB.Model(&models.Event{}).Where("organizer_id = ?", claims.AdminID).Pluck("id", &ownedEvents).Error; errEv == nil && len(ownedEvents) > 0 {
+				err = config.DB.Preload("Tickets").Where("event_id IN ?", ownedEvents).Order("created_at desc").Find(&bookings).Error
+			}
+		}
+	}
+
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": bookings})
 }
@@ -366,16 +443,26 @@ func ListMyBookings(c *fiber.Ctx) error {
 func CheckPayment(c *fiber.Ctx) error {
 	claims, err := adminFromHeader(c)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 	manualID := c.Params("id")
-	// Verify ownership
+	// Verify ownership: must match admin_id OR super_admin OR organizer owning event
 	var manual models.ManualBooking
-	if err := config.DB.Where("id = ? AND admin_id = ?", manualID, claims.AdminID).First(&manual).Error; err != nil {
-		// Also try without admin filter (booking may have been created by a different admin session)
-		if err2 := config.DB.Where("id = ?", manualID).First(&manual).Error; err2 != nil {
+	if claims.AdminID == "super_admin" {
+		if err := config.DB.Where("id = ?", manualID).First(&manual).Error; err != nil {
 			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 		}
+	} else if err := config.DB.Where("id = ? AND admin_id = ?", manualID, claims.AdminID).First(&manual).Error; err != nil {
+		// Check if organizer owns the event for this manual booking
+		var mb models.ManualBooking
+		if err2 := config.DB.Where("id = ?", manualID).First(&mb).Error; err2 != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+		var count int64
+		if err3 := config.DB.Model(&models.Event{}).Where("id = ? AND organizer_id = ?", mb.EventID, claims.AdminID).Count(&count).Error; err3 != nil || count == 0 {
+			return c.Status(403).JSON(fiber.Map{"error": "forbidden: not authorized to check payment for this booking"})
+		}
+		manual = mb
 	}
 	// If already confirmed, short-circuit
 	if manual.Status == "booked" || manual.Status == "confirmed" {
@@ -404,14 +491,24 @@ func CheckPayment(c *fiber.Ctx) error {
 func ResendWhatsApp(c *fiber.Ctx) error {
 	claims, err := adminFromHeader(c)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 	id := c.Params("id")
 	var manual models.ManualBooking
-	if err := config.DB.Where("id = ? AND admin_id = ?", id, claims.AdminID).First(&manual).Error; err != nil {
-		if err2 := config.DB.Where("id = ?", id).First(&manual).Error; err2 != nil {
+	if claims.AdminID == "super_admin" {
+		if err := config.DB.Where("id = ?", id).First(&manual).Error; err != nil {
 			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 		}
+	} else if err := config.DB.Where("id = ? AND admin_id = ?", id, claims.AdminID).First(&manual).Error; err != nil {
+		var mb models.ManualBooking
+		if err2 := config.DB.Where("id = ?", id).First(&mb).Error; err2 != nil {
+			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
+		}
+		var count int64
+		if err3 := config.DB.Model(&models.Event{}).Where("id = ? AND organizer_id = ?", mb.EventID, claims.AdminID).Count(&count).Error; err3 != nil || count == 0 {
+			return c.Status(403).JSON(fiber.Map{"error": "forbidden: not authorized for this booking"})
+		}
+		manual = mb
 	}
 	var ev models.Event
 	if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err != nil {
@@ -421,8 +518,8 @@ func ResendWhatsApp(c *fiber.Ctx) error {
 	if len(strings.TrimPrefix(phone, "+")) == 10 {
 		phone = "+91" + phone
 	}
-	if err := whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, manual.QRCloudinaryURL); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "failed to send whatsapp image: " + err.Error()})
+	if err := whatsapp.SendBookingConfirmation(phone, ev.Name, manual.BookingID, ev.VenueName, ev.Date.Format("02/01/2006"), ev.Time, "", ev.QRTemplateURL); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "whatsapp image sent successfully"})
 }

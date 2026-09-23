@@ -31,6 +31,17 @@ export interface TicpinPass {
   updatedAt: string;
 }
 
+function parsePassError(data: any, text: string, res: Response, fallback: string): string {
+  const trimmed = (text || '').trim();
+  if (trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html')) {
+    if ([530, 502, 503, 504].includes(res.status)) {
+      return 'Server offline. Please try again.';
+    }
+    return `Server error (${res.status}). Please try again.`;
+  }
+  return data?.error || data?.message || fallback;
+}
+
 export const passApi = {
   getActivePass: async (userId: string): Promise<TicpinPass | null> => {
     try {
@@ -45,18 +56,10 @@ export const passApi = {
         console.error(`getActivePass status: ${res.status}`);
         return null;
       }
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        const data = await res.json();
-        return data;
-      } else {
-        const text = await res.text();
-        console.error(
-          "getActivePass received non-JSON response:",
-          text.substring(0, 50),
-        );
-        return null;
-      }
+      const text = await res.text();
+      let data: any = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+      return data;
     } catch (err) {
       console.error("Failed to fetch active pass:", err);
       return null;
@@ -75,18 +78,10 @@ export const passApi = {
         );
         return await passApi.getActivePass(userId);
       }
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        const data = await res.json();
-        return data;
-      } else {
-        const text = await res.text();
-        console.warn(
-          "getLatestPass received non-JSON response, falling back to active pass:",
-          text.substring(0, 50),
-        );
-        return await passApi.getActivePass(userId);
-      }
+      const text = await res.text();
+      let data: any = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+      return data || await passApi.getActivePass(userId);
     } catch (err) {
       console.warn(
         "Failed to fetch latest pass, falling back to active pass:",
@@ -102,8 +97,10 @@ export const passApi = {
       headers: { "Content-Type": "application/json" },
       credentials: "include",
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to use turf benefit");
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    if (!res.ok) throw new Error(parsePassError(data, text, res, "Failed to use turf benefit"));
     return data;
   },
 
@@ -113,8 +110,10 @@ export const passApi = {
       headers: { "Content-Type": "application/json" },
       credentials: "include",
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to use dining benefit");
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    if (!res.ok) throw new Error(parsePassError(data, text, res, "Failed to use dining benefit"));
     return data;
   },
 
@@ -130,8 +129,10 @@ export const passApi = {
         amount: 1,
       }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to create order");
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    if (!res.ok) throw new Error(parsePassError(data, text, res, "Failed to create order"));
     return data;
   },
 
@@ -148,8 +149,10 @@ export const passApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(verificationData),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Verification failed");
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+    if (!res.ok) throw new Error(parsePassError(data, text, res, "Verification failed"));
     return data;
   },
 };

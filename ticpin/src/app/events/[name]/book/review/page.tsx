@@ -893,17 +893,94 @@ export default function ReviewBookingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart?.eventId, cart?.type, session?.id]);
 
-  const orderAmount = cart?.totalPrice ?? 0;
-  const bookingFee = Math.round(orderAmount * 0.06);
+  const [quote, setQuote] = useState<any | null>(null);
+
+  // Authoritatively fetch backend pricing quote whenever checkout parameters change
+  useEffect(() => {
+    if (
+      step === "success" ||
+      isBookingCompletedRef.current ||
+      isPayingRef.current ||
+      !cart?.eventId ||
+      !session?.id ||
+      !cart?.tickets?.length
+    )
+      return;
+
+    let isMounted = true;
+    bookingApi
+      .getEventQuote({
+        event_id: cart.eventId,
+        reservation_id: reservationStore.reservationId || undefined,
+        tickets: cart.tickets?.map((t) => ({
+          category: t.name,
+          quantity: t.quantity,
+          price: t.price,
+        })),
+        coupon_code: appliedCoupon || undefined,
+        offer_id: appliedOffer?.id || undefined,
+        use_ticpass: Boolean(cart.use_pass),
+        donation_amount: isDonationAdded ? donationAmount : 0,
+        billing_state: billing.state || undefined,
+      })
+      .then((res) => {
+        if (!isMounted) return;
+        setQuote(res);
+        if (res.automatic_offer) {
+          setAppliedOffer({
+            id: res.automatic_offer.id,
+            title: res.automatic_offer.title,
+            description: "",
+            discount_type: res.automatic_offer.discount_type,
+            discount_value: res.automatic_offer.discount_value,
+          });
+          setOfferDiscount(res.automatic_offer.discount_amount);
+        } else if (!appliedOffer) {
+          setAppliedOffer(null);
+          setOfferDiscount(0);
+        }
+        if (res.coupon) {
+          setCouponDiscount(res.coupon.discount_amount);
+        } else if (!appliedCoupon) {
+          setCouponDiscount(0);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch event pricing quote:", err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    step,
+    cart?.eventId,
+    cart?.tickets,
+    cart?.totalPrice,
+    cart?.use_pass,
+    reservationStore.reservationId,
+    appliedCoupon,
+    appliedOffer?.id,
+    isDonationAdded,
+    donationAmount,
+    billing.state,
+    session?.id,
+  ]);
+
+  const orderAmount = quote?.ticket_subtotal ?? (cart?.totalPrice ?? 0);
+  const bookingFee = quote?.booking_fee ?? (orderAmount > 0 ? Math.round(orderAmount * 0.06) : 0);
 
   const isPassApplied = cart?.use_pass ?? false;
-  const passDiscount =
+  const passDiscount = quote?.ticpass_discount_amount ?? (
     isPassApplied && pass?.benefits.events_discount_active
       ? Math.round(orderAmount * 0.1)
-      : 0;
+      : 0
+  );
 
-  const totalDiscount = offerDiscount + couponDiscount + passDiscount;
-  const baseAmount = orderAmount + bookingFee - totalDiscount;
+  const totalDiscount = quote?.total_discount ?? (offerDiscount + couponDiscount + passDiscount);
+  const baseAmount = quote?.discounted_ticket_subtotal !== undefined
+    ? (quote.discounted_ticket_subtotal + bookingFee)
+    : (orderAmount + bookingFee - totalDiscount);
   const defaultDonation = baseAmount % 5 === 0 ? 5 : 5 - (baseAmount % 5);
 
   // Keep donationAmount in sync with defaultDonation unless user has edited it
@@ -913,7 +990,7 @@ export default function ReviewBookingPage() {
     }
   }, [baseAmount, defaultDonation, isDonationEdited]);
 
-  const grandTotal = Math.max(
+  const grandTotal = quote?.grand_total ?? Math.max(
     0,
     baseAmount + (isDonationAdded ? donationAmount : 0),
   );
@@ -1148,6 +1225,7 @@ export default function ReviewBookingPage() {
     setBookingLoading(false);
     setBookingError("");
     setShowInProgressLoader(true);
+    setStep("success");
   };
 
   /** Called after payment succeeds (Razorpay callback or Cashfree redirect return).
@@ -1286,10 +1364,15 @@ export default function ReviewBookingPage() {
       });
     } catch (err: unknown) {
       setShowInProgressLoader(false);
-      const message =
+      let message =
         err instanceof Error
           ? err.message
           : "Booking failed. Please contact support with your payment ID.";
+      if (message.includes("offer_invalid") || message.includes("offer")) {
+        message = "The selected offer is no longer valid. Please review your order.";
+        setAppliedOffer(null);
+        setOfferDiscount(0);
+      }
       setBookingError(message);
       toast.error(message);
       if (!isBookingCompletedRef.current) {
@@ -1460,7 +1543,7 @@ export default function ReviewBookingPage() {
           event_id: cart.eventId,
           event_name: cart.eventName,
           tickets: cart.tickets.map((t) => ({
-            category: t.category,
+            category: t.name,
             price: t.price,
             quantity: t.quantity,
           })),
@@ -1473,7 +1556,7 @@ export default function ReviewBookingPage() {
           payment_gateway: orderRes.gateway,
           status: "pending",
           use_ticpass: isPassApplied,
-          reservation_id: reservationStore.reservationId,
+          reservation_id: reservationStore.reservationId || undefined,
           donation_amount: isDonationAdded ? donationAmount : 0,
         });
       } catch (preCreateErr) {
@@ -1567,9 +1650,37 @@ export default function ReviewBookingPage() {
               razorpayRef.current = null;
               inflightOrderIdRef.current = null;
               sessionStorage.removeItem("ticpin_pending_payment");
-              setBookingLoading(false);
-              isPayingRef.current = false;
               setBookingError("Payment was cancelled. Please try again.");
+
+              // Mark pending booking as cancelled
+              if (orderRes?.order_id) {
+                try {
+                  await bookingApi.createEventBooking({
+                    user_email: email,
+                    user_name: billing.name,
+                    user_phone: billing.phone,
+                    address: billing.address,
+                    city: billing.city,
+                    pincode: billing.pincode,
+                    nationality: billing.nationality,
+                    state: billing.state,
+                    event_id: cart.eventId,
+                    event_name: cart.eventName,
+                    tickets: cart.tickets.map((t) => ({
+                      category: t.name,
+                      price: t.price,
+                      quantity: t.quantity,
+                    })),
+                    order_amount: orderAmount,
+                    booking_fee: bookingFee,
+                    user_id: session?.id,
+                    order_id: orderRes.order_id,
+                    payment_gateway: orderRes.gateway,
+                    status: "cancelled",
+                    reservation_id: reservationStore.reservationId || undefined,
+                  });
+                } catch (_) {}
+              }
 
               // Safely revert reservation back to standard PENDING state
               if (reservationStore.reservationId) {
@@ -1604,6 +1715,8 @@ export default function ReviewBookingPage() {
                   console.error("Reverting payment status failed:", e);
                 }
               }
+              setBookingLoading(false);
+              isPayingRef.current = false;
             },
           },
         };

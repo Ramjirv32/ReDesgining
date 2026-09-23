@@ -43,7 +43,7 @@ export default function OrganizerHeader({ activeTab, firstItemLabel }: Organizer
                     if (profile?.profilePhoto) {
                         setProfilePhoto(profile.profilePhoto);
                     }
-                }).catch(() => {});
+                }).catch(err => console.debug('Failed to sync profile photo:', err));
             }
         };
         window.addEventListener('profilePhotoUpdated', handleUpdate as EventListener);

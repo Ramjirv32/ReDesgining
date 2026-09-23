@@ -16,7 +16,7 @@ func GetAllDinings(c *fiber.Ctx) error {
 
 	dinings, nextCursor, err := diningservice.GetAll(category, limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": dinings, "next_cursor": nextCursor})
 }

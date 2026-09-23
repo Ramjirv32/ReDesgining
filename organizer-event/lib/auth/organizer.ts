@@ -8,6 +8,7 @@
 // clearOrganizerSession() calls the logout endpoint to clear the HttpOnly cookie too.
 
 import { useState, useEffect } from 'react';
+import { apiCache } from '@/lib/api/cache';
 
 export interface OrganizerSession {
   id: string;
@@ -129,6 +130,8 @@ export function getOrganizerSession(): OrganizerSession | null {
  */
 export function saveOrganizerSession(session: OrganizerSession): void {
   if (typeof window === 'undefined') return;
+  // Cached organizer responses must never survive a login or account switch.
+  apiCache.clear();
   const encoded = btoa(JSON.stringify(session));
   setCookieRaw('ticpin_session_info', encoded, 6);
   window.dispatchEvent(new Event('organizer-auth-change'));
@@ -188,6 +191,7 @@ export async function clearOrganizerSession(): Promise<void> {
 
   // Clear localStorage organizer preferences
   localStorage.removeItem('organizer_preferences');
+  apiCache.clear();
   console.debug('[Auth] Cleared organizer_preferences from localStorage');
 
   // Clear readable UI cookies first so client-side auth checks drop immediately.

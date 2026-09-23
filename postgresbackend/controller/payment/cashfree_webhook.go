@@ -175,7 +175,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			if found {
 				if paidAmount < expectedAmount-1.0 || paidAmount > expectedAmount+1.0 {
 					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
-					config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
+					config.DB.Model(t.model).Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).Update("status", "failed")
 					processedSuccessfully = true
 					continue
 				}
@@ -191,14 +191,16 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			fieldsToUpdate["payment_status"] = newStatus
 
 			if newStatus == "booked" {
+				var rowsUpdated int64
 				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 					result := tx.Model(t.model).
-						Where("(payment_id = ? OR order_id = ?) AND status <> ?", orderID, orderID, newStatus).
+						Where("(payment_id = ? OR order_id = ?) AND status IN ('pending', 'failed')", orderID, orderID).
 						Updates(fieldsToUpdate)
 					if result.Error != nil {
 						return result.Error
 					}
-					if result.RowsAffected > 0 {
+					rowsUpdated = result.RowsAffected
+					if rowsUpdated > 0 {
 						var booking models.Booking
 						if err := tx.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 							// Update reservation status to CONFIRMED
@@ -211,15 +213,26 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 					return nil
 				})
 				if txErr == nil {
-					fmt.Printf("DEBUG: Cashfree Webhook processed successfully for table: events\n")
+					fmt.Printf("DEBUG: Cashfree Webhook processed for events (updated: %v)\n", rowsUpdated > 0)
 					processedSuccessfully = true
-					var booking models.Booking
-					if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
-						attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
+					if rowsUpdated > 0 {
+						var booking models.Booking
+						if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+							attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
+						}
+						go func(id string, cat string) {
+							bookingservice.SendConfirmationEmailWithRetry(id, cat)
+						}(orderID, t.category)
 					}
-					go func(id string, cat string) {
-						bookingservice.SendConfirmationEmailWithRetry(id, cat)
-					}(orderID, t.category)
+				}
+				continue
+			} else {
+				// For failed events
+				result := config.DB.Model(t.model).
+					Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).
+					Updates(fieldsToUpdate)
+				if result.Error == nil {
+					processedSuccessfully = true
 				}
 				continue
 			}

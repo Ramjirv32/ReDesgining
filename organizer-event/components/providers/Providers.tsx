@@ -28,14 +28,16 @@ export default function Providers({ children }: { children: React.ReactNode }) {
                 ? input.url 
                 : '';
             
-            const isBackendApi = urlString.includes('/backend/api') || urlString.includes('/api/auth/logout');
+            const isOrganizerApi =
+                urlString.includes('/backend/api/organizer/') ||
+                urlString.includes('/backend/api/scanner/');
             const isOrganizerBootstrapRequest =
                 urlString.includes('/backend/api/organizer/me') ||
                 urlString.includes('/backend/api/organizer/me/status');
             
             const res = await originalFetch(input, init);
             
-            if (res.status === 401 && isBackendApi) {
+            if (res.status === 401 && isOrganizerApi) {
                 if (getOrganizerSession() && !isOrganizerBootstrapRequest) {
                     console.warn('[Auth] Received 401 from API. Logging out organizer and redirecting to /list-your-events.');
                     clearOrganizerSession();

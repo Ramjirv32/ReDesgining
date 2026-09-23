@@ -15,7 +15,7 @@ func GetAllPlays(c *fiber.Ctx) error {
 
 	plays, nextCursor, err := playservice.GetAll(category, "approved", limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": plays, "next_cursor": nextCursor})
 }

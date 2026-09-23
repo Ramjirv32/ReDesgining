@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"time"
@@ -12,10 +13,11 @@ import (
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
 	"ticpin-backend/services/bookingstatus"
+	offersvc "ticpin-backend/services/offer"
+	attendessvc "ticpin-backend/services/organizer/attendes"
 	"ticpin-backend/services/payment"
 	usersvc "ticpin-backend/services/user"
 	_ "ticpin-backend/services/whatsapp"
-	attendessvc "ticpin-backend/services/organizer/attendes"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -126,6 +128,25 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 		return nil, nil, "", "", "", errors.New("event not found or not approved")
 	}
 
+	// Completed events are read-only; enforce this for organizers and admins.
+	location, _ := time.LoadLocation(event.Timezone)
+	if location == nil {
+		location, _ = time.LoadLocation("Asia/Kolkata")
+	}
+	if location == nil {
+		location = time.UTC
+	}
+	nowLocal := time.Now().In(location)
+	eventEnd := event.Date.In(location)
+	if event.EventEndDate != nil {
+		eventEnd = event.EventEndDate.In(location)
+	} else {
+		eventEnd = time.Date(eventEnd.Year(), eventEnd.Month(), eventEnd.Day(), 23, 59, 59, 999999999, location)
+	}
+	if nowLocal.After(eventEnd) {
+		return nil, nil, "", "", "", errors.New("cannot create manual booking for an event that has already ended")
+	}
+
 	// Validate prices and build expected subtotal
 	var expectedSubtotal float64
 	for i := range tickets {
@@ -153,14 +174,13 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 	user.Name = customerName
 	_ = config.DB.Save(user)
 
-	grandTotal := orderAmount + bookingFee
 	var booking models.Booking
 	var manual models.ManualBooking
 	var shortURL, qrImageURL, qrCodeID string
 
 	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
-		// Acquire PostgreSQL Advisory Lock for event ticket operations (matching main Ticpin locking)
-		lockKeyStr := fmt.Sprintf("event_tickets:%s", admin.EventID)
+		// Acquire PostgreSQL Advisory Lock for event ticket operations (matching main event_booking lock)
+		lockKeyStr := fmt.Sprintf("event_booking:%s", admin.EventID)
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKeyStr).Error; err != nil {
 			return fmt.Errorf("failed to acquire event advisory lock: %w", err)
 		}
@@ -185,6 +205,19 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 		booked := make(map[string]int)
 		for _, s := range sums {
 			booked[s.Category] = s.Total
+		}
+
+		// Also count active unexpired online reservations so manual booking never overtakes slots held by active online checkouts
+		var activeReservations []models.EventReservation
+		if err := tx.Preload("Tickets").Where(
+			"event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+			admin.EventID, time.Now(), time.Now(),
+		).Find(&activeReservations).Error; err == nil {
+			for _, r := range activeReservations {
+				for _, t := range r.Tickets {
+					booked[t.Category] += t.Quantity
+				}
+			}
 		}
 
 		availabilities := make(map[string]int)
@@ -267,7 +300,21 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			userEmail = customerEmail
 		}
 
+		// Evaluate and apply best dynamic event offer if available
+		var discountAmount float64
+		var offerID string
+		bestOffer, err := offersvc.GetBestOfferForEntityTx(tx, "event", admin.EventID, expectedSubtotal)
+		if err == nil && bestOffer != nil {
+			discountAmount = bestOffer.DiscountAmount
+			if bestOffer.Offer.ID != "" {
+				offerID = bestOffer.Offer.ID
+			}
+		}
+
+		grandTotal := math.Max(0, expectedSubtotal-discountAmount+bookingFee)
+
 		b := models.Booking{
+			IsManual:       true,
 			UserEmail:      userEmail,
 			UserName:       customerName,
 			UserPhone:      customerPhone,
@@ -276,14 +323,15 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			OrganizerID:    event.OrganizerID,
 			EventName:      event.Name,
 			Tickets:        tickets,
-			OrderAmount:    orderAmount,
+			OrderAmount:    expectedSubtotal,
 			BookingFee:     bookingFee,
-			DiscountAmount: 0,
+			DiscountAmount: discountAmount,
+			OfferID:        offerID,
 			GrandTotal:     grandTotal,
 			Status:         statusStr,
 			PaymentID:      paymentIDStr,
 			PaymentStatus:  paymentStatusStr,
-			TicketPrice:    orderAmount,
+			TicketPrice:    expectedSubtotal,
 			PlatformFee:    bookingFee,
 			CGST:           0,
 			SGST:           0,
@@ -305,7 +353,7 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			AdminEmail:    admin.Email,
 			CustomerName:  customerName,
 			CustomerPhone: customerPhone,
-			OrderAmount:   orderAmount,
+			OrderAmount:   expectedSubtotal,
 			BookingFee:    bookingFee,
 			GrandTotal:    grandTotal,
 			PaymentID:     paymentIDStr,
@@ -380,23 +428,14 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 	}
 
 	if booking.Status == "booked" || booking.Status == "confirmed" {
-		// Automatic WhatsApp sending commented out per user request (Admin shares manually if needed):
-		// go func() {
-		// 	phone := manual.CustomerPhone
-		// 	if len(strings.TrimPrefix(phone, "+")) == 10 {
-		// 		phone = "+91" + phone
-		// 	}
-		// 	var ev models.Event
-		// 	if err := config.DB.Where("id = ?", manual.EventID).First(&ev).Error; err == nil {
-		// 		if err := whatsapp.SendLocalGatewayTicket(phone, ev.Name, manual.BookingID, manual.CustomerName, manual.QRCloudinaryURL); err != nil {
-		// 			fmt.Printf("WARN: Baileys WhatsApp Gateway send failed for manual booking %s: %v\n", manual.BookingID, err)
-		// 		}
-		// 	}
-		// }()
-
 		go func() {
+			if event.OrganizerID != "" {
+				attendessvc.InvalidateOrganizerEventCaches(event.OrganizerID, admin.EventID)
+			}
 			if err := bookingsvc.SendConfirmationEmail(booking.ID, "events"); err != nil {
-				fmt.Printf("WARN: failed to send manual booking confirmation email: %v\n", err)
+				fmt.Printf("WARN: failed to send manual booking confirmation notifications (Email & WhatsApp): %v\n", err)
+			} else {
+				fmt.Printf("✅ Manual booking confirmation (Email & WhatsApp) sent for booking %s\n", booking.BookingID)
 			}
 		}()
 	}
@@ -410,21 +449,24 @@ func ListBookingsByAdmin(adminID string) ([]models.ManualBooking, error) {
 	return rows, err
 }
 
-// ManualBookingWithStatus extends ManualBooking with verification (check-in/checkout) info.
+// ManualBookingWithStatus extends ManualBooking with verification (check-in/checkout) info and discount data.
 type ManualBookingWithStatus struct {
 	models.ManualBooking
-	EventName       string `json:"event_name"`
-	VerifiedStatus  string `json:"verified_status"`
-	CheckInTimeStr  string `json:"check_in_time_str"`
-	CheckOutTimeStr string `json:"check_out_time_str"`
-	VerifiedGate    string `json:"verified_gate"`
-	VerifiedDay     string `json:"verified_day"`
-	VerifiedBy      string `json:"verified_by"`
+	EventName       string  `json:"event_name"`
+	DiscountAmount  float64 `json:"discount_amount"`
+	OfferID         string  `json:"offer_id"`
+	OfferTitle      string  `json:"offer_title"`
+	VerifiedStatus  string  `json:"verified_status"`
+	CheckInTimeStr  string  `json:"check_in_time_str"`
+	CheckOutTimeStr string  `json:"check_out_time_str"`
+	VerifiedGate    string  `json:"verified_gate"`
+	VerifiedDay     string  `json:"verified_day"`
+	VerifiedBy      string  `json:"verified_by"`
 }
 
 func ListAllManualBookings(eventID string) ([]ManualBookingWithStatus, error) {
 	var rows []models.ManualBooking
-	q := config.DB.Model(&models.ManualBooking{})
+	q := config.DB.Model(&models.ManualBooking{}).Where("status IN ?", []string{"booked", "confirmed", "Paid"})
 	if eventID != "" {
 		q = q.Where("event_id = ?", eventID)
 	}
@@ -432,25 +474,72 @@ func ListAllManualBookings(eventID string) ([]ManualBookingWithStatus, error) {
 		return nil, err
 	}
 
-	var result []ManualBookingWithStatus
+	if len(rows) == 0 {
+		return []ManualBookingWithStatus{}, nil
+	}
+
+	eventIDsSet := make(map[string]bool)
+	var bookingIDs []string
+	for _, mb := range rows {
+		if mb.EventID != "" {
+			eventIDsSet[mb.EventID] = true
+		}
+		if mb.BookingID != "" {
+			bookingIDs = append(bookingIDs, mb.BookingID)
+		}
+	}
+
+	var eventIDs []string
+	for id := range eventIDsSet {
+		eventIDs = append(eventIDs, id)
+	}
+
+	eventsMap := make(map[string]string)
+	if len(eventIDs) > 0 {
+		var events []models.Event
+		if err := config.DB.Where("id IN ?", eventIDs).Find(&events).Error; err == nil {
+			for _, ev := range events {
+				eventsMap[ev.ID] = ev.Name
+			}
+		}
+	}
+
+	verifiedMap := make(map[string]models.VerifiedBooking)
+	bookingDataMap := make(map[string]models.Booking)
+	if len(bookingIDs) > 0 {
+		var verifiedList []models.VerifiedBooking
+		if err := config.DB.Where("booking_id IN ?", bookingIDs).Find(&verifiedList).Error; err == nil {
+			for _, vb := range verifiedList {
+				verifiedMap[vb.BookingID] = vb
+			}
+		}
+		var bookingList []models.Booking
+		if err := config.DB.Where("booking_id IN ?", bookingIDs).Find(&bookingList).Error; err == nil {
+			for _, bk := range bookingList {
+				bookingDataMap[bk.BookingID] = bk
+			}
+		}
+	}
+
+	result := make([]ManualBookingWithStatus, 0, len(rows))
 	for _, mb := range rows {
 		item := ManualBookingWithStatus{ManualBooking: mb}
-
-		var ev models.Event
-		if err := config.DB.Where("id = ?", mb.EventID).First(&ev).Error; err == nil {
-			item.EventName = ev.Name
+		if name, ok := eventsMap[mb.EventID]; ok {
+			item.EventName = name
 		}
-
-		var verified models.VerifiedBooking
-		if err := config.DB.Where("booking_id = ?", mb.BookingID).First(&verified).Error; err == nil {
-			item.VerifiedStatus = verified.Status
-			item.CheckInTimeStr = verified.CheckInTimeStr
-			item.CheckOutTimeStr = verified.CheckOutTimeStr
-			item.VerifiedGate = verified.Gate
-			item.VerifiedDay = verified.Day
-			item.VerifiedBy = verified.VerifiedBy
+		if bk, ok := bookingDataMap[mb.BookingID]; ok {
+			item.DiscountAmount = bk.DiscountAmount
+			item.OfferID = bk.OfferID
+			item.OfferTitle = bk.OfferTitle
 		}
-
+		if vb, ok := verifiedMap[mb.BookingID]; ok {
+			item.VerifiedStatus = vb.Status
+			item.CheckInTimeStr = vb.CheckInTimeStr
+			item.CheckOutTimeStr = vb.CheckOutTimeStr
+			item.VerifiedGate = vb.Gate
+			item.VerifiedDay = vb.Day
+			item.VerifiedBy = vb.VerifiedBy
+		}
 		result = append(result, item)
 	}
 	return result, nil

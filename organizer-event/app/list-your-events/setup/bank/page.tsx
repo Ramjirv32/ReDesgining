@@ -67,7 +67,7 @@ function BankDetailsContent() {
             fetch(`https://ifsc.razorpay.com/${cleanIfsc}`)
                 .then(res => {
                     if (res.ok) return res.json();
-                    throw new Error('Invalid IFSC');
+                    return null;
                 })
                 .then(data => {
                     if (!cancelled && data && data.BANK) {
@@ -76,8 +76,7 @@ function BankDetailsContent() {
                 })
                 .catch(err => {
                     if (!cancelled) {
-                        console.error('IFSC fetch error:', err);
-                        toast.error('Invalid IFSC code. Please check and try again.');
+                        console.warn('IFSC lookup notice:', err);
                     }
                 });
         }, 300);

@@ -3,6 +3,7 @@ package admincoupon
 import (
 	"time"
 
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	couponsvc "ticpin-backend/services/coupon"
@@ -43,13 +44,13 @@ func CreateCoupon(c *fiber.Ctx) error {
 	if input.ValidFrom != "" {
 		validFrom, err = time.Parse(time.RFC3339, input.ValidFrom)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "invalid valid_from date: " + err.Error()})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 		}
 	}
 	if input.ValidUntil != "" {
 		validUntil, err = time.Parse(time.RFC3339, input.ValidUntil)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "invalid valid_until date: " + err.Error()})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 		}
 	}
 
@@ -71,8 +72,12 @@ func CreateCoupon(c *fiber.Ctx) error {
 	}
 
 	if err := couponsvc.Create(&coupon); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
+
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("coupon")
+
 	return c.Status(201).JSON(fiber.Map{"message": "coupon created", "coupon": coupon})
 }
 
@@ -82,7 +87,7 @@ func ListCoupons(c *fiber.Ctx) error {
 
 	coupons, nextCursor, err := couponsvc.GetAll(limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"data":        coupons,
@@ -99,7 +104,7 @@ func GetCouponsByCategory(c *fiber.Ctx) error {
 	entityID := c.Query("entity_id")
 	coupons, err := couponsvc.GetByCategory(category, userID, entityID)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(coupons)
 }
@@ -110,7 +115,7 @@ func ListUsers(c *fiber.Ctx) error {
 	}
 	var users []models.User
 	if err := config.DB.Find(&users).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(users)
 }
@@ -134,7 +139,7 @@ func ValidateCoupon(c *fiber.Ctx) error {
 	}
 	result, err := couponsvc.Validate(req.Code, req.Category, req.OrderAmount, req.UserID, req.UserEmail, req.EntityID)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	return c.JSON(fiber.Map{
 		"valid":           true,
@@ -195,15 +200,19 @@ func UpdateCoupon(c *fiber.Ctx) error {
 	}
 
 	if err := couponsvc.Update(id, &coupon); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("coupon")
 	return c.JSON(fiber.Map{"message": "coupon updated"})
 }
 
 func DeleteCoupon(c *fiber.Ctx) error {
 	id := c.Params("id")
 	if err := couponsvc.Delete(id); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("coupon")
 	return c.JSON(fiber.Map{"message": "coupon deleted"})
 }

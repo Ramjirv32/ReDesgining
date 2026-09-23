@@ -9,6 +9,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"ticpin-backend/pkg/app"
+	bookingsvc "ticpin-backend/services/booking"
 	passsvc "ticpin-backend/services/pass"
 	"ticpin-backend/services/payment"
 	"ticpin-backend/worker"
@@ -124,6 +125,9 @@ func main() {
 			payment.ReconcilePendingBookings()
 		}
 	}()
+
+	// Start automatic reminders for event, play, and dining bookings.
+	bookingsvc.StartBookingReminderWorker()
 
 	port := config.Cfg.Port
 

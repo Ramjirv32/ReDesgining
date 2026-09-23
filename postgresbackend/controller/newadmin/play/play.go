@@ -68,7 +68,7 @@ func ListPlays(c *fiber.Ctx) error {
 	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&plays).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	totalPages := (total + int64(limit) - 1) / int64(limit)
@@ -124,7 +124,7 @@ func CreatePlay(c *fiber.Ctx) error {
 	}
 
 	if err := config.DB.Session(&gorm.Session{FullSaveAssociations: true}).Create(&play).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("play")
@@ -168,7 +168,7 @@ func UpdatePlay(c *fiber.Ctx) error {
 		tx.Where("play_id = ?", id).Delete(&models.PlayPaymentDetails{})
 		return tx.Session(&gorm.Session{FullSaveAssociations: true}).Save(&play).Error
 	}); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("play")
@@ -189,7 +189,7 @@ func DeletePlay(c *fiber.Ctx) error {
 	config.DB.Where("play_id = ?", id).Delete(&models.PlayPaymentDetails{})
 
 	if err := config.DB.Where("id = ?", id).Delete(&models.Play{}).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("play")
 	return c.JSON(fiber.Map{"message": "play listing deleted successfully"})

@@ -27,7 +27,7 @@ func ListEvents(c *fiber.Ctx) error {
 		db = db.Where("name ILIKE ? OR city ILIKE ?", "%"+q+"%", "%"+q+"%")
 	}
 	if err := db.Order("date asc").Limit(50).Scan(&events).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": events})
 }
@@ -39,7 +39,7 @@ func ListAdmins(c *fiber.Ctx) error {
 	}
 	admins, err := manualbookingsvc.ListAdminsByEvent(eventID)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": admins})
 }
@@ -64,12 +64,12 @@ func CreateAdmin(c *fiber.Ctx) error {
 		if err == gorm.ErrRecordNotFound {
 			return c.Status(404).JSON(fiber.Map{"error": "event not found"})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	admin, err := manualbookingsvc.CreateAdmin(eventID, req.Email, req.Name)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	return c.Status(201).JSON(fiber.Map{
 		"message": "manual booking admin created",
@@ -83,7 +83,7 @@ func DeleteAdmin(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "admin id is required"})
 	}
 	if err := manualbookingsvc.DeleteAdmin(id); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "manual booking admin deleted"})
 }
@@ -92,7 +92,7 @@ func ListBookings(c *fiber.Ctx) error {
 	eventID := strings.TrimSpace(c.Query("eventId"))
 	bookings, err := manualbookingsvc.ListAllManualBookings(eventID)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"data": bookings})
 }

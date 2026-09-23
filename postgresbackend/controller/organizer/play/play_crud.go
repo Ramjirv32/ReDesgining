@@ -18,7 +18,7 @@ func CreateOrganizerPlay(c *fiber.Ctx) error {
 	var play models.Play
 	if err := c.BodyParser(&play); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	play.OrganizerID = authOrgID
@@ -41,7 +41,7 @@ func CreateOrganizerPlay(c *fiber.Ctx) error {
 
 	if err := playservice.Create(&play); err != nil {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 
@@ -60,7 +60,7 @@ func GetOrganizerPlays(c *fiber.Ctx) error {
 	plays, err := playservice.GetByOrganizer(authOrgID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	return c.JSON(plays)
@@ -95,14 +95,14 @@ func UpdateOrganizerPlay(c *fiber.Ctx) error {
 	var body models.Play
 	if err := c.BodyParser(&body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	body.OrganizerID = ""
 
 	if err := playservice.Update(playID, authOrgID, &body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 
@@ -121,7 +121,7 @@ func DeleteOrganizerPlay(c *fiber.Ctx) error {
 
 	if err := playservice.Delete(playID, authOrgID); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 

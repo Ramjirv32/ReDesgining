@@ -31,8 +31,9 @@ func TriggerPayout(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		ItemID   string `json:"item_id"`
-		Category string `json:"category"`
+		ItemID     string   `json:"item_id"`
+		Category   string   `json:"category"`
+		BookingIDs []string `json:"booking_ids"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
@@ -43,9 +44,9 @@ func TriggerPayout(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "item_id and category are required"})
 	}
 
-	err := payouts.TriggerInstantSettlement(organizerID, req.ItemID, req.Category)
+	err := payouts.TriggerInstantSettlement(organizerID, req.ItemID, req.Category, req.BookingIDs)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"success": true, "message": "Payout requested successfully"})

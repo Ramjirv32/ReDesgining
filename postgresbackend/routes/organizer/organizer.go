@@ -1,6 +1,8 @@
 package organizer
 
 import (
+	"time"
+
 	organalytics "ticpin-backend/controller/organizer/analytics"
 	orgauth "ticpin-backend/controller/organizer/auth"
 	orgmedia "ticpin-backend/controller/organizer/media"
@@ -52,11 +54,11 @@ func OrganizerRoutes(app *fiber.App) {
 	app.Post("/api/organizer/verify-backup-otp", middleware.RequireAuth, orgver.VerifyBackupOTPHandler)
 
 	// Analytics
-	app.Get("/api/organizer/analytics", middleware.RequireAuth, organalytics.GetOrganizerAnalytics)
-	app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, organalytics.GetOrganizerTicketsOverview)
+	app.Get("/api/organizer/analytics", middleware.RequireAuth, middleware.CacheResponse(2*time.Minute, "org_analytics"), organalytics.GetOrganizerAnalytics)
+	app.Get("/api/organizer/tickets/overview", middleware.RequireAuth, middleware.CacheResponse(2*time.Minute, "org_tickets_ov"), organalytics.GetOrganizerTicketsOverview)
 
 	// Payouts
-	app.Get("/api/organizer/payouts", middleware.RequireAuth, morgpayouts.GetPayoutsList)
+	app.Get("/api/organizer/payouts", middleware.RequireAuth, middleware.CacheResponse(2*time.Minute, "org_payouts"), morgpayouts.GetPayoutsList)
 	app.Post("/api/organizer/payouts/trigger", middleware.RequireAuth, morgpayouts.TriggerPayout)
 
 	// Manual Booking

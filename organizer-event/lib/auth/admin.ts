@@ -15,7 +15,7 @@ export function getAdminSession(): AdminSession | null {
 // Admin logout uses same clear function as organizer
 export function clearAdminSession(): void {
     // Call backend logout first
-    fetch('/backend/api/organizer/logout', { method: 'POST', credentials: 'include' }).catch(() => { });
+    fetch('/backend/api/organizer/logout', { method: 'POST', credentials: 'include' }).catch(err => console.debug('Logout request error:', err));
     
     // Clear everything
     clearAllData();

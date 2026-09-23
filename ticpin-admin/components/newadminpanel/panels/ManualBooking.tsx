@@ -411,6 +411,16 @@ export default function ManualBookingPanel() {
             ) : (
               filteredEvents.map((ev) => {
                 const isSelected = selectedEvent?.id === ev.id;
+                const isEnded = (() => {
+                  if (!ev.date) return false;
+                  try {
+                    const d = new Date(ev.date);
+                    d.setHours(23, 59, 59, 999);
+                    return new Date() > d;
+                  } catch {
+                    return false;
+                  }
+                })();
                 return (
                   <button
                     key={ev.id}
@@ -426,11 +436,18 @@ export default function ManualBookingPanel() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="font-semibold text-[#213844] text-sm leading-tight">{ev.name}</div>
-                      {ev.is_layout_based && (
-                        <span className="shrink-0 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-purple-100 text-purple-700 border border-purple-200">
-                          Layout
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isEnded && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-100 text-red-700 border border-red-200">
+                            Ended
+                          </span>
+                        )}
+                        {ev.is_layout_based && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-purple-100 text-purple-700 border border-purple-200">
+                            Layout
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-1 flex items-center gap-3 text-xs text-[#607986]">
                       <span className="flex items-center gap-1"><Calendar className="h-3 w-3" /> {ev.date}</span>
@@ -450,7 +467,18 @@ export default function ManualBookingPanel() {
             <div>
               <h3 className="font-semibold text-[#213844] text-base flex items-center gap-2">
                 {selectedEvent ? selectedEvent.name : 'Select an Event'}
-                {activeEv?.is_layout_based ? (
+                {selectedEvent && (() => {
+                  if (!selectedEvent.date) return false;
+                  try {
+                    const d = new Date(selectedEvent.date);
+                    d.setHours(23, 59, 59, 999);
+                    return new Date() > d;
+                  } catch { return false; }
+                })() ? (
+                  <span className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                    Event Ended
+                  </span>
+                ) : activeEv?.is_layout_based ? (
                   <span className="text-xs font-normal text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded">
                     Layout-based Seating
                   </span>
@@ -494,6 +522,27 @@ export default function ManualBookingPanel() {
               <Ticket className="h-12 w-12 text-[#9bb0bc] mb-3 stroke-[1.5]" />
               <p className="font-semibold text-base text-[#213844]">No Event Selected</p>
               <p className="text-sm max-w-sm mt-1">Please select an event from the left panel to issue tickets or view bookings.</p>
+            </div>
+          ) : subTab === 'create_booking' && (() => {
+            if (!selectedEvent.date) return false;
+            try {
+              const d = new Date(selectedEvent.date);
+              d.setHours(23, 59, 59, 999);
+              return new Date() > d;
+            } catch { return false; }
+          })() ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-slate-50">
+              <XCircle className="h-12 w-12 text-red-500 mb-3" />
+              <h4 className="font-semibold text-lg text-slate-800">Event Date Has Passed</h4>
+              <p className="text-sm text-slate-600 max-w-md mt-1">
+                This event ended on <strong>{selectedEvent.date}</strong>. Manual ticket creation and seating bookings are closed for past events.
+              </p>
+              <button
+                onClick={() => setSubTab('bookings')}
+                className="mt-4 px-5 py-2 bg-[#2b5263] hover:bg-[#1f3b47] text-white rounded text-xs font-semibold shadow-sm transition-colors"
+              >
+                View Existing Bookings
+              </button>
             </div>
           ) : subTab === 'create_booking' ? (
             /* SUBTAB 1: CREATE BOOKING PORTAL WIZARD */
@@ -1170,6 +1219,7 @@ export default function ManualBookingPanel() {
                         <th className="px-3 py-3 font-semibold">Booking ID</th>
                         <th className="px-3 py-3 font-semibold">Customer</th>
                         <th className="px-3 py-3 font-semibold">Amount</th>
+                        <th className="px-3 py-3 font-semibold">Discount</th>
                         <th className="px-3 py-3 font-semibold">Payment Status</th>
                         <th className="px-3 py-3 font-semibold">Check-in Status</th>
                         <th className="px-3 py-3 font-semibold">Actions</th>
@@ -1184,6 +1234,15 @@ export default function ManualBookingPanel() {
                             <div className="text-[11px] text-[#607986]">+91 {b.customer_phone}</div>
                           </td>
                           <td className="px-3 py-3 font-bold text-[#213844]">₹{b.grand_total.toFixed(0)}</td>
+                          <td className="px-3 py-3">
+                            {b.discount_amount && b.discount_amount > 0 ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-bold border border-green-200">
+                                <Tag className="h-2.5 w-2.5" /> -₹{b.discount_amount.toFixed(0)}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#607986]">—</span>
+                            )}
+                          </td>
                           <td className="px-3 py-3">
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${b.status === 'booked' || b.status === 'confirmed' ? 'bg-[#eef3f6] text-green-800 border border-green-200' : 'bg-yellow-100 text-yellow-800 border border-yellow-200'}`}>
                               {b.status}
@@ -1345,6 +1404,18 @@ export default function ManualBookingPanel() {
                 <span className="font-semibold text-gray-500">Phone:</span>
                 <span className="font-bold text-[#213844]">+91 {selectedBookingModal.customer_phone}</span>
               </div>
+              {selectedBookingModal.discount_amount && selectedBookingModal.discount_amount > 0 && (
+                <div className="flex justify-between py-1 border-b border-gray-100">
+                  <span className="font-semibold text-gray-500">Discount Applied:</span>
+                  <span className="font-bold text-green-600 text-sm">-{formatMoney(selectedBookingModal.discount_amount)}</span>
+                </div>
+              )}
+              {selectedBookingModal.offer_title && (
+                <div className="flex justify-between py-1 border-b border-gray-100">
+                  <span className="font-semibold text-gray-500">Offer:</span>
+                  <span className="font-bold text-purple-600 text-sm">{selectedBookingModal.offer_title}</span>
+                </div>
+              )}
               <div className="flex justify-between py-1 border-b border-gray-100">
                 <span className="font-semibold text-gray-500">Grand Total:</span>
                 <span className="font-bold text-[#2b5263] text-sm">{formatMoney(selectedBookingModal.grand_total)}</span>

@@ -12,7 +12,7 @@ import (
 func GetMobileHomeData(c *fiber.Ctx) error {
 	events, dinings, plays, err := mobileservice.GetHomeData()
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -26,7 +26,7 @@ func GetEventDetails(c *fiber.Ctx) error {
 	id := c.Params("id")
 	event, offers, err := mobileservice.GetEventDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(404).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -39,7 +39,7 @@ func GetEventChooseTickets(c *fiber.Ctx) error {
 	id := c.Params("id")
 	event, booked, offers, err := mobileservice.GetEventChooseTickets(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(404).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -54,7 +54,7 @@ func GetDiningDetails(c *fiber.Ctx) error {
 	fmt.Printf("Fetching mobile dining details for: %s\n", id)
 	dining, offers, err := mobileservice.GetDiningDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(404).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -68,7 +68,7 @@ func GetPlayDetails(c *fiber.Ctx) error {
 	fmt.Printf("Fetching mobile play details for: %s\n", id)
 	play, offers, err := mobileservice.GetPlayDetails(id)
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(404).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -85,7 +85,7 @@ func GetMobileEvents(c *fiber.Ctx) error {
 
 	events, nextCursor, err := mobileservice.GetEvents(category, city, limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -101,7 +101,7 @@ func GetMobileDinings(c *fiber.Ctx) error {
 
 	dinings, nextCursor, err := mobileservice.GetDinings(category, limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -117,7 +117,7 @@ func GetMobilePlays(c *fiber.Ctx) error {
 
 	plays, nextCursor, err := mobileservice.GetPlays(category, limit, after)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -131,7 +131,7 @@ func SendOTP(c *fiber.Ctx) error {
 		Phone string `json:"phone"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if req.Phone == "" {
@@ -144,7 +144,7 @@ func SendOTP(c *fiber.Ctx) error {
 			msg := strings.TrimPrefix(err.Error(), "cooldown:")
 			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -159,7 +159,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 		Token string `json:"token"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if req.Token == "" {
@@ -168,7 +168,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 
 	u, err := mobileservice.VerifyOTP(req.Token)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
 	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {

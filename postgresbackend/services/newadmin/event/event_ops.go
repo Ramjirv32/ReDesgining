@@ -441,7 +441,7 @@ func ListEventVerifiers(eventID string) ([]models.Verifier, error) {
 		return nil, err
 	}
 	var verifiers []models.Verifier
-	err = config.DB.Where("organizer_id = ?", event.OrganizerID).Order("created_at desc").Find(&verifiers).Error
+	err = config.DB.Where("organizer_id = ? OR event_id = ?", event.OrganizerID, eventID).Order("created_at desc").Find(&verifiers).Error
 	return verifiers, err
 }
 
@@ -462,6 +462,7 @@ func CreateEventVerifier(eventID, name, phone, gate, adminID, adminEmail, ip str
 	verifier := models.Verifier{
 		Phone:       phone,
 		OrganizerID: event.OrganizerID,
+		EventID:     eventID,
 		Name:        name,
 		Gate:        gate,
 		Password:    tempKey,

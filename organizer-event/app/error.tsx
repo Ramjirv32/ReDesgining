@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
+import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
 export default function Error({
     error,
@@ -13,32 +14,44 @@ export default function Error({
         console.error(error);
     }, [error]);
 
+    const isServerDown =
+        error?.message?.toLowerCase().includes('failed to fetch') ||
+        error?.message?.toLowerCase().includes('internal server error') ||
+        error?.message?.toLowerCase().includes('networkerror') ||
+        error?.message?.toLowerCase().includes('econnrefused');
+
     return (
-        <div className="min-h-screen flex items-center justify-center bg-white px-4">
-            <div className="max-w-md w-full text-center space-y-6">
-                <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto text-red-500">
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
+        <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center font-sans">
+            <div className="bg-white rounded-3xl p-8 max-w-md w-full border border-slate-200 shadow-lg space-y-5 animate-fadeIn">
+                <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center mx-auto text-amber-600 shadow-xs">
+                    <AlertTriangle className="w-8 h-8" />
                 </div>
+
                 <div className="space-y-2">
-                    <h1 className="text-2xl font-bold text-zinc-900">Something went wrong</h1>
-                    <p className="text-zinc-500">We encountered an unexpected error. Our team has been notified.</p>
+                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                        {isServerDown ? 'Server Connection Issue' : 'Something Went Wrong'}
+                    </h2>
+                    <p className="text-xs text-slate-500 font-bold leading-relaxed">
+                        {isServerDown
+                            ? 'Our server is currently unreachable or experiencing a temporary disruption. Please try refreshing or check back in a few moments.'
+                            : (error?.message && !error.message.includes('Internal Server Error')
+                                ? error.message
+                                : 'We encountered an unexpected issue while processing your request.')}
+                    </p>
                 </div>
-                <div className="flex gap-4 justify-center">
+
+                <div className="flex items-center justify-center gap-3 pt-2">
                     <button
                         onClick={() => window.location.href = '/'}
-                        className="px-6 py-2 rounded-xl border border-zinc-200 text-zinc-600 font-medium hover:bg-zinc-50 transition-colors"
+                        className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-black transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
                     >
-                        Go Home
+                        <Home size={15} /> Go Home
                     </button>
                     <button
-                        onClick={() => reset()}
-                        className="px-6 py-2 rounded-xl bg-[#5331EA] text-white font-medium hover:bg-[#4326C5] transition-colors"
+                        onClick={() => (reset ? reset() : window.location.reload())}
+                        className="px-6 py-2.5 rounded-xl bg-[#0070e0] hover:bg-[#0060c0] text-white text-xs font-black transition-all cursor-pointer shadow-sm flex items-center gap-1.5"
                     >
-                        Try Again
+                        <RefreshCw size={15} /> Try Again
                     </button>
                 </div>
             </div>

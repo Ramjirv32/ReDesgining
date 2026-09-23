@@ -26,6 +26,7 @@ func ScannerRoutes(app *fiber.App) {
 	app.Delete("/api/scanner/gates/:id", scannerctrl.DeleteGate)
 
 	app.Get("/api/scanner/active-event", scannerctrl.GetActiveEventAPI)
+	app.Get("/api/scanner/events", scannerctrl.GetScannerEvents)
 	app.Get("/api/scanner/analytics", scannerctrl.GetScannerAnalytics)
 	app.Get("/api/scanner/attendees", scannerctrl.GetScannerAttendees)
 

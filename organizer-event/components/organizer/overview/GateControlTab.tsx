@@ -18,7 +18,8 @@ import {
   AlertTriangle,
   Check,
   X,
-  CheckCircle
+  CheckCircle,
+  Copy
 } from 'lucide-react';
 import { BookingData, Verifier, Gate } from './types';
 
@@ -31,13 +32,15 @@ interface GateControlTabProps {
   setNewVerifierPhone: (val: string) => void;
   newVerifierGate: string;
   setNewVerifierGate: (val: string) => void;
+  newVerifierKey: string;
+  setNewVerifierKey: (val: string) => void;
   verifierError: string;
   verifierSuccess: string;
   handleAddVerifier: (e: React.FormEvent) => Promise<void>;
   loadingVerifiers: boolean;
   verifiers: Verifier[];
   handleDeleteVerifier: (phone: string) => Promise<void>;
-  handleUpdateVerifier: (originalPhone: string, newPhone: string, name: string, gate: string) => Promise<void>;
+  handleUpdateVerifier: (originalPhone: string, newPhone: string, name: string, gate: string, password?: string) => Promise<void>;
   gates: Gate[];
   newGateName: string;
   setNewGateName: (val: string) => void;
@@ -60,17 +63,49 @@ interface GateLog {
   imageBg: string;
   check_in_time_str?: string;
   check_out_time_str?: string;
-  is_manual?: boolean;
 }
 
-interface FlowIssue {
-  id: string;
-  user: string;
-  event: string;
-  reason: string;
-  assignedVerifier: string;
-  action: string;
-  imageBg: string;
+function formatDuration(checkInStr?: string, checkOutStr?: string): string {
+  if (!checkOutStr || !checkOutStr.trim() || checkOutStr === '—' || checkOutStr.toLowerCase().includes('not checked out')) {
+    return 'Not Checked Out';
+  }
+  if (!checkInStr || !checkInStr.trim() || checkInStr === '—') {
+    return 'Not Checked Out';
+  }
+
+  let tIn = Date.parse(checkInStr);
+  let tOut = Date.parse(checkOutStr);
+
+  if (isNaN(tIn)) {
+    const todayDate = new Date().toISOString().slice(0, 10);
+    tIn = Date.parse(`${todayDate} ${checkInStr}`);
+  }
+  if (isNaN(tOut)) {
+    const todayDate = new Date().toISOString().slice(0, 10);
+    tOut = Date.parse(`${todayDate} ${checkOutStr}`);
+  }
+
+  if (isNaN(tIn) || isNaN(tOut) || tOut <= tIn) {
+    return 'Not Checked Out';
+  }
+
+  let diffSec = Math.floor((tOut - tIn) / 1000);
+  if (diffSec <= 0) return 'Not Checked Out';
+
+  const days = Math.floor(diffSec / 86400);
+  diffSec %= 86400;
+  const hours = Math.floor(diffSec / 3600);
+  diffSec %= 3600;
+  const minutes = Math.floor(diffSec / 60);
+  const seconds = diffSec % 60;
+
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} day${days > 1 ? 's' : ''}`);
+  if (hours > 0) parts.push(`${hours} hr${hours > 1 ? 's' : ''}`);
+  if (minutes > 0) parts.push(`${minutes} min`);
+  if (seconds > 0 && days === 0 && hours === 0) parts.push(`${seconds} sec`);
+
+  return parts.length > 0 ? parts.join(' ') : '0 sec';
 }
 
 export default function GateControlTab({
@@ -82,6 +117,8 @@ export default function GateControlTab({
   setNewVerifierPhone,
   newVerifierGate,
   setNewVerifierGate,
+  newVerifierKey,
+  setNewVerifierKey,
   verifierError,
   verifierSuccess,
   handleAddVerifier,
@@ -114,41 +151,76 @@ export default function GateControlTab({
   const [editVerifierName, setEditVerifierName] = useState('');
   const [editVerifierPhoneInput, setEditVerifierPhoneInput] = useState('');
   const [editVerifierGate, setEditVerifierGate] = useState('');
+  const [editVerifierKey, setEditVerifierKey] = useState('');
+  const [savingVerifier, setSavingVerifier] = useState(false);
 
   // Items load limits & page states
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [baseLimit, setBaseLimit] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
-  
-  const [flowItemsPerPage, setFlowItemsPerPage] = useState(10);
-  const [flowBaseLimit, setFlowBaseLimit] = useState(10);
-  const [flowCurrentPage, setFlowCurrentPage] = useState(1);
 
-  const updateLogGate = async (logId: string, currentGate: string) => {
-    const nextGate = window.prompt('Enter a new gate name for this log:', currentGate)?.trim();
-    if (!nextGate || nextGate === currentGate) return;
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const handleCopyKey = (text: string) => {
+    if (!text) return;
+    try {
+      navigator.clipboard.writeText(text);
+      setCopiedText(text);
+      setTimeout(() => setCopiedText(null), 2000);
+    } catch (err) {
+      console.error('Failed to copy', err);
+    }
+  };
 
+  // Custom Modal & Toast States replacing browser alert/confirm/prompt
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: '', message: '', onConfirm: () => {} });
+
+  const [editGateModal, setEditGateModal] = useState<{
+    isOpen: boolean;
+    logId: string;
+    currentGate: string;
+  }>({ isOpen: false, logId: '', currentGate: '' });
+  const [editGateInputValue, setEditGateInputValue] = useState('');
+
+  const [toast, setToast] = useState<{
+    isOpen: boolean;
+    message: string;
+    type: 'success' | 'error';
+  }>({ isOpen: false, message: '', type: 'success' });
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ isOpen: true, message, type });
+    setTimeout(() => setToast({ isOpen: false, message: '', type: 'success' }), 3500);
+  };
+
+  const executeUpdateLogGate = async (logId: string, nextGate: string) => {
+    if (!nextGate.trim()) return;
     try {
       const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ eventId, gate: nextGate })
+        body: JSON.stringify({ eventId, gate: nextGate.trim() })
       });
       const data = await res.json();
       if (!res.ok) {
-        window.alert(data.error || 'Failed to update gate log.');
+        showToast(data.error || 'Failed to update gate log.', 'error');
         return;
       }
+      showToast('Gate updated successfully!');
+      setEditGateModal({ isOpen: false, logId: '', currentGate: '' });
       fetchGateData();
     } catch (err) {
-      window.alert('Network error updating gate log.');
+      showToast('Network error updating gate log.', 'error');
     }
   };
 
-  const deleteLog = async (logId: string) => {
-    if (!window.confirm('Delete this gate log entry?')) return;
-
+  const executeDeleteLog = async (logId: string) => {
     try {
       const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}`, {
         method: 'DELETE',
@@ -158,12 +230,13 @@ export default function GateControlTab({
       });
       const data = await res.json();
       if (!res.ok) {
-        window.alert(data.error || 'Failed to delete gate log.');
+        showToast(data.error || 'Failed to delete gate log.', 'error');
         return;
       }
+      showToast('Gate log deleted successfully!');
       fetchGateData();
     } catch (err) {
-      window.alert('Network error deleting gate log.');
+      showToast('Network error deleting gate log.', 'error');
     }
   };
 
@@ -178,9 +251,7 @@ export default function GateControlTab({
   }, [searchVal, selectedGate, selectedStatus, itemsPerPage]);
 
   const [localLogs, setLocalLogs] = useState<GateLog[]>([]);
-  const [localIssues, setLocalIssues] = useState<FlowIssue[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
-  const [totalIssues, setTotalIssues] = useState(0);
   const [loading, setLoading] = useState(false);
   const [eventId, setEventId] = useState<string>('');
   
@@ -212,7 +283,7 @@ export default function GateControlTab({
               gate: isAllGates ? '' : selectedGate,
               status: isAllStatuses ? '' : selectedStatus,
               page: String(currentPage),
-              limit: String(Math.max(itemsPerPage, flowItemsPerPage))
+              limit: String(itemsPerPage)
           });
           const res = await fetch(`/backend/api/organizer/overview/gatecontrol?${queryParams.toString()}`, {
               credentials: 'include'
@@ -222,9 +293,7 @@ export default function GateControlTab({
               if (result.success && result.data) {
                   const d = result.data;
                   setLocalLogs(d.logs || []);
-                  setLocalIssues(d.issues || []);
                   setTotalRecords(d.totalRecords || 0);
-                  setTotalIssues(d.totalIssues || 0);
                   setStats({
                       totalGates: d.totalGates || 0,
                       activeStaff: d.activeStaff || 0,
@@ -239,7 +308,7 @@ export default function GateControlTab({
       } finally {
           setLoading(false);
       }
-  }, [eventId, searchVal, selectedGate, selectedStatus, itemsPerPage, flowItemsPerPage, currentPage]);
+  }, [eventId, searchVal, selectedGate, selectedStatus, itemsPerPage, currentPage]);
 
   React.useEffect(() => {
       fetchGateData();
@@ -248,54 +317,45 @@ export default function GateControlTab({
   const safeCurrentPage = Math.max(1, currentPage);
   const visibleLogs = localLogs;
 
-  // Flow Issues states & calculations (unchanged)
-  const FLOW_PAGE_SIZE = 10;
-  const flowTotalPages = Math.ceil(localIssues.length / FLOW_PAGE_SIZE) || 1;
-  const safeFlowCurrentPage = Math.max(1, Math.min(flowCurrentPage, flowTotalPages));
-  const flowStartIndex = (safeFlowCurrentPage - 1) * FLOW_PAGE_SIZE;
-  const visibleIssues = localIssues.slice(flowStartIndex, flowStartIndex + FLOW_PAGE_SIZE);
-
-  const flowRemainingMatchedCount = totalIssues - localIssues.length;
-
   return (
     <div className="space-y-6 text-[#1c1525] font-sans pb-6">
       
       {/* Section 1: Top Actions & Filters Panel */}
-      <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] relative z-30">
+      <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative z-30">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-4">
           <div className="w-full lg:flex-1 grid grid-cols-1 md:grid-cols-4 gap-4">
             
             {/* Title */}
             <div className="flex items-center">
-              <h2 className="text-[17px] font-extrabold text-[#111827]">Gate Performance Filtering</h2>
+              <h2 className="text-xl font-black text-slate-900 tracking-tight">Gate Performance Filtering</h2>
             </div>
 
             {/* Select Gate Custom Dropdown */}
             <div className="relative">
-              <span className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Select Gate</span>
+              <span className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Select Gate</span>
               <button
                 onClick={() => {
                   setIsGateDropdownOpen(!isGateDropdownOpen);
                   setIsStatusDropdownOpen(false);
                 }}
-                className="w-full h-10 px-3 border border-[#AEAEAE] bg-white rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#5331EA]"
+                className="w-full h-10 px-3 border border-slate-300 bg-white rounded-lg flex items-center justify-between text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#0070e0] shadow-xs"
               >
                 <span>{selectedGate}</span>
-                <ChevronDown size={14} className="text-slate-400 shrink-0" />
+                <ChevronDown size={15} className="text-slate-400" />
               </button>
               {isGateDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-[#AEAEAE] rounded-lg overflow-hidden z-40 text-xs text-slate-800 shadow-lg">
-                  {['All Gates', ...gates.map(gate => gate.name)].map((g, idx) => (
-                    <div
-                      key={idx}
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-sm font-semibold text-slate-800">
+                  {['All Gates', ...gates.map(g => g.name)].map((g) => (
+                    <button
+                      key={g}
                       onClick={() => {
                         setSelectedGate(g);
                         setIsGateDropdownOpen(false);
                       }}
-                      className="px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer font-semibold"
+                      className="w-full text-left px-3.5 py-2 hover:bg-sky-50 hover:text-[#0070e0] transition-colors"
                     >
                       {g}
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -303,30 +363,30 @@ export default function GateControlTab({
 
             {/* Select Status Custom Dropdown */}
             <div className="relative">
-              <span className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Select Entry Status</span>
+              <span className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Select Status</span>
               <button
                 onClick={() => {
                   setIsStatusDropdownOpen(!isStatusDropdownOpen);
                   setIsGateDropdownOpen(false);
                 }}
-                className="w-full h-10 px-3 border border-[#AEAEAE] bg-white rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#5331EA]"
+                className="w-full h-10 px-3 border border-slate-300 bg-white rounded-lg flex items-center justify-between text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#0070e0] shadow-xs"
               >
                 <span>{selectedStatus}</span>
-                <ChevronDown size={14} className="text-slate-400 shrink-0" />
+                <ChevronDown size={15} className="text-slate-400" />
               </button>
               {isStatusDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-[#AEAEAE] rounded-lg overflow-hidden z-40 text-xs text-slate-800 shadow-lg">
-                  {['All Statuses', 'Checked In', 'Checked Out', 'Blocked: Duplicate', 'Blocked: Canceled', 'Manual Verification'].map((s, idx) => (
-                    <div
-                      key={idx}
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-sm font-semibold text-slate-800">
+                  {['All Statuses', 'Checked In', 'Checked Out'].map((s) => (
+                    <button
+                      key={s}
                       onClick={() => {
                         setSelectedStatus(s);
                         setIsStatusDropdownOpen(false);
                       }}
-                      className="px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer font-semibold"
+                      className="w-full text-left px-3.5 py-2 hover:bg-sky-50 hover:text-[#0070e0] transition-colors"
                     >
                       {s}
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -334,16 +394,16 @@ export default function GateControlTab({
 
             {/* Search Bar */}
             <div>
-              <span className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Search Logs</span>
+              <span className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Search Logs</span>
               <div className="relative">
                 <input
                   type="text"
                   placeholder="Search Staff, Gates, Booking IDs..."
                   value={searchVal}
                   onChange={(e) => setSearchVal(e.target.value)}
-                  className="w-full h-10 pl-9 pr-3 text-xs bg-white border border-[#AEAEAE] rounded-lg focus:outline-none focus:border-[#5331EA] text-slate-800 placeholder-slate-400 font-semibold"
+                  className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0070e0] text-slate-900 placeholder-slate-400 font-semibold shadow-xs"
                 />
-                <Search size={14} className="absolute left-3.5 top-3.5 text-slate-400" />
+                <Search size={16} className="absolute left-3 top-3 text-slate-400" />
               </div>
             </div>
           </div>
@@ -352,9 +412,9 @@ export default function GateControlTab({
           <div className="w-full lg:w-auto flex shrink-0 justify-end">
             <button
               onClick={() => setIsVerifyModalOpen(true)}
-              className="h-10 px-5 bg-[#0AC655] hover:bg-[#08a647] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm w-full sm:w-auto"
+              className="h-10 px-5 bg-[#00b96b] hover:bg-[#00a35c] text-white text-xs font-black rounded-lg flex items-center justify-center gap-2 transition-all shadow-xs w-full sm:w-auto cursor-pointer"
             >
-              <Check size={14} />
+              <Check size={16} />
               <span>Manual Check-in</span>
             </button>
           </div>
@@ -362,60 +422,38 @@ export default function GateControlTab({
       </div>
 
       {/* Section 2: Stats Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {/* Card 1 */}
-        <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] flex items-center gap-4">
-          <div className="w-11 h-11 rounded-lg bg-[#D3CBF5]/30 text-[#5331EA] flex items-center justify-center shrink-0 border border-[#AEAEAE]/60">
-            <DoorOpen size={18} className="text-slate-500" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Card 1: Total Gates */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-sky-100 text-[#0070e0] flex items-center justify-center shrink-0 border border-sky-200 shadow-xs">
+            <DoorOpen size={24} />
           </div>
           <div>
-            <span className="block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Total Gates</span>
-            <span className="text-xl font-black text-slate-900 font-sans">{stats.totalGates}</span>
+            <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Total Gates</span>
+            <span className="text-2xl font-black text-slate-900 mt-0.5 block">{stats.totalGates}</span>
           </div>
         </div>
 
-        {/* Card 2 */}
-        <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] flex items-center gap-4">
-          <div className="w-11 h-11 rounded-lg bg-[#0AC655]/10 text-[#0AC655] flex items-center justify-center shrink-0 border border-[#0AC655]/30">
-            <Users size={18} />
+        {/* Card 2: Active Staff */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-300 shadow-xs">
+            <Users size={24} />
           </div>
           <div>
-            <span className="block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Active Staff</span>
-            <span className="text-xl font-black text-[#0AC655]">{stats.activeStaff}</span>
+            <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Active Staff</span>
+            <span className="text-2xl font-black text-emerald-800 mt-0.5 block">{stats.activeStaff}</span>
           </div>
         </div>
 
-        {/* Card 3 */}
-        <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] flex items-center gap-4">
-          <div className="w-11 h-11 rounded-lg bg-[#D97706]/10 text-[#D97706] flex items-center justify-center shrink-0 border border-[#D97706]/30">
-            <Gauge size={18} />
-          </div>
-          <div>
-            <span className="block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Peak Velocity</span>
-            <span className="text-xl font-black text-[#D97706]">{stats.peakVelocity}</span>
-          </div>
-        </div>
-
-        {/* Card 4 */}
-        <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] flex items-center gap-4">
-          <div className="w-11 h-11 rounded-lg bg-[#5331EA]/10 text-[#5331EA] flex items-center justify-center shrink-0 border border-[#5331EA]/30">
-            <ClipboardList size={18} />
-          </div>
-          <div>
-            <span className="block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Total Entries</span>
-            <span className="text-xl font-black text-slate-900">{stats.totalEntries.toLocaleString()}</span>
-          </div>
-        </div>
-
-        {/* Card 5 */}
-        <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] flex items-center gap-4">
-          <div className="w-11 h-11 rounded-lg bg-[#ED4D1B]/10 text-[#ED4D1B] flex items-center justify-center shrink-0 border border-[#ED4D1B]/30">
-            <ShieldAlert size={18} />
-          </div>
-          <div>
-            <span className="block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Issues</span>
-            <span className="text-xl font-black text-[#ED4D1B]">{stats.issuesCount}</span>
-          </div>
+        {/* Card 3: Total Entries */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-[#5331EA]/15 text-[#5331EA] flex items-center justify-center shrink-0 border border-[#AC9BF7]/50 shadow-xs">
+              <ClipboardList size={24} />
+            </div>
+            <div>
+              <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Total Entries</span>
+              <span className="text-2xl font-black text-slate-900 mt-0.5 block">{stats.totalEntries.toLocaleString()}</span>
+            </div>
         </div>
       </div>
 
@@ -450,7 +488,7 @@ export default function GateControlTab({
               <button
                 type="submit"
                 disabled={loadingGates || !newGateName.trim()}
-                className="w-full h-[52px] bg-black hover:bg-zinc-800 disabled:bg-[#AEAEAE] text-white text-[15px] font-medium rounded-[10px] flex items-center justify-center gap-2 transition-all"
+                className="w-full h-[52px] bg-black hover:bg-zinc-800 disabled:bg-[#AEAEAE] text-white text-[15px] font-medium rounded-[10px] flex items-center justify-center gap-2 transition-all cursor-pointer"
                 style={{ fontFamily: 'var(--font-anek-latin)' }}
               >
                 {loadingGates ? <RefreshCw className="animate-spin" size={16} /> : <Plus size={18} />}
@@ -464,29 +502,32 @@ export default function GateControlTab({
             <label className="text-[14px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
               Registered Gates
             </label>
-            {gates.length === 0 ? (
-              <div className="border border-[#AEAEAE] border-dashed rounded-[10px] p-8 flex flex-col items-center justify-center text-[#AEAEAE] bg-white mt-1">
-                <DoorOpen size={36} className="mb-3 opacity-40" />
-                <p className="text-[14px] font-medium italic text-center" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                  No gates created yet. Add your first gate.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-3 mt-1">
+            <div className="flex flex-wrap gap-3 mt-1">
                 {gates.map((g) => (
                   <div key={g.id} className="flex items-center gap-2 bg-white border border-[#686868] pl-4 pr-2 py-2 rounded-[10px] text-[14px] font-medium text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                     <DoorOpen size={14} className="text-[#5331EA]" />
                     <span>{g.name}</span>
                     <button
-                      onClick={() => handleDeleteGate(g.id)}
-                      className="w-6 h-6 flex items-center justify-center text-[#AEAEAE] hover:text-red-500 hover:bg-red-50 rounded-full transition-colors ml-1"
+                      onClick={() => {
+                        setConfirmModal({
+                          isOpen: true,
+                          title: 'Delete Gate',
+                          message: `Are you sure you want to delete gate '${g.name}'?`,
+                          confirmText: 'Delete Gate',
+                          onConfirm: async () => {
+                            setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                            await handleDeleteGate(g.id);
+                            showToast(`Gate '${g.name}' deleted successfully!`);
+                          }
+                        });
+                      }}
+                      className="w-6 h-6 flex items-center justify-center text-[#AEAEAE] hover:text-red-500 hover:bg-red-50 rounded-full transition-colors ml-1 cursor-pointer"
                     >
                       <X size={13} />
                     </button>
                   </div>
                 ))}
               </div>
-            )}
           </div>
         </div>
       </div>
@@ -504,10 +545,8 @@ export default function GateControlTab({
         <div className="w-full h-[1px] bg-[#AEAEAE] mb-6" />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Register Verifier Form */}
           <div className="lg:col-span-1 space-y-4">
             <form onSubmit={handleFormSubmit} className="space-y-4">
-              {/* Verifier Name */}
               <div className="space-y-2">
                 <label className="text-[14px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                   Verifier Name <span style={{ color: '#5331EA' }}>*</span>
@@ -523,7 +562,6 @@ export default function GateControlTab({
                 />
               </div>
 
-              {/* Verifier Mobile with India Flag */}
               <div className="space-y-2">
                 <label className="text-[14px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                   Mobile Number <span style={{ color: '#5331EA' }}>*</span>
@@ -545,7 +583,6 @@ export default function GateControlTab({
                 </div>
               </div>
 
-              {/* Gate Dropdown */}
               <div className="space-y-2">
                 <label className="text-[14px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                   Assign to Gate <span style={{ color: '#5331EA' }}>*</span>
@@ -565,167 +602,94 @@ export default function GateControlTab({
                   </select>
                   <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[#686868] pointer-events-none" size={20} />
                 </div>
-                {gates.length === 0 && (
-                  <p className="text-[11px] text-[#ED4D1B]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                    ⚠ Create a gate above before registering verifiers.
-                  </p>
-                )}
               </div>
 
-              {/* Feedback Messages */}
               {verifierError && (
-                <p className="text-[12px] font-medium text-[#ED4D1B] bg-red-50 border border-red-200 p-3 rounded-[10px] flex items-center gap-2">
-                  <AlertTriangle size={14} />
+                <div className="p-3.5 bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium rounded-[10px]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                   {verifierError}
-                </p>
+                </div>
               )}
               {verifierSuccess && (
-                <p className="text-[12px] font-medium text-[#0AC655] bg-emerald-50 border border-emerald-200 p-3 rounded-[10px] flex items-center gap-2">
-                  <Check size={14} />
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] font-medium rounded-[10px]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
                   {verifierSuccess}
-                </p>
+                </div>
               )}
 
               <button
                 type="submit"
-                disabled={loadingVerifiers || gates.length === 0}
-                className="w-full h-[52px] bg-black hover:bg-zinc-800 disabled:bg-[#AEAEAE] text-white text-[15px] font-medium rounded-[10px] flex items-center justify-center gap-2 transition-all"
+                disabled={loadingVerifiers}
+                className="w-full h-[52px] bg-[#5331EA] hover:bg-[#4323ca] disabled:bg-[#AEAEAE] text-white text-[16px] font-medium rounded-[10px] flex items-center justify-center gap-2 transition-all cursor-pointer"
                 style={{ fontFamily: 'var(--font-anek-latin)' }}
               >
-                {loadingVerifiers ? <RefreshCw className="animate-spin" size={16} /> : <UserPlus size={18} />}
-                Register &amp; Send Passcode
+                {loadingVerifiers ? (
+                  <RefreshCw className="animate-spin" size={18} />
+                ) : (
+                  <>
+                    <UserPlus size={18} />
+                    <span>Register Verifier</span>
+                  </>
+                )}
               </button>
             </form>
           </div>
 
           <div className="lg:col-span-2 space-y-3">
             <label className="text-[14px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-              Registered Active Verifiers
+              Active Verifiers ({verifiers.length})
             </label>
             {verifiers.length === 0 ? (
-              <div className="border border-[#AEAEAE] border-dashed rounded-[10px] p-10 flex flex-col items-center justify-center text-[#AEAEAE] bg-white mt-1">
-                <Users size={36} className="mb-3 opacity-40" />
+              <div className="border border-[#AEAEAE] border-dashed rounded-[10px] p-8 flex flex-col items-center justify-center text-[#AEAEAE] bg-white mt-1">
+                <User size={36} className="mb-3 opacity-40" />
                 <p className="text-[14px] font-medium italic text-center" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                  No gate verifiers currently registered.
+                  No verifiers registered yet. Use the form on the left to add staff.
                 </p>
               </div>
             ) : (
-              <div className="border border-[#686868] rounded-[10px] overflow-hidden bg-white mt-1">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-[#686868]" style={{ backgroundColor: '#F7F7F7' }}>
-                      <th className="py-3 px-4 text-[12px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Name</th>
-                      <th className="py-3 px-4 text-[12px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Mobile</th>
-                      <th className="py-3 px-4 text-[12px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Assigned Gate</th>
-                      <th className="py-3 px-4 text-[12px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Security Key</th>
-                      <th className="py-3 px-4 text-[12px] font-medium text-[#686868] text-center" style={{ fontFamily: 'var(--font-anek-latin)' }}>Action</th>
+              <div className="border border-[#AEAEAE] rounded-[10px] overflow-hidden bg-white mt-1">
+                <table className="w-full text-[14px] text-left border-collapse" style={{ fontFamily: 'var(--font-anek-latin)' }}>
+                  <thead className="bg-[#F7F7F7] border-b border-[#AEAEAE] text-[#686868] font-medium">
+                    <tr>
+                      <th className="py-3 px-4">Verifier Name</th>
+                      <th className="py-3 px-4">Mobile</th>
+                      <th className="py-3 px-4">Gate</th>
+                      <th className="py-3 px-4 text-center">Action</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {verifiers.map((v, idx) => {
-                      const isEditing = editingVerifierPhone === v.phone;
-                      return (
-                        <tr key={idx} className="border-b border-[#AEAEAE] last:border-0 hover:bg-[#F7F7F7]/50 transition-colors">
-                          <td className="py-3.5 px-4 text-[14px] font-medium text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                            {isEditing ? (
-                              <input 
-                                type="text" 
-                                value={editVerifierName}
-                                onChange={(e) => setEditVerifierName(e.target.value)}
-                                className="w-full h-8 px-2 border border-[#686868] rounded-[6px] outline-none text-[13px]"
-                              />
-                            ) : (
-                              v.name || '—'
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 text-[13px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                            {isEditing ? (
-                              <div className="flex items-center gap-1 border border-[#686868] rounded-[6px] overflow-hidden h-8">
-                                <span className="bg-[#F7F7F7] px-2 border-r border-[#686868] h-full flex items-center">🇮🇳</span>
-                                <input 
-                                  type="tel" 
-                                  value={editVerifierPhoneInput}
-                                  onChange={(e) => setEditVerifierPhoneInput(e.target.value)}
-                                  className="w-full px-2 outline-none text-[13px] text-black"
-                                />
-                              </div>
-                            ) : (
-                              <span className="flex items-center gap-1.5">🇮🇳 {v.phone}</span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            {isEditing ? (
-                              <select
-                                value={editVerifierGate}
-                                onChange={(e) => setEditVerifierGate(e.target.value)}
-                                className="w-full h-8 px-2 border border-[#686868] rounded-[6px] outline-none text-[13px] text-black"
-                              >
-                                {gates.map((g) => (
-                                  <option key={g.id} value={g.name}>{g.name}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 border border-[#686868] rounded-[6px] px-2.5 py-1 text-[12px] font-medium text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                                <DoorOpen size={12} className="text-[#5331EA]" />
-                                {v.gate || 'Unassigned'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-[13px] font-semibold text-[#5331EA] tracking-widest">
-                            {isEditing ? '—' : (v.password || '—')}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex justify-center gap-2">
-                              {isEditing ? (
-                                <>
-                                  <button
-                                    onClick={async () => {
-                                      await handleUpdateVerifier(v.phone, editVerifierPhoneInput, editVerifierName, editVerifierGate);
-                                      setEditingVerifierPhone(null);
-                                    }}
-                                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-[6px] border border-emerald-200 transition-colors"
-                                    title="Save"
-                                  >
-                                    <Check size={13} />
-                                  </button>
-                                  <button
-                                    onClick={() => setEditingVerifierPhone(null)}
-                                    className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-[6px] border border-slate-200 transition-colors"
-                                    title="Cancel"
-                                  >
-                                    <X size={13} />
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <button
-                                    onClick={() => {
-                                      setEditingVerifierPhone(v.phone);
-                                      setEditVerifierName(v.name || '');
-                                      setEditVerifierPhoneInput(v.phone.replace('+91', '').trim() || v.phone);
-                                      setEditVerifierGate(v.gate || '');
-                                    }}
-                                    className="p-1.5 text-[#5331EA] hover:bg-indigo-50 rounded-[6px] border border-[#5331EA]/30 transition-colors"
-                                    title="Edit Verifier"
-                                  >
-                                    <Edit size={13} />
-                                  </button>
-                                  <button
-                                    onClick={() => handleDeleteVerifier(v.phone)}
-                                    className="p-1.5 text-[#AEAEAE] hover:text-red-600 hover:bg-red-50 rounded-[6px] border border-[#AEAEAE] transition-colors"
-                                    title="Delete Verifier"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  <tbody className="divide-y divide-[#AEAEAE]">
+                    {verifiers.map((v) => (
+                      <tr key={v.phone} className="hover:bg-zinc-50 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-black">{v.name}</td>
+                        <td className="py-3 px-4 text-[#686868]">+91 {v.phone}</td>
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center gap-1 bg-[#F7F7F7] border border-[#AEAEAE] px-2.5 py-0.5 rounded-full text-[12px] font-medium text-black">
+                            <DoorOpen size={12} className="text-[#5331EA]" />
+                            {v.gate || 'Main Gate'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => {
+                              setConfirmModal({
+                                isOpen: true,
+                                title: 'Delete Gate Verifier',
+                                message: `Are you sure you want to delete verifier '${v.name}' (+91 ${v.phone})?`,
+                                confirmText: 'Delete Verifier',
+                                onConfirm: async () => {
+                                  setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                                  await handleDeleteVerifier(v.phone);
+                                  showToast(`Verifier '${v.name}' deleted successfully!`);
+                                }
+                              });
+                            }}
+                            className="text-[#AEAEAE] hover:text-red-500 p-1 rounded-full transition-colors cursor-pointer"
+                            title="Delete Verifier"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
-
                 </table>
               </div>
             )}
@@ -735,23 +699,23 @@ export default function GateControlTab({
 
       {/* Manual Check-in Modal Overlay */}
       {isVerifyModalOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center animate-fadeIn p-4">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-sans animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
             <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center shrink-0">
               <h3 className="text-sm font-black flex items-center gap-2">
                 <ShieldAlert size={16} />
                 <span>Admin Override: Manual Check-in</span>
               </h3>
-              <button onClick={() => setIsVerifyModalOpen(false)} className="text-white/60 hover:text-white transition-colors">
+              <button onClick={() => setIsVerifyModalOpen(false)} className="text-white/60 hover:text-white transition-colors cursor-pointer">
                 <X size={18} />
               </button>
             </div>
             <div className="p-6 space-y-4">
               <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                Manually verify a user who cannot scan their QR code. This action is logged permanently under Admin records.
+                Manually verify a user who cannot scan their QR code. This action is logged permanently.
               </p>
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase">Booking ID / Ticket Reference</label>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Booking ID</label>
                 <input
                   type="text"
                   value={verifyBookingId}
@@ -770,7 +734,7 @@ export default function GateControlTab({
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => setIsVerifyModalOpen(false)}
-                  className="flex-1 h-10 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors"
+                  className="flex-1 h-10 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -779,7 +743,6 @@ export default function GateControlTab({
                     if(!verifyBookingId) return;
                     setVerifyingStatus('loading');
                     try {
-                      // We will implement this endpoint in the backend next
                       const res = await fetch('/backend/api/organizer/overview/gatecontrol/manual-verify', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -794,7 +757,7 @@ export default function GateControlTab({
                         setTimeout(() => { setIsVerifyModalOpen(false); setVerifyMessage(''); setVerifyBookingId(''); }, 1500);
                       } else {
                         setVerifyingStatus('error');
-                        setVerifyMessage(data.error || 'Verification failed. Invalid or already verified.');
+                        setVerifyMessage(data.error || 'Verification failed.');
                       }
                     } catch (err) {
                       setVerifyingStatus('error');
@@ -802,7 +765,7 @@ export default function GateControlTab({
                     }
                   }}
                   disabled={!verifyBookingId || verifyingStatus === 'loading'}
-                  className="flex-1 h-10 bg-[#0AC655] hover:bg-[#08a647] disabled:bg-slate-300 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                  className="flex-1 h-10 bg-[#0AC655] hover:bg-[#08a647] disabled:bg-slate-300 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {verifyingStatus === 'loading' ? <RefreshCw className="animate-spin" size={14} /> : <Check size={14} />}
                   <span>Force Verify</span>
@@ -816,7 +779,7 @@ export default function GateControlTab({
       {/* Section 3: Main Data Table */}
       <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE]">
         <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-4 pb-2 border-b border-[#AEAEAE]/40">
-          <h2 className="text-[15.5px] font-black text-slate-900">Live Gate Entry Logs</h2>
+          <h2 className="text-[15.5px] font-black text-slate-900">Live Gate Entry Logs — Total: {totalRecords}</h2>
           
           <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto justify-end">
             {/* Load Limit Selectors */}
@@ -830,7 +793,7 @@ export default function GateControlTab({
                     setItemsPerPage(size);
                     setCurrentPage(1);
                   }}
-                  className={`px-2.5 py-1 text-[10px] font-bold rounded border ${
+                  className={`px-2.5 py-1 text-[10px] font-bold rounded border cursor-pointer ${
                     baseLimit === size
                       ? 'bg-[#5331EA] text-white border-[#5331EA]'
                       : 'bg-white hover:bg-slate-50 text-slate-600 border-[#AEAEAE]'
@@ -846,17 +809,17 @@ export default function GateControlTab({
               <button
                 onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                 disabled={safeCurrentPage === 1}
-                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white"
+                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white cursor-pointer"
               >
                 Previous
               </button>
               <span className="px-1 text-slate-600 font-semibold">
-                Page <strong className="text-slate-900">{safeCurrentPage}</strong> of <strong className="text-slate-900">{Math.max(1, Math.ceil(totalRecords / Math.max(itemsPerPage, 1)))}</strong> (<strong className="text-slate-900">{visibleLogs.length}</strong> shown, <strong className="text-slate-900">{totalRecords}</strong> total matches)
+                Page <strong className="text-slate-900">{safeCurrentPage}</strong> of <strong className="text-slate-900">{Math.max(1, Math.ceil(totalRecords / Math.max(itemsPerPage, 1)))}</strong>
               </span>
               <button
                 onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.max(1, Math.ceil(totalRecords / Math.max(itemsPerPage, 1))))) }
                 disabled={safeCurrentPage >= Math.max(1, Math.ceil(totalRecords / Math.max(itemsPerPage, 1)))}
-                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white"
+                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white cursor-pointer"
               >
                 Next
               </button>
@@ -868,108 +831,40 @@ export default function GateControlTab({
             <thead>
               <tr className="bg-[#f8f9fb] border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase tracking-wider">
                 <th className="py-3 px-3 rounded-l-md">Entry Time</th>
-                <th className="py-3 px-3">Booking ID / Name</th>
-                <th className="py-3 px-3">Event Name</th>
-                <th className="py-3 px-3">Gate Staff / Scanner ID</th>
-                <th className="py-3 px-3">Gate Name</th>
+                <th className="py-3 px-3">Booking ID</th>
+                <th className="py-3 px-3">Attendee Name</th>
+                <th className="py-3 px-3">Entered Gate</th>
                 <th className="py-3 px-3">Check-In Time</th>
                 <th className="py-3 px-3">Check-Out Time</th>
-                <th className="py-3 px-3 text-center">Entry Status</th>
-                <th className="py-3 px-3">Verification Detail</th>
-                <th className="py-3 px-3 rounded-r-md text-center">Actions</th>
+                <th className="py-3 px-3">Time Spent (Duration)</th>
+                <th className="py-3 px-3 rounded-r-md text-center">Entry Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
               {visibleLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400 italic">
-                    No gate entry logs match the search or status criteria.
-                  </td>
+                  <td colSpan={8} className="py-8 text-center text-slate-400 italic">No logs found.</td>
                 </tr>
               ) : (
                 visibleLogs.map((row, idx) => {
-                  let statusBg = 'text-slate-800 font-bold';
-                  let displayStatus = row.status;
-                  if (row.status === 'Verified') {
-                    displayStatus = 'Checked In';
-                    statusBg = 'bg-[#0AC655]/10 text-[#0AC655] border border-[#0AC655]/30 font-bold px-2 py-0.5 rounded-md';
-                  } else if (row.status === 'Checked Out') {
-                    displayStatus = 'Checked Out';
-                    statusBg = 'bg-blue-100 text-blue-700 border border-blue-300 font-bold px-2 py-0.5 rounded-md';
-                  } else if (row.status.startsWith('Blocked')) {
-                    statusBg = 'bg-[#ED4D1B]/10 text-[#ED4D1B] border border-[#ED4D1B]/30 font-bold px-2 py-0.5 rounded-md';
-                  } else if (row.status === 'Manual Verification') {
-                    statusBg = 'bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30 font-bold px-2 py-0.5 rounded-md';
-                  }
-
+                  let statusBg = 'bg-slate-100 text-slate-700';
+                  if (row.status === 'Verified' || row.status === 'Checked In') statusBg = 'bg-emerald-100 text-emerald-700';
+                  else if (row.status === 'Checked Out') statusBg = 'bg-blue-100 text-blue-700';
                   return (
                     <tr key={idx} className="hover:bg-slate-50/40 transition-colors">
-                      <td className="py-3 px-3">
-                        <div className="font-bold text-slate-800">{row.time}</div>
-                        <div className="text-[9.5px] text-slate-400 font-semibold mt-0.5">{row.subtext}</div>
-                      </td>
-                      <td className="py-3 px-3 font-semibold">
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-8 h-8 rounded-full ${row.imageBg} text-white flex items-center justify-center font-bold text-xs shrink-0 border border-white/20`}>
-                            {row.user.charAt(0)}
-                          </div>
-                          <div>
-                            <div className="text-[12.5px] font-bold text-slate-900 flex items-center gap-1.5">
-                              {row.user}
-                              {row.is_manual && (
-                                <span className="inline-block text-[8px] font-bold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">MANUAL</span>
-                              )}
-                            </div>
-                            <div className="text-[9.5px] text-slate-400 font-normal mt-0.5">ID: {row.userId}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 font-semibold">
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded bg-slate-900 flex items-center justify-center text-[7px] text-white font-black shrink-0 border border-[#AEAEAE]">
-                            TIC
-                          </div>
-                          <span className="text-[12px] font-bold text-slate-800">{row.event}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-slate-500 font-semibold">{row.staff}</td>
-                      <td className="py-3 px-3 font-bold text-slate-600">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-[#5331EA]"></span>
-                          {row.gate}
-                        </span>
-                      </td>
+                      <td className="py-3 px-3 font-bold">{row.time}</td>
+                      <td className="py-3 px-3 font-mono font-bold text-slate-900">{row.userId || row.id || '—'}</td>
+                      <td className="py-3 px-3 font-semibold">{row.user || '—'}</td>
+                      <td className="py-3 px-3 font-bold text-[#5331EA]">{row.gate}</td>
+                      <td className="py-3 px-3">{row.check_in_time_str || row.time}</td>
+                      <td className="py-3 px-3">{row.check_out_time_str || 'Not Checked Out'}</td>
                       <td className="py-3 px-3 font-semibold text-slate-700">
-                        {row.check_in_time_str || '—'}
-                      </td>
-                      <td className="py-3 px-3 font-semibold text-slate-700">
-                        {row.check_out_time_str || '—'}
+                        {formatDuration(row.check_in_time_str || row.time, row.check_out_time_str)}
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <span className={`inline-block text-[9.5px] ${statusBg}`}>
-                          {displayStatus}
+                        <span className={`inline-block text-[9px] font-bold px-2 py-0.5 rounded-full ${statusBg}`}>
+                          {row.status}
                         </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className={`font-bold ${row.detail === 'OK' ? 'text-slate-800' : 'text-amber-500'}`}>
-                          {row.detail}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => updateLogGate(row.id, row.gate)}
-                            className="h-7 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-bold rounded-lg transition-colors"
-                          >
-                            Edit Gate
-                          </button>
-                          <button
-                            onClick={() => deleteLog(row.id)}
-                            className="h-7 px-2.5 border border-red-200 bg-white hover:bg-red-50 text-red-600 text-[10px] font-bold rounded-lg transition-colors"
-                          >
-                            Delete
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   );
@@ -980,121 +875,83 @@ export default function GateControlTab({
         </div>
       </div>
 
-      {/* Section 4: Gate Flow Analysis & Issues (Full Width card, Map card completely removed) */}
-      <div className="bg-white rounded-[15px] p-5 border border-[#AEAEAE] w-full">
-        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-4 pb-2 border-b border-[#AEAEAE]/40">
-          <h3 className="text-[13.5px] font-black text-slate-900">Gate Flow Analysis & Issues</h3>
-          
-          <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto justify-end">
-            {/* Load Limit Selectors */}
-            <div className="flex items-center gap-1.5 font-sans">
-              <span className="text-[10px] text-slate-400 font-bold uppercase mr-1">Load Limit:</span>
-              {[10, 50, 100].map(size => (
-                <button
-                  key={size}
-                  onClick={() => {
-                    setFlowBaseLimit(size);
-                    setFlowItemsPerPage(size);
-                  }}
-                  className={`px-2.5 py-1 text-[10px] font-bold rounded border ${
-                    flowBaseLimit === size
-                      ? 'bg-[#5331EA] text-white border-[#5331EA]'
-                      : 'bg-white hover:bg-slate-50 text-slate-600 border-[#AEAEAE]'
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
-
-              {/* Load Next Chunks Button */}
-              {flowRemainingMatchedCount > 0 && (
-                <button
-                  onClick={() => {
-                    const amountToLoad = Math.min(flowBaseLimit, flowRemainingMatchedCount);
-                    setFlowItemsPerPage(prev => prev + amountToLoad);
-                  }}
-                  className="px-2.5 py-1 text-[10px] font-black rounded border border-[#5331EA] bg-[#5331EA]/10 hover:bg-[#5331EA]/20 text-[#5331EA] transition-all flex items-center gap-1"
-                  title={`Load Next ${Math.min(flowBaseLimit, flowRemainingMatchedCount)} matching issues`}
-                >
-                  <span>Load Next {Math.min(flowBaseLimit, flowRemainingMatchedCount)}</span>
-                </button>
-              )}
+      {/* MODALS & TOASTS */}
+      {confirmModal.isOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-sans animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 size={24} />
             </div>
-
-            {/* Page-by-page Pagination Controls */}
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 font-sans">
+            <div>
+              <h3 className="text-lg font-black text-slate-900">{confirmModal.title}</h3>
+              <p className="text-xs text-slate-500 font-bold mt-1 leading-relaxed">{confirmModal.message}</p>
+            </div>
+            <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setFlowCurrentPage(prev => Math.max(prev - 1, 1))}
-                disabled={safeFlowCurrentPage === 1}
-                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white"
+                onClick={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+                className="flex-1 h-10 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black rounded-xl transition-all cursor-pointer"
               >
-                Previous
+                Cancel
               </button>
-              <span className="px-1 text-slate-600 font-semibold">
-                Page <strong className="text-slate-900">{safeFlowCurrentPage}</strong> of <strong className="text-slate-900">{flowTotalPages}</strong> (<strong className="text-slate-900">{localIssues.length === 0 ? 0 : flowStartIndex + 1}–{Math.min(flowStartIndex + FLOW_PAGE_SIZE, localIssues.length)}</strong> of <strong className="text-slate-900">{localIssues.length}</strong> loaded)
-              </span>
               <button
-                onClick={() => setFlowCurrentPage(prev => Math.min(prev + 1, flowTotalPages))}
-                disabled={safeFlowCurrentPage === flowTotalPages}
-                className="h-8 px-2.5 border border-[#AEAEAE] bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition-all disabled:opacity-40 disabled:hover:bg-white"
+                onClick={confirmModal.onConfirm}
+                className="flex-1 h-10 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl transition-all cursor-pointer shadow-xs"
               >
-                Next
+                {confirmModal.confirmText || 'Confirm'}
               </button>
             </div>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left border-collapse">
-            <thead>
-              <tr className="bg-[#f8f9fb] border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase tracking-wider">
-                <th className="py-2.5 px-3">Attendee Name</th>
-                <th className="py-2.5 px-3">Event</th>
-                <th className="py-2.5 px-3">Reason</th>
-                <th className="py-2.5 px-3">Assigned Verifier</th>
-                <th className="py-2.5 px-3 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
-              {visibleIssues.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400 italic">
-                    No gate flow issues detected.
-                  </td>
-                </tr>
-              ) : (
-                visibleIssues.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/40">
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-6 h-6 rounded-full ${row.imageBg} text-white flex items-center justify-center text-[10px] font-bold`}>
-                          {row.user.charAt(0)}
-                        </div>
-                        <span className="font-bold text-slate-900">{row.user}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-700">{row.event}</td>
-                    <td className="py-2.5 px-3 font-semibold text-[#ED4D1B]">{row.reason}</td>
-                    <td className="py-2.5 px-3 text-slate-500">{row.assignedVerifier}</td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex justify-center">
-                        <span
-                          className={`h-7 px-3 inline-flex items-center border font-bold rounded-md text-[10px] ${
-                            row.action === 'Recheck'
-                              ? 'bg-amber-50 border-amber-200 text-amber-700'
-                              : 'bg-slate-100 border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {row.action === 'Recheck' ? 'Needs re-scan' : 'Admin follow-up'}
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      )}
+
+      {editGateModal.isOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-sans animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900">Edit Log Gate</h3>
+              <button onClick={() => setEditGateModal({ isOpen: false, logId: '', currentGate: '' })} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Gate Name</label>
+              <input
+                type="text"
+                value={editGateInputValue}
+                onChange={(e) => setEditGateInputValue(e.target.value)}
+                className="w-full h-10 px-3 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-[#0070e0]"
+              />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setEditGateModal({ isOpen: false, logId: '', currentGate: '' })}
+                className="flex-1 h-10 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black rounded-xl transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => executeUpdateLogGate(editGateModal.logId, editGateInputValue)}
+                className="flex-1 h-10 bg-[#0070e0] hover:bg-[#0060c0] text-white text-xs font-black rounded-xl transition-all cursor-pointer shadow-xs"
+              >
+                Save Gate
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {toast.isOpen && (
+        <div className="fixed bottom-6 right-6 z-50 animate-fadeIn">
+          <div className={`px-4 py-3 rounded-2xl shadow-2xl border text-xs font-black flex items-center gap-2.5 ${
+            toast.type === 'success'
+              ? 'bg-slate-900 text-white border-slate-800'
+              : 'bg-rose-600 text-white border-rose-700'
+          }`}>
+            {toast.type === 'success' ? <CheckCircle className="text-emerald-400" size={16} /> : <AlertTriangle className="text-rose-200" size={16} />}
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
 
     </div>
   );

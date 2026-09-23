@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	organizersvc "ticpin-backend/services/organizer"
@@ -82,6 +83,19 @@ func UploadMedia(c *fiber.Ctx) error {
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "file required"})
+	}
+	const maxMediaSize = 5 * 1024 * 1024
+	if fileHeader.Size <= 0 || fileHeader.Size > maxMediaSize {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "file must be smaller than 5MB"})
+	}
+	contentType := strings.ToLower(strings.TrimSpace(fileHeader.Header.Get("Content-Type")))
+	allowedTypes := map[string]bool{
+		"image/jpeg": true, "image/png": true, "image/webp": true,
+		"image/gif": true, "image/avif": true,
+		"video/mp4": true, "video/quicktime": true, "video/webm": true,
+	}
+	if !allowedTypes[contentType] {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "unsupported media type; upload JPG, PNG, WebP, GIF, AVIF, MP4, MOV, or WebM"})
 	}
 
 	file, err := fileHeader.Open()

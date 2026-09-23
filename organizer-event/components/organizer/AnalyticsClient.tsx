@@ -29,12 +29,19 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
     const [filter, setFilter] = React.useState(initialFilter);
     const [data, setData] = React.useState(initialData);
     const [loading, setLoading] = React.useState(false);
+    const [startDate, setStartDate] = React.useState('');
+    const [endDate, setEndDate] = React.useState('');
 
-    const handleFilterChange = async (newFilter: string) => {
+    const handleFilterChange = async (newFilter: string, customStart = startDate, customEnd = endDate) => {
         setFilter(newFilter);
         setLoading(true);
         try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/organizer/analytics?filter=${newFilter}`, {
+            const params = new URLSearchParams({ filter: newFilter });
+            if (newFilter === 'custom' && customStart && customEnd) {
+                params.set('start_date', customStart);
+                params.set('end_date', customEnd);
+            }
+            const res = await fetch(`/backend/api/organizer/analytics?${params.toString()}`, {
                 credentials: 'include'
             });
             const result = await res.json();
@@ -66,7 +73,7 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                             </p>
                         </div>
                         
-                        <div className="bg-white border border-[#E9E9E9] rounded-xl p-1 flex">
+                        <div className="bg-white border border-[#E9E9E9] rounded-xl p-1 flex flex-wrap items-center gap-1">
                             {['all', 'month', 'week'].map((f) => (
                                 <button
                                     key={f}
@@ -79,6 +86,31 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                                     {f === 'all' ? 'All Time' : `Last ${f}`}
                                 </button>
                             ))}
+                            <div className="flex items-center gap-1 px-1">
+                                <input
+                                    type="date"
+                                    value={startDate}
+                                    onChange={(e) => setStartDate(e.target.value)}
+                                    className="h-9 rounded-lg border border-slate-200 px-2 text-xs text-slate-700"
+                                    aria-label="Analytics start date"
+                                />
+                                <span className="text-xs text-slate-400">to</span>
+                                <input
+                                    type="date"
+                                    value={endDate}
+                                    min={startDate || undefined}
+                                    onChange={(e) => setEndDate(e.target.value)}
+                                    className="h-9 rounded-lg border border-slate-200 px-2 text-xs text-slate-700"
+                                    aria-label="Analytics end date"
+                                />
+                                <button
+                                    onClick={() => handleFilterChange('custom')}
+                                    disabled={!startDate || !endDate || loading}
+                                    className={`px-3 py-2 rounded-lg text-xs font-semibold ${filter === 'custom' ? 'bg-black text-white' : 'text-[#686868] hover:bg-zinc-50'} disabled:opacity-40`}
+                                >
+                                    Apply
+                                </button>
+                            </div>
                         </div>
 
                         {/* Quick Stats */}

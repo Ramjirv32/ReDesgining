@@ -8,8 +8,8 @@
 		"global_fetch_strictly_public"
 	],
 	"vars": {
-		"BACKEND_URL": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io",
-		"NEXT_PUBLIC_BACKEND_URL": "https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io"
+		"BACKEND_URL": "https://consolebackendserver.ticpin.in",
+		"NEXT_PUBLIC_BACKEND_URL": "https://consolebackendserver.ticpin.in"
 	},
 	"assets": {
 		"directory": ".open-next/assets",

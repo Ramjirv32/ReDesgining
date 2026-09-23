@@ -276,3 +276,188 @@ body {
 [style*="font-family: 'var(--font-anek-tamil-condensed)'"] {
   font-family: var(--font-anek-tamil-condensed), sans-serif !important;
 }
+
+/* GRE dashboard visual system for organizer pages. The header logo is the
+   stable organizer-shell marker, keeping these rules off public event pages. */
+.organizer-overview-shell {
+  --organizer-navy: #070642;
+  --organizer-orange: #f27223;
+  --organizer-page: #fbf5eb;
+  --organizer-border: #e2e8f0;
+  --organizer-muted: #64748b;
+  background: var(--organizer-page) !important;
+  color: #0f172a;
+  font-family: var(--font-anek-latin), sans-serif !important;
+}
+
+.organizer-overview-shell * {
+  font-family: var(--font-anek-latin), sans-serif !important;
+}
+
+.organizer-overview-shell header {
+  height: 70px !important;
+  padding-inline: 16px !important;
+  background: #fff !important;
+  border-bottom: 1px solid var(--organizer-border) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+/* The analytics/overview shell uses a dark Ticpin navbar. */
+.organizer-overview-shell header {
+  background: #0f2238 !important;
+  color: #fff !important;
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.organizer-overview-shell header img[src="/ticpin-logo-black.png"] {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  filter: brightness(0) invert(1) !important;
+}
+
+.organizer-overview-shell main {
+  background: var(--organizer-page);
+}
+
+.organizer-overview-shell h1 {
+  font-size: 24px !important;
+  line-height: 1.25 !important;
+  font-weight: 600 !important;
+  color: #1e293b !important;
+  letter-spacing: 0 !important;
+}
+
+.organizer-overview-shell h2,
+.organizer-overview-shell h3 {
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+}
+
+.organizer-overview-shell p {
+  letter-spacing: 0 !important;
+}
+
+.organizer-overview-shell button,
+.organizer-overview-shell [role="button"] {
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px !important;
+  transition: all 0.2s ease-in-out;
+}
+
+.organizer-overview-shell main button.bg-black,
+.organizer-overview-shell main a.bg-black {
+  background: var(--organizer-navy) !important;
+  border: 1px solid var(--organizer-navy) !important;
+  color: #fff !important;
+}
+
+.organizer-overview-shell main button.bg-black:hover,
+.organizer-overview-shell main a.bg-black:hover {
+  background: #1b0057 !important;
+  border-color: #1b0057 !important;
+}
+
+.organizer-overview-shell input,
+.organizer-overview-shell select,
+.organizer-overview-shell textarea {
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  color: #0f172a !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  min-height: 55px;
+  padding-inline: 20px !important;
+}
+
+.organizer-overview-shell input:focus,
+.organizer-overview-shell select:focus,
+.organizer-overview-shell textarea:focus {
+  border-color: var(--organizer-orange) !important;
+  box-shadow: 0 0 0 3px rgba(242, 114, 35, 0.15) !important;
+  outline: none !important;
+}
+
+.organizer-overview-shell main > div > div > div.bg-white,
+.organizer-overview-shell main .bg-white.rounded-\[15px\] {
+  border: 1px solid var(--organizer-border) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.organizer-overview-shell main .border-\[\#aeaeae\] {
+  border-color: var(--organizer-border) !important;
+}
+
+.organizer-overview-shell main .text-\[\#686868\],
+.organizer-overview-shell main .text-zinc-500 {
+  color: var(--organizer-muted) !important;
+}
+
+.organizer-overview-shell main .text-\[\#5331EA\] {
+  color: var(--organizer-orange) !important;
+}
+
+.organizer-overview-shell main .border-\[\#AEAEAE\] {
+  border-color: #cbd5e1 !important;
+}
+
+.organizer-overview-shell main .rounded-\[12px\],
+.organizer-overview-shell main .rounded-\[15px\],
+.organizer-overview-shell main .rounded-\[20px\] {
+  border-radius: 8px !important;
+}
+
+/* Ticpin billing/order-summary treatment for organizer forms. */
+.organizer-overview-shell main form,
+.organizer-overview-shell main [data-form] {
+  font-family: var(--font-anek-latin), sans-serif !important;
+}
+
+.organizer-overview-shell main label {
+  color: #686868 !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+
+.organizer-overview-shell main input::placeholder,
+.organizer-overview-shell main textarea::placeholder {
+  color: #aeaeae !important;
+  opacity: 1;
+}
+
+.organizer-overview-shell main select {
+  min-height: 60px;
+  padding-inline: 28px !important;
+}
+
+.organizer-overview-shell main .text-\[25px\],
+.organizer-overview-shell main .text-\[27px\] {
+  font-family: var(--font-anek-tamil-condensed), var(--font-anek-latin), sans-serif !important;
+}
+
+/* Keep the interactive venue readable without allowing it to push the page
+   wider than the viewport on phones. */
+.venue-layout-shell {
+  max-width: 100%;
+  isolation: isolate;
+}
+
+.venue-layout-shell button {
+  min-width: 0;
+  min-height: 0;
+  line-height: 1.05;
+}
+
+@media (max-width: 640px) {
+  .venue-layout-shell {
+    border-radius: 12px;
+  }
+
+  .venue-layout-shell [style*="font-size"] {
+    letter-spacing: -0.02em;
+  }
+}

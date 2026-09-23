@@ -26,6 +26,19 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 
 	filter := c.Query("filter", "all")
 	var filterDate time.Time
+	var endDate time.Time
+	if filter == "custom" {
+		var err error
+		filterDate, err = time.Parse("2006-01-02", c.Query("start_date"))
+		if err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "valid start_date is required"})
+		}
+		endDate, err = time.Parse("2006-01-02", c.Query("end_date"))
+		if err != nil || endDate.Before(filterDate) {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "valid end_date on or after start_date is required"})
+		}
+		endDate = endDate.Add(24*time.Hour - time.Nanosecond)
+	}
 	now := time.Now()
 	switch filter {
 	case "week":
@@ -38,28 +51,40 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 	var eventBookings []models.Booking
 	ebQuery := config.DB.Where("organizer_id = ? AND status IN ?", orgID, bookingstatus.SaleStatuses())
 	if !filterDate.IsZero() {
-		ebQuery = ebQuery.Where("created_at >= ?", filterDate)
+		if filter == "custom" {
+			ebQuery = ebQuery.Where("created_at >= ? AND created_at <= ?", filterDate, endDate)
+		} else {
+			ebQuery = ebQuery.Where("created_at >= ?", filterDate)
+		}
 	}
 	if err := ebQuery.Find(&eventBookings).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	var playBookings []models.PlayBooking
 	pbQuery := config.DB.Where("organizer_id = ? AND status IN ?", orgID, bookingstatus.SaleStatuses())
 	if !filterDate.IsZero() {
-		pbQuery = pbQuery.Where("created_at >= ?", filterDate)
+		if filter == "custom" {
+			pbQuery = pbQuery.Where("created_at >= ? AND created_at <= ?", filterDate, endDate)
+		} else {
+			pbQuery = pbQuery.Where("created_at >= ?", filterDate)
+		}
 	}
 	if err := pbQuery.Find(&playBookings).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	var diningBookings []models.DiningBooking
 	dbQuery := config.DB.Where("organizer_id = ? AND status IN ?", orgID, bookingstatus.SaleStatuses())
 	if !filterDate.IsZero() {
-		dbQuery = dbQuery.Where("created_at >= ?", filterDate)
+		if filter == "custom" {
+			dbQuery = dbQuery.Where("created_at >= ? AND created_at <= ?", filterDate, endDate)
+		} else {
+			dbQuery = dbQuery.Where("created_at >= ?", filterDate)
+		}
 	}
 	if err := dbQuery.Find(&diningBookings).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// 2. Compute collected, refunded, and net revenues
@@ -89,11 +114,20 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 		numDays = 7
 	case "month":
 		numDays = 30
+	case "custom":
+		numDays = int(endDate.Sub(filterDate).Hours()/24) + 1
+		if numDays > 366 {
+			numDays = 366
+		}
 	}
 
 	chartMap := make(map[string]*ChartPoint)
 	for i := numDays - 1; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i).Format("2006-01-02")
+		baseDate := now
+		if filter == "custom" {
+			baseDate = endDate
+		}
+		d := baseDate.AddDate(0, 0, -i).Format("2006-01-02")
 		chartMap[d] = &ChartPoint{Date: d, Collected: 0, Refunded: 0}
 	}
 
@@ -130,7 +164,7 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 	// 4. Query payout settlements metrics
 	var payouts []models.PayoutSettlement
 	if err := config.DB.Where("organizer_id = ?", orgID).Find(&payouts).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	var totalPayout, pendingPayout, approvedPayout, rejectedPayout float64
@@ -229,7 +263,7 @@ func GetOrganizerTicketsOverview(c *fiber.Ctx) error {
 	if err := config.DB.
 		Where("event_id = ? AND status IN ?", latestEvent.ID, bookingstatus.SaleStatuses()).
 		Find(&bookings).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// 3. Compile stats per category

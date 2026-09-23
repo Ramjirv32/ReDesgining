@@ -15,10 +15,12 @@ import (
 )
 
 type StatCard struct {
-	TotalTicketsSold int64   `json:"totalTicketsSold"`
-	OverallCapacity  float64 `json:"overallCapacity"`
-	PageViews        int64   `json:"pageViews"`
-	TotalRevenue     float64 `json:"totalRevenue"`
+	TotalTicketsSold    int64   `json:"totalTicketsSold"`
+	OverallCapacity     float64 `json:"overallCapacity"`
+	PageViews           int64   `json:"pageViews"`
+	TotalRevenue        float64 `json:"totalRevenue"`
+	TotalAmountPaid     float64 `json:"totalAmountPaid"`
+	OrganizerNetRevenue float64 `json:"organizerNetRevenue"`
 }
 
 type DailySales struct {
@@ -79,7 +81,7 @@ type DashboardOverviewResponse struct {
 }
 
 // GetEventDashboardOverview retrieves overview statistics for an event owned by the organizer
-func GetEventDashboardOverview(organizerID string, eventID string, bypassCache bool) (*DashboardOverviewResponse, error) {
+func GetEventDashboardOverview(organizerID string, eventID string, bypassCache bool, dateRange ...*time.Time) (*DashboardOverviewResponse, error) {
 	cacheKey := fmt.Sprintf("organizer_overview:dashboard:%s:%s", organizerID, eventID)
 
 	if !bypassCache {
@@ -100,10 +102,12 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 			return &DashboardOverviewResponse{
 				EventName: "No Active Event",
 				Stats: StatCard{
-					TotalTicketsSold: 0,
-					OverallCapacity:  0.0,
-					PageViews:        0,
-					TotalRevenue:     0.0,
+					TotalTicketsSold:    0,
+					OverallCapacity:     0.0,
+					PageViews:           0,
+					TotalRevenue:        0.0,
+					TotalAmountPaid:     0.0,
+					OrganizerNetRevenue: 0.0,
 				},
 				DailySales: []DailySales{},
 				Details: EventDetail{
@@ -140,8 +144,12 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	// 1. Calculate Stats
 	var totalTicketsSold int64
 	var totalRevenue float64
+	var totalAmountPaid float64
+	var organizerNetRevenue float64
 	for _, b := range bookings {
 		totalRevenue += b.GrandTotal
+		totalAmountPaid += b.GrandTotal
+		organizerNetRevenue += b.OrderAmount // Base Ticket Sales
 		for _, t := range b.Tickets {
 			totalTicketsSold += int64(t.Quantity)
 		}
@@ -163,8 +171,22 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	// 2. Daily Sales
 	dailyMap := make(map[string]*DailySales)
 	now := time.Now()
-	for i := 29; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i).Format("02 Jan")
+	startDate := now.AddDate(0, 0, -29)
+	endDate := now
+	if len(dateRange) >= 2 && dateRange[0] != nil && dateRange[1] != nil {
+		startDate = *dateRange[0]
+		endDate = *dateRange[1]
+	}
+	numDays := int(endDate.Sub(startDate).Hours()/24) + 1
+	if numDays < 1 {
+		numDays = 1
+	}
+	if numDays > 366 {
+		numDays = 366
+		startDate = endDate.AddDate(0, 0, -365)
+	}
+	for i := numDays - 1; i >= 0; i-- {
+		d := endDate.AddDate(0, 0, -i).Format("02 Jan")
 		dailyMap[d] = &DailySales{Date: d, Sales: 0, Revenue: 0.0}
 	}
 	for _, b := range bookings {
@@ -179,8 +201,8 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 		}
 	}
 	dailySalesList := []DailySales{}
-	for i := 29; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i).Format("02 Jan")
+	for i := numDays - 1; i >= 0; i-- {
+		d := endDate.AddDate(0, 0, -i).Format("02 Jan")
 		dailySalesList = append(dailySalesList, *dailyMap[d])
 	}
 
@@ -315,10 +337,12 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	res := &DashboardOverviewResponse{
 		EventName: event.Name,
 		Stats: StatCard{
-			TotalTicketsSold: totalTicketsSold,
-			OverallCapacity:  overallCapacity,
-			PageViews:        pageViews,
-			TotalRevenue:     totalRevenue,
+			TotalTicketsSold:    totalTicketsSold,
+			OverallCapacity:     overallCapacity,
+			PageViews:           pageViews,
+			TotalRevenue:        totalRevenue,
+			TotalAmountPaid:     totalAmountPaid,
+			OrganizerNetRevenue: organizerNetRevenue,
 		},
 		DailySales:   dailySalesList,
 		Details:      details,

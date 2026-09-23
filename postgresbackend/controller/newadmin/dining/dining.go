@@ -68,7 +68,7 @@ func ListDinings(c *fiber.Ctx) error {
 	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&dinings).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	totalPages := (total + int64(limit) - 1) / int64(limit)
@@ -114,7 +114,7 @@ func CreateDining(c *fiber.Ctx) error {
 	dining.UpdatedAt = time.Now()
 
 	if err := config.DB.Session(&gorm.Session{FullSaveAssociations: true}).Create(&dining).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("dining")
@@ -149,7 +149,7 @@ func UpdateDining(c *fiber.Ctx) error {
 		tx.Where("dining_id = ?", id).Delete(&models.DiningPaymentDetails{})
 		return tx.Session(&gorm.Session{FullSaveAssociations: true}).Save(&dining).Error
 	}); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheUtil.InvalidateCache("dining")
@@ -167,7 +167,7 @@ func DeleteDining(c *fiber.Ctx) error {
 	config.DB.Where("dining_id = ?", id).Delete(&models.DiningPaymentDetails{})
 
 	if err := config.DB.Where("id = ?", id).Delete(&models.Dining{}).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("dining")
 	return c.JSON(fiber.Map{"message": "dining listing deleted successfully"})

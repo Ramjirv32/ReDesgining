@@ -32,7 +32,7 @@ func SendAdminOTP(c *fiber.Ctx) error {
 
 	org, err := organizersvc.GetOrCreateByIdentifier(email)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	if org.Role != "admin" {
 		_ = config.DB.Model(&models.Organizer{}).Where("id = ?", org.ID).Updates(map[string]interface{}{
@@ -43,9 +43,9 @@ func SendAdminOTP(c *fiber.Ctx) error {
 
 	if err := organizersvc.SendOTP(email, "admin"); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			return c.Status(429).JSON(fiber.Map{"error": strings.TrimPrefix(err.Error(), "cooldown:")})
+			return c.Status(429).JSON(fiber.Map{"error": "Too many attempts. Please wait before retrying."})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{"message": "admin OTP sent", "email": email})
@@ -73,7 +73,7 @@ func VerifyAdminOTP(c *fiber.Ctx) error {
 
 	org, err := organizersvc.VerifyOTP(email, strings.TrimSpace(req.OTP), "admin")
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	config.ClearAuthCookies(c)

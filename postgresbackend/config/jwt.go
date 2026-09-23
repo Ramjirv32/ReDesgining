@@ -280,7 +280,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		SameSite: "Strict",
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   12 * 60 * 60,
+		MaxAge:   5 * 24 * 60 * 60,
 	})
 
 	info := SessionInfo{
@@ -300,7 +300,7 @@ func SetNewAdminAuthCookies(c *fiber.Ctx, organizerID, email string, categorySta
 		SameSite: "Strict",
 		Path:     "/",
 		Domain:   domain,
-		MaxAge:   12 * 60 * 60,
+		MaxAge:   5 * 24 * 60 * 60,
 	})
 
 	return nil

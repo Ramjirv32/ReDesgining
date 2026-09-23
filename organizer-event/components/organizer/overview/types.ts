@@ -6,12 +6,20 @@ export interface BookingData {
   user_phone: string;
   order_amount: number;
   discount_amount: number;
+  offer_discount_amount?: number;
+  coupon_discount_amount?: number;
+  ticpass_discount_amount?: number;
+  offer_title?: string;
+  coupon_code?: string;
   grand_total: number;
   status: string;
   booked_at: string;
+  created_at?: string;
   booking_category: string;
   payout_status: string;
+  booking_fee?: number;
   net_payout?: number;
+  total_price?: number;
   settlement_id?: string;
   utr_number?: string;
   tickets?: Array<{

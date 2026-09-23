@@ -433,16 +433,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 	pdf.CellFormat(135, 5, "SAC: 998554", "LRB", 0, "L", false, 0, "")
 	pdf.CellFormat(40, 5, "", "LRB", 1, "R", false, 0, "")
 
-	// 2. Less Discount
-	discountVal := "-"
-	if b.DiscountAmount > 0 {
-		discountVal = fmt.Sprintf("%.2f", b.DiscountAmount)
-	}
-	pdf.CellFormat(15, 6, "", "LRB", 0, "C", false, 0, "")
-	pdf.CellFormat(135, 6, "Less: Discount", "LRB", 0, "L", false, 0, "")
-	pdf.CellFormat(40, 6, discountVal, "LRB", 1, "R", false, 0, "")
-
-	// 3. GST Row
+	// 2. GST Row
 	if b.IGST > 0 {
 		pdf.CellFormat(15, 6, "", "LRB", 0, "C", false, 0, "")
 		pdf.CellFormat(135, 6, "IGST @18.00%", "LRB", 0, "L", false, 0, "")
@@ -457,9 +448,9 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 		pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", b.SGST), "LRB", 1, "R", false, 0, "")
 	}
 
-	finalInvoiceAmount := (b.PlatformFee + b.TotalGST) - b.DiscountAmount
+	finalInvoiceAmount := math.Round((b.PlatformFee+b.TotalGST)*100) / 100
 
-	// 4. Total Row
+	// 3. Total Row
 	pdf.SetFont("Arial", "B", 8)
 	pdf.CellFormat(150, 6, "Total Amount", "1", 0, "L", false, 0, "")
 	pdf.CellFormat(40, 6, fmt.Sprintf("%.2f", finalInvoiceAmount), "1", 1, "R", false, 0, "")
@@ -638,7 +629,14 @@ func PopulateTaxesAndBranding(b *models.Booking) {
 		b.SGST = 0
 		b.IGST = totalGST
 	}
-	b.TotalPayable = b.TicketPrice + bookingFeeInclusive
+	if b.GrandTotal > 0 {
+		b.TotalPayable = b.GrandTotal
+	} else {
+		b.TotalPayable = (b.TicketPrice - b.DiscountAmount) + bookingFeeInclusive + b.DonationAmount
+		if b.TotalPayable < 0 {
+			b.TotalPayable = 0
+		}
+	}
 	b.TransactionID = b.PaymentID
 	b.PaymentStatus = b.Status
 }

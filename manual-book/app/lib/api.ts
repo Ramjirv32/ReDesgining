@@ -1,4 +1,4 @@
-const PROD_API_BASE = 'https://ticpin-backend.politebay-860bc91e.centralindia.azurecontainerapps.io/api';
+const PROD_API_BASE = 'https://postgresbackend.vercel.app/api';
 
 const isLocalhost = typeof window !== 'undefined' && (
   window.location.hostname === 'localhost' ||

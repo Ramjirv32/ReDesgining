@@ -61,7 +61,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
                 if (profile?.profilePhoto) {
                     setOrganizerProfilePhoto(profile.profilePhoto);
                 }
-            }).catch(() => {});
+            }).catch(err => console.debug('Failed to sync profile photo:', err));
         };
 
         window.addEventListener('profilePhotoUpdated', handlePhotoUpdate as EventListener);

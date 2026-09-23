@@ -6,7 +6,8 @@ import (
 	adminoffer "ticpin-backend/controller/admin/offer"
 	adminorgs "ticpin-backend/controller/admin/organizers"
 	panctrl "ticpin-backend/controller/admin/pan"
-	newadminctrl "ticpin-backend/controller/newadmin"
+	receiptverification "ticpin-backend/controller/admin/receiptverification"
+	adminusers "ticpin-backend/controller/admin/users"
 	statsctrl "ticpin-backend/controller/newadmin/stats"
 	orgmedia "ticpin-backend/controller/organizer/media"
 	"ticpin-backend/middleware"
@@ -49,6 +50,7 @@ func NewAdminRoutes(app *fiber.App) {
 	admin.Post("/organizers/:id/pan-card", panctrl.UploadPANCard)
 	admin.Delete("/organizers/:id/pan-card", panctrl.DeletePANCard)
 	admin.Get("/organizers/:id/agreement/:category", adminorgs.GetOrganizerAgreementPDF)
+	admin.Get("/organizers/:id/pan-doc", adminorgs.GetOrganizerPANDoc)
 	admin.Delete("/organizers/:id", adminorgs.DeleteOrganizer)
 
 	admin.Post("/coupons", admincoupon.CreateCoupon)
@@ -65,13 +67,17 @@ func NewAdminRoutes(app *fiber.App) {
 	admin.Post("/notifications", adminnotification.SendNotification)
 	admin.Get("/notifications", adminnotification.ListNotifications)
 
-	// Booking Reminders Nudges
-	admin.Get("/booking-reminders/organizers", newadminctrl.GetVerifiedOrganizersForReminders)
-	admin.Get("/booking-reminders/items", newadminctrl.GetOrganizerItemsForReminders)
-	admin.Get("/booking-reminders/bookings", newadminctrl.GetItemBookingsForReminders)
-	admin.Post("/booking-reminders/send", newadminctrl.SendBookingReminderPush)
-
 	admin.Post("/upload-media", orgmedia.UploadMedia)
+
+	// Receipt Verification (migrated from legacy)
+	admin.Get("/receipt-verification/items", receiptverification.GetItems)
+	admin.Get("/receipt-verification/bookings", receiptverification.GetBookings)
+	admin.Get("/receipt-verification/receipt/:category/:bookingId", receiptverification.ViewReceipt)
+	admin.Get("/receipt-verification/invoice/:category/:bookingId", receiptverification.ViewInvoice)
+	admin.Post("/receipt-verification/approve", receiptverification.Approve)
+
+	// User Preferences
+	admin.Get("/users/preferences", adminusers.GetUserPreferences)
 
 	// Stats, security audit logs, and donations
 	admin.Get("/stats", statsctrl.GetPlatformStats)

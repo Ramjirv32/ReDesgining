@@ -9,6 +9,224 @@ import {
 } from 'lucide-react';
 import { newAdminApi, uploadAdminMedia } from '@/lib/api/admin';
 
+// Helper for 12-hour AM/PM Time Input (e.g. Start Time)
+function AmPmTimeInput({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const parse = (str: string) => {
+    if (!str) return { hour: '12', minute: '00', ampm: 'PM' as const };
+    if (/am|pm/i.test(str)) {
+      const isPM = /pm/i.test(str);
+      const clean = str.replace(/am|pm/gi, '').trim();
+      const parts = clean.split(':');
+      let h = parseInt(parts[0], 10) || 12;
+      const m = parts[1] ? parts[1].slice(0, 2).padStart(2, '0') : '00';
+      return { hour: String(h).padStart(2, '0'), minute: m, ampm: isPM ? ('PM' as const) : ('AM' as const) };
+    }
+    const parts = str.trim().split(':');
+    let h = parseInt(parts[0], 10) || 0;
+    const m = parts[1] ? parts[1].slice(0, 2).padStart(2, '0') : '00';
+    const ampm = h >= 12 ? ('PM' as const) : ('AM' as const);
+    h = h % 12;
+    if (h === 0) h = 12;
+    return { hour: String(h).padStart(2, '0'), minute: m, ampm };
+  };
+
+  const current = parse(value);
+
+  const update = (h: string, m: string, a: 'AM' | 'PM') => {
+    let hourNum = parseInt(h, 10) || 12;
+    if (a === 'PM' && hourNum < 12) hourNum += 12;
+    if (a === 'AM' && hourNum === 12) hourNum = 0;
+    const time24 = `${String(hourNum).padStart(2, '0')}:${m}`;
+    onChange(time24);
+  };
+
+  return (
+    <div>
+      {label && <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>}
+      <div className="flex items-center gap-1.5 bg-white border border-[#d4dbe0] rounded-sm p-1">
+        <select
+          disabled={disabled}
+          value={current.hour}
+          onChange={e => update(e.target.value, current.minute, current.ampm)}
+          className="h-9 w-14 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+        >
+          {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
+            <option key={h} value={h}>{h}</option>
+          ))}
+        </select>
+        <span className="font-bold text-[#6e8591] text-xs">:</span>
+        <select
+          disabled={disabled}
+          value={current.minute}
+          onChange={e => update(current.hour, e.target.value, current.ampm)}
+          className="h-9 w-14 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+        >
+          {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <div className="flex rounded-sm bg-[#eef3f6] p-0.5 ml-auto border border-[#d5dee5]">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => update(current.hour, current.minute, 'AM')}
+            className={`px-2 py-1 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+          >
+            AM
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => update(current.hour, current.minute, 'PM')}
+            className={`px-2 py-1 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+          >
+            PM
+          </button>
+        </div>
+      </div>
+      <div className="mt-1 text-[11px] font-semibold text-[#1d6fa5] flex items-center gap-1">
+        <span>⏰</span> {current.hour}:{current.minute} {current.ampm}
+      </div>
+    </div>
+  );
+}
+
+// Helper for 12-hour AM/PM DateTime Picker (e.g. for Event End Date, Ticket Open Date, Ticket Close Date)
+function AmPmDateTimePicker({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const parse = (valStr: string) => {
+    if (!valStr) return { date: '', hour: '12', minute: '00', ampm: 'PM' as const };
+    let d: Date;
+    if (valStr.includes('T')) {
+      d = new Date(valStr);
+    } else if (valStr.includes(' ')) {
+      d = new Date(valStr.replace(' ', 'T'));
+    } else {
+      return { date: valStr, hour: '12', minute: '00', ampm: 'PM' as const };
+    }
+    if (isNaN(d.getTime())) return { date: '', hour: '12', minute: '00', ampm: 'PM' as const };
+
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let h = d.getHours();
+    const m = String(d.getMinutes()).padStart(2, '0');
+    const ampm: 'AM' | 'PM' = h >= 12 ? 'PM' : 'AM';
+    h = h % 12;
+    if (h === 0) h = 12;
+    return { date: dateStr, hour: String(h).padStart(2, '0'), minute: m, ampm };
+  };
+
+  const current = parse(value);
+
+  const update = (date: string, h: string, m: string, a: 'AM' | 'PM') => {
+    if (!date) {
+      onChange('');
+      return;
+    }
+    let hourNum = parseInt(h, 10) || 12;
+    if (a === 'PM' && hourNum < 12) hourNum += 12;
+    if (a === 'AM' && hourNum === 12) hourNum = 0;
+    const isoStr = `${date}T${String(hourNum).padStart(2, '0')}:${m}`;
+    onChange(isoStr);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      {label && <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>}
+      
+      {/* Date Field */}
+      <input
+        type="date"
+        disabled={disabled}
+        value={current.date}
+        onChange={e => update(e.target.value, current.hour, current.minute, current.ampm)}
+        className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs font-semibold text-[#2a3e4b] outline-none focus:border-[#2b5263] disabled:bg-[#f7fafc] bg-white"
+      />
+
+      {/* Time & AM/PM Selector */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white border border-[#d4dbe0] rounded-sm p-1">
+        <select
+          disabled={disabled}
+          value={current.hour}
+          onChange={e => update(current.date, e.target.value, current.minute, current.ampm)}
+          className="h-8 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+        >
+          {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
+            <option key={h} value={h}>{h}</option>
+          ))}
+        </select>
+        <span className="font-bold text-[#6e8591] text-xs">:</span>
+        <select
+          disabled={disabled}
+          value={current.minute}
+          onChange={e => update(current.date, current.hour, e.target.value, current.ampm)}
+          className="h-8 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+        >
+          {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+
+        <div className="flex rounded-sm bg-[#eef3f6] p-0.5 ml-auto border border-[#d5dee5]">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => update(current.date, current.hour, current.minute, 'AM')}
+            className={`px-2 py-0.5 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+          >
+            AM
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => update(current.date, current.hour, current.minute, 'PM')}
+            className={`px-2 py-0.5 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+          >
+            PM
+          </button>
+        </div>
+      </div>
+
+      {current.date && (
+        <div className="text-[11px] font-semibold text-[#1d6fa5] flex items-center gap-1">
+          <span>📅</span> {current.date} at {current.hour}:{current.minute} {current.ampm}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function getLifecycleStatus(event: any): string {
+  const approval = String(event.status || '').toLowerCase();
+  if (approval !== 'approved') return approval || 'pending';
+  const endValue = event.event_end_date || event.eventEndDate || event.date;
+  if (!endValue) return 'approved';
+  const end = new Date(endValue);
+  if (Number.isNaN(end.getTime())) return 'approved';
+  if (!event.event_end_date && !event.eventEndDate) {
+    end.setHours(23, 59, 59, 999);
+  }
+  return end.getTime() < Date.now() ? 'completed' : 'approved';
+}
+
 export default function EventsPanel() {
   const router = useRouter();
   const [events, setEvents] = useState<any[]>([]);
@@ -24,7 +242,7 @@ export default function EventsPanel() {
   const [activeEvent, setActiveEvent] = useState<any>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const [editorTab, setEditorTab] = useState<'general' | 'media' | 'tickets' | 'compliance' | 'artists-faqs'>('general');
+  const [editorTab, setEditorTab] = useState<'general' | 'media' | 'tickets' | 'compliance' | 'artists-faqs' | 'qr'>('general');
 
   // Form state
   const [formState, setFormState] = useState<any>({
@@ -236,7 +454,7 @@ export default function EventsPanel() {
       list = list.filter(evt => evt.category?.toLowerCase() === filterCategory.toLowerCase());
     }
     if (filterStatus !== 'All') {
-      list = list.filter(evt => evt.status?.toLowerCase() === filterStatus.toLowerCase());
+      list = list.filter(evt => getLifecycleStatus(evt) === filterStatus.toLowerCase());
     }
     if (filterCity !== 'All') {
       list = list.filter(evt => evt.city?.toLowerCase() === filterCity.toLowerCase());
@@ -571,6 +789,8 @@ export default function EventsPanel() {
         setFormState((prev: any) => ({ ...prev, portrait_image_url: url }));
       } else if (key === 'landscape') {
         setFormState((prev: any) => ({ ...prev, landscape_image_url: url }));
+      } else if (key === 'qr_template') {
+        setFormState((prev: any) => ({ ...prev, qr_template_url: url }));
       } else if (key.startsWith('ticket-')) {
         const ticketIdx = parseInt(key.split('-')[1], 10);
         setTicketCategories((prev: any[]) =>
@@ -759,6 +979,7 @@ export default function EventsPanel() {
               >
                 <option value="All">All Statuses</option>
                 <option value="Approved">Approved</option>
+                <option value="Completed">Completed</option>
                 <option value="Pending">Pending</option>
                 <option value="Rejected">Rejected</option>
               </select>
@@ -881,24 +1102,39 @@ export default function EventsPanel() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-[#213844] text-base leading-snug">{e.name}</h3>
                       <span className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold uppercase tracking-wide border ${
-                        e.status === 'approved' 
+                        getLifecycleStatus(e) === 'approved'
                           ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]' 
-                          : e.status === 'rejected' 
+                          : getLifecycleStatus(e) === 'completed'
+                          ? 'bg-[#f1f3f5] text-[#59636b] border-[#d5dbe0]'
+                          : getLifecycleStatus(e) === 'rejected'
                           ? 'bg-[#fff5f5] text-[#af4242] border-[#efc6c6]'
                           : 'bg-[#fffbf0] text-[#a27b0f] border-[#f5ebc3]'
                       }`}>
-                        {e.status}
+                        {getLifecycleStatus(e)}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-sm text-[#506774]">
                       <div className="flex items-center gap-1.5 truncate">
-                        <Tag className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
-                        <span>ID: <span className="font-bold font-mono text-[10px] bg-[#f0f4f7] px-1.5 py-0.5 rounded-sm text-[#2a3e4b]">{e.id}</span></span>
+                        <Users className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
+                        <span>Organizer: <span className="font-semibold text-[#2a3e4b]">{e.organizer_email || e.poc_email || e.organizer_name || 'N/A'}</span></span>
                       </div>
                       <div className="flex items-center gap-1.5 truncate">
                         <Calendar className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
-                        <span>Date: <span className="font-semibold text-[#2a3e4b]">{e.date}</span> at <span className="text-[#2a3e4b] font-semibold">{e.time || '19:00'}</span></span>
+                        <span>Date: <span className="font-semibold text-[#2a3e4b]">{e.date ? e.date.split('T')[0] : 'N/A'}</span>{e.time ? <> at <span className="text-[#2a3e4b] font-semibold">{(() => {
+                          const parts = (e.time || '').trim().split(':');
+                          if (parts.length >= 2) {
+                            let h = parseInt(parts[0], 10);
+                            const m = parts[1];
+                            if (!isNaN(h)) {
+                              const ampm = h >= 12 ? 'PM' : 'AM';
+                              h = h % 12;
+                              if (h === 0) h = 12;
+                              return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+                            }
+                          }
+                          return e.time;
+                        })()}</span></> : ''}</span>
                       </div>
                       <div className="flex items-center gap-1.5 truncate">
                         <Award className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
@@ -910,7 +1146,20 @@ export default function EventsPanel() {
                       </div>
                       <div className="flex items-center gap-1.5 sm:col-span-2 truncate">
                         <MapPin className="w-3.5 h-3.5 text-[#7b8f9c] shrink-0" />
-                        <span className="truncate">Venue: <span className="font-semibold text-[#2a3e4b]">{e.venue_name}, {e.city}</span></span>
+                        <span className="truncate flex items-center flex-wrap gap-1">
+                          Venue: <span className="font-semibold text-[#2a3e4b]">{e.venue_name || e.venue_address || e.city}, {e.city}</span>
+                          {(e.venue_name || e.venue_address || e.city) && (
+                            <a 
+                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([e.venue_name, e.venue_address, e.city].filter(Boolean).join(', '))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(evt) => evt.stopPropagation()}
+                              className="ml-1.5 text-xs font-semibold text-[#1f68b3] hover:text-[#0f4d89] underline inline-flex items-center gap-0.5"
+                            >
+                              (Google Maps 📍)
+                            </a>
+                          )}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1123,6 +1372,13 @@ export default function EventsPanel() {
             >
               Artists & FAQs
             </button>
+            <button 
+              type="button"
+              onClick={() => setEditorTab('qr')}
+              className={`px-3 py-1 text-xs font-semibold rounded-sm transition-all shrink-0 ${editorTab === 'qr' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:bg-[#f6f9fb]'}`}
+            >
+              QR
+            </button>
           </div>
 
           {/* Form Section body */}
@@ -1196,15 +1452,11 @@ export default function EventsPanel() {
                     />
                   </div>
                   <div>
-                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Start Time</label>
-                    <input 
-                      type="text"
-                      required
-                      placeholder="18:30"
+                    <AmPmTimeInput 
+                      label="Start Time"
                       disabled={!isEditing}
                       value={formState.time}
-                      onChange={e => setFormState({ ...formState, time: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      onChange={val => setFormState({ ...formState, time: val })}
                     />
                   </div>
                   <div>
@@ -1279,35 +1531,29 @@ export default function EventsPanel() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 xl:grid-cols-3 lg:grid-cols-2 gap-3 p-3 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm">
                   <div>
-                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Event End Date</label>
-                    <input 
-                      type="datetime-local"
+                    <AmPmDateTimePicker 
+                      label="Event End Date"
                       disabled={!isEditing}
                       value={formState.event_end_date}
-                      onChange={e => setFormState({ ...formState, event_end_date: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      onChange={val => setFormState({ ...formState, event_end_date: val })}
                     />
                   </div>
                   <div>
-                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Open Date</label>
-                    <input 
-                      type="datetime-local"
+                    <AmPmDateTimePicker 
+                      label="Ticket Open Date"
                       disabled={!isEditing}
                       value={formState.ticket_open_date}
-                      onChange={e => setFormState({ ...formState, ticket_open_date: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      onChange={val => setFormState({ ...formState, ticket_open_date: val })}
                     />
                   </div>
                   <div>
-                    <label className="mb-2 block text-[9px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Close Date</label>
-                    <input 
-                      type="datetime-local"
+                    <AmPmDateTimePicker 
+                      label="Ticket Close Date"
                       disabled={!isEditing}
                       value={formState.ticket_close_date}
-                      onChange={e => setFormState({ ...formState, ticket_close_date: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-2 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      onChange={val => setFormState({ ...formState, ticket_close_date: val })}
                     />
                   </div>
                 </div>
@@ -2442,6 +2688,69 @@ export default function EventsPanel() {
                   </div>
                 </div>
 
+              </div>
+            )}
+
+            {/* QR Confirmation Tab */}
+            {editorTab === 'qr' && (
+              <div className="space-y-4">
+                <div className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3">
+                  <div className="flex justify-between items-center border-b border-[#edf1f4] pb-1.5">
+                    <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider">
+                      QR Confirmation Template
+                    </span>
+                  </div>
+                  
+                  <div className="space-y-1.5">
+                    <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Template Image</label>
+                    <input
+                      type="file"
+                      id="upload-qr-template"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={e => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleMediaUpload('qr_template', f);
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                    <div className="flex flex-col gap-3 mt-2">
+                      {formState.qr_template_url ? (
+                        <div className="relative w-full max-w-sm rounded-sm overflow-hidden border border-[#d4dbe0]">
+                          <img src={formState.qr_template_url} alt="QR Template" className="w-full object-cover" />
+                        </div>
+                      ) : (
+                        <div className="w-full h-32 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-xs text-[#7f96a2] rounded-sm font-semibold">
+                          No QR Template Uploaded
+                        </div>
+                      )}
+                      {isEditing && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => document.getElementById('upload-qr-template')?.click()}
+                            className="px-3 py-1.5 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                          >
+                            {uploading['qr_template'] ? 'Uploading...' : formState.qr_template_url ? 'Replace Image' : 'Upload Image'}
+                          </button>
+                          {formState.qr_template_url && (
+                            <button
+                              type="button"
+                              onClick={() => setFormState((prev: any) => ({ ...prev, qr_template_url: '' }))}
+                              className="px-3 py-1.5 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-3 text-[10px] text-[#7b8f9c] leading-relaxed">
+                      <p>Upload a custom template for WhatsApp ticket confirmations. If no template is uploaded, the default plain QR code will be sent.</p>
+                      <p><strong>Note:</strong> The white box for the QR code placement must be located exactly at X:255, Y:435 with a size of 569x569.</p>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 

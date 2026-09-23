@@ -183,7 +183,7 @@ func sendMessageWithFiles(c *fiber.Ctx, sessionID string) error {
 		fileUrl, fileType, err = uploadFile(files[0])
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to upload file")
-			return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
 		}
 	}
 

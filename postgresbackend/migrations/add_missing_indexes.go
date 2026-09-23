@@ -164,6 +164,69 @@ func AddMissingIndexes(db *gorm.DB) error {
 					ON events(slug)`).Error
 			},
 		},
+		{
+			name:    "idx_bookings_organizer_created",
+			table:   "bookings",
+			columns: "(organizer_id, created_at DESC)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_bookings_organizer_created
+					ON bookings(organizer_id, created_at DESC)`).Error
+			},
+		},
+		{
+			name:    "idx_bookings_event_created",
+			table:   "bookings",
+			columns: "(event_id, created_at DESC)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_bookings_event_created
+					ON bookings(event_id, created_at DESC)`).Error
+			},
+		},
+		{
+			name:    "idx_bookings_status_created",
+			table:   "bookings",
+			columns: "(status, created_at DESC)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_bookings_status_created
+					ON bookings(status, created_at DESC)`).Error
+			},
+		},
+		{
+			name:    "idx_manual_bookings_event_created",
+			table:   "manual_bookings",
+			columns: "(event_id, created_at DESC)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_manual_bookings_event_created
+					ON manual_bookings(event_id, created_at DESC)`).Error
+			},
+		},
+		{
+			name:    "idx_events_organizer_status",
+			table:   "events",
+			columns: "(organizer_id, status)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_events_organizer_status
+					ON events(organizer_id, status)`).Error
+			},
+		},
+		{
+			name:    "idx_verified_bookings_event_verified_at",
+			table:   "verified_bookings",
+			columns: "(event_id, verified_at DESC)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_verified_bookings_event_verified_at
+					ON verified_bookings(event_id, verified_at DESC)`).Error
+			},
+		},
+		{
+			name:    "idx_organizers_role_verified",
+			table:   "organizers",
+			columns: "(role, is_verified)",
+			fn: func() error {
+				return db.Exec(`CREATE INDEX IF NOT EXISTS idx_organizers_role_verified
+					ON organizers(role, is_verified)`).Error
+			},
+		},
 	}
 
 	successCount := 0
@@ -199,6 +262,13 @@ func VerifyIndexes(db *gorm.DB) error {
 		"uq_dining_bookings_booking_id",
 		"uq_ticket_qr_tokens_booking_id",
 		"uq_events_slug",
+		"idx_bookings_organizer_created",
+		"idx_bookings_event_created",
+		"idx_bookings_status_created",
+		"idx_manual_bookings_event_created",
+		"idx_events_organizer_status",
+		"idx_verified_bookings_event_verified_at",
+		"idx_organizers_role_verified",
 	}
 
 	var results []struct {

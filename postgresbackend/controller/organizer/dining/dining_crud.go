@@ -18,7 +18,7 @@ func CreateOrganizerDining(c *fiber.Ctx) error {
 	var dining models.Dining
 	if err := c.BodyParser(&dining); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	dining.OrganizerID = authOrgID
@@ -41,7 +41,7 @@ func CreateOrganizerDining(c *fiber.Ctx) error {
 
 	if err := diningservice.Create(&dining); err != nil {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 
@@ -60,7 +60,7 @@ func GetOrganizerDinings(c *fiber.Ctx) error {
 	dinings, err := diningservice.GetByOrganizer(authOrgID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	return c.JSON(dinings)
@@ -76,14 +76,14 @@ func UpdateOrganizerDining(c *fiber.Ctx) error {
 	var body models.Dining
 	if err := c.BodyParser(&body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "invalid request body: " + err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 	body.OrganizerID = ""
 
 	if err := diningservice.Update(diningID, authOrgID, &body); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 
@@ -102,7 +102,7 @@ func DeleteOrganizerDining(c *fiber.Ctx) error {
 
 	if err := diningservice.Delete(diningID, authOrgID); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": err.Error(),
+			"error": "Something went wrong. Please try again.",
 		})
 	}
 

@@ -29,7 +29,7 @@ func ListEventBookings(c *fiber.Ctx) error {
 	limit := c.QueryInt("limit", 50)
 	bookings, total, err := eventsvc.ListEventBookings(c.Params("id"), page, limit, c.Query("search"), c.Query("status"))
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"data":  bookings,
@@ -42,7 +42,7 @@ func ListEventBookings(c *fiber.Ctx) error {
 func GetEventFinancials(c *fiber.Ctx) error {
 	financials, err := eventsvc.GetEventFinancials(c.Params("id"))
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(financials)
 }
@@ -70,7 +70,7 @@ func UpdateEventStatusNew(c *fiber.Ctx) error {
 		if strings.Contains(err.Error(), "invalid") {
 			status = 400
 		}
-		return c.Status(status).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(status).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "event status updated", "data": event})
@@ -87,7 +87,7 @@ func UpdateEventSales(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	event, err := eventsvc.UpdateEventSales(c.Params("id"), req.IsSalesPaused, req.IsCanceled, adminID, adminEmail, c.IP())
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "event sales controls updated", "data": event})
@@ -103,7 +103,7 @@ func ReplaceEventTicketCategories(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	inventory, err := eventsvc.ReplaceTicketCategories(c.Params("id"), req.TicketCategories, adminID, adminEmail, c.IP())
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "ticket categories updated", "data": inventory})
@@ -127,7 +127,7 @@ func CreateEventGate(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	gate, err := eventsvc.CreateEventGate(c.Params("id"), req.Name, adminID, adminEmail, c.IP())
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "gate created", "data": gate})
@@ -136,7 +136,7 @@ func CreateEventGate(c *fiber.Ctx) error {
 func DeleteEventGate(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	if err := eventsvc.DeleteEventGate(c.Params("id"), c.Params("gateId"), adminID, adminEmail, c.IP()); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "gate deleted"})
@@ -162,7 +162,7 @@ func CreateEventVerifier(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	verifier, tempKey, err := eventsvc.CreateEventVerifier(c.Params("id"), req.Name, req.Phone, req.Gate, adminID, adminEmail, c.IP())
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{
@@ -175,7 +175,7 @@ func CreateEventVerifier(c *fiber.Ctx) error {
 func DeleteEventVerifier(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
 	if err := eventsvc.DeleteEventVerifier(c.Params("id"), c.Params("phone"), adminID, adminEmail, c.IP()); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("event")
 	return c.JSON(fiber.Map{"message": "verifier deleted"})

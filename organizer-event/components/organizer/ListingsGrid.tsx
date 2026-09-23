@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, WifiOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import ListingCard, { type Listing } from './ListingCard';
 import { eventsApi } from '@/lib/api/events';
@@ -67,15 +67,39 @@ export default function ListingsGrid({ vertical, createPath, createLabel, accent
     }
 
     if (errorMsg) {
+        const isServerDown =
+            errorMsg.toLowerCase().includes('internal server error') ||
+            errorMsg.toLowerCase().includes('failed to fetch') ||
+            errorMsg.toLowerCase().includes('network') ||
+            errorMsg.toLowerCase().includes('500');
+
         return (
-            <div className="flex flex-col items-center gap-4 py-16 text-center">
-                <p className="text-red-500 text-[15px]">{errorMsg}</p>
-                <button
-                    onClick={fetchListings}
-                    className="flex items-center gap-2 text-[14px] text-zinc-600 hover:text-black"
-                >
-                    <RefreshCw size={15} /> Try again
-                </button>
+            <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+                <div className="bg-white rounded-3xl p-8 max-w-md w-full border border-slate-200 shadow-md space-y-5 animate-fadeIn">
+                    <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center mx-auto text-amber-600 shadow-xs">
+                        <WifiOff className="w-8 h-8" />
+                    </div>
+
+                    <div className="space-y-2">
+                        <h3 className="text-lg font-black text-slate-900">
+                            {isServerDown ? 'Server Temporarily Unavailable' : 'Unable to Load Events'}
+                        </h3>
+                        <p className="text-xs text-slate-500 font-bold leading-relaxed">
+                            {isServerDown
+                                ? 'We are currently unable to reach the Tickpin server. Please ensure the server is running and click retry below.'
+                                : errorMsg}
+                        </p>
+                    </div>
+
+                    <div className="pt-2">
+                        <button
+                            onClick={fetchListings}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0070e0] hover:bg-[#0060c0] text-white text-xs font-black transition-all cursor-pointer shadow-sm"
+                        >
+                            <RefreshCw size={15} /> Try Again
+                        </button>
+                    </div>
+                </div>
             </div>
         );
     }

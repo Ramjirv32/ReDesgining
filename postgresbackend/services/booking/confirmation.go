@@ -9,6 +9,8 @@ import (
 
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/bookingstatus"
+	whatsapp "ticpin-backend/services/whatsapp"
 
 	"github.com/google/uuid"
 )
@@ -34,8 +36,8 @@ func SendConfirmationEmail(orderID string, category string) error {
 			return err
 		}
 
-		// Issue 36 Fix: Guard confirmation behind confirmed payment status
-		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+		// Issue 36 Fix: Guard confirmation behind confirmed payment/sale status
+		if !bookingstatus.IsSaleStatus(b.Status) {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
@@ -122,8 +124,8 @@ func SendConfirmationEmail(orderID string, category string) error {
 			return err
 		}
 
-		// Issue 36 Fix: Guard confirmation behind confirmed payment status
-		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+		// Issue 36 Fix: Guard confirmation behind confirmed payment/sale status
+		if !bookingstatus.IsSaleStatus(b.Status) {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
@@ -194,8 +196,8 @@ func SendConfirmationEmail(orderID string, category string) error {
 			return err
 		}
 
-		// Issue 36 Fix: Guard confirmation behind confirmed payment status
-		if b.Status != "booked" && b.Status != "confirmed" && b.Status != "completed" {
+		// Issue 36 Fix: Guard confirmation behind confirmed payment/sale status
+		if !bookingstatus.IsSaleStatus(b.Status) {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
@@ -213,24 +215,35 @@ func SendConfirmationEmail(orderID string, category string) error {
 			_ = createUserNotification(b.UserID, b.BookingID, notificationTitle, notificationDescription, event.LandscapeImageURL)
 		}()
 
-		// Automatic WhatsApp confirmation commented out per user request (Only email confirmation for user bookings):
-		// go func() {
-		// 	dateFormatted := ""
-		// 	if !event.Date.IsZero() {
-		// 		dateFormatted = event.Date.Format("02 Jan 2006")
-		// 	} else {
-		// 		dateFormatted = b.BookedAt.Format("02 Jan 2006")
-		// 	}
-		// 	formattedTime := formatConfirmationTime(event.Time)
-		// 	venueName := event.VenueName
-		// 	if venueName == "" {
-		// 		venueName = event.City
-		// 	}
-		// 	if venueName == "" {
-		// 		venueName = b.City
-		// 	}
-		// 	_ = config.SendWhatsAppBookingConfirmation(b.UserName, venueName, b.EventName, dateFormatted, formattedTime)
-		// }()
+		// Trigger WhatsApp Booking Confirmation via AiSensy for both User & Organizer in parallel
+		go func() {
+			dateStr := event.Date.Format("02/01/2006")
+
+			// 1. Send WhatsApp confirmation to User's entered phone number
+			if b.UserPhone != "" {
+				go func(targetPhone string) {
+					if err := whatsapp.SendBookingConfirmation(targetPhone, b.EventName, b.BookingID, event.VenueName, dateStr, event.Time, "", event.QRTemplateURL); err != nil {
+						fmt.Printf("❌ Failed to send AiSensy WhatsApp booking confirmation to user %s: %v\n", targetPhone, err)
+					} else {
+						fmt.Printf("✅ AiSensy WhatsApp booking confirmation sent to user %s\n", targetPhone)
+					}
+				}(b.UserPhone)
+			}
+
+			// 2. Send WhatsApp confirmation to Organizer's phone number
+			if event.OrganizerID != "" {
+				go func(orgID string) {
+					var org models.Organizer
+					if err := config.DB.Where("id = ?", orgID).First(&org).Error; err == nil && org.Phone != "" {
+						if err := whatsapp.SendBookingConfirmation(org.Phone, b.EventName, b.BookingID, event.VenueName, dateStr, event.Time, "", event.QRTemplateURL); err != nil {
+							fmt.Printf("❌ Failed to send AiSensy WhatsApp booking confirmation to organizer %s: %v\n", org.Phone, err)
+						} else {
+							fmt.Printf("✅ AiSensy WhatsApp booking confirmation sent to organizer %s\n", org.Phone)
+						}
+					}
+				}(event.OrganizerID)
+			}
+		}()
 
 		// Trigger Email Confirmation
 		ticketCount := 0
@@ -304,12 +317,30 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "events", eventData); err != nil {
 			fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)
+			config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
+
+			// Notify Admin email about email failure so admin/organizer can manually handle
+			go func(bkID, evName, uEmail, sendErr string) {
+				adminEmail := "ramjib929@gmail.com"
+				subj := fmt.Sprintf("⚠️ Confirmation Email Failed: Booking %s", bkID)
+				msgBody := fmt.Sprintf("Hello Admin,\n\nTicket confirmation email for booking %s (%s) to user %s failed to send.\nError details: %s\n\nPlease check the Organizer Portal or resend manually.", bkID, evName, uEmail, sendErr)
+				_ = config.SendSimpleEmail(adminEmail, subj, msgBody)
+			}(b.BookingID, b.EventName, b.UserEmail, err.Error())
+
 			return fmt.Errorf("failed to send event confirmation email: %w", err)
 		}
 		fmt.Printf("✅ Event confirmation email sent successfully to %s\n", b.UserEmail)
+		config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", true)
 
-		// Send Sales Notifications to sales contacts in background
+		// Send Sales Notifications to sales contacts & organizer (Email & WhatsApp) in parallel background goroutines
 		go func() {
+			ticketDetailsParts := []string{}
+			for _, t := range b.Tickets {
+				ticketDetailsParts = append(ticketDetailsParts, fmt.Sprintf("%dx %s", t.Quantity, t.Category))
+			}
+			ticketSummary := strings.Join(ticketDetailsParts, ", ")
+
+			// 1. Send Email Sales Notifications in parallel goroutines
 			if len(event.SalesNotifications) > 0 {
 				ticketsList := make([]config.SaleTicketDetail, len(b.Tickets))
 				for i, t := range b.Tickets {
@@ -333,14 +364,68 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 				for _, sc := range event.SalesNotifications {
 					if sc.Email != "" {
-						err := config.SendSaleNotification(sc.Email, saleData)
-						if err != nil {
-							fmt.Printf("❌ Failed to send sales notification email to %s: %v\n", sc.Email, err)
-						} else {
-							fmt.Printf("✅ Sales notification email sent successfully to %s\n", sc.Email)
-						}
+						go func(targetEmail string) {
+							err := config.SendSaleNotification(targetEmail, saleData)
+							if err != nil {
+								fmt.Printf("❌ Failed to send sales notification email to %s: %v\n", targetEmail, err)
+							} else {
+								fmt.Printf("✅ Sales notification email sent successfully to %s\n", targetEmail)
+							}
+						}(sc.Email)
 					}
 				}
+			}
+
+			// 2. Send WhatsApp Sales Notification to Organizer (phone & backup phone) and sales contacts in parallel goroutines
+			orgPhones := []string{}
+
+			if event.OrganizerID != "" {
+				var org models.Organizer
+				if err := config.DB.Where("id = ?", event.OrganizerID).First(&org).Error; err == nil {
+					if org.Phone != "" {
+						orgPhones = append(orgPhones, org.Phone)
+					}
+				}
+
+				var setup models.OrganizerSetup
+				if err := config.DB.Where("organizer_id = ?", event.OrganizerID).First(&setup).Error; err == nil {
+					if setup.BackupPhone != "" {
+						orgPhones = append(orgPhones, setup.BackupPhone)
+					}
+					if setup.Phone != "" && setup.Phone != org.Phone {
+						orgPhones = append(orgPhones, setup.Phone)
+					}
+				}
+			}
+
+			for _, sc := range event.SalesNotifications {
+				if sc.Mobile != "" {
+					orgPhones = append(orgPhones, sc.Mobile)
+				}
+			}
+
+			bookingDateTime := b.BookedAt.Format("02 January 2006 & 03:04 PM")
+			eventImage := event.LandscapeImageURL
+			if eventImage == "" {
+				eventImage = event.PortraitImageURL
+			}
+
+			// Send to unique normalized phone numbers concurrently
+			sentPhones := make(map[string]bool)
+			for _, rawPhone := range orgPhones {
+				phone := whatsapp.NormalizeIndianPhone(rawPhone)
+				if phone == "" || sentPhones[phone] {
+					continue
+				}
+				sentPhones[phone] = true
+
+				go func(targetPhone string) {
+					if err := whatsapp.SendSalesNotificationWhatsApp(targetPhone, b.EventName, b.BookingID, b.UserName, b.UserPhone, b.GrandTotal, ticketSummary, bookingDateTime, eventImage); err != nil {
+						fmt.Printf("❌ Failed to send WhatsApp sales notification to %s: %v\n", targetPhone, err)
+					} else {
+						fmt.Printf("✅ WhatsApp sales notification sent to %s\n", targetPhone)
+					}
+				}(phone)
 			}
 		}()
 

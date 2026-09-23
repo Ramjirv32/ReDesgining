@@ -30,52 +30,118 @@ func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error
 		return ""
 	}
 
-	if category == "event" {
+	cat := category
+	if cat == "events" {
+		cat = "event"
+	} else if cat == "plays" {
+		cat = "play"
+	} else if cat == "dinings" {
+		cat = "dining"
+	}
+
+	if cat == "event" {
 		var bookings []models.Booking
-		err = config.DB.Where("organizer_id = ? AND event_id = ? AND status IN ?", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).Order("created_at DESC").Find(&bookings).Error
+		query := config.DB.Where("organizer_id = ? AND status IN ?", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			query = query.Where("event_id = ?", itemID)
+		}
+		err = query.Order("created_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
+			if bookings[i].NetPayout == 0 {
+				if bookings[i].OrderAmount > 0 {
+					bookings[i].NetPayout = bookings[i].OrderAmount
+				} else if bookings[i].GrandTotal > 0 {
+					bookings[i].NetPayout = bookings[i].GrandTotal / 1.06
+				}
+			}
 		}
 		return bookings, err
-	} else if category == "play" {
+	} else if cat == "play" {
 		var bookings []models.PlayBooking
-		err = config.DB.Where("organizer_id = ? AND play_id = ? AND status IN ?", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).Order("booked_at DESC").Find(&bookings).Error
+		query := config.DB.Where("organizer_id = ? AND status IN ?", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			query = query.Where("play_id = ?", itemID)
+		}
+		err = query.Order("booked_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
+			if bookings[i].NetPayout == 0 {
+				if bookings[i].OrderAmount > 0 {
+					bookings[i].NetPayout = bookings[i].OrderAmount
+				} else if bookings[i].GrandTotal > 0 {
+					bookings[i].NetPayout = bookings[i].GrandTotal / 1.06
+				}
+			}
 		}
 		return bookings, err
-	} else if category == "dining" {
+	} else if cat == "dining" {
 		var bookings []models.DiningBooking
-		err = config.DB.Where("organizer_id = ? AND dining_id = ? AND status IN ?", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).Order("booked_at DESC").Find(&bookings).Error
+		query := config.DB.Where("organizer_id = ? AND status IN ?", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			query = query.Where("dining_id = ?", itemID)
+		}
+		err = query.Order("booked_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
+			if bookings[i].NetPayout == 0 {
+				if bookings[i].OrderAmount > 0 {
+					bookings[i].NetPayout = bookings[i].OrderAmount
+				} else if bookings[i].GrandTotal > 0 {
+					bookings[i].NetPayout = bookings[i].GrandTotal / 1.06
+				}
+			}
 		}
 		return bookings, err
 	}
 	return nil, errors.New("invalid category")
 }
 
-// TriggerInstantSettlement marks all 'none' payout bookings as 'pending_approval'
-func TriggerInstantSettlement(organizerID, itemID, category string) error {
+// TriggerInstantSettlement marks 'none' payout bookings as 'pending_approval'
+func TriggerInstantSettlement(organizerID, itemID, category string, bookingIDs []string) error {
 	now := time.Now()
 	updates := map[string]interface{}{
 		"payout_status":       "pending_approval",
 		"payout_requested_at": now,
 	}
 
+	cat := category
+	if cat == "events" {
+		cat = "event"
+	} else if cat == "plays" {
+		cat = "play"
+	} else if cat == "dinings" {
+		cat = "dining"
+	}
+
 	var tx *gorm.DB
-	if category == "event" {
-		tx = config.DB.Model(&models.Booking{}).
-			Where("organizer_id = ? AND event_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '')", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).
-			Updates(updates)
-	} else if category == "play" {
-		tx = config.DB.Model(&models.PlayBooking{}).
-			Where("organizer_id = ? AND play_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '')", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).
-			Updates(updates)
-	} else if category == "dining" {
-		tx = config.DB.Model(&models.DiningBooking{}).
-			Where("organizer_id = ? AND dining_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '')", organizerID, itemID, bookingstatus.PayoutEligibleStatuses()).
-			Updates(updates)
+	if cat == "event" {
+		q := config.DB.Model(&models.Booking{}).Where("organizer_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '' OR payout_status IS NULL)", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			q = q.Where("event_id = ?", itemID)
+		}
+		if len(bookingIDs) > 0 {
+			q = q.Where("id IN ?", bookingIDs)
+		}
+		tx = q.Updates(updates)
+	} else if cat == "play" {
+		q := config.DB.Model(&models.PlayBooking{}).Where("organizer_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '' OR payout_status IS NULL)", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			q = q.Where("play_id = ?", itemID)
+		}
+		if len(bookingIDs) > 0 {
+			q = q.Where("id IN ?", bookingIDs)
+		}
+		tx = q.Updates(updates)
+	} else if cat == "dining" {
+		q := config.DB.Model(&models.DiningBooking{}).Where("organizer_id = ? AND status IN ? AND (payout_status = 'none' OR payout_status = '' OR payout_status IS NULL)", organizerID, bookingstatus.PayoutEligibleStatuses())
+		if itemID != "" {
+			q = q.Where("dining_id = ?", itemID)
+		}
+		if len(bookingIDs) > 0 {
+			q = q.Where("id IN ?", bookingIDs)
+		}
+		tx = q.Updates(updates)
 	} else {
 		return errors.New("invalid category")
 	}

@@ -2,10 +2,12 @@ package notificationsvc
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"ticpin-backend/config"
 	"ticpin-backend/models"
+	"ticpin-backend/services/whatsapp"
 	"ticpin-backend/worker"
 
 	"github.com/google/uuid"
@@ -30,10 +32,14 @@ func Send(n *models.Notification, audienceReq AudienceRequest) error {
 
 	worker.Submit(func() {
 		emails := make(map[string]bool)
+		phones := make(map[string]bool)
 		userIds := make(map[string]bool)
 		for _, recipient := range recipients {
 			if recipient.Email != "" {
 				emails[recipient.Email] = true
+			}
+			if recipient.Phone != "" {
+				phones[recipient.Phone] = true
 			}
 			if recipient.Type == "user" && recipient.ID != "" {
 				userIds[recipient.ID] = true
@@ -62,19 +68,55 @@ func Send(n *models.Notification, audienceReq AudienceRequest) error {
 			}
 		}
 
-		log.Info().Int("count", len(emails)).Msg("Starting broadcast to unique valid target emails")
+		log.Info().Int("count", len(emails)).Msg("Starting parallel broadcast to unique valid target emails")
+
+		// Parallel email broadcast (concurrency limit: 20)
+		emailSem := make(chan struct{}, 20)
+		var emailWg sync.WaitGroup
 
 		for email := range emails {
 			if !strings.Contains(email, "@") || !strings.Contains(email, ".") {
 				continue
 			}
-			err := config.SendNotificationEmail(email, n.Title, n.Description, n.ImageURL)
-			if err != nil {
-				log.Error().Err(err).Str("email", email).Msg("Failed to send notification email")
-			} else {
-				log.Info().Str("email", email).Msg("Notification email sent")
-			}
+			emailWg.Add(1)
+			emailSem <- struct{}{}
+			go func(targetEmail string) {
+				defer func() {
+					<-emailSem
+					emailWg.Done()
+				}()
+				err := config.SendNotificationEmail(targetEmail, n.Title, n.Description, n.ImageURL)
+				if err != nil {
+					log.Error().Err(err).Str("email", targetEmail).Msg("Failed to send notification email")
+				} else {
+					log.Info().Str("email", targetEmail).Msg("Notification email sent")
+				}
+			}(email)
 		}
+		emailWg.Wait()
+		log.Info().Int("count", len(emails)).Msg("Admin push notification email broadcast complete")
+
+		// Parallel WhatsApp broadcast (AiSensy template "Event_remainder", concurrency limit: 5)
+		log.Info().Int("count", len(phones)).Msg("Starting parallel WhatsApp broadcast to unique valid phone numbers")
+		phoneSem := make(chan struct{}, 5)
+		var phoneWg sync.WaitGroup
+		for phone := range phones {
+			phoneWg.Add(1)
+			phoneSem <- struct{}{}
+			go func(targetPhone string) {
+				defer func() {
+					<-phoneSem
+					phoneWg.Done()
+				}()
+				if err := whatsapp.SendNotificationWhatsApp(targetPhone, n.Title, n.Description, n.ImageURL); err != nil {
+					log.Error().Err(err).Str("phone", targetPhone).Msg("Failed to send WhatsApp notification")
+				} else {
+					log.Info().Str("phone", targetPhone).Msg("WhatsApp notification sent")
+				}
+			}(phone)
+		}
+		phoneWg.Wait()
+		log.Info().Int("count", len(phones)).Msg("Admin push notification WhatsApp broadcast complete")
 	})
 
 	return nil

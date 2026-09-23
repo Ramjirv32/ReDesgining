@@ -183,11 +183,20 @@ func loadOrganizers(includeIDs []string) ([]AudienceRecipient, error) {
 	}
 	recipients := make([]AudienceRecipient, 0, len(organizers))
 	for _, organizer := range organizers {
+		phone := organizer.Phone
+		var setup models.OrganizerSetup
+		if config.DB.Where("organizer_id = ?", organizer.ID).First(&setup).Error == nil {
+			if setup.BackupPhone != "" {
+				phone = setup.BackupPhone
+			} else if setup.Phone != "" {
+				phone = setup.Phone
+			}
+		}
 		recipients = append(recipients, AudienceRecipient{
 			ID:    organizer.ID,
 			Name:  organizer.Name,
 			Email: organizer.Email,
-			Phone: organizer.Phone,
+			Phone: phone,
 			Type:  "organizer",
 		})
 	}

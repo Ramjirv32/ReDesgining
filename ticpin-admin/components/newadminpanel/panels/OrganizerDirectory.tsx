@@ -581,8 +581,36 @@ function KYCSecurePanel({
 
   if (!detail) return null;
 
-  // Find category setup
-  const setup = detail.setups?.find(s => s?.category && s.category.toLowerCase() === category.toLowerCase()) || detail.setups?.[0];
+  // Find category setup with fallback to profile / organizer data
+  const rawSetup = detail.setups?.find(s => s?.category && s.category.toLowerCase() === category.toLowerCase()) || detail.setups?.[0];
+
+  const org = detail.organizer;
+  const prof = detail.profile;
+
+  const effectiveSetup = {
+    category: rawSetup?.category || category || 'EVENTS',
+    accountHolder: rawSetup?.accountHolder || prof?.accountHolder || org?.name || '',
+    bankName: rawSetup?.bankName || prof?.bankName || '',
+    bankAccountNo: rawSetup?.bankAccountNo || prof?.bankAccountNo || '',
+    bankIfsc: rawSetup?.bankIfsc || prof?.bankIfsc || '',
+    pan: rawSetup?.pan || prof?.pan || (org?.panCardUrl || org?.panCardPublicID ? 'Uploaded' : ''),
+    panName: rawSetup?.panName || prof?.panName || org?.name || '',
+    gstNumber: rawSetup?.gstNumber || prof?.gstNumber || 'N/A',
+    backupPhone: rawSetup?.backupPhone || prof?.backupPhone || (org?.backupType === 'phone' ? org?.backupIdentifier : '') || org?.phone || '',
+    backupEmail: rawSetup?.backupEmail || prof?.backupEmail || (org?.backupType === 'email' ? org?.backupIdentifier : (org?.backupIdentifier?.includes('@') ? org?.backupIdentifier : '')) || org?.email || '',
+    panCardUrl: (rawSetup?.panCardUrl || prof?.panCardUrl || org?.panCardUrl || org?.panCardPublicID) ? newAdminApi.getOrganizerPANDocPreviewUrl(organizerId) : '',
+    signature: rawSetup?.signature || prof?.signature || '',
+    agreementPdfUrl: rawSetup?.agreementPdfUrl || prof?.agreementPdfUrl || '',
+  };
+
+  const hasKYCData = Boolean(
+    effectiveSetup.accountHolder ||
+    effectiveSetup.bankName ||
+    effectiveSetup.bankAccountNo ||
+    effectiveSetup.pan ||
+    effectiveSetup.panCardUrl ||
+    effectiveSetup.backupEmail
+  );
 
   return (
     <div className="flex h-full gap-5 bg-[#eef3f6] p-6 font-sans text-[#2a3e4b] w-full">
@@ -619,13 +647,13 @@ function KYCSecurePanel({
             <div className="p-6 border-b border-[#edf1f4] flex justify-between items-center shrink-0">
               <div>
                 <h3 className="font-bold text-[#213844] text-base">KYC Document & Bank Ledger</h3>
-                <p className="text-[#657c88] text-xs mt-0.5 font-semibold">Verification details for category: {setup?.category.toUpperCase() || category.toUpperCase()}</p>
+                <p className="text-[#657c88] text-xs mt-0.5 font-semibold">Verification details for category: {effectiveSetup.category.toUpperCase()}</p>
               </div>
             </div>
 
             {/* Details */}
             <div className="p-6 space-y-6">
-              {!setup ? (
+              {!hasKYCData ? (
                 <div className="p-8 text-center bg-[#f8fafc] border border-[#dce4e9] rounded-sm space-y-2">
                   <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
                   <p className="text-[#657c88] text-xs font-semibold">No KYC configurations have been submitted for {category.toUpperCase()}.</p>
@@ -633,19 +661,19 @@ function KYCSecurePanel({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                   {[
-                    { label: 'Bank Account Holder', value: setup?.accountHolder, field: 'Holder Name' },
-                    { label: 'Bank Institution Name', value: setup?.bankName, field: 'Bank Name' },
-                    { label: 'Account Number', value: setup?.bankAccountNo, field: 'Account Number' },
-                    { label: 'IFSC Code', value: setup?.bankIfsc, field: 'IFSC Code' },
-                    { label: 'PAN Identity Code', value: setup?.pan, field: 'PAN Code' },
-                    { label: 'PAN Card Name', value: setup?.panName, field: 'PAN Name' },
-                    { label: 'GSTIN Number', value: setup?.gstNumber || 'N/A', field: 'GSTIN' },
-                    { label: 'Backup Contact Phone', value: setup?.backupPhone, field: 'Backup Phone' },
-                    { label: 'Backup Contact Email', value: setup?.backupEmail, field: 'Backup Email' },
-                    { label: 'PAN Card Document', value: setup?.panCardUrl, field: 'PAN Card Doc', isUrl: true },
+                    { label: 'Bank Account Holder', value: effectiveSetup.accountHolder, field: 'Holder Name' },
+                    { label: 'Bank Institution Name', value: effectiveSetup.bankName, field: 'Bank Name' },
+                    { label: 'Account Number', value: effectiveSetup.bankAccountNo, field: 'Account Number' },
+                    { label: 'IFSC Code', value: effectiveSetup.bankIfsc, field: 'IFSC Code' },
+                    { label: 'PAN Identity Code', value: effectiveSetup.pan, field: 'PAN Code' },
+                    { label: 'PAN Card Name', value: effectiveSetup.panName, field: 'PAN Name' },
+                    { label: 'GSTIN Number', value: effectiveSetup.gstNumber || 'N/A', field: 'GSTIN' },
+                    { label: 'Backup Contact Phone', value: effectiveSetup.backupPhone, field: 'Backup Phone' },
+                    { label: 'Backup Contact Email', value: effectiveSetup.backupEmail, field: 'Backup Email' },
+                    { label: 'PAN Card Document', value: effectiveSetup.panCardUrl, field: 'PAN Card Doc', isUrl: true },
                     {
                       label: 'Merchant Agreement',
-                      value: setup?.signature || setup?.agreementPdfUrl ? newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category) : '',
+                      value: newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category),
                       field: 'Agreement Doc',
                       isUrl: true,
                     }

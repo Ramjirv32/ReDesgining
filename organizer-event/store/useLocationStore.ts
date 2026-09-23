@@ -55,7 +55,7 @@ export const useLocationStore = create<LocationState>()(
                 if (!navigator.geolocation) return;
                 set({ isLoading: true });
 
-                const API_KEY = "google-map-key";
+                const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
                 return new Promise<void>((resolve) => {
                     navigator.geolocation.getCurrentPosition(
@@ -64,7 +64,8 @@ export const useLocationStore = create<LocationState>()(
                                 const res = await fetch(
                                     `https://maps.googleapis.com/maps/api/geocode/json?latlng=${coords.latitude},${coords.longitude}&key=${API_KEY}`
                                 );
-                                const data = await res.json();
+                                const text = await res.text();
+                                const data = text ? JSON.parse(text) : {};
 
                                 if (data.results && data.results.length > 0) {
                                     let city = "";

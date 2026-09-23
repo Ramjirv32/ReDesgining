@@ -23,7 +23,7 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 	}
 
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid request: " + err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if req.Amount <= 0 {
@@ -80,7 +80,7 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 	}, gateway)
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "payment order creation failed: " + err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(result)
@@ -111,7 +111,7 @@ func VerifyPassHandler(c *fiber.Ctx) error {
 	})
 	if err != nil {
 		fmt.Printf("DEBUG: Failed to activate pass for user %s: %v\n", req.UserID, err)
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to activate pass: " + err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	emailTo := req.Email

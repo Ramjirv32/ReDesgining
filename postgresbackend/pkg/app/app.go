@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	stdlog "log"
 	"net/url"
 	"os"
@@ -80,10 +81,26 @@ func InitApp() *fiber.App {
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
 
 		if os.Getenv("VERCEL") != "1" && os.Getenv("SKIP_MIGRATIONS") != "true" {
-			if err := config.DB.AutoMigrate(&models.Gate{}, &models.Verifier{}, &models.VerifiedBooking{}, &models.GateControlLog{}); err != nil {
+			if err := config.DB.AutoMigrate(&models.Gate{}, &models.Verifier{}, &models.VerifierEventAssignment{}, &models.VerifiedBooking{}, &models.GateControlLog{}); err != nil {
 				stdlog.Printf("[WARN] Scanner GORM AutoMigrate error: %v", err)
 			} else {
 				stdlog.Println("✓ Scanner database schema migrated successfully")
+				if result := config.DB.Exec(`
+					INSERT INTO verifier_event_assignments
+						(id, phone, organizer_id, event_id, gate, role, is_active, created_at, updated_at)
+					SELECT gen_random_uuid()::text, v.phone, v.organizer_id, v.event_id, v.gate,
+						'verifier', true, COALESCE(v.created_at, NOW()), NOW()
+					FROM verifiers v
+					WHERE NULLIF(v.event_id, '') IS NOT NULL
+					ON CONFLICT (phone, event_id) DO NOTHING
+				`); result.Error != nil {
+					stdlog.Printf("[WARN] Verifier assignment compatibility backfill skipped: %v", result.Error)
+				} else if result.RowsAffected > 0 {
+					stdlog.Printf("✓ Backfilled %d legacy verifier event assignments", result.RowsAffected)
+				}
+				if err := config.DB.AutoMigrate(&models.OTPRecord{}); err != nil {
+					stdlog.Printf("[WARN] OTP schema migration error: %v", err)
+				}
 			}
 
 			// Targeted migration: add agreement_pdf_url to organizer_setups if missing
@@ -246,12 +263,69 @@ func InitApp() *fiber.App {
 		*/
 		stdlog.Println("✓ PostgreSQL database connected (migrations disabled)")
 
-		// Ensure new manual booking tables exist even when general migrations are skipped.
-		if err := config.DB.AutoMigrate(&models.ManualBookingAdmin{}, &models.ManualBooking{}, &models.ManualBookingTicket{}); err != nil {
-			stdlog.Printf("[WARN] ManualBooking tables migration error: %v", err)
-		} else {
-			stdlog.Println("✓ ManualBooking tables migrated successfully")
+		// Reminder state is stored per booking in every booking table.
+		for _, table := range []string{"bookings", "play_bookings", "dining_bookings"} {
+			for _, column := range []string{
+				"ADD COLUMN IF NOT EXISTS is_reminder_sent BOOLEAN DEFAULT false",
+				"ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ",
+				"ADD COLUMN IF NOT EXISTS reminder_attempted_at TIMESTAMPTZ",
+				"ADD COLUMN IF NOT EXISTS reminder_status VARCHAR(50) DEFAULT 'NOT DONE'",
+				"ADD COLUMN IF NOT EXISTS reminder_error TEXT",
+			} {
+				if err := config.DB.Exec("ALTER TABLE " + table + " " + column).Error; err != nil {
+					stdlog.Printf("[WARN] Failed to ensure reminder column on %s: %v", table, err)
+				}
+			}
 		}
+
+		for _, col := range []string{
+			"ADD COLUMN IF NOT EXISTS offer_discount_amount NUMERIC(10,2) DEFAULT 0",
+			"ADD COLUMN IF NOT EXISTS coupon_discount_amount NUMERIC(10,2) DEFAULT 0",
+			"ADD COLUMN IF NOT EXISTS ticpass_discount_amount NUMERIC(10,2) DEFAULT 0",
+			"ADD COLUMN IF NOT EXISTS offer_id VARCHAR(36)",
+			"ADD COLUMN IF NOT EXISTS offer_title VARCHAR(255)",
+			"ADD COLUMN IF NOT EXISTS offer_discount_type VARCHAR(20)",
+			"ADD COLUMN IF NOT EXISTS offer_discount_value NUMERIC(10,2) DEFAULT 0",
+			"ADD COLUMN IF NOT EXISTS reminder_email_sent_at TIMESTAMPTZ",
+			"ADD COLUMN IF NOT EXISTS reminder_whatsapp_sent_at TIMESTAMPTZ",
+			"ADD COLUMN IF NOT EXISTS reminder_attempt_count INTEGER DEFAULT 0",
+			"ADD COLUMN IF NOT EXISTS reminder_next_retry_at TIMESTAMPTZ",
+		} {
+			if err := config.DB.Exec("ALTER TABLE bookings " + col).Error; err != nil {
+				stdlog.Printf("[WARN] Failed to ensure column on bookings: %v", err)
+			}
+		}
+
+		/*
+			// Ensure new manual booking tables exist even when general migrations are skipped.
+			if err := config.DB.AutoMigrate(&models.Event{}, &models.ManualBookingAdmin{}, &models.ManualBooking{}, &models.ManualBookingTicket{}); err != nil {
+				stdlog.Printf("[WARN] ManualBooking tables migration error: %v", err)
+			} else {
+				stdlog.Println("✓ ManualBooking tables migrated successfully")
+			}
+
+			// Ensure category_status column exists on organizers table
+			if err := config.DB.Exec("ALTER TABLE organizers ADD COLUMN IF NOT EXISTS category_status JSONB DEFAULT '{}'").Error; err != nil {
+				stdlog.Printf("[WARN] Failed to ensure category_status column on organizers: %v", err)
+			} else {
+				stdlog.Println("✓ Guaranteed category_status JSONB column on organizers table")
+			}
+
+			// Ensure is_email_sent column exists on booking tables
+			if err := config.DB.Exec("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT false").Error; err != nil {
+				stdlog.Printf("[WARN] Failed to ensure is_email_sent on bookings: %v", err)
+			}
+			_ = config.DB.Exec("ALTER TABLE play_bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT false")
+			_ = config.DB.Exec("ALTER TABLE dining_bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT false")
+			stdlog.Println("✓ Guaranteed is_email_sent column on booking tables")
+
+			// Ensure checked_in_count column exists on booking_tickets
+			if err := config.DB.Exec("ALTER TABLE booking_tickets ADD COLUMN IF NOT EXISTS checked_in_count INTEGER DEFAULT 0").Error; err != nil {
+				stdlog.Printf("[WARN] Failed to ensure checked_in_count on booking_tickets: %v", err)
+			} else {
+				stdlog.Println("✓ Guaranteed checked_in_count column on booking_tickets table")
+			}
+		*/
 	}
 
 	if err := config.InitCloudinary(); err != nil {
@@ -264,12 +338,27 @@ func InitApp() *fiber.App {
 	}
 
 	app := fiber.New(fiber.Config{
-		JSONEncoder: json.Marshal,
-		JSONDecoder: json.Unmarshal,
+		JSONEncoder:    json.Marshal,
+		JSONDecoder:    json.Unmarshal,
+		ReadBufferSize: 65536,
+		ErrorHandler: func(c *fiber.Ctx, err error) error {
+			code := fiber.StatusInternalServerError
+			var e *fiber.Error
+			if errors.As(err, &e) {
+				code = e.Code
+			}
+			log.Error().Err(err).Int("status", code).Str("path", c.Path()).Msg("Server error caught by global ErrorHandler")
+			if code == fiber.StatusNotFound {
+				return c.Status(code).JSON(fiber.Map{"error": "Endpoint not found"})
+			}
+			return c.Status(code).JSON(fiber.Map{
+				"error": "An unexpected server error occurred. Please try again.",
+			})
+		},
 	})
 
 	// CORS — single source of truth + explicit defaults
-	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
+	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
 	envOrigins := os.Getenv("CORS_ORIGINS")
 	corsOrigins := defaultOrigins
 	if envOrigins != "" {
@@ -396,6 +485,7 @@ func InitApp() *fiber.App {
 
 	// Static files handled by Vercel for web app, but if needed from backend:
 	app.Static("/uploads", "./uploads")
+	app.Use(middleware.InvalidateResponsesAfterMutation)
 
 	organizer.OrganizerRoutes(app)
 	organizerOverview.OverviewRoutes(app)
@@ -435,7 +525,7 @@ func InitApp() *fiber.App {
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{
 				"success": false,
-				"error":   err.Error(),
+				"error":   "Something went wrong. Please try again.",
 			})
 		}
 		var now string
@@ -444,7 +534,7 @@ func InitApp() *fiber.App {
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{
 				"success": false,
-				"error":   err.Error(),
+				"error":   "Something went wrong. Please try again.",
 			})
 		}
 

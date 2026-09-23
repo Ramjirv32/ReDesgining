@@ -13,7 +13,7 @@ func VerifyPAN(c *fiber.Ctx) error {
 	}
 
 	if err := c.BodyParser(&input); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if input.PAN == "" || input.Name == "" {
@@ -40,7 +40,7 @@ func GetGSTByPAN(c *fiber.Ctx) error {
 
 	res, err := verification.GetGSTByPAN(pan)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch GST details. Please try again."})
 	}
 
 	return c.JSON(res)

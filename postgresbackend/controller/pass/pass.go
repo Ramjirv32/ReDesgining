@@ -23,7 +23,7 @@ func CreatePass(c *fiber.Ctx) error {
 		Phone          string `json:"phone"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.UserID == "" || req.PaymentID == "" || req.OrderID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "user_id, payment_id, and order_id required"})
@@ -59,7 +59,7 @@ func CreatePass(c *fiber.Ctx) error {
 
 	p, err := passservice.Apply(passDetails.UserID, req.PaymentID, req.Phone, req.OrderID, passDetails)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Failed to apply pass. Please verify request details."})
 	}
 	return c.Status(201).JSON(p)
 }
@@ -75,7 +75,7 @@ func ApplyPass(c *fiber.Ctx) error {
 		Phone     string `json:"phone"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.UserID == "" || req.PaymentID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "user_id and payment_id required"})
@@ -85,7 +85,7 @@ func ApplyPass(c *fiber.Ctx) error {
 
 	p, err := passservice.Apply(req.UserID, req.PaymentID, req.Phone, req.OrderID, details)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Failed to apply pass. Please verify request details."})
 	}
 	return c.Status(201).JSON(p)
 }
@@ -123,7 +123,7 @@ func RenewPass(c *fiber.Ctx) error {
 		OrderID   string `json:"order_id"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.PaymentID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "payment_id required"})
@@ -131,7 +131,7 @@ func RenewPass(c *fiber.Ctx) error {
 
 	p, err := passservice.Renew(c.Params("id"), req.PaymentID)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Failed to renew pass. Please try again."})
 	}
 	return c.JSON(p)
 }
@@ -142,7 +142,7 @@ func UseTurfBooking(c *fiber.Ctx) error {
 	}
 	p, err := passservice.UseTurfBooking(c.Params("id"))
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Failed to use turf booking benefit."})
 	}
 	return c.JSON(p)
 }
@@ -153,7 +153,7 @@ func UseDiningVoucher(c *fiber.Ctx) error {
 	}
 	p, err := passservice.UseDiningVoucher(c.Params("id"))
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Failed to use dining voucher benefit."})
 	}
 	return c.JSON(p)
 }

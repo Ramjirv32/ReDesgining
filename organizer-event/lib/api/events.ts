@@ -37,7 +37,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     credentials: 'include',
     ...options,
   });
-  const data = await res.json();
+  const text = await res.text();
+  let data: any = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
     if (res.status === 401) {
       if (typeof window !== 'undefined') {
@@ -46,12 +52,34 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         window.location.replace('/list-your-events/Login');
       }
     }
-    // FIX #7: Map error codes to user-friendly messages
-    const errorCode = data.errorCode || 'unknown_error';
-    const userMessage = errorCodeMap[errorCode] || data.error || 'Something went wrong. Please try again.';
+    const trimmed = (text || '').trim();
+    const isHtml = trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html');
+    const errorCode = data?.errorCode || 'unknown_error';
+    let userMessage = errorCodeMap[errorCode] || data?.error || data?.message;
+    if (!userMessage && isHtml) {
+      if ([530, 502, 503, 504].includes(res.status)) {
+        userMessage = 'Backend server is currently offline. Please try again shortly.';
+      } else {
+        userMessage = `Server error (${res.status}). Please try again.`;
+      }
+    }
+    if (!userMessage) {
+      switch (res.status) {
+        case 400: userMessage = 'Bad request. Please check input details.'; break;
+        case 403: userMessage = 'Access denied. You do not have permission.'; break;
+        case 404: userMessage = 'Event resource not found.'; break;
+        case 422: userMessage = 'Validation error. Please check input details.'; break;
+        case 429: userMessage = 'Too many requests. Please try again shortly.'; break;
+        case 500: userMessage = 'Server error. Please try again later.'; break;
+        default: userMessage = `Request failed (${res.status})`; break;
+      }
+    }
+    if (!userMessage) {
+      userMessage = `Request failed (${res.status})`;
+    }
     const error = new Error(userMessage) as any;
     error.code = errorCode;
-    error.originalError = data.error;
+    error.originalError = data?.error || (isHtml ? userMessage : text);
     throw error;
   }
 
@@ -146,10 +174,24 @@ export const eventsApi = {
       body: formData,
     });
 
-    const data = await res.json();
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+
+    const trimmed = (text || '').trim();
+    const isHtml = trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html');
+
     if (!res.ok) {
-      const error = new Error(data.error || 'Image upload failed') as any;
-      error.code = data.errorCode;
+      let msg = data?.error || data?.message;
+      if (!msg && isHtml) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+          msg = 'Backend server is currently offline. Please try again shortly.';
+        } else {
+          msg = `Image upload failed (Status ${res.status})`;
+        }
+      }
+      const error = new Error(msg || 'Image upload failed') as any;
+      error.code = data?.errorCode;
       throw error;
     }
     return data;
@@ -167,10 +209,24 @@ export const eventsApi = {
       body: formData,
     });
 
-    const data = await res.json();
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+
+    const trimmed = (text || '').trim();
+    const isHtml = trimmed.startsWith('<') || trimmed.includes('<!doctype') || trimmed.includes('<html');
+
     if (!res.ok) {
-      const error = new Error(data.error || 'Gallery upload failed') as any;
-      error.code = data.errorCode;
+      let msg = data?.error || data?.message;
+      if (!msg && isHtml) {
+        if ([530, 502, 503, 504].includes(res.status)) {
+          msg = 'Backend server is currently offline. Please try again shortly.';
+        } else {
+          msg = `Gallery upload failed (Status ${res.status})`;
+        }
+      }
+      const error = new Error(msg || 'Gallery upload failed') as any;
+      error.code = data?.errorCode;
       throw error;
     }
     return data;

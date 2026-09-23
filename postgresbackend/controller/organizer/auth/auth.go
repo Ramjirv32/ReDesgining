@@ -24,7 +24,7 @@ func Login(c *fiber.Ctx) error {
 		Vertical               string `json:"vertical"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.Email == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "email or phone required"})
@@ -92,7 +92,7 @@ func Login(c *fiber.Ctx) error {
 			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
 		fmt.Printf("OTP Login Error for %s: %v\n", req.Email, err)
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{
 		"status":      "otp_sent",
@@ -108,7 +108,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 		Vertical string `json:"vertical"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	vertical := req.Vertical
@@ -118,7 +118,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 
 	org, err := organizer.VerifyOTP(req.Email, req.OTP, vertical)
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	isAdmin := organizer.IsAdmin(*org)
@@ -154,7 +154,7 @@ func ResendOTP(c *fiber.Ctx) error {
 		Vertical string `json:"vertical"`
 	}
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 	if req.Email == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "email or phone required"})
@@ -170,7 +170,7 @@ func ResendOTP(c *fiber.Ctx) error {
 			msg := strings.TrimPrefix(err.Error(), "cooldown:")
 			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	return c.JSON(fiber.Map{"message": "otp resent"})
 }

@@ -51,10 +51,21 @@ func (cm *CacheManager) InvalidateEntityType(entityType string) {
 	cm.cache.DeleteByPrefix(entityType + ":")
 	cm.cache.DeleteByPrefix("list:" + entityType)
 
+	if entityType == "offer" {
+		cm.cache.DeletePattern("resp:*:event_offers:*")
+		cm.cache.DeletePattern("resp:*:play_offers:*")
+		cm.cache.DeletePattern("resp:*:dining_offers:*")
+		cm.cache.DeletePattern("resp:*:mobile:*")
+		cm.cache.DeletePattern("resp:*:offers:*")
+		cm.cache.DeleteByPrefix("offer:")
+		cm.cache.DeleteByPrefix("list:offer")
+	}
+
 	// Invalidate organizer overview, bookings, verifiers, gates, and attendees caches when entities change
 	if entityType == "event" || entityType == "play" || entityType == "dining" {
 		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
 		cm.cache.DeleteByPrefix("org:")
+		cm.cache.DeletePattern("resp:*:mobile:*")
 	}
 }
 
@@ -72,6 +83,9 @@ func GenerateKey(prefix string, params ...interface{}) string {
 }
 
 func deserializeByKey(key string, data []byte) (interface{}, error) {
+	if strings.HasPrefix(key, "resp:") {
+		return string(data), nil
+	}
 	if strings.HasPrefix(key, "dining:") {
 		var d models.Dining
 		if err := json.Unmarshal(data, &d); err != nil {

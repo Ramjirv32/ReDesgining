@@ -12,6 +12,8 @@ export interface Listing {
     sub_category?: string;
     city?: string;
     status?: string;
+    date?: string;
+    event_end_date?: string;
     portrait_image_url?: string;
     landscape_image_url?: string;
     createdAt?: string;
@@ -29,6 +31,7 @@ const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; i
     pending: { label: 'Under review', bg: 'bg-[#F9C9A9]/50', text: 'text-[#C2410C]', icon: Clock },
     approved: { label: 'Live', bg: 'bg-[#BBF7D0]', text: 'text-[#166534]', icon: CheckCircle },
     rejected: { label: 'Rejected', bg: 'bg-red-100', text: 'text-red-700', icon: XCircle },
+    completed: { label: 'Completed', bg: 'bg-slate-200', text: 'text-slate-700', icon: CheckCircle },
 };
 
 export default function ListingCard({ listing, vertical, onDelete }: ListingCardProps) {
@@ -36,9 +39,11 @@ export default function ListingCard({ listing, vertical, onDelete }: ListingCard
     const [deleting, setDeleting] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
-    const status = typeof listing.status === 'string' ? listing.status.toLowerCase() : 'pending';
+    const approvalStatus = typeof listing.status === 'string' ? listing.status.toLowerCase() : 'pending';
+    const isCompleted = approvalStatus === 'approved' && isEventCompleted(listing);
+    const status = isCompleted ? 'completed' : approvalStatus;
     const statusCfg = STATUS_CONFIG[status] ?? { label: status, bg: 'bg-zinc-100', text: 'text-zinc-600', icon: AlertCircle };
-    const canAccessOverview = status === 'approved';
+    const canAccessOverview = approvalStatus === 'approved';
 
     const handleDashboard = () => {
         if (!canAccessOverview) return;
@@ -157,4 +162,15 @@ function isDateToday(dateStr?: string) {
         const today = new Date();
         return d.toDateString() === today.toDateString();
     } catch { return false; }
+}
+
+function isEventCompleted(listing: Listing) {
+    const end = listing.event_end_date || listing.date;
+    if (!end) return false;
+    const parsed = new Date(end);
+    if (Number.isNaN(parsed.getTime())) return false;
+    if (!listing.event_end_date) {
+        parsed.setHours(23, 59, 59, 999);
+    }
+    return parsed.getTime() < Date.now();
 }

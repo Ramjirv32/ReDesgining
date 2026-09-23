@@ -77,6 +77,9 @@ export type ManualBookingWithStatus = {
   qr_image_url?: string;
   tickets?: ManualBookingTicketItem[];
   event_name: string;
+  discount_amount?: number;
+  offer_id?: string;
+  offer_title?: string;
   verified_status: string;
   check_in_time_str: string;
   check_out_time_str: string;
@@ -92,6 +95,11 @@ export const manualBookingApi = {
 
   getEvent: (id: string) =>
     request<{ data: ManualBookingEvent }>(`/manual-booking/events/${id}`),
+
+  getEventOffers: (id: string) =>
+    fetch(`${BASE}/events/${id}/offers`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : []))
+      .catch(() => []),
 
   sendOTP: (email: string, eventId: string) =>
     request<{ message: string }>('/manual-booking/auth/send-otp', {
@@ -125,6 +133,7 @@ export const manualBookingApi = {
       payment_link_url: string;
       qr_image_url: string;
       qr_cloudinary_url: string;
+      qr_code_id?: string;
     }>(`/manual-booking/events/${eventId}/book`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,

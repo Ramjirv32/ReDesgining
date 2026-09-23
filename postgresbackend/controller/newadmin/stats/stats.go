@@ -65,7 +65,7 @@ func GetSecurityLogs(c *fiber.Ctx) error {
 	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("timestamp desc").Limit(limit).Offset(offset).Find(&logs).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -95,7 +95,7 @@ func GetDonations(c *fiber.Ctx) error {
 	config.DB.Model(&models.Donation{}).Select("COALESCE(SUM(refund_amount),0)").Scan(&totalRefunded)
 
 	if err := config.DB.Order("created_at desc").Limit(limit).Offset(offset).Find(&donations).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(fiber.Map{

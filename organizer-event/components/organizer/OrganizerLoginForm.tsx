@@ -220,7 +220,7 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
                 if (msg === 'user_not_found') {
                     setError('Account not found. Please sign up first.');
                 } else {
-                    setError('There is an issue with sending. Please try again.');
+                    setError(msg || 'There is an issue with sending. Please try again.');
                 }
             });
     };
@@ -260,12 +260,14 @@ export default function OrganizerLoginForm({ vertical, setupPath, signinPath }: 
 
             // Debug: Check what we're redirecting to
             let redirectTo = setupPath;
+            const currentCatStatus = catStatus[vertical];
             if (isAdmin) {
                 redirectTo = redirect || '/admin';
-            } else if (catStatus[vertical]) {
+            } else if (currentCatStatus === 'approved' || currentCatStatus === 'pending' || currentCatStatus === 'rejected') {
                 redirectTo = redirect || '/';
             } else {
-                redirectTo = redirect || setupPath;
+                // 'not_applied' or missing — organizer MUST sign agreement first
+                redirectTo = setupPath;
             }
             
             console.log('[Auth] Redirecting to:', redirectTo, {

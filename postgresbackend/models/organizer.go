@@ -13,7 +13,7 @@ type Organizer struct {
 	Phone             string               `gorm:"type:varchar(20);not null" json:"phone"`
 	Role              string               `gorm:"type:varchar(50);not null" json:"role"`
 	OrganizerCategory []string             `gorm:"serializer:json;type:jsonb" json:"organizerCategory"`
-	CategoryStatus    map[string]string    `gorm:"-" json:"categoryStatus"`
+	CategoryStatus    map[string]string    `gorm:"serializer:json;type:jsonb;default:'{}'" json:"categoryStatus"`
 	EventStatus       string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
 	PlayStatus        string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
 	DiningStatus      string               `gorm:"type:varchar(50);default:'not_applied'" json:"-"`
@@ -35,6 +35,51 @@ type Organizer struct {
 	UpdatedAt         time.Time            `json:"updatedAt"`
 	PANCardURL        string               `gorm:"type:text" json:"panCardUrl"`
 	DeletedAt         gorm.DeletedAt       `gorm:"index" json:"-"`
+}
+
+func (o *Organizer) BeforeSave(tx *gorm.DB) (err error) {
+	if o.CategoryStatus == nil {
+		o.CategoryStatus = make(map[string]string)
+	}
+	if st, ok := o.CategoryStatus["events"]; ok && st != "" {
+		o.EventStatus = st
+	} else if st, ok := o.CategoryStatus["event"]; ok && st != "" {
+		o.EventStatus = st
+		o.CategoryStatus["events"] = st
+	}
+	if st, ok := o.CategoryStatus["play"]; ok && st != "" {
+		o.PlayStatus = st
+	}
+	if st, ok := o.CategoryStatus["dining"]; ok && st != "" {
+		o.DiningStatus = st
+	}
+	// Reverse sync: if legacy columns are set but CategoryStatus is not
+	if o.CategoryStatus["events"] == "" && o.EventStatus != "" {
+		o.CategoryStatus["events"] = o.EventStatus
+	}
+	if o.CategoryStatus["play"] == "" && o.PlayStatus != "" {
+		o.CategoryStatus["play"] = o.PlayStatus
+	}
+	if o.CategoryStatus["dining"] == "" && o.DiningStatus != "" {
+		o.CategoryStatus["dining"] = o.DiningStatus
+	}
+	return nil
+}
+
+func (o *Organizer) AfterFind(tx *gorm.DB) (err error) {
+	if o.CategoryStatus == nil {
+		o.CategoryStatus = make(map[string]string)
+	}
+	if o.EventStatus != "" && o.CategoryStatus["events"] == "" {
+		o.CategoryStatus["events"] = o.EventStatus
+	}
+	if o.PlayStatus != "" && o.CategoryStatus["play"] == "" {
+		o.CategoryStatus["play"] = o.PlayStatus
+	}
+	if o.DiningStatus != "" && o.CategoryStatus["dining"] == "" {
+		o.CategoryStatus["dining"] = o.DiningStatus
+	}
+	return nil
 }
 
 type OrganizerSetup struct {
@@ -121,20 +166,5 @@ func (op *OrganizerProfile) AfterFind(tx *gorm.DB) (err error) {
 	return nil
 }
 
-func (o *Organizer) BeforeSave(tx *gorm.DB) error {
-	if o.CategoryStatus != nil {
-		o.EventStatus = o.CategoryStatus["events"]
-		o.PlayStatus = o.CategoryStatus["play"]
-		o.DiningStatus = o.CategoryStatus["dining"]
-	}
-	return nil
-}
-
-func (o *Organizer) AfterFind(tx *gorm.DB) error {
-	o.CategoryStatus = map[string]string{
-		"events": o.EventStatus,
-		"play":   o.PlayStatus,
-		"dining": o.DiningStatus,
-	}
-	return nil
-}
+// CategoryStatus is now persisted directly to database as JSONB
+// No need for BeforeSave/AfterFind hooks anymore

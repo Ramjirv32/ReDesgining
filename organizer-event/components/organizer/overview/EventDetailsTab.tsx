@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRouter } from 'next/navigation';
 import { 
@@ -20,7 +20,12 @@ import {
   Calendar,
   Percent,
   TrendingUp,
-  DollarSign
+  DollarSign,
+  Copy,
+  Check,
+  Send,
+  CheckCircle2,
+  CheckCircle
 } from 'lucide-react';
 
 interface TicketTier {
@@ -46,6 +51,9 @@ interface OrganizedEvent {
   remaining: number;
   tiersCount: number;
   revenue: number;
+  totalUserPaid?: number;
+  baseTicketSales?: number;
+  ticpinBookingFee?: number;
   imageBg: string;
   tiers: TicketTier[];
 }
@@ -67,11 +75,15 @@ interface BookingItem {
   cancelReason?: string;
   refundAmount?: number;
   refundId?: string;
+  isCheckedIn?: boolean;
+  paymentMethod?: string;
+  tierDetails?: string;
+  isEmailSent?: boolean;
 }
 
 
 
-export default function EventDetailsTab() {
+export default function EventDetailsTab({ eventId }: { eventId?: string }) {
   const router = useRouter();
   const today = new Date();
   const yesterday = new Date(today);
@@ -82,7 +94,7 @@ export default function EventDetailsTab() {
   const yesterdayLabel = yesterday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
   const [events, setEvents] = useState<OrganizedEvent[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState<string>('');
+  const [selectedEventId, setSelectedEventId] = useState<string>(eventId || '');
   const [searchQuery, setSearchQuery] = useState<string>('');
   
   // Details Toggle Accordion State
@@ -105,8 +117,10 @@ export default function EventDetailsTab() {
   // Debounce search input — only fires API after 400ms of inactivity
   const debouncedSearch = useDebounce(bookingSearch, 400);
 
-  // Active ticket modal
+  // Active ticket modal & auto scroll ref
   const [activeTicketBooking, setActiveTicketBooking] = useState<BookingItem | null>(null);
+  const ticketPassRef = useRef<HTMLDivElement>(null);
+  const [selectedEmailFilter, setSelectedEmailFilter] = useState<'All' | 'Sent' | 'Not Sent'>('All');
 
   // Toast state
   const [notification, setNotification] = useState<string | null>(null);
@@ -127,6 +141,50 @@ export default function EventDetailsTab() {
     }, 3000);
   };
 
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sentConfirmations, setSentConfirmations] = useState<Set<string>>(new Set());
+
+  const handleCopyText = (text: string, label = 'Booking ID') => {
+    if (!text) return;
+    try {
+      navigator.clipboard.writeText(text);
+      setCopiedId(text);
+      triggerNotification(`Copied ${label}: ${text}`);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+      console.error('Failed to copy text', err);
+    }
+  };
+
+  const handleSendConfirmation = async (bookingId: string, email: string) => {
+    try {
+      triggerNotification(`Sending ticket confirmation email to ${email}...`);
+      const res = await fetch('/backend/api/organizer/overview/myevents/resend-confirmation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ bookingId })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to send confirmation email');
+      }
+      setSentConfirmations(prev => new Set(prev).add(bookingId));
+      setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, isEmailSent: true } : b));
+      triggerNotification(`Ticket confirmation email successfully sent to ${email}`);
+    } catch (err: any) {
+      console.error('Resend confirmation failed', err);
+      triggerNotification(`Failed to send email: ${err.message || 'Error occurred'}`);
+    }
+  };
+
+  const handleSelectBooking = (b: BookingItem) => {
+    setActiveTicketBooking(b);
+    setTimeout(() => {
+      ticketPassRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
+  };
+
   const fetchEvents = async () => {
     setLoadingEvents(true);
     try {
@@ -138,7 +196,10 @@ export default function EventDetailsTab() {
       if (json.success && json.data.events) {
         setEvents(json.data.events);
         if (json.data.events.length > 0) {
-          setSelectedEventId(json.data.events[0].id);
+          const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+          const targetId = eventId || urlParams?.get('id');
+          const match = targetId && json.data.events.find((e: any) => e.id === targetId);
+          setSelectedEventId(match ? targetId : json.data.events[0].id);
         }
       }
     } catch (err: any) {
@@ -153,7 +214,7 @@ export default function EventDetailsTab() {
     if (!selectedEventId) return;
     setLoadingBookings(true);
     try {
-      const url = `/backend/api/organizer/overview/myevents/bookings?eventId=${encodeURIComponent(selectedEventId)}&query=${encodeURIComponent(debouncedSearch)}&tier=${encodeURIComponent(selectedTierFilter)}&status=${encodeURIComponent(selectedStatusFilter)}&datePeriod=${encodeURIComponent(selectedDateFilter)}&fromDate=${encodeURIComponent(customFromDate)}&toDate=${encodeURIComponent(customToDate)}&page=${guestPage}&limit=${bookingLimit}`;
+      const url = `/backend/api/organizer/overview/myevents/bookings?eventId=${encodeURIComponent(selectedEventId)}&query=${encodeURIComponent(debouncedSearch)}&tier=${encodeURIComponent(selectedTierFilter)}&status=${encodeURIComponent(selectedStatusFilter)}&emailStatus=${encodeURIComponent(selectedEmailFilter)}&datePeriod=${encodeURIComponent(selectedDateFilter)}&fromDate=${encodeURIComponent(customFromDate)}&toDate=${encodeURIComponent(customToDate)}&page=${guestPage}&limit=${bookingLimit}`;
       const res = await fetch(url, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load guest bookings');
       const json = await res.json();
@@ -170,7 +231,7 @@ export default function EventDetailsTab() {
       setLoadingBookings(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
+  }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedEmailFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
 
   useEffect(() => {
     fetchEvents();
@@ -179,12 +240,12 @@ export default function EventDetailsTab() {
   useEffect(() => {
     fetchBookings();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
+  }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedEmailFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
 
   // Reset guest page index whenever filter changes (excluding page itself)
   useEffect(() => {
     setGuestPage(1);
-  }, [debouncedSearch, selectedTierFilter, selectedDateFilter, selectedStatusFilter, customFromDate, customToDate, bookingLimit, selectedEventId]);
+  }, [debouncedSearch, selectedTierFilter, selectedDateFilter, selectedStatusFilter, selectedEmailFilter, customFromDate, customToDate, bookingLimit, selectedEventId]);
 
   const selectedEvent = events.find(e => e.id === selectedEventId) || events[0];
 
@@ -213,18 +274,18 @@ export default function EventDetailsTab() {
     return matchesSearch && matchesCategory;
   });
 
-  const visibleBookings = bookings;
+  const visibleBookings = bookings.filter(b => {
+    const isSent = Boolean(b.isEmailSent || sentConfirmations.has(b.id));
+    if (selectedEmailFilter === 'Sent') return isSent;
+    if (selectedEmailFilter === 'Not Sent') return !isSent;
+    return true;
+  });
 
-  // Ticpin Platform Calculations (6% Booking Fee standard, plus 18% GST on that booking fee)
-  const ticpinFee = Math.round(totalAmountCollected * 0.06);
-  const gstOnPlatformFee = Math.round(ticpinFee * 0.18);
-  const totalTicpinRevenueCollected = ticpinFee + gstOnPlatformFee;
-  
-  // Organizer Net Revenue (Base Ticket Revenue)
-  const organizerRevenue = totalAmountCollected;
-
-  // Grand Total paid by customers (Base amount + Ticpin booking fee)
-  const grandTotalPaidByCustomers = totalAmountCollected + ticpinFee;
+  // Overall event total base sales (from selectedEvent, invariant to Guest Directory search/filter)
+  const totalEventUserPaid = selectedEvent ? (selectedEvent.totalUserPaid || selectedEvent.revenue || 0) : 0;
+  const totalEventBaseSales = selectedEvent ? (selectedEvent.baseTicketSales || 0) : 0;
+  const totalEventTicpinFee = selectedEvent ? (selectedEvent.ticpinBookingFee || 0) : 0;
+  const totalEventOrganizerPayout = totalEventBaseSales;
 
   if (loadingEvents) {
     return (
@@ -262,73 +323,73 @@ export default function EventDetailsTab() {
           
           {/* Detailed Ticket Tier Breakdown */}
           <div className="space-y-3">
-            <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider">
+            <h3 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-wider">
               Detailed Ticket Tier Breakdown & Logistics: {selectedEvent.name}
             </h3>
             
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               
               {/* Left Card: Overall Metrics */}
-              <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm flex flex-col justify-between">
+              <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm flex flex-col justify-between space-y-6">
                 <div>
-                  <h4 className="text-[13.5px] font-black text-black mb-4">Overall Metrics for {selectedEvent.name.split(' ')[0]}</h4>
+                  <h4 className="text-lg font-black text-slate-900 mb-6">Overall Metrics for {selectedEvent.name.split(' ')[0]}</h4>
                   
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-[30px] h-[30px] bg-[#D3CBF5]/30 text-[#5331EA] rounded-lg flex items-center justify-center shrink-0 border border-[#AC9BF7]">
-                        <BarChart2 size={14} />
+                  <div className="grid grid-cols-2 gap-x-5 gap-y-5">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-13 h-13 bg-sky-100 text-[#0070e0] rounded-xl flex items-center justify-center shrink-0 border border-sky-200 shadow-sm">
+                        <BarChart2 size={24} />
                       </div>
                       <div>
-                        <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Total Capacity</span>
-                        <span className="text-[13px] font-extrabold text-slate-900">{selectedEvent.capacity}</span>
+                        <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Total Capacity</span>
+                        <span className="text-2xl font-bold text-slate-900">{selectedEvent.capacity}</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-[30px] h-[30px] bg-slate-50 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 relative">
-                        <svg className="w-6 h-6 transform -rotate-90">
-                          <circle cx="12" cy="12" r="8" stroke="#e5e7eb" strokeWidth="2" fill="transparent" />
-                          <circle cx="12" cy="12" r="8" stroke="#5331EA" strokeWidth="2" fill="transparent" strokeDasharray={50} strokeDashoffset={11} />
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-13 h-13 bg-slate-50 rounded-xl flex items-center justify-center shrink-0 border border-slate-200 relative shadow-sm">
+                        <svg className="w-9 h-9 transform -rotate-90">
+                          <circle cx="18" cy="18" r="13" stroke="#e5e7eb" strokeWidth="3" fill="transparent" />
+                          <circle cx="18" cy="18" r="13" stroke="#0070e0" strokeWidth="3" fill="transparent" strokeDasharray={81} strokeDashoffset={18} />
                         </svg>
-                        <span className="absolute text-[7.5px] font-extrabold text-[#5331EA]">%</span>
+                        <span className="absolute text-xs font-black text-[#0070e0]">%</span>
                       </div>
                       <div>
-                        <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Overall Remaining</span>
-                        <span className="text-[13px] font-extrabold text-slate-900">{selectedEvent.remaining}</span>
-                        <span className="block text-[8.5px] text-slate-500 font-semibold mt-0.5">({Math.round((selectedEvent.remaining / (selectedEvent.capacity || 1)) * 100)}% remaining)</span>
+                        <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Overall Remaining</span>
+                        <span className="text-2xl font-bold text-slate-900">{selectedEvent.remaining}</span>
+                        <span className="block text-xs text-slate-500 font-semibold mt-0.5">({Math.round((selectedEvent.remaining / (selectedEvent.capacity || 1)) * 100)}% remaining)</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-[30px] h-[30px] bg-[#D3CBF5]/30 text-[#5331EA] rounded-lg flex items-center justify-center shrink-0 border border-[#AC9BF7]">
-                        <Ticket size={14} />
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-13 h-13 bg-sky-100 text-[#0070e0] rounded-xl flex items-center justify-center shrink-0 border border-sky-200 shadow-sm">
+                        <Ticket size={24} />
                       </div>
                       <div>
-                        <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Overall Sold</span>
-                        <span className="text-[13px] font-extrabold text-slate-900">{selectedEvent.sold}</span>
-                        <span className="block text-[8.5px] text-slate-500 font-semibold mt-0.5">({Math.round((selectedEvent.sold / (selectedEvent.capacity || 1)) * 100)}% sold)</span>
+                        <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Overall Sold</span>
+                        <span className="text-2xl font-bold text-slate-900">{selectedEvent.sold}</span>
+                        <span className="block text-xs text-slate-500 font-semibold mt-0.5">({Math.round((selectedEvent.sold / (selectedEvent.capacity || 1)) * 100)}% sold)</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-[30px] h-[30px] bg-[#D3CBF5]/30 text-[#5331EA] rounded-lg flex items-center justify-center shrink-0 border border-[#AC9BF7]">
-                        <Tag size={14} />
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-13 h-13 bg-sky-100 text-[#0070e0] rounded-xl flex items-center justify-center shrink-0 border border-sky-200 shadow-sm">
+                        <Tag size={24} />
                       </div>
                       <div>
-                        <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Avg Ticket Price</span>
-                        <span className="text-[13px] font-extrabold text-slate-900">
+                        <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Avg Ticket Price</span>
+                        <span className="text-2xl font-bold text-slate-900">
                           ₹{Math.round(selectedEvent.revenue / (selectedEvent.sold || 1)).toLocaleString()}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-[30px] h-[30px] bg-[#D3CBF5]/30 text-[#5331EA] rounded-lg flex items-center justify-center shrink-0 border border-[#AC9BF7]">
-                        <Layers size={14} />
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-13 h-13 bg-sky-100 text-[#0070e0] rounded-xl flex items-center justify-center shrink-0 border border-sky-200 shadow-sm">
+                        <Layers size={24} />
                       </div>
                       <div>
-                        <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Available Tiers</span>
-                        <span className="text-[13px] font-extrabold text-slate-900">{selectedEvent.tiersCount}</span>
+                        <span className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Available Tiers</span>
+                        <span className="text-2xl font-bold text-slate-900">{selectedEvent.tiersCount}</span>
                       </div>
                     </div>
 
@@ -336,14 +397,14 @@ export default function EventDetailsTab() {
                 </div>
 
                 {/* Progress bar */}
-                <div className="mt-4 pt-3 border-t border-[#AEAEAE]">
-                  <div className="flex justify-between text-[10px] text-slate-400 mb-1.5 font-bold uppercase tracking-wider">
+                <div className="mt-5 pt-4 border-t border-slate-200">
+                  <div className="flex justify-between text-xs text-slate-700 mb-2 font-black uppercase tracking-wider">
                     <span>Overall Sales Pace</span>
-                    <span>{Math.round((selectedEvent.sold / (selectedEvent.capacity || 1)) * 100)}%</span>
+                    <span className="text-[#0070e0] font-black text-sm">{Math.round((selectedEvent.sold / (selectedEvent.capacity || 1)) * 100)}%</span>
                   </div>
-                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                     <div 
-                      className="h-full bg-[#5331EA] rounded-full transition-all duration-300"
+                      className="h-full bg-[#0070e0] rounded-full transition-all duration-300"
                       style={{ width: `${(selectedEvent.sold / (selectedEvent.capacity || 1)) * 100}%` }}
                     ></div>
                   </div>
@@ -352,59 +413,50 @@ export default function EventDetailsTab() {
               </div>
 
               {/* Right Card: Event Ticket Tiers detailed breakdown */}
-              <div className="lg:col-span-2 bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm">
-                <h4 className="text-[13.5px] font-black text-black mb-4">Event Ticket Tiers Detailed Breakdown</h4>
+              <div className="lg:col-span-2 bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
+                <h4 className="text-lg font-bold text-slate-900 mb-6">Event Ticket Tiers Detailed Breakdown</h4>
                 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
+                  <table className="w-full text-sm text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-50/60 border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase tracking-wider">
-                        <th className="py-2.5 px-3 rounded-l-md">Tier Name</th>
-                        <th className="py-2.5 px-3">Price (₹)</th>
-                        <th className="py-2.5 px-3 text-center">Capacity</th>
-                        <th className="py-2.5 px-3 text-center">Sold</th>
-                        <th className="py-2.5 px-3 text-center">Remaining</th>
-                        <th className="py-2.5 px-3 text-left">Sales Progress</th>
-                        <th className="py-2.5 px-3 text-center">Status</th>
-                        <th className="py-2.5 px-3 text-center rounded-r-md w-[80px]">Actions</th>
+                      <tr className="bg-slate-100 border-b-2 border-slate-200 text-slate-800 font-bold text-xs sm:text-sm uppercase tracking-wider">
+                        <th className="py-3.5 px-4 rounded-l-md">Tier Name</th>
+                        <th className="py-3.5 px-4">Price (₹)</th>
+                        <th className="py-3.5 px-4 text-center">Capacity</th>
+                        <th className="py-3.5 px-4 text-center">Sold</th>
+                        <th className="py-3.5 px-4 text-center">Remaining</th>
+                        <th className="py-3.5 px-4 text-left">Sales Progress</th>
+                        <th className="py-3.5 px-4 text-center rounded-r-md">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
+                    <tbody className="divide-y divide-slate-100 text-slate-800 font-semibold text-sm">
                       {selectedEvent.tiers.map((tier, idx) => {
-                        let statusColor = 'bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30'; 
-                        if (tier.status === 'Sold Out') statusColor = 'bg-[#ED4D1B]/10 text-[#ED4D1B] border border-[#ED4D1B]/30';
-                        else if (tier.status === 'Available') statusColor = 'bg-[#0AC655]/10 text-[#0AC655] border border-[#0AC655]/30';
+                        let statusColor = 'bg-amber-100 text-amber-900 border border-amber-300'; 
+                        if (tier.status === 'Sold Out') statusColor = 'bg-rose-100 text-rose-900 border border-rose-300';
+                        else if (tier.status === 'Available') statusColor = 'bg-emerald-100 text-emerald-900 border border-emerald-300';
 
                         return (
-                          <tr key={idx} className="hover:bg-slate-50/40 transition-colors">
-                            <td className="py-3 px-3 font-bold text-slate-900">{tier.name}</td>
-                            <td className="py-3 px-3 font-extrabold text-slate-900">₹{tier.price.toLocaleString()}</td>
-                            <td className="py-3 px-3 text-center font-semibold">{tier.capacity}</td>
-                            <td className="py-3 px-3 text-center font-semibold">{tier.sold}</td>
-                            <td className="py-3 px-3 text-center font-semibold">{tier.remaining}</td>
-                            <td className="py-3 px-3">
-                              <div className="flex items-center gap-1.5 w-[110px]">
-                                <div className="w-[60px] h-1.5 bg-slate-100 rounded-full overflow-hidden shrink-0 border border-slate-200/50">
+                          <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-3.5 px-4 font-bold text-slate-900 text-sm">{tier.name}</td>
+                            <td className="py-3.5 px-4 font-bold text-slate-900 text-sm">₹{tier.price.toLocaleString()}</td>
+                            <td className="py-3.5 px-4 text-center font-semibold text-sm">{tier.capacity}</td>
+                            <td className="py-3.5 px-4 text-center font-bold text-emerald-700 text-sm">{tier.sold}</td>
+                            <td className="py-3.5 px-4 text-center font-semibold text-slate-700 text-sm">{tier.remaining}</td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-3 w-[150px]">
+                                <div className="w-[85px] h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0 border border-slate-200">
                                   <div 
-                                    className="h-full bg-[#5331EA] rounded-full" 
+                                    className="h-full bg-[#0070e0] rounded-full" 
                                     style={{ width: `${tier.salesProgress}%` }}
                                   ></div>
                                 </div>
-                                <span className="text-[10px] text-slate-500 font-bold">{tier.salesProgress}%</span>
+                                <span className="text-xs text-slate-800 font-bold">{tier.salesProgress}%</span>
                               </div>
                             </td>
-                            <td className="py-3 px-3 text-center">
-                              <span className={`inline-block px-2 py-0.5 rounded-md text-[9.5px] font-bold ${statusColor}`}>
+                            <td className="py-3.5 px-4 text-center">
+                              <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${statusColor}`}>
                                 {tier.status}
                               </span>
-                            </td>
-                            <td className="py-3 px-3">
-                              <div className="flex items-center justify-center">
-                                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[#AEAEAE] bg-slate-50 text-[9.5px] font-bold text-slate-500">
-                                  <Pause size={11} />
-                                  Analytics only
-                                </span>
-                              </div>
                             </td>
                           </tr>
                         );
@@ -418,101 +470,91 @@ export default function EventDetailsTab() {
           </div>
 
           {/* Pricing & GST breakdown summary - Light Theme */}
-          <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm text-slate-800">
-            <div className="flex items-center gap-2 mb-4">
-              <TrendingUp size={16} className="text-[#5331EA]" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm text-slate-800 space-y-4">
+            <div className="flex items-center gap-2.5 mb-2">
+              <TrendingUp size={22} className="text-[#0070e0]" />
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-slate-900">
                 Financial Split & Platform Fee Breakdown (Gated Booking Data)
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              {/* Financial Box 1 */}
-              <div className="bg-slate-50/80 p-3 rounded-lg border border-[#AEAEAE]">
-                <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-widest">Base Ticket Sales</span>
-                <span className="text-[17px] font-extrabold block mt-0.5 text-slate-900">₹{totalAmountCollected.toLocaleString()}</span>
-                <span className="text-[8px] text-slate-500 block mt-1">Ticket Subtotal before fees</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Financial Box 1: Total Paid by Users */}
+              <div className="bg-slate-900 text-white p-5 rounded-2xl border border-slate-800 shadow-sm relative overflow-hidden">
+                <span className="block text-xs font-black text-slate-300 uppercase tracking-wider">Total Amount Paid by Users</span>
+                <span className="text-3xl font-black block mt-1.5 text-white">₹{totalEventUserPaid.toLocaleString()}</span>
+                <span className="text-xs text-slate-400 block mt-1.5 font-medium">Base Ticket Sales + Ticpin Booking Fee</span>
               </div>
-              {/* Financial Box 2 */}
-              <div className="bg-[#D3CBF5]/20 p-3 rounded-lg border border-[#AC9BF7]/60 relative overflow-hidden">
-                <div className="absolute right-1 bottom-1 text-[#5331EA]/10 font-black text-2xl select-none">6%</div>
-                <span className="block text-[9px] font-bold text-slate-500 uppercase tracking-widest">Ticpin Booking Fee</span>
-                <span className="text-[17px] font-extrabold block mt-0.5 text-[#5331EA]">₹{ticpinFee.toLocaleString()}</span>
-                <span className="text-[8px] text-slate-400 block mt-1">6% Standard commission fee</span>
+              {/* Financial Box 2: Base Ticket Sales */}
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-300 shadow-xs">
+                <span className="block text-xs font-black text-slate-600 uppercase tracking-wider">Base Ticket Sales (Organizer Revenue)</span>
+                <span className="text-3xl font-black block mt-1.5 text-slate-900">₹{totalEventBaseSales.toLocaleString()}</span>
+                <span className="text-xs text-slate-600 block mt-1.5 font-bold">Ticket Subtotal before fees</span>
               </div>
-              {/* Financial Box 3 */}
-              <div className="bg-[#D3CBF5]/20 p-3 rounded-lg border border-[#AC9BF7]/60 relative overflow-hidden">
-                <div className="absolute right-1 bottom-1 text-[#5331EA]/10 font-black text-2xl select-none">18%</div>
-                <span className="block text-[9px] font-bold text-slate-500 uppercase tracking-widest">Platform GST</span>
-                <span className="text-[17px] font-extrabold block mt-0.5 text-[#5331EA]">₹{gstOnPlatformFee.toLocaleString()}</span>
-                <span className="text-[8px] text-slate-400 block mt-1">18% CGST/SGST on platform fee</span>
+              {/* Financial Box 3: Ticpin Booking Fee */}
+              <div className="bg-[#D3CBF5]/25 p-5 rounded-2xl border border-[#AC9BF7] relative overflow-hidden shadow-xs">
+                <div className="absolute right-2 bottom-1 text-[#5331EA]/20 font-black text-4xl select-none">6%</div>
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">Ticpin Booking Fee</span>
+                <span className="text-3xl font-black block mt-1.5 text-[#5331EA]">₹{totalEventTicpinFee.toLocaleString()}</span>
+                <span className="text-xs text-slate-700 block mt-1.5 font-bold">6% Standard commission fee</span>
               </div>
-              {/* Financial Box 4 */}
-              <div className="bg-[#D3CBF5]/35 p-3 rounded-lg border border-[#AC9BF7] relative overflow-hidden">
-                <span className="block text-[9px] font-bold text-[#5331EA] uppercase tracking-widest">Ticpin Net Revenue</span>
-                <span className="text-[17px] font-extrabold block mt-0.5 text-[#5331EA]">₹{totalTicpinRevenueCollected.toLocaleString()}</span>
-                <span className="text-[8px] text-slate-500 block mt-1">Platform Fee + GST collected</span>
-              </div>
-              {/* Financial Box 5 */}
-              <div className="bg-emerald-50/50 p-3 rounded-lg border border-emerald-200">
-                <span className="block text-[9px] font-bold text-emerald-600 uppercase tracking-widest">Organizer Net Payout</span>
-                <span className="text-[17px] font-extrabold block mt-0.5 text-emerald-600">₹{organizerRevenue.toLocaleString()}</span>
-                <span className="text-[8px] text-emerald-500 block mt-1">100% Base Ticket Sales to Bank</span>
+              {/* Financial Box 4: Organizer Net Payout */}
+              <div className="bg-emerald-50 p-5 rounded-2xl border border-emerald-300 shadow-xs">
+                <span className="block text-xs font-black text-emerald-800 uppercase tracking-wider">Organizer Net Payout</span>
+                <span className="text-3xl font-black block mt-1.5 text-emerald-800">₹{totalEventOrganizerPayout.toLocaleString()}</span>
+                <span className="text-xs text-emerald-800 block mt-1.5 font-bold">100% Base Ticket Sales to Bank</span>
               </div>
             </div>
             
-            <div className="mt-4 pt-3 border-t border-[#AEAEAE] flex flex-col sm:flex-row justify-between items-start sm:items-center text-[10px] text-slate-400 gap-2">
+            <div className="mt-4 pt-4 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center text-sm text-slate-700 gap-2 font-bold">
               <div>
-                * Total amount charged to customers = Ticket subtotal (₹{totalAmountCollected.toLocaleString()}) + Ticpin booking fee (₹{ticpinFee.toLocaleString()}) = <span className="text-slate-800 font-extrabold">₹{grandTotalPaidByCustomers.toLocaleString()}</span>
-              </div>
-              <div className="text-slate-400 font-bold uppercase tracking-wider">
-                Matches /postgresbackend/controller/booking/event.go:L253
+                * Total amount charged to customers = Ticket subtotal (₹{totalEventBaseSales.toLocaleString()}) + Ticpin booking fee (₹{totalEventTicpinFee.toLocaleString()}) = <span className="text-slate-900 font-black text-base">₹{totalEventUserPaid.toLocaleString()}</span>
               </div>
             </div>
           </div>
 
-          {/* Guest Directory & Booking Breakdown */}
-          <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm space-y-4">
+          {/* Guest Directory */}
+          <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm space-y-5">
             
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
-                <h3 className="text-[14px] font-black text-black">
-                  Guest Directory & Booking Breakdown: {selectedEvent.name}
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+                  Guest Directory: {selectedEvent.name}
                 </h3>
-                <p className="text-[10px] text-slate-400 font-semibold mt-0.5 uppercase tracking-wider">
-                  List of users who purchased tickets for this event (Total Records: {totalBookingsCount})
+                <p className="text-xs sm:text-sm text-slate-600 font-extrabold mt-1 uppercase tracking-wider">
+                  TOTAL BOOKINGS: {totalBookingsCount}
                 </p>
               </div>
-              <div className="text-[10px] text-slate-500 font-black uppercase bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+              <div className="text-xs sm:text-sm text-slate-900 font-black uppercase bg-slate-100 border border-slate-300 px-4 py-2 rounded-xl shadow-xs">
                 Page {guestPage} of {totalPages}
               </div>
             </div>
 
             {/* Filter controls panel */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 p-3 bg-slate-50 border border-[#AEAEAE] rounded-[15px] text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 p-5 bg-slate-50 border border-slate-300 rounded-[15px] text-sm">
               
               {/* Search input - triggers complete filter scan */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Search Guests</span>
-                <div className="relative">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Search Guests</span>
+                <div className="relative flex items-center">
                   <input
                     type="text"
                     placeholder="Search name, ID..."
                     value={bookingSearch}
                     onChange={(e) => setBookingSearch(e.target.value)}
-                    className="w-full h-8 pl-8 pr-2 bg-white border border-[#AEAEAE] rounded-lg text-xs outline-none focus:border-[#5331EA] text-slate-800 font-semibold"
+                    className="w-full h-11 pl-10 pr-3 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:border-[#0070e0] text-slate-900 font-semibold shadow-xs"
                   />
-                  <Search size={12} className="absolute left-2.5 top-2.5 text-slate-400" />
+                  <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Ticket category dropdown filter */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Ticket Category</span>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">Ticket Category</span>
                 <select
                   value={selectedTierFilter}
                   onChange={(e) => setSelectedTierFilter(e.target.value)}
-                  className="w-full h-8 px-2 bg-white border border-[#AEAEAE] rounded-lg text-xs outline-none focus:border-[#5331EA] font-semibold text-slate-700"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:border-[#5331EA] font-bold text-slate-900 shadow-xs"
                 >
                   <option value="All">All Tiers</option>
                   {selectedEvent.tiers.map((t, idx) => (
@@ -521,30 +563,27 @@ export default function EventDetailsTab() {
                 </select>
               </div>
 
-              {/* Booking status dropdown filter */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Booking Status</span>
+              {/* Confirmation Email Status Filter */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">Confirmation Status</span>
                 <select
-                  value={selectedStatusFilter}
-                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                  className="w-full h-8 px-2 bg-white border border-[#AEAEAE] rounded-lg text-xs outline-none focus:border-[#5331EA] font-semibold text-slate-700"
+                  value={selectedEmailFilter}
+                  onChange={(e) => setSelectedEmailFilter(e.target.value as 'All' | 'Sent' | 'Not Sent')}
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:border-[#5331EA] font-bold text-slate-900 shadow-xs"
                 >
-                  <option value="All">All Statuses</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Refunded">Refunded</option>
-                  <option value="Cancelled">Cancelled</option>
-                  <option value="Expired">Expired</option>
+                  <option value="All">All Email Status</option>
+                  <option value="Sent">Confirmation Sent</option>
+                  <option value="Not Sent">Not Sent</option>
                 </select>
               </div>
 
               {/* Date Filter Selection */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date Period</span>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">Date Period</span>
                 <select
                   value={selectedDateFilter}
                   onChange={(e) => setSelectedDateFilter(e.target.value)}
-                  className="w-full h-8 px-2 bg-white border border-[#AEAEAE] rounded-lg text-xs outline-none focus:border-[#5331EA] font-semibold text-slate-700"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:border-[#5331EA] font-bold text-slate-900 shadow-xs"
                 >
                   <option value="All">All Time</option>
                   <option value="Yesterday">Yesterday ({yesterdayLabel})</option>
@@ -555,47 +594,64 @@ export default function EventDetailsTab() {
               </div>
 
               {/* Max rows page capacity */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Rows per page</span>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">Rows per page</span>
                 <select
                   value={bookingLimit}
                   onChange={(e) => setBookingLimit(Number(e.target.value))}
-                  className="w-full h-8 px-2 bg-white border border-[#AEAEAE] rounded-lg text-xs outline-none focus:border-[#5331EA] font-semibold text-slate-700"
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:border-[#5331EA] font-bold text-slate-900 shadow-xs"
                 >
                   <option value={10}>10 Rows</option>
                   <option value={20}>20 Rows</option>
                   <option value={50}>50 Rows</option>
                   <option value={100}>100 Rows</option>
+                  <option value={200}>200 Rows (All)</option>
                 </select>
               </div>
 
               {/* Custom Date Picker inputs */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider">
                   {selectedDateFilter === 'Custom' ? 'Custom Date Range' : 'Ticket Date Span'}
                 </span>
                 {selectedDateFilter === 'Custom' ? (
-                  <div className="flex gap-1 items-center animate-fadeIn">
+                  <div className="flex gap-1.5 items-center animate-fadeIn">
                     <input
                       type="date"
                       value={customFromDate}
                       onChange={(e) => setCustomFromDate(e.target.value)}
-                      className="w-1/2 h-8 px-1.5 bg-white border border-[#AEAEAE] rounded-lg text-[10px] font-bold"
+                      className="w-1/2 h-11 px-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold shadow-xs"
                     />
-                    <span className="text-[10px] text-slate-400 font-bold">to</span>
+                    <span className="text-xs text-slate-600 font-black">to</span>
                     <input
                       type="date"
                       value={customToDate}
                       onChange={(e) => setCustomToDate(e.target.value)}
-                      className="w-1/2 h-8 px-1.5 bg-white border border-[#AEAEAE] rounded-lg text-[10px] font-bold"
+                      className="w-1/2 h-11 px-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold shadow-xs"
                     />
                   </div>
                 ) : (
-                  <div className="h-8 flex items-center gap-1.5 text-slate-400 font-semibold px-2 bg-slate-100 rounded-lg select-none">
-                    <Calendar size={12} />
+                  <div className="h-11 flex items-center gap-2 text-slate-700 font-bold px-3.5 bg-slate-100 rounded-xl border border-slate-200 select-none text-xs">
+                    <Calendar size={16} />
                     <span>Jun 01 - Jun 21, 2026</span>
                   </div>
                 )}
+              </div>
+
+              {/* Add Manual Booking Quick Action */}
+              <div className="space-y-1.5 flex flex-col justify-end">
+                <span className="block text-xs font-black text-slate-700 uppercase tracking-wider hidden sm:block">Action</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const eventId = selectedEvent?.id || selectedEventId || '';
+                    router.push(`/organizer/overview?id=${eventId}&vertical=events&tab=manual-booking&action=new`);
+                  }}
+                  className="h-11 w-full flex items-center justify-center gap-2 rounded-xl bg-[#0070e0] hover:bg-[#0060c0] text-white text-xs font-black px-4 shadow-sm transition-all cursor-pointer"
+                >
+                  <Plus size={16} />
+                  <span>Add Booking</span>
+                </button>
               </div>
 
             </div>
@@ -604,77 +660,103 @@ export default function EventDetailsTab() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/60 border-b border-[#AEAEAE] text-slate-500 font-semibold text-[10px] uppercase tracking-wider">
-                    <th className="py-2.5 px-3">Attendee Name / Booking ID</th>
-                    <th className="py-2.5 px-3">Contact Email</th>
-                    <th className="py-2.5 px-3">Booked Tier</th>
-                    <th className="py-2.5 px-3 text-center">Quantity</th>
-                    <th className="py-2.5 px-3 text-right">Amount Paid</th>
-                    <th className="py-2.5 px-3">Booking Date</th>
-                    <th className="py-2.5 px-3 text-center">Status</th>
-                    <th className="py-2.5 px-3 text-center w-[100px]">Actions</th>
+                  <tr className="bg-slate-100 border-b-2 border-slate-300 text-slate-900 font-black text-[11px] uppercase tracking-wider">
+                    <th className="py-2.5 px-3 whitespace-nowrap">Attendee Name</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Booking ID</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Contact Email</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Booked Tier</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Quantity</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Amount Paid</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Payment Method</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Check-In Status</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Confirmation Status</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Booking Date</th>
+                    <th className="py-2.5 px-3 text-center w-[70px] whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#AEAEAE] text-slate-800">
+                <tbody className="divide-y divide-slate-200 text-slate-900 font-bold text-xs">
                   {visibleBookings.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-400 italic font-semibold">
+                      <td colSpan={11} className="py-8 text-center text-slate-500 italic font-semibold text-xs">
                         No attendee records found matching the active filters (Tier: {selectedTierFilter}, Period: {selectedDateFilter}).
                       </td>
                     </tr>
                   ) : (
                     visibleBookings.map((b) => (
-                      <tr key={b.id} className="hover:bg-slate-50/30">
-                        <td className="py-3 px-3 font-bold">
+                      <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-2.5 px-3 font-black">
                           <div className="flex items-center gap-2">
-                            <div className={`w-7 h-7 rounded-full ${b.imageBg} text-white flex items-center justify-center font-bold text-[10px] shrink-0 border border-white/20 shadow-sm`}>
+                            <div className={`w-7 h-7 rounded-full ${b.imageBg} text-white flex items-center justify-center font-black text-xs shrink-0 border border-white/20 shadow-xs`}>
                               {b.name.charAt(0)}
                             </div>
-                            <div>
-                              <div className="text-[12px] font-bold text-slate-900">{b.name}</div>
-                              <div className="text-[9.5px] text-slate-400 font-normal mt-0.5">ID: {b.id}</div>
-                            </div>
+                            <div className="text-xs font-black text-slate-900 whitespace-nowrap">{b.name}</div>
                           </div>
                         </td>
-                        <td className="py-3 px-3 font-semibold text-slate-600">{b.email}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                            {b.tier}
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-900 text-xs">
+                          <div 
+                            onClick={() => handleCopyText(b.id, 'Booking ID')}
+                            className="inline-flex items-center gap-1 hover:text-[#5331EA] cursor-pointer group bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md"
+                            title="Click to copy Booking ID"
+                          >
+                            <span>{b.id}</span>
+                            {copiedId === b.id ? (
+                              <Check size={11} className="text-emerald-600 shrink-0" />
+                            ) : (
+                              <Copy size={11} className="opacity-0 group-hover:opacity-100 transition-opacity text-[#5331EA] shrink-0" />
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-700 text-xs truncate max-w-[170px]" title={b.email}>{b.email}</td>
+                        <td className="py-2.5 px-3">
+                          <span className="font-black text-slate-900 bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md text-[11px] whitespace-nowrap">
+                            {b.tierDetails || (b.qty > 1 ? `${b.tier} (${b.qty}x)` : b.tier)}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-center font-bold text-slate-900">{b.qty}</td>
-                        <td className="py-3 px-3 text-right font-extrabold text-slate-900">₹{b.amount.toLocaleString()}</td>
-                        <td className="py-3 px-3 font-semibold text-slate-500">{b.date}</td>
-                        <td className="py-3 px-3 text-center">
-                          {(() => {
-                            let badgeStyle = "bg-[#0AC655]/10 text-[#0AC655] border-[#0AC655]/30";
-                            if (b.status === "Pending") badgeStyle = "bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30";
-                            else if (b.status === "Refunded") badgeStyle = "bg-[#ED4D1B]/10 text-[#ED4D1B] border-[#ED4D1B]/30";
-                            else if (b.status === "Cancelled") badgeStyle = "bg-[#ED4D1B]/10 text-[#ED4D1B] border-[#ED4D1B]/30";
-                            else if (b.status === "Expired") badgeStyle = "bg-slate-100 text-slate-500 border-slate-200";
-
-                            return (
-                              <span className={`inline-block px-2 py-0.5 rounded-md text-[9px] font-black border ${badgeStyle}`}>
-                                {b.status}
-                              </span>
-                            );
-                          })()}
+                        <td className="py-2.5 px-3 text-center font-black text-slate-900 text-xs">{b.qty}</td>
+                        <td className="py-2.5 px-3 text-right font-black text-slate-900 text-xs whitespace-nowrap">₹{b.amount.toLocaleString()}</td>
+                        <td className="py-2.5 px-3 font-bold text-slate-700 text-[11px] whitespace-nowrap">
+                          <span className="bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded-md">
+                            {b.paymentMethod || 'Online / UPI'}
+                          </span>
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button 
-                              onClick={() => setActiveTicketBooking(b)}
-                              className="p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded border border-[#AEAEAE]" 
-                              title="View Ticket"
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {b.isCheckedIn ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300">
+                              <CheckCircle size={11} className="text-emerald-600" />
+                              Checked In
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                              Not Checked In
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {b.isEmailSent || sentConfirmations.has(b.id) ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300">
+                              <CheckCircle size={11} className="text-emerald-600" />
+                              Sent
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => handleSendConfirmation(b.id, b.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0070e0] hover:bg-[#005bb5] text-white text-[10px] font-black rounded-lg transition-all shadow-xs cursor-pointer"
+                              title="Send ticket confirmation email"
                             >
-                              <Eye size={11} />
+                              <Send size={11} />
+                              <span>Send</span>
                             </button>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-slate-700 text-xs whitespace-nowrap">{b.date}</td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center justify-center">
                             <button 
-                              onClick={() => triggerNotification(`Resent ticket confirmation to ${b.email}`)}
-                              className="p-1 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded border border-[#AEAEAE]" 
-                              title="Resend Ticket"
+                              onClick={() => handleSelectBooking(b)}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-300 shadow-xs transition-colors" 
+                              title="View Ticket Details & QR"
                             >
-                              <RefreshCw size={11} />
+                              <Eye size={15} />
                             </button>
                           </div>
                         </td>
@@ -686,28 +768,28 @@ export default function EventDetailsTab() {
             </div>
 
             {/* Total Summary Footer */}
-            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4 pt-3 border-t border-[#AEAEAE]">
-              <div className="grid grid-cols-3 gap-4 bg-slate-50 border border-[#AEAEAE] rounded-[15px] p-3 md:px-6 md:py-2">
+            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4 pt-4 border-t border-slate-200">
+              <div className="grid grid-cols-3 gap-6 bg-slate-50 border border-slate-300 rounded-[15px] p-4 md:px-6 md:py-3 shadow-xs">
                 <div>
-                  <span className="block text-[8.5px] font-bold text-slate-400 uppercase tracking-wider">Filtered Bookings</span>
-                  <span className="text-[13px] font-black text-slate-900">{totalBookingsCount}</span>
+                  <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Filtered Bookings</span>
+                  <span className="text-base font-black text-slate-900 mt-0.5 block">{totalBookingsCount}</span>
                 </div>
-                <div className="border-l border-slate-200 pl-4">
-                  <span className="block text-[8.5px] font-bold text-slate-400 uppercase tracking-wider">Tickets Distributed</span>
-                  <span className="text-[13px] font-black text-slate-900">{totalTicketsQty}</span>
+                <div className="border-l border-slate-200 pl-6">
+                  <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Tickets Distributed</span>
+                  <span className="text-base font-black text-slate-900 mt-0.5 block">{totalTicketsQty}</span>
                 </div>
-                <div className="border-l border-slate-200 pl-4">
-                  <span className="block text-[8.5px] font-bold text-slate-400 uppercase tracking-wider">Filtered Amount Paid</span>
-                  <span className="text-[13px] font-black text-[#5331EA]">₹{totalAmountCollected.toLocaleString()}</span>
+                <div className="border-l border-slate-200 pl-6">
+                  <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Filtered Amount Paid</span>
+                  <span className="text-base font-black text-[#5331EA] mt-0.5 block">₹{totalAmountCollected.toLocaleString()}</span>
                 </div>
               </div>
 
               {/* Functional table pagination */}
-              <div className="flex justify-end items-center gap-1 text-[11px] text-slate-500 font-medium select-none shrink-0">
+              <div className="flex justify-end items-center gap-1.5 text-sm text-slate-600 font-semibold select-none shrink-0">
                 <button 
                   onClick={() => setGuestPage(prev => Math.max(prev - 1, 1))}
                   disabled={guestPage === 1}
-                  className={`px-2.5 py-1 rounded border border-[#AEAEAE] text-slate-700 transition-colors ${guestPage === 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white'}`}
+                  className={`px-3 py-1.5 rounded-lg border border-slate-300 text-slate-800 transition-colors ${guestPage === 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white shadow-xs'}`}
                 >
                   Previous
                 </button>
@@ -718,19 +800,19 @@ export default function EventDetailsTab() {
                     <button
                       key={pgNum}
                       onClick={() => setGuestPage(pgNum)}
-                      className={`w-6 h-6 rounded font-bold flex items-center justify-center shadow-sm border transition-all ${guestPage === pgNum ? 'bg-[#5331EA] text-white border-[#5331EA]' : 'bg-white hover:bg-slate-100 text-slate-700 border-[#AEAEAE]'}`}
+                      className={`w-8 h-8 rounded-lg font-extrabold flex items-center justify-center shadow-xs border transition-all ${guestPage === pgNum ? 'bg-[#5331EA] text-white border-[#5331EA]' : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'}`}
                     >
                       {pgNum}
                     </button>
                   );
                 })}
                 
-                {totalPages > 5 && <span className="px-1 text-slate-300">...</span>}
+                {totalPages > 5 && <span className="px-1 text-slate-400 font-bold">...</span>}
 
                 <button 
                   onClick={() => setGuestPage(prev => Math.min(prev + 1, totalPages))}
                   disabled={guestPage === totalPages}
-                  className={`px-2.5 py-1 rounded border border-[#AEAEAE] text-slate-700 transition-colors ${guestPage === totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white'}`}
+                  className={`px-3 py-1.5 rounded-lg border border-slate-300 text-slate-800 transition-colors ${guestPage === totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white shadow-xs'}`}
                 >
                   Next
                 </button>
@@ -739,62 +821,73 @@ export default function EventDetailsTab() {
 
             {/* Inline Boarding Pass / Ticket Detail Section */}
             {activeTicketBooking && (
-              <div className="mt-4 p-5 bg-white text-slate-800 rounded-[15px] border border-[#AEAEAE] shadow-md relative animate-fadeIn">
+              <div ref={ticketPassRef} className="mt-5 p-6 bg-white text-slate-800 rounded-[15px] border border-slate-300 shadow-md relative animate-fadeIn">
                 <button 
                   onClick={() => setActiveTicketBooking(null)}
-                  className="absolute right-4 top-4 text-slate-400 hover:text-slate-700 p-1 hover:bg-slate-100 rounded-md transition-colors"
+                  className="absolute right-5 top-5 text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
                   title="Close Details"
                 >
-                  <X size={16} />
+                  <X size={20} />
                 </button>
 
-                <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#AEAEAE]">
-                  <div className="w-6 h-6 rounded bg-[#5331EA] text-[9px] font-black flex items-center justify-center text-white">
+                <div className="flex items-center gap-3 mb-5 pb-4 border-b border-slate-200">
+                  <div className="w-8 h-8 rounded-lg bg-[#5331EA] text-xs font-black flex items-center justify-center text-white shadow-xs">
                     TIC
                   </div>
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                  <h4 className="text-sm font-black uppercase tracking-wider text-slate-900">
                     Selected Ticket Pass Detail (Inline view)
                   </h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {/* Col 1: Attendee Info */}
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <div>
-                      <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Event Name</span>
-                      <span className="text-xs font-extrabold text-slate-800">{selectedEvent.name}</span>
+                      <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Event Name</span>
+                      <span className="text-sm font-black text-slate-900 mt-0.5 block">{selectedEvent.name}</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Attendee</span>
-                        <span className="text-xs font-bold text-slate-800">{activeTicketBooking.name}</span>
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Attendee</span>
+                        <span className="text-sm font-extrabold text-slate-900 mt-0.5 block">{activeTicketBooking.name}</span>
                       </div>
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Ticket Category</span>
-                        <span className="text-xs font-bold text-[#5331EA]">{activeTicketBooking.tier}</span>
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Ticket Category</span>
+                        <span className="text-sm font-extrabold text-[#5331EA] mt-0.5 block">{activeTicketBooking.tier}</span>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Booking Ref</span>
-                        <span className="text-xs font-mono font-bold text-slate-800">{activeTicketBooking.id}</span>
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Booking Ref</span>
+                        <div 
+                          onClick={() => handleCopyText(activeTicketBooking.id, 'Booking Ref')}
+                          className="text-sm font-mono font-bold text-slate-900 mt-0.5 flex items-center gap-1.5 hover:text-[#5331EA] cursor-pointer group"
+                          title="Click to copy Booking Ref"
+                        >
+                          <span>{activeTicketBooking.id}</span>
+                          {copiedId === activeTicketBooking.id ? (
+                            <Check size={14} className="text-emerald-600 shrink-0" />
+                          ) : (
+                            <Copy size={14} className="text-[#5331EA] opacity-60 group-hover:opacity-100 shrink-0" />
+                          )}
+                        </div>
                       </div>
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Qty / Price</span>
-                        <span className="text-xs font-bold text-slate-800">{activeTicketBooking.qty} Ticket(s) / ₹{activeTicketBooking.amount.toLocaleString()}</span>
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Qty / Price</span>
+                        <span className="text-sm font-bold text-slate-900 mt-0.5 block">{activeTicketBooking.qty} Ticket(s) / ₹{activeTicketBooking.amount.toLocaleString()}</span>
                       </div>
                     </div>
                     {/* Additional Details & Timestamp */}
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-200">
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Contact Email</span>
-                        <span className="text-[10px] font-semibold text-slate-600 truncate block max-w-[140px]" title={activeTicketBooking.email}>
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Contact Email</span>
+                        <span className="text-xs font-semibold text-slate-700 truncate block mt-0.5 max-w-[160px]" title={activeTicketBooking.email}>
                           {activeTicketBooking.email}
                         </span>
                       </div>
                       <div>
-                        <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Booking Time</span>
-                        <span className="text-[10px] font-bold text-slate-600 block">
+                        <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Booking Time</span>
+                        <span className="text-xs font-bold text-slate-700 block mt-0.5">
                           {activeTicketBooking.date} at {activeTicketBooking.time}
                         </span>
                       </div>
@@ -804,15 +897,15 @@ export default function EventDetailsTab() {
                   {/* Col 2: Cancel/Refund Info */}
                   <div className="flex flex-col justify-center">
                     {activeTicketBooking.status === 'Cancelled' || activeTicketBooking.status === 'Refunded' || activeTicketBooking.status === 'Expired' ? (
-                      <div className="bg-red-50 border border-red-100 rounded-[15px] p-3.5 space-y-2">
-                        <div className="flex items-center gap-1.5 text-red-500 font-extrabold text-[10px] uppercase tracking-wider">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+                      <div className="bg-red-50 border border-red-200 rounded-[15px] p-4 space-y-3">
+                        <div className="flex items-center gap-2 text-red-600 font-black text-xs uppercase tracking-wider">
+                          <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
                           <span>Cancellation / Refund Details</span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="grid grid-cols-2 gap-3 text-xs">
                           <div>
-                            <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Refund Amt</span>
-                            <span className="font-bold text-slate-800">
+                            <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Refund Amt</span>
+                            <span className="font-extrabold text-slate-900 text-sm">
                               {activeTicketBooking.refundAmount && activeTicketBooking.refundAmount > 0 
                                 ? `₹${activeTicketBooking.refundAmount.toLocaleString()}` 
                                 : '₹0 (No Refund)'}
@@ -820,82 +913,52 @@ export default function EventDetailsTab() {
                           </div>
                           {activeTicketBooking.refundId && (
                             <div>
-                              <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Refund ID</span>
-                              <span className="font-mono text-[10px] font-bold text-slate-800">{activeTicketBooking.refundId}</span>
+                              <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Refund ID</span>
+                              <span className="font-mono text-xs font-bold text-slate-900">{activeTicketBooking.refundId}</span>
                             </div>
                           )}
                         </div>
-                        <div className="pt-1.5 border-t border-slate-100">
-                          <span className="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Revocation Reason</span>
-                          <span className="block text-[11px] font-medium text-slate-600 italic mt-0.5">
+                        <div className="pt-2 border-t border-red-100">
+                          <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Revocation Reason</span>
+                          <span className="block text-xs font-medium text-slate-700 italic mt-1">
                             "{activeTicketBooking.cancelReason || 'No reason provided.'}"
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <div className="bg-[#0AC655]/10 border border-[#0AC655]/30 rounded-[15px] p-3.5 flex flex-col justify-center items-center text-center space-y-1">
-                        <span className="inline-block px-2.5 py-0.5 rounded-md text-[9px] font-black bg-[#0AC655]/20 text-[#0AC655] border border-[#0AC655]/30">
+                      <div className="bg-[#0AC655]/10 border border-[#0AC655]/30 rounded-[15px] p-5 flex flex-col justify-center items-center text-center space-y-2">
+                        <span className="inline-block px-3 py-1 rounded-md text-xs font-black bg-[#0AC655]/20 text-[#0AC655] border border-[#0AC655]/40">
                           ACTIVE BOOKING
                         </span>
-                        <p className="text-[10px] text-slate-500 font-semibold mt-1">
+                        <p className="text-xs text-slate-600 font-semibold mt-1">
                           This booking is fully active and verified on the blockchain registry.
                         </p>
                       </div>
                     )}
                   </div>
 
-                  {/* Col 3: QR Code Watermark */}
+                  {/* Col 3: Real Dynamic QR Code */}
                   <div className="flex flex-col items-center justify-center">
-                    <div className="bg-white p-3 border border-[#AEAEAE] rounded-[15px] w-full max-w-[200px] flex flex-col items-center justify-center gap-1.5 relative overflow-hidden">
-                      <svg className="w-24 h-24 text-slate-800 shrink-0" viewBox="0 0 100 100" fill="currentColor">
-                        {/* Top-Left Position Detection Pattern */}
-                        <rect x="0" y="0" width="30" height="30" />
-                        <rect x="5" y="5" width="20" height="20" fill="white" />
-                        <rect x="10" y="10" width="10" height="10" />
-
-                        {/* Top-Right Position Detection Pattern */}
-                        <rect x="70" y="0" width="30" height="30" />
-                        <rect x="75" y="5" width="20" height="20" fill="white" />
-                        <rect x="80" y="10" width="10" height="10" />
-
-                        {/* Bottom-Left Position Detection Pattern */}
-                        <rect x="0" y="70" width="30" height="30" />
-                        <rect x="5" y="75" width="20" height="20" fill="white" />
-                        <rect x="10" y="80" width="10" height="10" />
-
-                        {/* Timing/Grid pattern */}
-                        <rect x="40" y="5" width="5" height="5" />
-                        <rect x="50" y="15" width="5" height="5" />
-                        <rect x="60" y="10" width="5" height="5" />
-                        <rect x="45" y="25" width="5" height="5" />
-                        
-                        <rect x="5" y="40" width="5" height="5" />
-                        <rect x="15" y="50" width="5" height="5" />
-                        <rect x="10" y="60" width="5" height="5" />
-                        <rect x="25" y="45" width="5" height="5" />
-                        
-                        <rect x="35" y="35" width="10" height="10" />
-                        <rect x="40" y="40" width="20" height="10" />
-                        <rect x="55" y="35" width="10" height="10" />
-                        <rect x="35" y="55" width="15" height="5" />
-                        <rect x="50" y="50" width="10" height="15" />
-                        
-                        <rect x="75" y="75" width="15" height="15" />
-                        <rect x="80" y="80" width="5" height="5" fill="white" />
-                        
-                        <rect x="85" y="45" width="5" height="5" />
-                        <rect x="90" y="55" width="5" height="5" />
-                        <rect x="75" y="60" width="5" height="5" />
-                        <rect x="65" y="80" width="5" height="5" />
-                        <rect x="80" y="65" width="5" height="5" />
-                      </svg>
-                      <span className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-widest mt-1">
+                    <div className="bg-white p-4 border border-slate-300 rounded-[15px] w-full max-w-[220px] flex flex-col items-center justify-center gap-2 relative shadow-xs">
+                      {/* Real Dynamic QR Code Container with inner padding to prevent clipped corners */}
+                      <div className="p-2 bg-white rounded-lg border border-slate-200 flex items-center justify-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=2&data=${encodeURIComponent(activeTicketBooking.id)}`}
+                          alt={`QR Code for ${activeTicketBooking.id}`}
+                          className="w-28 h-28 shrink-0 object-contain block"
+                        />
+                      </div>
+                      <span className="text-xs font-mono font-extrabold text-slate-700 uppercase tracking-widest mt-1">
                         * {activeTicketBooking.id} *
+                      </span>
+                      <span className="text-[10px] font-black text-[#5331EA] bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+                        {activeTicketBooking.tierDetails || `${activeTicketBooking.qty}x ${activeTicketBooking.tier}`}
                       </span>
                       
                       {(activeTicketBooking.status === 'Cancelled' || activeTicketBooking.status === 'Refunded' || activeTicketBooking.status === 'Expired') && (
-                        <div className="absolute inset-0 bg-red-600/90 backdrop-blur-[1px] flex items-center justify-center rotate-6 scale-110 shadow-lg border-y border-dashed border-white">
-                          <span className="text-white font-black text-sm tracking-widest uppercase select-none">
+                        <div className="absolute inset-0 bg-red-600/90 backdrop-blur-[1px] flex items-center justify-center rotate-6 scale-110 shadow-lg border-y border-dashed border-white rounded-[15px]">
+                          <span className="text-white font-black text-base tracking-widest uppercase select-none">
                             {activeTicketBooking.status === 'Expired' ? 'EXPIRED' : 'VOIDED'}
                           </span>
                         </div>

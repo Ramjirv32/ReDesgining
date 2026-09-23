@@ -29,7 +29,7 @@ export default function FinancialsTab({
     let available = 0;
     let previous = 0;
     bookings.forEach(b => {
-      const payoutVal = b.net_payout || (b.grand_total * 0.94);
+      const payoutVal = b.net_payout || b.order_amount || (b.grand_total ? b.grand_total / 1.06 : 0);
       if (b.payout_status === 'none' || !b.payout_status) {
         available += payoutVal;
       }
@@ -138,8 +138,10 @@ export default function FinancialsTab({
                 <tr>
                   <th className="px-6 py-3 font-medium whitespace-nowrap">Created on</th>
                   <th className="px-6 py-3 font-medium whitespace-nowrap">Settlement ID</th>
+                  <th className="px-6 py-3 font-medium text-right whitespace-nowrap">Gross Amount</th>
+                  <th className="px-6 py-3 font-medium text-right whitespace-nowrap">Platform Fee (6%)</th>
+                  <th className="px-6 py-3 font-medium text-right whitespace-nowrap">Net Payout (94%)</th>
                   <th className="px-6 py-3 font-medium whitespace-nowrap">UTR number</th>
-                  <th className="px-6 py-3 font-medium text-right whitespace-nowrap">Net settlement</th>
                   <th className="px-6 py-3 font-medium whitespace-nowrap">Status</th>
                 </tr>
               </thead>
@@ -158,6 +160,10 @@ export default function FinancialsTab({
 
                   const mappedStatus = isProcessed ? 'Processed' : isFailed ? 'Failed' : isCreated ? 'Created' : 'Available';
 
+                  const gross = b.grand_total || b.total_price || 0;
+                  const net = b.net_payout || b.order_amount || (gross ? gross / 1.06 : 0);
+                  const fee = gross - net > 0 ? gross - net : (gross * 0.06);
+
                   return (
                     <tr key={b.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 text-slate-600 whitespace-nowrap">
@@ -166,11 +172,17 @@ export default function FinancialsTab({
                       <td className="px-6 py-4 font-medium text-blue-600 cursor-pointer hover:underline whitespace-nowrap">
                         {b.settlement_id ? b.settlement_id : `setl_${b.booking_id.toLowerCase().slice(-8)}`}
                       </td>
-                      <td className="px-6 py-4 text-slate-500 flex items-center gap-1.5 whitespace-nowrap">
-                        {b.utr_number ? b.utr_number : (isProcessed ? 'Processing...' : '-')}
+                      <td className="px-6 py-4 text-right font-medium text-slate-700 whitespace-nowrap">
+                        ₹{gross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="px-6 py-4 text-right font-medium whitespace-nowrap">
-                        ₹{(b.net_payout || (b.grand_total * 0.94)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td className="px-6 py-4 text-right font-medium text-amber-700 whitespace-nowrap">
+                        -₹{fee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-6 py-4 text-right font-bold text-emerald-700 whitespace-nowrap">
+                        ₹{net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-6 py-4 text-slate-500 whitespace-nowrap">
+                        {b.utr_number ? b.utr_number : (isProcessed ? 'Processing...' : '-')}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className={`inline-flex items-center gap-1.5 font-medium

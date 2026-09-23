@@ -23,7 +23,7 @@ func GetMobileBookingHistory(c *fiber.Ctx) error {
 
 	bookings, err := mobileservice.GetBookingHistory(authUserID, authPhone)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(bookings)
@@ -55,7 +55,7 @@ func GetMobileBookingDetails(c *fiber.Ctx) error {
 		if err.Error() == "access denied" {
 			return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(booking)

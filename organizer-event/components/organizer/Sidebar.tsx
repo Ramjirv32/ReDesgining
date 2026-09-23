@@ -6,15 +6,13 @@ import {
     LayoutDashboard, 
     CalendarCheck, 
     IndianRupee, 
-    Ticket, 
-    BarChart3, 
     LogOut
 } from 'lucide-react';
 import { clearOrganizerSession, getOrganizerSession } from '@/lib/auth/organizer';
 import Link from 'next/link';
 
 interface SidebarProps {
-    activeTab: 'overview' | 'booking' | 'payout' | 'tickets' | 'analytics';
+    activeTab: 'overview' | 'booking' | 'payout';
 }
 
 export default function Sidebar({ activeTab }: SidebarProps) {
@@ -44,18 +42,6 @@ export default function Sidebar({ activeTab }: SidebarProps) {
             label: 'Payouts',
             icon: IndianRupee,
             path: '/organizer/payouts',
-        },
-        {
-            id: 'tickets',
-            label: 'Tickets',
-            icon: Ticket,
-            path: '/organizer/tickets',
-        },
-        {
-            id: 'analytics',
-            label: 'Analytics',
-            icon: BarChart3,
-            path: '/organizer/analytics',
         },
     ];
 

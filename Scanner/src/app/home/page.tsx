@@ -37,12 +37,24 @@ export default function HomePage() {
     cancelledTickets: 0
   });
 
-  // Auth check on mount
+  const [slideAnimClass, setSlideAnimClass] = useState("");
+
+  // Auth check and tab transition detection on mount
   useEffect(() => {
+    const prevStr = sessionStorage.getItem("scanner_current_tab_index");
+    if (prevStr !== null) {
+      const prev = Number(prevStr);
+      if (0 > prev) {
+        setSlideAnimClass("slide-from-right");
+      } else if (0 < prev) {
+        setSlideAnimClass("slide-from-left");
+      }
+    }
+    sessionStorage.setItem("scanner_current_tab_index", "0");
+
     const role = localStorage.getItem("scanner_role");
-    const token = localStorage.getItem("scanner_token");
     const name = localStorage.getItem("scanner_name");
-    if (!token) {
+    if (!role) {
       router.push("/");
     } else {
       setIsLoggedIn(true);
@@ -52,33 +64,68 @@ export default function HomePage() {
     }
   }, [router]);
 
+  const navigateTab = (path: string) => {
+    sessionStorage.setItem("scanner_current_tab_index", "0");
+    router.push(path);
+  };
+
+  const [liveEvents, setLiveEvents] = useState<Array<{
+    id: string;
+    name: string;
+    venueName: string;
+    date: string;
+    time: string;
+    portraitImageUrl?: string;
+    status: string;
+  }>>([]);
+
   const fetchActiveEvent = async () => {
     try {
       const backendUrl = "/backend";
-      const response = await fetch(`${backendUrl}/api/scanner/active-event`, {
-        headers: {
-          "Authorization": `Bearer ${localStorage.getItem("scanner_token")}`
-        },
+      const token = localStorage.getItem("scanner_token");
+      if (!token) return;
+
+      // 1. Fetch assigned scanner events to get all live events
+      const eventsRes = await fetch(`${backendUrl}/api/scanner/events`, {
+        headers: { "Authorization": `Bearer ${token}` },
         credentials: "include"
       });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.event) {
-          const eventDate = new Date(data.event.date).toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            year: "numeric"
+      if (eventsRes.ok) {
+        const eventsData = await eventsRes.json();
+        const rawEvents = eventsData.events || [];
+        const liveList = rawEvents
+          .filter((entry: any) => entry.is_live || entry.lifecycle_status === "live")
+          .map((entry: any) => {
+            const ev = entry.event || entry;
+            const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric"
+            }) : "";
+            return {
+              id: ev.id || entry.event_id,
+              name: ev.name || "Ticpin Event",
+              venueName: ev.venue_name || ev.venueName || "Main Venue",
+              date: eventDate,
+              time: ev.time || "08:00 PM",
+              portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
+              status: "live"
+            };
           });
-          setActiveEvent({
-            id: data.event.id,
-            name: data.event.name,
-            venueName: data.event.venue_name || data.event.venueName || "Main Venue",
-            date: eventDate,
-            time: data.event.time || "08:00 PM",
-            portraitImageUrl: data.event.portrait_image_url || data.event.portraitImageUrl
-          });
+        setLiveEvents(liveList);
+        if (liveList.length > 0) {
+          setActiveEvent(liveList[0]);
         }
+      }
+
+      // 2. Fetch stats for the active live event
+      const statsRes = await fetch(`${backendUrl}/api/scanner/active-event`, {
+        headers: { "Authorization": `Bearer ${token}` },
+        credentials: "include"
+      });
+      if (statsRes.ok) {
+        const data = await statsRes.json();
         if (data.stats) {
           setStats({
             totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
@@ -132,7 +179,7 @@ export default function HomePage() {
         </header>
 
         {/* Main Body */}
-        <main className="flex-grow relative overflow-hidden flex flex-col bg-transparent">
+        <main className={`flex-grow relative overflow-hidden flex flex-col bg-transparent ${slideAnimClass}`}>
           <div className="w-full h-full flex flex-col px-6 py-5 overflow-y-auto no-scrollbar font-[family-name:var(--font-anek-latin)] bg-transparent">
             {/* Greetings */}
             <div className="mt-2.5 mb-5 space-y-1">
@@ -164,19 +211,9 @@ export default function HomePage() {
 
             {/* Event Cards List */}
             <div className="flex-grow space-y-6 pb-6">
-              {[
-                {
-                  id: activeEvent?.id || "E-1001",
-                  name: activeEvent?.name || "The Ocean Symphony",
-                  status: "live",
-                  date: activeEvent?.date || "15 Jun 2026",
-                  time: activeEvent?.time || "08:30 PM",
-                  attendees: stats.totalAttendees,
-                  portraitImageUrl: activeEvent?.portraitImageUrl
-                }
-              ].map((event, idx) => (
+              {liveEvents.map((event, idx) => (
                 <div
-                  key={idx}
+                  key={event.id || idx}
                   className="w-full h-[119px] bg-[#F5F5F5] rounded-[15px] flex items-center overflow-hidden border border-gray-100 relative transition-transform hover:scale-[1.01]"
                 >
                   {event.portraitImageUrl ? (
@@ -190,15 +227,9 @@ export default function HomePage() {
                   )}
                   <div className="flex-grow h-full py-3 px-3.5 flex flex-col justify-between min-w-0">
                     <div>
-                      {event.status === "live" ? (
-                        <span className="inline-block bg-[#D6FAE5] text-[#009133] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[5px]">
-                          LIVE
-                        </span>
-                      ) : (
-                        <span className="inline-block bg-[rgba(237,77,27,0.25)] text-[#ED4D1B] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[5px]">
-                          CLOSED
-                        </span>
-                      )}
+                      <span className="inline-block bg-[#D6FAE5] text-[#009133] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[5px]">
+                        LIVE
+                      </span>
                     </div>
                     <h3 className="font-bold text-[18px] text-black leading-tight truncate">
                       {event.name}
@@ -208,11 +239,16 @@ export default function HomePage() {
                     </div>
                     <div className="w-full border-t border-[#686868]/30 my-0.5" />
                     <div className="text-[12px] font-medium text-black leading-none flex items-center gap-1">
-                      <span className="font-bold">{event.attendees}</span> attendees
+                      <span className="font-bold">{stats.totalAttendees}</span> attendees
                     </div>
                   </div>
                 </div>
               ))}
+              {liveEvents.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm font-semibold text-gray-500">
+                  No live event is currently assigned to this scanner.
+                </div>
+              )}
             </div>
           </div>
         </main>
@@ -242,7 +278,7 @@ export default function HomePage() {
 
           {/* TAB 2: Scanner Button */}
           <button
-            onClick={() => router.push("/")}
+            onClick={() => navigateTab("/")}
             className="flex flex-col items-center justify-center cursor-pointer space-y-1"
           >
             <svg
@@ -264,7 +300,7 @@ export default function HomePage() {
           {/* TAB 3: Verifiers Button (Admin Only) */}
           {userRole === "admin" && (
             <button
-              onClick={() => router.push("/?tab=verifiers")}
+              onClick={() => navigateTab("/?tab=verifiers")}
               className="flex flex-col items-center justify-center cursor-pointer space-y-1"
             >
               <UserCheck
@@ -280,7 +316,7 @@ export default function HomePage() {
 
           {/* TAB 4: Profile Button */}
           <button
-            onClick={() => router.push("/profile")}
+            onClick={() => navigateTab("/profile")}
             className="flex flex-col items-center justify-center cursor-pointer space-y-1"
           >
             <svg

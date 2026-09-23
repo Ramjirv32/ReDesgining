@@ -22,7 +22,7 @@ export function subscribeAdminAuthChange(callback: () => void): () => void {
 }
 
 export function hasAdminSessionCookie(): boolean {
-    if (typeof window !== 'undefined' && window.sessionStorage.getItem('ticpin_newadmin_token')) {
+    if (typeof window !== 'undefined' && (window.sessionStorage.getItem('ticpin_newadmin_token') || window.localStorage.getItem('ticpin_newadmin_token'))) {
         return true;
     }
     if (typeof document === 'undefined') return false;
@@ -30,6 +30,8 @@ export function hasAdminSessionCookie(): boolean {
         .split(';')
         .some(cookie => ADMIN_SESSION_COOKIE_NAMES.some(name => cookie.trim().startsWith(`${name}=`)));
 }
+
+let _adminLogoutInProgress = false;
 
 export async function clearAdminSession(): Promise<void> {
     if (typeof window === 'undefined') return;
@@ -44,6 +46,10 @@ export async function clearAdminSession(): Promise<void> {
     sessionStorage.removeItem('ticpin_newadmin_profile');
     sessionStorage.removeItem('ticpin_newadmin_token');
 
+    localStorage.removeItem('ticpin_newadmin_auth');
+    localStorage.removeItem('ticpin_newadmin_profile');
+    localStorage.removeItem('ticpin_newadmin_token');
+
     ADMIN_SESSION_COOKIE_NAMES.forEach(name => {
         document.cookie = `${name}=; path=/; SameSite=Strict; Max-Age=-1`;
         document.cookie = `${name}=; path=/; domain=${window.location.hostname}; SameSite=Strict; Max-Age=-1`;
@@ -51,4 +57,22 @@ export async function clearAdminSession(): Promise<void> {
     });
 
     notifyAdminAuthChange();
+}
+
+export async function handleAdmin401(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    if (_adminLogoutInProgress) return;
+    _adminLogoutInProgress = true;
+
+    try {
+        await clearAdminSession();
+    } catch {
+        // ignore
+    }
+
+    if (window.location.pathname !== '/') {
+        window.location.replace('/');
+    } else {
+        _adminLogoutInProgress = false;
+    }
 }

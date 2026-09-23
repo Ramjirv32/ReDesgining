@@ -65,7 +65,7 @@ func GetOrganizersByVertical(c *fiber.Ctx) error {
 	}
 
 	if err := db.Order("created_at desc").Find(&organizers).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	// Transform to simplified response format
@@ -137,7 +137,7 @@ func GetListingsByOrganizer(c *fiber.Ctx) error {
 	}
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	return c.JSON(items)
@@ -185,7 +185,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 			findDB = findDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
 		}
 		if err := findDB.Order("created_at desc").Limit(limit).Offset(offset).Find(&eventBookings).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 
 		for i := range eventBookings {
@@ -259,7 +259,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 			findDB = findDB.Where("booking_id ILIKE ? OR user_name ILIKE ? OR user_email ILIKE ? OR user_phone ILIKE ?", like, like, like, like)
 		}
 		if err := findDB.Order("booked_at desc").Limit(limit).Offset(offset).Find(&playBookings).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 
 		for _, b := range playBookings {
@@ -324,7 +324,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 		db.Session(&gorm.Session{}).Count(&total)
 
 		if err := db.Order("booked_at desc").Limit(limit).Offset(offset).Find(&diningBookings).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 
 		for _, b := range diningBookings {

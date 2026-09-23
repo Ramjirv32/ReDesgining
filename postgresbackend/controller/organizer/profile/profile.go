@@ -21,7 +21,7 @@ func CreateProfile(c *fiber.Ctx) error {
 
 	var profile models.OrganizerProfile
 	if err := c.BodyParser(&profile); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	profile.ID = uuid.New().String()
@@ -31,7 +31,7 @@ func CreateProfile(c *fiber.Ctx) error {
 
 	err := config.DB.Create(&profile).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheMgr := cache.NewCacheManager()
 	cacheMgr.InvalidateEntityType("organizer")
@@ -67,7 +67,7 @@ func GetProfile(c *fiber.Ctx) error {
 		}
 
 		if err := config.DB.Create(&profile).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 	}
 
@@ -117,7 +117,7 @@ func UpdateProfile(c *fiber.Ctx) error {
 
 	var req UpdateProfileRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	updateData := map[string]interface{}{}
@@ -190,18 +190,18 @@ func UpdateProfile(c *fiber.Ctx) error {
 				UpdatedAt:   time.Now(),
 			}
 			if err := config.DB.Create(&profile).Error; err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+				return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 			}
 			// Re-query or update the newly created one
 			config.DB.Where("organizer_id = ?", organizerID).First(&original)
 		} else {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 	}
 
 	err = config.DB.Model(&original).Updates(updateData).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cacheMgr := cache.NewCacheManager()

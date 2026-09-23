@@ -44,7 +44,7 @@ func UpdateUser(c *fiber.Ctx) error {
 
 	err := config.DB.Model(&models.User{}).Where("id = ?", id).Updates(update).Error
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	cm := cache.NewCacheManager()

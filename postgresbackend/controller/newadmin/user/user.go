@@ -68,7 +68,7 @@ func ListUsers(c *fiber.Ctx) error {
 	db.Session(&gorm.Session{}).Count(&total)
 
 	if err := db.Order("created_at desc").Limit(limit).Offset(offset).Find(&users).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	totalPages := (total + int64(limit) - 1) / int64(limit)
@@ -116,7 +116,7 @@ func CreateUser(c *fiber.Ctx) error {
 		UpdatedAt: time.Now(),
 	}
 	if err := config.DB.Create(&newUser).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	if req.Email != "" {
@@ -130,7 +130,7 @@ func CreateUser(c *fiber.Ctx) error {
 		}
 		// Fix: propagate profile creation errors
 		if err := config.DB.Create(&profile).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "user created but profile failed: " + err.Error()})
+			return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 	}
 
@@ -164,7 +164,7 @@ func UpdateUser(c *fiber.Ctx) error {
 	updateMap["updated_at"] = time.Now()
 
 	if err := config.DB.Model(&existing).Updates(updateMap).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
 	if req.Email != "" || req.Name != "" {
@@ -215,7 +215,7 @@ func DeleteUser(c *fiber.Ctx) error {
 	config.DB.Where("user_id = ?", id).Delete(&models.Booking{})
 
 	if err := config.DB.Where("id = ?", id).Delete(&models.User{}).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("user")
 	return c.JSON(fiber.Map{"message": "user deleted successfully"})

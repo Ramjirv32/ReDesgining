@@ -9,5 +9,6 @@ import (
 
 func ManualBookingRoutes(app *fiber.App) {
 	grp := app.Group("/api/organizer/manual-booking", middleware.RequireAuth)
-	grp.Get("/", manualbookingCtrl.ListManualBookings)
+	grp.Get("", manualbookingCtrl.ListManualBookings)
+	grp.Post("/book", manualbookingCtrl.CreateBooking)
 }

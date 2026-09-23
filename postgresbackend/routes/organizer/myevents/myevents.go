@@ -12,4 +12,5 @@ func MyEventsRoutes(app *fiber.App) {
 
 	grp.Get("", myctrl.GetMyEventsHandler)
 	grp.Get("/bookings", myctrl.GetEventBookingsHandler)
+	grp.Post("/resend-confirmation", myctrl.ResendConfirmationHandler)
 }

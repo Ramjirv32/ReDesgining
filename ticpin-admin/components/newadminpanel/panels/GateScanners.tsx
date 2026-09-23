@@ -44,7 +44,7 @@ export default function GateScannersPanel() {
   // Verifiers
   const [verifiers, setVerifiers] = useState<Verifier[]>([]);
   const [verifiersLoading, setVerifiersLoading] = useState(false);
-  const [newVerifier, setNewVerifier] = useState({ name: '', phone: '', gate: '' });
+  const [newVerifier, setNewVerifier] = useState({ name: '', phone: '+91 ', gate: '' });
   const [verifierError, setVerifierError] = useState('');
   const [tempKey, setTempKey] = useState<string | null>(null);
 
@@ -125,16 +125,27 @@ export default function GateScannersPanel() {
   };
 
   const handleCreateVerifier = async () => {
-    const { name, phone, gate } = newVerifier;
-    if (!name.trim() || !phone.trim() || !selectedEventId) {
-      setVerifierError('Name and phone are required.');
+    let { name, phone, gate } = newVerifier;
+    name = name.trim();
+    phone = phone.trim();
+    if (!phone.startsWith('+91')) {
+      const digits = phone.replace(/\D/g, '');
+      phone = '+91 ' + digits;
+    }
+    if (!name || !phone || phone === '+91' || !selectedEventId) {
+      setVerifierError('Name and valid phone number are required.');
+      return;
+    }
+    const normalizedTarget = phone.replace(/\D/g, '');
+    if (verifiers.some(v => (v.phone || '').replace(/\D/g, '') === normalizedTarget)) {
+      setVerifierError(`A verifier with phone number ${phone} is already added.`);
       return;
     }
     setVerifierError('');
     try {
       const res = await newAdminApi.createEventVerifier(selectedEventId, { name, phone, gate });
       if (res.temp_key) setTempKey(res.temp_key);
-      setNewVerifier({ name: '', phone: '', gate: '' });
+      setNewVerifier({ name: '', phone: '+91 ', gate: '' });
       await fetchVerifiers(selectedEventId);
     } catch (err: any) {
       setVerifierError(err?.message ?? 'Failed to create verifier.');

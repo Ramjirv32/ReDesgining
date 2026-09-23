@@ -575,7 +575,7 @@ export default function PlayReviewPage() {
             });
     }, [venueName, session?.id]);
     const orderAmount = cart?.totalPrice ?? 0;
-    const bookingFee = Math.round(orderAmount * 0.13);
+    const bookingFee = orderAmount > 0 ? Math.round(orderAmount * 0.13) : 0;
     // Check if any offers are expiring soon
     const hasExpiringOffers = offers.some((offer) => isExpiringWithinDay(offer.valid_until, nowMs));
     const hasExpiringCoupons = availableCoupons.some((coupon) => isExpiringWithinDay(coupon.valid_until, nowMs));
@@ -599,7 +599,7 @@ export default function PlayReviewPage() {
         setExpandedSection('none');
 
         // Show urgency message for expiring offers
-        if (isExpiringSoon) {
+        if (isExpiringSoon && offer.valid_until) {
             const expiryDate = new Date(offer.valid_until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             toast.success(`🎉 Perfect timing! You saved ₹${disc} with an offer expiring on ${expiryDate}!`);
         } else {
@@ -967,7 +967,6 @@ export default function PlayReviewPage() {
     const handleOrganizerLogout = () => {
         clearOrganizerSession();
         logoutOrganizer();
-        setShowLogoutModal(false);
         setShowAuthModal(true);
     };
 
@@ -1019,7 +1018,7 @@ export default function PlayReviewPage() {
         );
     }
 
-    if (isMobile && step !== 'success') {
+    if (isMobile) {
         return (
             <MobilePlayReview
                 cart={cart}

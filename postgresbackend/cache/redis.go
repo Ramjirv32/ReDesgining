@@ -33,74 +33,91 @@ func init() {
 	redisTimeout = time.Duration(timeoutMs) * time.Millisecond
 }
 
-// InitRedis attempts to connect to Redis. If it fails, caching falls back to in-memory.
+// createRedisClient attempts to parse and ping a Redis host configuration
+func createRedisClient(host, port, password string) (redis.UniversalClient, bool) {
+	if host == "" {
+		host = "localhost"
+	}
+	if port == "" {
+		port = "6379"
+	}
+	if strings.Contains(host, ":") {
+		parts := strings.Split(host, ":")
+		host = parts[0]
+		if len(parts) > 1 && parts[1] != "" {
+			port = parts[1]
+		}
+	}
+
+	scheme := "redis"
+	if strings.Contains(host, "redis.azure.net") || port == "6380" || port == "10000" {
+		scheme = "rediss"
+	}
+	redisURL := fmt.Sprintf("%s://%s:%s/0", scheme, host, port)
+	if password != "" {
+		redisURL = fmt.Sprintf("%s://:%s@%s:%s/0", scheme, password, host, port)
+	}
+
+	opt, err := redis.ParseURL(redisURL)
+	if err != nil {
+		return nil, false
+	}
+
+	var client redis.UniversalClient
+	isCluster := strings.Contains(opt.Addr, "redis.azure.net") || strings.Contains(opt.Addr, "cache.amazonaws.com") || strings.HasSuffix(opt.Addr, ":10000") || strings.HasSuffix(opt.Addr, ":6380")
+	if isCluster {
+		client = redis.NewClusterClient(&redis.ClusterOptions{
+			Addrs:     []string{opt.Addr},
+			Password:  opt.Password,
+			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+		})
+	} else {
+		client = redis.NewClient(opt)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := client.Ping(ctx).Result(); err != nil {
+		client.Close()
+		return nil, false
+	}
+
+	return client, true
+}
+
+// InitRedis attempts to connect to Redis.
+// Order of priority: 1. Primary configured Redis (e.g. AWS) -> 2. Localhost Redis (localhost:6379) -> 3. In-memory cache
 func InitRedis() {
-	// Ensure the init block runs only once, but allow retry on subsequent calls
 	initOnce.Do(func() {
-		// Build the Redis URL from env vars if not supplied directly
-		redisURL := os.Getenv("REDIS_URL")
-		if redisURL == "" {
-			redisHost := os.Getenv("REDIS_HOST")
-			if redisHost == "" {
-				redisHost = "localhost"
-			}
-			redisPort := os.Getenv("REDIS_PORT")
-			if redisPort == "" {
-				redisPort = "6379"
-			}
-			// Allow host:port syntax in REDIS_HOST
-			if strings.Contains(redisHost, ":") {
-				parts := strings.Split(redisHost, ":")
-				redisHost = parts[0]
-				if len(parts) > 1 && parts[1] != "" {
-					redisPort = parts[1]
+		redisHost := os.Getenv("REDIS_HOST")
+		redisPort := os.Getenv("REDIS_PORT")
+		redisPassword := os.Getenv("REDIS_PASSWORD")
+
+		// 1. Try Primary configured Redis (e.g. AWS ElastiCache)
+		client, ok := createRedisClient(redisHost, redisPort, redisPassword)
+		if ok {
+			redisClient = client
+			isRedisConnected = true
+			log.Info().Str("host", redisHost).Msg("Connected to primary Redis successfully")
+		} else {
+			// 2. Fallback to Localhost Redis if primary host is remote and failed
+			if redisHost != "localhost" && redisHost != "127.0.0.1" && redisHost != "" {
+				log.Warn().Str("primary_host", redisHost).Msg("Primary Redis unreachable, trying local Redis (localhost:6379)...")
+				localClient, localOk := createRedisClient("localhost", "6379", "")
+				if localOk {
+					redisClient = localClient
+					isRedisConnected = true
+					log.Info().Msg("Connected to Localhost Redis (localhost:6379) successfully")
 				}
 			}
-			redisPassword := os.Getenv("REDIS_PASSWORD")
-
-			scheme := "redis"
-			if strings.Contains(redisHost, "redis.azure.net") || redisPort == "6380" || redisPort == "10000" {
-				scheme = "rediss"
-			}
-			if redisPassword != "" {
-				redisURL = fmt.Sprintf("%s://:%s@%s:%s/0", scheme, redisPassword, redisHost, redisPort)
-			} else {
-				redisURL = fmt.Sprintf("%s://%s:%s/0", scheme, redisHost, redisPort)
-			}
 		}
 
-		opt, err := redis.ParseURL(redisURL)
-		if err != nil {
-			log.Error().Err(err).Msg("Failed to parse Redis URL – falling back to in‑memory cache")
-			isRedisConnected = false
+		if !isRedisConnected {
+			log.Error().Msg("Redis connection failed (primary & local) – falling back to in-memory cache")
 			return
 		}
 
-		// Detect Azure managed Redis (cluster) vs single node
-		isCluster := strings.Contains(opt.Addr, "redis.azure.net") || strings.HasSuffix(opt.Addr, ":10000") || strings.HasSuffix(opt.Addr, ":6380")
-		if isCluster {
-			redisClient = redis.NewClusterClient(&redis.ClusterOptions{
-				Addrs:     []string{opt.Addr},
-				Password:  opt.Password,
-				TLSConfig: &tls.Config{InsecureSkipVerify: true},
-			})
-		} else {
-			redisClient = redis.NewClient(opt)
-		}
-
-		// Initial ping to verify connectivity
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		if _, err = redisClient.Ping(ctx).Result(); err != nil {
-			log.Error().Err(err).Msg("Redis connection failed – falling back to in‑memory cache")
-			isRedisConnected = false
-			return
-		}
-
-		log.Info().Msg("Connected to Redis successfully")
-		isRedisConnected = true
-
-		// Start health‑check goroutine with cancellable context
+		// Start health-check goroutine with cancellable context
 		var healthCtx context.Context
 		healthCtx, healthCtxCancel = context.WithCancel(context.Background())
 		go startRedisHealthCheck(healthCtx)

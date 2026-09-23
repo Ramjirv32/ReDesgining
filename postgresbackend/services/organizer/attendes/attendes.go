@@ -48,16 +48,24 @@ type UnverifiedBooking struct {
 }
 
 type AttendeesResponse struct {
-	TotalCheckedIn int64               `json:"totalCheckedIn"`
-	MainGateCount  int64               `json:"mainGateCount"`
-	Gate2Count     int64               `json:"gate2Count"`
-	VipGateCount   int64               `json:"vipGateCount"`
-	TotalRecords   int64               `json:"totalRecords"`
-	TotalPages     int                 `json:"totalPages"`
-	Page           int                 `json:"page"`
-	Limit          int                 `json:"limit"`
-	CheckedIn      []AttendeeLog       `json:"checkedIn"`
-	Unverified     []UnverifiedBooking `json:"unverified"`
+	TotalCheckedIn   int64               `json:"totalCheckedIn"`
+	MainGateCount    int64               `json:"mainGateCount"`
+	Gate2Count       int64               `json:"gate2Count"`
+	VipGateCount     int64               `json:"vipGateCount"`
+	CategoryTotals   []CategoryTotal     `json:"categoryTotals"`
+	TotalTicketCount int64               `json:"totalTicketCount"`
+	GateOpeningTime  string              `json:"gateOpeningTime"`
+	TotalRecords     int64               `json:"totalRecords"`
+	TotalPages       int                 `json:"totalPages"`
+	Page             int                 `json:"page"`
+	Limit            int                 `json:"limit"`
+	CheckedIn        []AttendeeLog       `json:"checkedIn"`
+	Unverified       []UnverifiedBooking `json:"unverified"`
+}
+
+type CategoryTotal struct {
+	Category string `json:"category"`
+	Total    int64  `json:"total"`
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -123,7 +131,7 @@ func InvalidateOrganizerEventCaches(organizerID, eventID string) {
 // Service Logic
 // ─────────────────────────────────────────────────────────────────────────────
 
-func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, datePeriod, fromDate, toDate, timePeriod string, startMin, endMin, page, limit int) (*AttendeesResponse, error) {
+func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, status, datePeriod, fromDate, toDate, timePeriod string, startMin, endMin, page, limit int) (*AttendeesResponse, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -131,7 +139,7 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 		limit = 100
 	}
 
-	cacheKey := attendeesCacheKey(organizerID, eventID, query, category, gate, verifier, datePeriod, fromDate, toDate, timePeriod, startMin, endMin, page, limit)
+	cacheKey := attendeesCacheKey(organizerID, eventID, query, category, gate, verifier+"|"+status, datePeriod, fromDate, toDate, timePeriod, startMin, endMin, page, limit)
 
 	if cached, ok := redisGet(cacheKey); ok {
 		var resp AttendeesResponse
@@ -142,9 +150,39 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 
 	location, _ := time.LoadLocation("Asia/Kolkata")
 	now := time.Now().In(location)
+	var event models.Event
+	if err := config.DB.Preload("Guide").Where("id = ? AND organizer_id = ?", eventID, organizerID).First(&event).Error; err != nil {
+		return nil, err
+	}
+	gateOpeningTime := ""
+	gateOpeningMinutes := -1
+	if event.Time != "" {
+		for _, layout := range []string{"03:04 PM", "3:04 PM", "15:04", "03:04PM", "3:04PM"} {
+			if parsed, err := time.Parse(layout, strings.TrimSpace(event.Time)); err == nil {
+				gateOpeningMinutes = parsed.Hour()*60 + parsed.Minute()
+				break
+			}
+		}
+	}
+	if gateOpeningMinutes >= 0 && event.Guide.GatesOpenBefore {
+		before := event.Guide.GatesOpenBeforeValue
+		if strings.Contains(strings.ToLower(event.Guide.GatesOpenBeforeUnit), "hour") {
+			before *= 60
+		}
+		gateOpeningMinutes -= before
+		for gateOpeningMinutes < 0 {
+			gateOpeningMinutes += 24 * 60
+		}
+	}
+	if gateOpeningMinutes >= 0 {
+		gateOpeningTime = fmt.Sprintf("%02d:%02d", gateOpeningMinutes/60, gateOpeningMinutes%60)
+	}
+	if datePeriod == "Custom Range" && fromDate != "" && fromDate == event.Date.In(location).Format("2006-01-02") && gateOpeningMinutes >= 0 && startMin < gateOpeningMinutes {
+		startMin = gateOpeningMinutes
+	}
 	applyFilters := func(tx *gorm.DB) *gorm.DB {
 		if query != "" {
-			tx = tx.Where("verified_bookings.user_name ILIKE ? OR bookings.user_email ILIKE ? OR verified_bookings.booking_id ILIKE ?",
+			tx = tx.Where("bookings.user_name ILIKE ? OR bookings.user_email ILIKE ? OR bookings.booking_id ILIKE ?",
 				"%"+query+"%", "%"+query+"%", "%"+query+"%")
 		}
 
@@ -155,34 +193,47 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 
 		gateUpper := strings.ToUpper(strings.TrimSpace(gate))
 		if gate != "" && gateUpper != "ALL" && gateUpper != "ALL GATES" && gateUpper != "ALL GATE" {
-			tx = tx.Where("verified_bookings.gate = ?", gate)
+			tx = tx.Where("vb.gate = ?", gate)
 		}
 
 		verUpper := strings.ToUpper(strings.TrimSpace(verifier))
 		if verifier != "" && verUpper != "ALL" && verUpper != "ALL VERIFIERS" && verUpper != "ALL VERIFIER" {
-			tx = tx.Where("verified_bookings.verified_by = ?", verifier)
+			tx = tx.Where("vb.verified_by = ?", verifier)
+		}
+		statusLower := strings.ToLower(strings.TrimSpace(status))
+		if statusLower != "" && statusLower != "all" && statusLower != "all statuses" {
+			switch statusLower {
+			case "checked_in":
+				tx = tx.Where("vb.status = 'checked_in' AND vb.booking_id IS NOT NULL")
+			case "checked_out":
+				tx = tx.Where("vb.status = 'checked_out'")
+			case "no_checkin":
+				tx = tx.Where("vb.booking_id IS NULL")
+			case "no_checkout":
+				tx = tx.Where("vb.status = 'checked_in' AND vb.check_out_time IS NULL")
+			}
 		}
 
 		if datePeriod != "" && datePeriod != "All" && datePeriod != "All Time" {
 			switch datePeriod {
 			case "Today":
 				startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-				tx = tx.Where("verified_bookings.verified_at >= ?", startOfToday)
+				tx = tx.Where("COALESCE(vb.verified_at, bookings.created_at) >= ?", startOfToday)
 			case "Yesterday":
 				yesterday := now.AddDate(0, 0, -1)
 				start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, now.Location())
 				end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, now.Location())
-				tx = tx.Where("verified_bookings.verified_at >= ? AND verified_bookings.verified_at <= ?", start, end)
+				tx = tx.Where("COALESCE(vb.verified_at, bookings.created_at) >= ? AND COALESCE(vb.verified_at, bookings.created_at) <= ?", start, end)
 			case "Last Week":
 				startOfLastWeek := now.AddDate(0, 0, -7)
-				tx = tx.Where("verified_bookings.verified_at >= ?", startOfLastWeek)
+				tx = tx.Where("COALESCE(vb.verified_at, bookings.created_at) >= ?", startOfLastWeek)
 			case "Custom Range":
 				if fromDate != "" && toDate != "" {
 					tFrom, errFrom := time.Parse("2006-01-02", fromDate)
 					tTo, errTo := time.Parse("2006-01-02", toDate)
 					if errFrom == nil && errTo == nil {
 						end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, tTo.Location())
-						tx = tx.Where("verified_bookings.verified_at >= ? AND verified_bookings.verified_at <= ?", tFrom, end)
+						tx = tx.Where("COALESCE(vb.verified_at, bookings.created_at) >= ? AND COALESCE(vb.verified_at, bookings.created_at) <= ?", tFrom, end)
 					}
 				}
 			}
@@ -190,41 +241,38 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 
 		if timePeriod != "" && timePeriod != "Full Day" {
 			if timePeriod == "AM" || timePeriod == "AM (Before 12 PM)" {
-				tx = tx.Where("EXTRACT(HOUR FROM verified_bookings.verified_at) < 12")
+				tx = tx.Where("EXTRACT(HOUR FROM COALESCE(vb.verified_at, bookings.created_at)) < 12")
 			} else if timePeriod == "PM" || timePeriod == "PM (After 12 PM)" {
-				tx = tx.Where("EXTRACT(HOUR FROM verified_bookings.verified_at) >= 12")
+				tx = tx.Where("EXTRACT(HOUR FROM COALESCE(vb.verified_at, bookings.created_at)) >= 12")
 			} else if timePeriod == "Custom" || timePeriod == "Custom Time Range" {
-				tx = tx.Where("(EXTRACT(HOUR FROM verified_bookings.verified_at) * 60 + EXTRACT(MINUTE FROM verified_bookings.verified_at)) BETWEEN ? AND ?", startMin, endMin)
+				tx = tx.Where("(EXTRACT(HOUR FROM COALESCE(vb.verified_at, bookings.created_at)) * 60 + EXTRACT(MINUTE FROM COALESCE(vb.verified_at, bookings.created_at))) BETWEEN ? AND ?", startMin, endMin)
 			}
 		}
 
 		return tx
 	}
 
+	base := config.DB.Session(&gorm.Session{SkipHooks: true}).Table("bookings").
+		Joins("LEFT JOIN verified_bookings vb ON vb.booking_id = bookings.booking_id AND vb.event_id = bookings.event_id AND vb.organizer_id = bookings.organizer_id").
+		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ?", eventID, organizerID, bookingstatus.SaleStatuses())
 	logsQuery := applyFilters(
-		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
-			Select("verified_bookings.id, verified_bookings.booking_id, verified_bookings.user_name, bookings.user_email, "+
-				"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, "+
-				"COALESCE((SELECT SUM(bt.quantity) FROM booking_tickets bt WHERE bt.booking_id = bookings.id), 1) AS ticket_count, "+
-				"verified_bookings.gate AS gate_entered, verified_bookings.verified_by, verified_bookings.status, verified_bookings.verified_at AS booked_at, "+
-				"verified_bookings.check_in_time_str, verified_bookings.check_out_time_str").
-			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
-			Where("verified_bookings.event_id = ? AND verified_bookings.organizer_id = ?", eventID, organizerID),
+		base.Select("COALESCE(vb.id, 0) AS id, bookings.booking_id, bookings.user_name, bookings.user_email, " +
+			"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, " +
+			"COALESCE((SELECT SUM(bt.quantity) FROM booking_tickets bt WHERE bt.booking_id = bookings.id), 1) AS ticket_count, " +
+			"COALESCE(vb.gate, '') AS gate_entered, COALESCE(vb.verified_by, '') AS verified_by, " +
+			"CASE WHEN vb.booking_id IS NULL THEN 'no_checkin' WHEN vb.status = 'checked_out' THEN 'checked_out' WHEN vb.check_out_time IS NULL THEN 'no_checkout' ELSE 'checked_in' END AS status, " +
+			"COALESCE(vb.verified_at, bookings.created_at) AS booked_at, COALESCE(vb.check_in_time_str, '') AS check_in_time_str, COALESCE(vb.check_out_time_str, '') AS check_out_time_str"),
 	)
 
 	var totalRecords int64
-	countQuery := applyFilters(
-		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
-			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
-			Where("verified_bookings.event_id = ? AND verified_bookings.organizer_id = ?", eventID, organizerID),
-	)
+	countQuery := applyFilters(base.Session(&gorm.Session{}).Select("bookings.id"))
 	if err := countQuery.Session(&gorm.Session{}).Count(&totalRecords).Error; err != nil {
 		return nil, err
 	}
 
 	var checkedInLogs []AttendeeLog
 	offset := (page - 1) * limit
-	if err := logsQuery.Order("verified_bookings.verified_at DESC").
+	if err := logsQuery.Order("COALESCE(vb.verified_at, bookings.created_at) DESC").
 		Limit(limit).
 		Offset(offset).
 		Scan(&checkedInLogs).Error; err != nil {
@@ -232,21 +280,9 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 	}
 
 	var mainGateCount, gate2Count, vipGateCount int64
-	applyFilters(
-		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
-			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
-			Where("verified_bookings.event_id = ? AND verified_bookings.organizer_id = ?", eventID, organizerID),
-	).Where("verified_bookings.gate IN ('Main Gate', 'Gate 1')").Count(&mainGateCount)
-	applyFilters(
-		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
-			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
-			Where("verified_bookings.event_id = ? AND verified_bookings.organizer_id = ?", eventID, organizerID),
-	).Where("verified_bookings.gate = 'Gate 2'").Count(&gate2Count)
-	applyFilters(
-		config.DB.Session(&gorm.Session{SkipHooks: true}).Table("verified_bookings").
-			Joins("JOIN bookings ON bookings.booking_id = verified_bookings.booking_id").
-			Where("verified_bookings.event_id = ? AND verified_bookings.organizer_id = ?", eventID, organizerID),
-	).Where("verified_bookings.gate = 'VIP Gate'").Count(&vipGateCount)
+	applyFilters(base.Session(&gorm.Session{})).Where("vb.gate IN ('Main Gate', 'Gate 1')").Count(&mainGateCount)
+	applyFilters(base.Session(&gorm.Session{})).Where("vb.gate = 'Gate 2'").Count(&gate2Count)
+	applyFilters(base.Session(&gorm.Session{})).Where("vb.gate = 'VIP Gate'").Count(&vipGateCount)
 
 	totalCheckedIn := mainGateCount + gate2Count + vipGateCount
 
@@ -256,8 +292,8 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 			"COALESCE((SELECT bt.category FROM booking_tickets bt WHERE bt.booking_id = bookings.id LIMIT 1), 'General Admission') AS booking_category, "+
 			"COALESCE((SELECT SUM(bt.quantity) FROM booking_tickets bt WHERE bt.booking_id = bookings.id), 1) AS ticket_count, "+
 			"bookings.status").
-		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ?", eventID, organizerID, bookingstatus.PendingVerificationStatuses()).
-		Where("NOT EXISTS (SELECT 1 FROM verified_bookings vb WHERE vb.booking_id = bookings.booking_id AND vb.status = 'checked_in')").
+		Where("bookings.event_id = ? AND bookings.organizer_id = ? AND bookings.status IN ?", eventID, organizerID, bookingstatus.SaleStatuses()).
+		Where("NOT EXISTS (SELECT 1 FROM verified_bookings vb WHERE vb.booking_id = bookings.booking_id)").
 		Limit(100).
 		Scan(&unverifiedList)
 
@@ -267,16 +303,27 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, dat
 	}
 
 	resp := &AttendeesResponse{
-		TotalCheckedIn: totalCheckedIn,
-		MainGateCount:  mainGateCount,
-		Gate2Count:     gate2Count,
-		VipGateCount:   vipGateCount,
-		TotalRecords:   totalRecords,
-		TotalPages:     totalPages,
-		Page:           page,
-		Limit:          limit,
-		CheckedIn:      checkedInLogs,
-		Unverified:     unverifiedList,
+		TotalCheckedIn:  totalCheckedIn,
+		MainGateCount:   mainGateCount,
+		Gate2Count:      gate2Count,
+		VipGateCount:    vipGateCount,
+		TotalRecords:    totalRecords,
+		TotalPages:      totalPages,
+		Page:            page,
+		Limit:           limit,
+		CheckedIn:       checkedInLogs,
+		Unverified:      unverifiedList,
+		GateOpeningTime: gateOpeningTime,
+	}
+	var categoryTotals []CategoryTotal
+	if err := config.DB.Table("booking_tickets bt").Select("bt.category, COALESCE(SUM(bt.quantity), 0) AS total").
+		Joins("JOIN bookings b ON b.id = bt.booking_id").
+		Where("b.event_id = ? AND b.organizer_id = ? AND b.status IN ?", eventID, organizerID, bookingstatus.SaleStatuses()).
+		Group("bt.category").Order("bt.category").Scan(&categoryTotals).Error; err == nil {
+		resp.CategoryTotals = categoryTotals
+		for _, category := range categoryTotals {
+			resp.TotalTicketCount += category.Total
+		}
 	}
 
 	redisSet(cacheKey, resp, attendeesCacheTTL)

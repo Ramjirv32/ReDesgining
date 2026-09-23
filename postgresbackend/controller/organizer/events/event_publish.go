@@ -33,7 +33,7 @@ func PublishEvent(c *fiber.Ctx) error {
 
 	// Verify ownership
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to modify this event",
 		})
 	}
@@ -97,7 +97,7 @@ func UnpublishEvent(c *fiber.Ctx) error {
 
 	// Verify ownership
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to modify this event",
 		})
 	}
@@ -169,7 +169,7 @@ func GetEventStatus(c *fiber.Ctx) error {
 
 	// Verify ownership
 	if event.OrganizerID != authOrgID {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "you do not have permission to view this event",
 		})
 	}
@@ -187,14 +187,14 @@ func GetEventStatus(c *fiber.Ctx) error {
 		Count(&bookingCount)
 
 	return c.JSON(fiber.Map{
-		"eventId":           event.ID,
-		"status":            event.Status,
-		"canPublish":        event.Status == "draft" && len(validationErrors) == 0,
-		"validationErrors":  validationErrors,
-		"bookingCount":      bookingCount,
-		"createdAt":         event.CreatedAt,
-		"updatedAt":         event.UpdatedAt,
-		"possibleActions":   getPossibleActions(event),
+		"eventId":          event.ID,
+		"status":           event.Status,
+		"canPublish":       event.Status == "draft" && len(validationErrors) == 0,
+		"validationErrors": validationErrors,
+		"bookingCount":     bookingCount,
+		"createdAt":        event.CreatedAt,
+		"updatedAt":        event.UpdatedAt,
+		"possibleActions":  getPossibleActions(event),
 	})
 }
 

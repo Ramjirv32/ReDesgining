@@ -65,7 +65,7 @@ func ValidateStruct(s interface{}) []string {
 
 func ParseAndValidate(c *fiber.Ctx, out interface{}) error {
 	if err := c.BodyParser(out); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
 	if errs := ValidateStruct(out); len(errs) > 0 {

@@ -108,6 +108,21 @@ func ReconcilePendingBookings() {
 
 				if txErr == nil {
 					log.Info().Msgf("[Auto-Reconciliation] ✅ Successfully reconciled manual booking %s (#%s)!", mb.ID, mb.BookingID)
+
+					go func(eventID string) {
+						var ev models.Event
+						if err := config.DB.Where("id = ?", eventID).First(&ev).Error; err == nil && ev.OrganizerID != "" {
+							attendessvc.InvalidateOrganizerEventCaches(ev.OrganizerID, eventID)
+						}
+					}(mb.EventID)
+
+					go func(bookingID string) {
+						if err := bookingsvc.SendConfirmationEmail(bookingID, "events"); err != nil {
+							log.Error().Err(err).Msgf("[Auto-Reconciliation] Failed to send manual booking confirmation (Email & WhatsApp) for %s", bookingID)
+						} else {
+							log.Info().Msgf("[Auto-Reconciliation] ✅ Sent manual booking confirmation (Email & WhatsApp) for %s", bookingID)
+						}
+					}(mb.BookingID)
 				}
 			}
 		}

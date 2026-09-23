@@ -6,11 +6,19 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"time"
 )
+
+var (
+	// aisensyLimiter ensures we never exceed 40 requests per second (1 request per 25ms)
+	aisensyLimiter = time.NewTicker(25 * time.Millisecond)
+)
+
+func awaitAiSensyRateLimit() {
+	<-aisensyLimiter.C
+}
 
 // SendLocalGatewayTicket sends ticket confirmation via the local Baileys WhatsApp Gateway service (http://localhost:5000/send-ticket).
 func SendLocalGatewayTicket(phone, eventName, bookingID, customerName, qrURL string) error {
@@ -53,74 +61,388 @@ func SendLocalGatewayTicket(phone, eventName, bookingID, customerName, qrURL str
 	return nil
 }
 
-// SendBookingConfirmation sends a WhatsApp template message with an optional media URL (e.g. a Cloudinary QR image).
-// The Twilio credentials and template SID are read from environment variables.
-func SendBookingConfirmation(to, eventName, bookingID, mediaURL string) error {
-	accountSID := os.Getenv("TWILIO_ACCOUNT_SID")
-	if accountSID == "" {
-		accountSID = "ACe58040ae6794748237c168dfa54d3c51"
+// SendBookingConfirmation sends a WhatsApp booking confirmation via AiSensy API.
+func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeStr, mediaURL, qrTemplateURL string) error {
+	apiKey := os.Getenv("AISENSY_API_KEY")
+	if apiKey == "" {
+		apiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhNmNhZmQ0ZjA5YTMyN2U0NzhmNmMwZiIsIm5hbWUiOiJWZWxyb25hIFRlY2hub2xvZ2llcyBQcml2YXRlIExpbWl0ZWQiLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNmE2Y2FmZDRmMDlhMzI3ZTQ3OGY2YzBhIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzg4ODQ0MjQ1fQ.qx0JKbCDf0XpDcc2O_7tmAP_thfpDJ-THX_Vir_iGAw"
 	}
-	apiKeySID := os.Getenv("TWILIO_API_KEY_SID")
-	if apiKeySID == "" {
-		apiKeySID = "SKa9093b056267df243cc91cb4128ac7aa"
-	}
-	apiKeySecret := os.Getenv("TWILIO_API_KEY_SECRET")
-	if apiKeySecret == "" {
-		apiKeySecret = "DD77tma2YvXVij7ru0Gzh1lQil6i2bX6"
-	}
-	messagingServiceSID := os.Getenv("TWILIO_MESSAGING_SERVICE_SID")
-	if messagingServiceSID == "" {
-		messagingServiceSID = "MG1ccb2847712bff5826e1910339498b7a"
-	}
-	templateSID := os.Getenv("TWILIO_TEMPLATE_SID_TICPIN_EVENT_NEW")
-	if templateSID == "" {
-		templateSID = "HXa00b2c16a65c1c9ed8b164056da878ee"
+	apiURL := os.Getenv("AISENSY_URL")
+	if apiURL == "" {
+		apiURL = "https://backend.aisensy.com/campaign/t1/api/v2"
 	}
 
-	apiURL := fmt.Sprintf("https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json", accountSID)
+	phone := NormalizeIndianPhone(to)
 
-	contentVars := fmt.Sprintf(`{"1":"%s","2":"%s"}`, eventName, bookingID)
-
-	data := url.Values{}
-	data.Set("To", "whatsapp:"+to)
-	data.Set("MessagingServiceSid", messagingServiceSID)
-	data.Set("ContentSid", templateSID)
-	data.Set("ContentVariables", contentVars)
-	if mediaURL != "" {
-		data.Set("MediaUrl", mediaURL)
+	if venueName == "" {
+		venueName = "Venue"
+	}
+	if dateStr == "" {
+		dateStr = time.Now().Format("02/01/2006")
+	}
+	if timeStr == "" {
+		timeStr = "TBD"
 	}
 
-	req, err := http.NewRequest("POST", apiURL, strings.NewReader(data.Encode()))
+	if mediaURL == "" {
+		if qrTemplateURL != "" {
+			// Try to process QR with template
+			mergedURL, err := ProcessQRTemplate(qrTemplateURL, bookingID)
+			if err == nil && mergedURL != "" {
+				mediaURL = mergedURL
+			} else {
+				// Fallback to plain native QR if template processing fails
+				fmt.Printf("⚠️ QR template processing failed, falling back to plain QR: %v\n", err)
+				plainURL, _ := GeneratePlainQR(bookingID)
+				mediaURL = plainURL
+			}
+		} else {
+			// No template, standard plain native QR
+			plainURL, _ := GeneratePlainQR(bookingID)
+			mediaURL = plainURL
+		}
+	}
+
+	if strings.HasPrefix(mediaURL, "http://") {
+		mediaURL = "https://" + strings.TrimPrefix(mediaURL, "http://")
+	}
+
+	payload := map[string]interface{}{
+		"apiKey":       apiKey,
+		"campaignName": "Booking_confirmation",
+		"destination":  phone,
+		"userName":     "Velrona Technologies Private Limited",
+		"templateParams": []string{
+			eventName,
+			bookingID,
+			venueName,
+			dateStr,
+			timeStr,
+		},
+		"source": "backend API",
+		"media": map[string]string{
+			"url":      mediaURL,
+			"filename": "ticket_qr.jpg",
+		},
+		"buttons":       []interface{}{},
+		"carouselCards": []interface{}{},
+		"location":      map[string]interface{}{},
+		"attributes":    map[string]interface{}{},
+		"paramsFallbackValue": map[string]string{
+			"FirstName": "user",
+		},
+	}
+
+	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("failed to create twilio request: %w", err)
+		return err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(apiKeySID, apiKeySecret)
 
-	resp, err := http.DefaultClient.Do(req)
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
 	if err != nil {
-		return fmt.Errorf("twilio request failed: %w", err)
+		return fmt.Errorf("failed to create aisensy request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	awaitAiSensyRateLimit()
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("aisensy request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("twilio whatsapp failed (status %d): %s", resp.StatusCode, string(body))
+	respBody, _ := io.ReadAll(resp.Body)
+	fmt.Printf("📲 AiSensy Response [Booking_confirmation -> %s]: status=%d body=%s\n", phone, resp.StatusCode, string(respBody))
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("aisensy whatsapp failed (status %d): %s", resp.StatusCode, string(respBody))
 	}
 
 	return nil
 }
 
-// NormalizeIndianPhone ensures a full E.164 format for Indian numbers.
-// If the number is 10 digits it is prefixed with +91.
+// SendOTPWhatsApp sends a WhatsApp OTP code via AiSensy template "ticpin auth".
+func SendOTPWhatsApp(to, otpCode string) error {
+	apiKey := os.Getenv("AISENSY_API_KEY")
+	if apiKey == "" {
+		apiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhNmNhZmQ0ZjA5YTMyN2U0NzhmNmMwZiIsIm5hbWUiOiJWZWxyb25hIFRlY2hub2xvZ2llcyBQcml2YXRlIExpbWl0ZWQiLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNmE2Y2FmZDRmMDlhMzI3ZTQ3OGY2YzBhIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzg4ODQ0MjQ1fQ.qx0JKbCDf0XpDcc2O_7tmAP_thfpDJ-THX_Vir_iGAw"
+	}
+	apiURL := os.Getenv("AISENSY_URL")
+	if apiURL == "" {
+		apiURL = "https://backend.aisensy.com/campaign/t1/api/v2"
+	}
+
+	phone := NormalizeIndianPhone(to)
+	if phone == "" {
+		return fmt.Errorf("phone number is empty")
+	}
+
+	payload := map[string]interface{}{
+		"apiKey":       apiKey,
+		"campaignName": "ticpin auth",
+		"destination":  phone,
+		"userName":     "Velrona Technologies Private Limited",
+		"templateParams": []string{
+			otpCode,
+		},
+		"source": "backend API",
+		"media":  map[string]interface{}{},
+		"buttons": []map[string]interface{}{
+			{
+				"type":     "button",
+				"sub_type": "url",
+				"index":    0,
+				"parameters": []map[string]string{
+					{
+						"type": "text",
+						"text": otpCode,
+					},
+				},
+			},
+		},
+		"carouselCards": []interface{}{},
+		"location":      map[string]interface{}{},
+		"attributes":    map[string]interface{}{},
+		"paramsFallbackValue": map[string]string{
+			"FirstName": "user",
+		},
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create aisensy otp request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	awaitAiSensyRateLimit()
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("aisensy otp request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+	fmt.Printf("📲 AiSensy Response [ticpin auth -> %s]: status=%d body=%s\n", phone, resp.StatusCode, string(respBody))
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("aisensy whatsapp otp failed (status %d): %s", resp.StatusCode, string(respBody))
+	}
+
+	return nil
+}
+
+// NormalizeIndianPhone ensures a uniform 12-digit Indian number string (e.g. 916383667872) for reliable deduplication.
 func NormalizeIndianPhone(phone string) string {
 	p := strings.TrimSpace(phone)
 	p = strings.TrimPrefix(p, "+")
-	if len(p) == 10 && strings.HasPrefix(p, "9") || strings.HasPrefix(p, "8") || strings.HasPrefix(p, "7") || strings.HasPrefix(p, "6") {
-		return "+91" + p
+	for strings.HasPrefix(p, "0") {
+		p = strings.TrimPrefix(p, "0")
 	}
-	if !strings.HasPrefix(p, "+") {
-		return "+" + p
+	if len(p) == 10 && (strings.HasPrefix(p, "9") || strings.HasPrefix(p, "8") || strings.HasPrefix(p, "7") || strings.HasPrefix(p, "6")) {
+		return "91" + p
 	}
 	return p
 }
+
+// SendSalesNotificationWhatsApp sends a WhatsApp sales notification to organizer/sales contact via AiSensy template "Sales_notification".
+func SendSalesNotificationWhatsApp(to, eventName, bookingID, customerName, customerPhone string, grandTotal float64, ticketDetails string, bookingDateTime string, mediaURL string) error {
+	apiKey := os.Getenv("AISENSY_API_KEY")
+	if apiKey == "" {
+		apiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhNmNhZmQ0ZjA5YTMyN2U0NzhmNmMwZiIsIm5hbWUiOiJWZWxyb25hIFRlY2hub2xvZ2llcyBQcml2YXRlIExpbWl0ZWQiLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNmE2Y2FmZDRmMDlhMzI3ZTQ3OGY2YzBhIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzg4ODQ0MjQ1fQ.qx0JKbCDf0XpDcc2O_7tmAP_thfpDJ-THX_Vir_iGAw"
+	}
+	apiURL := os.Getenv("AISENSY_URL")
+	if apiURL == "" {
+		apiURL = "https://backend.aisensy.com/campaign/t1/api/v2"
+	}
+
+	phone := NormalizeIndianPhone(to)
+	if phone == "" {
+		return fmt.Errorf("phone number is empty")
+	}
+
+	if bookingDateTime == "" {
+		bookingDateTime = time.Now().Format("02 January 2006 & 03:04 PM")
+	}
+	if mediaURL == "" {
+		mediaURL = "https://res.cloudinary.com/dk4oxsddy/image/upload/v1787851890/ticpin/media/lkxyk2ww9tubqqstiqpn.jpg"
+	}
+	if strings.HasPrefix(mediaURL, "http://") {
+		mediaURL = "https://" + strings.TrimPrefix(mediaURL, "http://")
+	}
+	if ticketDetails == "" {
+		ticketDetails = "1x Ticket"
+	}
+	if customerName == "" {
+		customerName = "Customer"
+	}
+	if customerPhone == "" {
+		customerPhone = phone
+	}
+
+	payload := map[string]interface{}{
+		"apiKey":       apiKey,
+		"campaignName": "Sales_notification",
+		"destination":  phone,
+		"userName":     "Velrona Technologies Private Limited",
+		"templateParams": []string{
+			eventName,                               // {{1}} Event Name
+			bookingID,                               // {{2}} Booking ID
+			ticketDetails,                           // {{3}} Tickets
+			fmt.Sprintf("%.2f", grandTotal),         // {{4}} Amount
+			customerName,                            // {{5}} Customer Name
+			customerPhone,                           // {{6}} Customer Phone Number
+			bookingDateTime,                         // {{7}} Booking Date & Time
+		},
+		"source": "backend API",
+		"media": map[string]string{
+			"url":      mediaURL,
+			"filename": "event_image.jpg",
+		},
+		"buttons":            []interface{}{},
+		"carouselCards":      []interface{}{},
+		"location":           map[string]interface{}{},
+		"attributes":         map[string]interface{}{},
+		"paramsFallbackValue": map[string]string{
+			"FirstName": "user",
+		},
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create aisensy sales notification request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	awaitAiSensyRateLimit()
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("aisensy sales notification request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+	fmt.Printf("📲 AiSensy Response [Sales_notification -> %s]: status=%d body=%s\n", phone, resp.StatusCode, string(respBody))
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("aisensy sales notification failed (status %d): %s", resp.StatusCode, string(respBody))
+	}
+
+	return nil
+}
+
+// SendEventReminderWhatsApp sends a reminder notification to user via WhatsApp using template "Event_remainder"
+// with accurate event details, date, time, venue, and booking ID.
+func SendEventReminderWhatsApp(to, eventName, dateStr, timeStr, venueStr, bookingID, description, mediaURL string) error {
+	apiKey := os.Getenv("AISENSY_API_KEY")
+	if apiKey == "" {
+		apiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhNmNhZmQ0ZjA5YTMyN2U0NzhmNmMwZiIsIm5hbWUiOiJWZWxyb25hIFRlY2hub2xvZ2llcyBQcml2YXRlIExpbWl0ZWQiLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNmE2Y2FmZDRmMDlhMzI3ZTQ3OGY2YzBhIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzg4ODQ0MjQ1fQ.qx0JKbCDf0XpDcc2O_7tmAP_thfpDJ-THX_Vir_iGAw"
+	}
+	apiURL := os.Getenv("AISENSY_URL")
+	if apiURL == "" {
+		apiURL = "https://backend.aisensy.com/campaign/t1/api/v2"
+	}
+
+	phone := NormalizeIndianPhone(to)
+	if phone == "" {
+		return fmt.Errorf("phone number is empty")
+	}
+
+	if mediaURL == "" {
+		mediaURL = "https://res.cloudinary.com/dk4oxsddy/image/upload/v1787851890/ticpin/media/lkxyk2ww9tubqqstiqpn.jpg"
+	}
+	if strings.HasPrefix(mediaURL, "http://") {
+		mediaURL = "https://" + strings.TrimPrefix(mediaURL, "http://")
+	}
+	if eventName == "" {
+		eventName = "Ticpin Event"
+	}
+	if dateStr == "" {
+		dateStr = time.Now().Format("02 January 2006")
+	}
+	if timeStr == "" {
+		timeStr = time.Now().Format("03:04 PM")
+	}
+	if venueStr == "" {
+		venueStr = "Event Venue"
+	}
+	if bookingID == "" {
+		bookingID = "CONFIRMED"
+	}
+	if description == "" {
+		description = "Your booking is confirmed. We look forward to seeing you!"
+	}
+
+	payload := map[string]interface{}{
+		"apiKey":       apiKey,
+		"campaignName": "Event_remainder",
+		"destination":  phone,
+		"userName":     "Velrona Technologies Private Limited",
+		"templateParams": []string{
+			eventName,   // {{1}} Event Name / Title
+			dateStr,     // {{2}} Date
+			timeStr,     // {{3}} Time
+			venueStr,    // {{4}} Venue
+			bookingID,   // {{5}} Booking ID / Notice ID
+			description, // {{6}} Tickets / Details
+		},
+		"source": "backend API",
+		"media": map[string]string{
+			"url":      mediaURL,
+			"filename": "event_image.jpg",
+		},
+		"buttons":            []interface{}{},
+		"carouselCards":      []interface{}{},
+		"location":           map[string]interface{}{},
+		"attributes":         map[string]interface{}{},
+		"paramsFallbackValue": map[string]string{
+			"FirstName": "user",
+		},
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create aisensy event remainder request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	awaitAiSensyRateLimit()
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("aisensy event remainder request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+	fmt.Printf("📲 AiSensy Response [Event_remainder -> %s]: status=%d body=%s\n", phone, resp.StatusCode, string(respBody))
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("aisensy event remainder failed (status %d): %s", resp.StatusCode, string(respBody))
+	}
+
+	return nil
+}
+
+// SendNotificationWhatsApp sends an admin broadcast / push notification to user or organizer via WhatsApp using template "Event_remainder".
+func SendNotificationWhatsApp(to, title, description, mediaURL string) error {
+	dateStr := time.Now().Format("02 January 2006")
+	timeStr := time.Now().Format("03:04 PM")
+	venueStr := "Ticpin App"
+	return SendEventReminderWhatsApp(to, title, dateStr, timeStr, venueStr, "ANNOUNCEMENT", description, mediaURL)
+}
+
+
