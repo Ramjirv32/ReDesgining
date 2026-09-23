@@ -364,7 +364,7 @@ export default function OrganizerDirectoryPanel() {
                     const counts = getOrganizerCounts(org?.id || '', appliedFilters.vertical);
                     
                     return (
-                      <tr key={org?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] text-sm">
+                      <tr key={`${org?.id || 'org'}-${index}`} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd] text-sm">
                         <td className="px-3 py-4 text-[#24404d] text-center">{sNo}</td>
                         <td className="px-3 py-4">
                           <div className="flex items-center gap-1.5 font-semibold text-[#1f3644]">

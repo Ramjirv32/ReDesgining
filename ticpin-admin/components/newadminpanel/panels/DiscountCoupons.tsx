@@ -645,7 +645,7 @@ export default function DiscountCouponsPanel() {
                       const isActive = c?.is_active && !isExpired;
 
                       return (
-                        <tr key={c?.id || index} className="hover:bg-[#f8fafb] transition">
+                        <tr key={`${c?.id || 'coupon'}-${index}`} className="hover:bg-[#f8fafb] transition">
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-2">
                               <div className="p-1.5 bg-[#eef3f6] text-[#264755] rounded-sm">

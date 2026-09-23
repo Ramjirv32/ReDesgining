@@ -451,7 +451,7 @@ export default function UserDirectoryPanel() {
                   </tr>
                 ) : (
                   (users || []).map((user, index) => (
-                    <tr key={user?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                    <tr key={`${user?.id || 'user'}-${index}`} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                       <td className="px-3 py-4 text-[#24404d]">{(page - 1) * PAGE_SIZE + index + 1}</td>
                       <td className="px-3 py-4">
                         <div className="font-semibold text-[#23404d]">{user?.name || 'Unnamed User'}</div>

@@ -197,7 +197,7 @@ export default function PlayPanel() {
               <tbody className="divide-y divide-zinc-100">
                 {plays.map((p, index) => (
                   <tr 
-                    key={p?.id || index} 
+                    key={`${p?.id || 'play'}-${index}`} 
                     onClick={() => p?.id && handleSelectPlay(p.id)}
                     className="hover:bg-zinc-50 cursor-pointer transition-colors"
                   >

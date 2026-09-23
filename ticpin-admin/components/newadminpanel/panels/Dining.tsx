@@ -191,7 +191,7 @@ export default function DiningPanel() {
               <tbody className="divide-y divide-zinc-100">
                 {dinings.map((d, index) => (
                   <tr 
-                    key={d?.id || index} 
+                    key={`${d?.id || 'dining'}-${index}`} 
                     onClick={() => d?.id && handleSelectDining(d.id)}
                     className="hover:bg-zinc-50 cursor-pointer transition-colors"
                   >

@@ -525,7 +525,7 @@ export default function DynamicOffersPanel() {
                       const isActive = o?.is_active && !isExpired;
 
                       return (
-                        <tr key={o?.id || index} className="hover:bg-[#f8fafb] transition">
+                        <tr key={`${o?.id || 'offer'}-${index}`} className="hover:bg-[#f8fafb] transition">
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               {o?.image && (

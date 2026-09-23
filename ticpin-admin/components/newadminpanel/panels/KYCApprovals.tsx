@@ -415,7 +415,7 @@ export default function KYCApprovalsPanel() {
                   pageItems.map((request, index) => {
                     const pendingCategories = getPendingCategories(request);
                     return (
-                      <tr key={request?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                      <tr key={`${request?.id || 'req'}-${index}`} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                         <td className="px-3 py-4 text-[#24404d]">{(page - 1) * pageSize + index + 1}</td>
                         <td className="px-3 py-4">
                           <div className="font-semibold text-[#23404d]">{request?.name || 'Unnamed Organizer'}</div>

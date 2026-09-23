@@ -387,7 +387,7 @@ export default function TicpassManagementPanel() {
                   (pagedPasses || []).map((pass, index) => {
                     const active = isPassActive(pass);
                     return (
-                      <tr key={pass?.id || index} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                      <tr key={`${pass?.id || 'pass'}-${index}`} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
                         <td className="px-3 py-4 text-[#24404d]">{(page - 1) * PAGE_SIZE + index + 1}</td>
                         <td className="px-3 py-4">
                           <div className="flex items-center gap-3">

@@ -1068,7 +1068,7 @@ export default function EventsPanel() {
             ) : (
               (paginatedEvents || []).map((e: any, index: number) => e ? (
                 <div 
-                  key={e.id || index}
+                  key={`${e.id || 'event'}-${index}`}
                   onClick={() => e.id && handleSelectEvent(e.id)}
                   className={`flex flex-col md:flex-row bg-white border p-5 gap-4 transition-all duration-200 hover:shadow-sm cursor-pointer rounded-sm ${
                     activeEvent?.id === e.id 
