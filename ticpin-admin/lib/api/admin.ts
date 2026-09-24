@@ -33,7 +33,12 @@ async function adminRequest<T>(path: string, options?: RequestInit): Promise<T> 
         },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error ?? 'Admin request failed');
+    if (!res.ok) {
+        if (res.status >= 500) {
+            throw new Error(data.error ?? 'Admin service is temporarily unavailable. Please try again in a moment.');
+        }
+        throw new Error(data.error ?? 'Admin request failed');
+    }
     return data as T;
 }
 
