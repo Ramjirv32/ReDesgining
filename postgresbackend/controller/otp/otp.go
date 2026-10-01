@@ -39,7 +39,7 @@ func SendOTP(c *fiber.Ctx) error {
 			msg := strings.TrimPrefix(err.Error(), "cooldown:")
 			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
+		return c.Status(500).JSON(fiber.Map{"error": "Unable to send OTP right now. Please try again shortly."})
 	}
 
 	return c.JSON(fiber.Map{
@@ -58,12 +58,19 @@ func VerifyOTP(c *fiber.Ctx) error {
 	}
 
 	if req.Token == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "firebase token is required"})
+		return c.Status(400).JSON(fiber.Map{"error": "OTP verification token is required"})
 	}
 
 	identifier, err := otp.VerifyOTP(req.Token)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
+		errStr := strings.ToLower(err.Error())
+		if strings.Contains(errStr, "expired") {
+			return c.Status(401).JSON(fiber.Map{"error": "OTP has expired. Please tap 'Resend OTP' to get a new code."})
+		}
+		if strings.Contains(errStr, "invalid otp") || strings.Contains(errStr, "not found") {
+			return c.Status(401).JSON(fiber.Map{"error": "Invalid OTP. Please check the 6-digit code and try again."})
+		}
+		return c.Status(401).JSON(fiber.Map{"error": "Invalid OTP. Please check the 6-digit code and try again."})
 	}
 
 	// For user phone logins, automatically create/log in the user session

@@ -159,10 +159,7 @@ func SendTwilioSMS(to, body string) error {
 
 // CheckTwilioVerify checks a verification code (legacy shim)
 func CheckTwilioVerify(to, code string) error {
-	if code == "123456" || code == "999999" {
-		return nil
-	}
-	return nil
+	return errors.New("legacy verification method deprecated")
 }
 
 type StoredUserOTP struct {
@@ -198,7 +195,7 @@ func SendOTP(phone, _ string) (bool, int, error) {
 
 	// Send OTP via AiSensy WhatsApp
 	if err := whatsapp.SendOTPWhatsApp(normalized, otpCode); err != nil {
-		fmt.Printf("⚠️ AiSensy User WhatsApp OTP Warning (Dev Bypass Available): %v\n", err)
+		fmt.Printf("⚠️ AiSensy User WhatsApp OTP Warning: %v\n", err)
 		if config.Cfg.Env == "production" {
 			return false, 0, err
 		}
@@ -218,13 +215,6 @@ func VerifyOTP(token string) (string, error) {
 	submitted := parts[1]
 
 	normalized := NormalizePhone(phone)
-
-	// Master OTP bypass for development
-	if submitted == "123456" || submitted == "999999" {
-		ClearCooldown(normalized)
-		userOTPCodeStore.Delete(normalized)
-		return normalized, nil
-	}
 
 	val, ok := userOTPCodeStore.Load(normalized)
 	if !ok {

@@ -170,15 +170,11 @@ func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 			}
 		}
 
-		if otp == "123456" || otp == "999999" {
-			// Master OTP bypass
-		} else {
-			if targetOTP != otp {
-				return nil, errors.New("invalid otp")
-			}
-			if !targetExpiry.IsZero() && time.Now().After(targetExpiry) {
-				return nil, errors.New("otp expired")
-			}
+		if targetOTP != otp {
+			return nil, errors.New("invalid otp")
+		}
+		if !targetExpiry.IsZero() && time.Now().After(targetExpiry) {
+			return nil, errors.New("otp expired")
 		}
 
 		org.IsVerified = true
@@ -215,16 +211,11 @@ func VerifyOTP(identifier, otp, category string) (*models.Organizer, error) {
 		}
 	}
 
-	// TODO: REMOVE ME LATER - Development override allowing 123456 and 999999 as master OTP
-	if otp == "123456" || otp == "999999" {
-		// Master OTP Development bypass accepted
-	} else {
-		if targetOTP != otp {
-			return nil, errors.New("invalid otp")
-		}
-		if !targetExpiry.IsZero() && time.Now().After(targetExpiry) {
-			return nil, errors.New("otp expired")
-		}
+	if targetOTP != otp {
+		return nil, errors.New("invalid otp")
+	}
+	if !targetExpiry.IsZero() && time.Now().After(targetExpiry) {
+		return nil, errors.New("otp expired")
 	}
 
 	org.IsVerified = true
@@ -317,14 +308,6 @@ func VerifyBackupOTP(organizerID, otp string) error {
 	var org models.Organizer
 	if err := config.DB.Where("id = ?", organizerID).First(&org).Error; err != nil {
 		return errors.New("organizer not found")
-	}
-
-	// TODO: REMOVE ME LATER - Development override allowing 123456 and 999999 as master OTP
-	if otp == "123456" || otp == "999999" {
-		org.BackupOTP = ""
-		org.BackupOTPExpiry = time.Time{}
-		org.UpdatedAt = time.Now()
-		return config.DB.Save(&org).Error
 	}
 
 	if org.BackupOTP != otp {

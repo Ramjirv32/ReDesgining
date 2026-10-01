@@ -2,10 +2,12 @@ package paymentctrl
 
 import (
 	"fmt"
+	"strconv"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	passservice "ticpin-backend/services/pass"
 	"ticpin-backend/services/payment"
+	"ticpin-backend/services/pricing"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -59,6 +61,34 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 	}
 	if req.Type != "" {
 		notes["booking_type"] = req.Type
+	}
+
+	// Server-side authoritative amount recalculation for event bookings to prevent client-side amount tampering
+	if req.Type == "event" || notes["event_id"] != "" || notes["reservation_id"] != "" {
+		eventID := notes["event_id"]
+		if eventID != "" {
+			var donationAmount float64
+			if dStr, ok := notes["donation_amount"]; ok && dStr != "" {
+				donationAmount, _ = strconv.ParseFloat(dStr, 64)
+			}
+			pricingRes, err := pricing.CalculateEventPricing(pricing.EventPricingParams{
+				UserID:         req.CustomerID,
+				UserEmail:      req.CustomerEmail,
+				EventID:        eventID,
+				ReservationID:  notes["reservation_id"],
+				CouponCode:     notes["coupon_code"],
+				OfferID:        notes["offer_id"],
+				UseTicpass:     notes["use_ticpass"] == "true",
+				DonationAmount: donationAmount,
+				BillingState:   notes["billing_state"],
+			})
+			if err != nil {
+				return c.Status(400).JSON(fiber.Map{"error": "Failed to calculate booking amount: " + err.Error()})
+			}
+			if pricingRes != nil && pricingRes.GrandTotal > 0 {
+				req.Amount = pricingRes.GrandTotal
+			}
+		}
 	}
 
 	var gateway payment.GatewayType

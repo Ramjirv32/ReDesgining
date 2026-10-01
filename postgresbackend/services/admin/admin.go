@@ -178,15 +178,11 @@ func VerifyOTP(identifier, otp string) (*models.Admin, error) {
 
 	if !isEmail {
 		normalized := otpService.NormalizePhone(identifier)
-		if otp == "123456" || otp == "999999" {
-			// Master OTP bypass
-		} else {
-			if admin.OTP != otp {
-				return nil, errors.New("invalid otp")
-			}
-			if !admin.OTPExpiry.IsZero() && time.Now().After(admin.OTPExpiry) {
-				return nil, errors.New("otp expired")
-			}
+		if admin.OTP != otp {
+			return nil, errors.New("invalid otp")
+		}
+		if !admin.OTPExpiry.IsZero() && time.Now().After(admin.OTPExpiry) {
+			return nil, errors.New("otp expired")
 		}
 
 		admin.OTP = ""

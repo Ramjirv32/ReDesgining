@@ -294,7 +294,7 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	platformFeeBeforeGST := math.Round((bookingFeeGross/1.18)*100) / 100
 	totalGST := math.Round((bookingFeeGross-platformFeeBeforeGST)*100) / 100
 
-	// Resolve organizer state for GST calculation
+	// Resolve organizer/supplier state for GST calculation
 	organizerState := ""
 	if event.OrganizerID != "" {
 		var orgProfile models.OrganizerProfile
@@ -306,11 +306,23 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 		organizerState = "Tamil Nadu"
 	}
 
-	orgStateClean := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(organizerState)), " ", "")
-	isTamilNadu := orgStateClean == "tamilnadu" || orgStateClean == "tn"
+	cleanStr := func(s string) string {
+		return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), " ", "")
+	}
+
+	supplierStateClean := cleanStr(organizerState)
+	var isIntraState bool
+
+	if params.BillingState != "" {
+		customerStateClean := cleanStr(params.BillingState)
+		isIntraState = (customerStateClean == supplierStateClean)
+	} else {
+		// Default to intra-state if organizer/supplier state is Tamil Nadu
+		isIntraState = (supplierStateClean == "tamilnadu" || supplierStateClean == "tn")
+	}
 
 	var cgst, sgst, igst float64
-	if isTamilNadu {
+	if isIntraState {
 		cgst = math.Round((totalGST/2)*100) / 100
 		sgst = totalGST - cgst
 		igst = 0
