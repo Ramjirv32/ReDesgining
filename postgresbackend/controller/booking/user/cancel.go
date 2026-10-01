@@ -156,41 +156,40 @@ func CancelBooking(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "used tickets cannot be cancelled"})
 	}
 
-	var bookingDateStr string
+	var bTime time.Time
 	switch b := bookingFound.(type) {
 	case *models.Booking:
 		var event models.Event
 		if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
-			bookingDateStr = event.Date.Format("02 January, 2006")
+			bTime = event.Date
 		}
 	case *models.PlayBooking:
-		bookingDateStr = b.Date
+		bookingDateStr := b.Date
+		layouts := []string{"02 January, 2006", "2006-01-02", "January 02, 2006", "2006-01-02T15:04:05Z07:00"}
+		for _, layout := range layouts {
+			if t, err := time.Parse(layout, bookingDateStr); err == nil {
+				bTime = t
+				break
+			}
+		}
 	case *models.DiningBooking:
-		bookingDateStr = b.Date
-	}
-
-	if bookingDateStr == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "booking date is missing"})
-	}
-
-	layouts := []string{"02 January, 2006", "2006-01-02", "January 02, 2006"}
-	var bTime time.Time
-	var dateParseErr error
-	for _, layout := range layouts {
-		bTime, dateParseErr = time.Parse(layout, bookingDateStr)
-		if dateParseErr == nil {
-			break
+		bookingDateStr := b.Date
+		layouts := []string{"02 January, 2006", "2006-01-02", "January 02, 2006", "2006-01-02T15:04:05Z07:00"}
+		for _, layout := range layouts {
+			if t, err := time.Parse(layout, bookingDateStr); err == nil {
+				bTime = t
+				break
+			}
 		}
 	}
 
-	if dateParseErr != nil {
-		fmt.Printf("DEBUG: Failed to parse booking date '%s': %v\n", bookingDateStr, dateParseErr)
-		return c.Status(400).JSON(fiber.Map{"error": "invalid booking date format"})
+	if bTime.IsZero() {
+		return c.Status(400).JSON(fiber.Map{"error": "booking date is missing or invalid"})
 	}
 
 	nowLocal := time.Now()
 	todayLocal := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, nowLocal.Location())
-	bTimeLocal := time.Date(bTime.Year(), bTime.Month(), bTime.Day(), 0, 0, 0, 0, bTime.Location())
+	bTimeLocal := time.Date(bTime.Year(), bTime.Month(), bTime.Day(), 0, 0, 0, 0, nowLocal.Location())
 
 	// Block cancellation on or after the event day — tickets are non-refundable at this point
 	if !bTimeLocal.After(todayLocal) {

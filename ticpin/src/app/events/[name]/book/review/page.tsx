@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useReservationStore } from "@/store/useReservationStore";
-import { bookingApi, OfferItem, PaymentOrderResponse } from "@/lib/api/booking";
+import { bookingApi, OfferItem, PaymentOrderResponse, getFriendlyErrorMessage } from "@/lib/api/booking";
 import { profileApi } from "@/lib/api/profile";
 import Link from "next/link";
 import { useUserSession, clearUserSession } from "@/lib/auth/user";
@@ -347,7 +347,7 @@ export default function ReviewBookingPage() {
       }
 
       let savedCart = sessionStorage.getItem("ticpin_cart");
-      
+
       // If cart exists in sessionStorage AND Zustand has a reservation, verify with backend
       // to ensure reservation is still valid (handles refresh, duplicate tabs, stale state)
       if (savedCart && reservationStore.reservationId && reservationStore.hasActiveReservation()) {
@@ -359,7 +359,7 @@ export default function ReviewBookingPage() {
           setIsValidating(false);
           return;
         }
-        
+
         // Always verify reservation with backend
         try {
           const verifyRes = await bookingApi.verifyReservation(parsedCart.eventId, reservationStore.reservationId);
@@ -382,7 +382,7 @@ export default function ReviewBookingPage() {
           setIsValidating(false);
           return;
         }
-        
+
         setCart(parsedCart);
         if (parsedCart.type === "event" && parsedCart.eventId) {
           setEventData((prev: any) => ({ ...prev, id: parsedCart.eventId, name: parsedCart.eventName }));
@@ -668,28 +668,28 @@ export default function ReviewBookingPage() {
             router.replace(`/events/${name}/book`);
             return;
           }
-            setCart(p.cart);
-            if (p.cart.type === "event" && p.cart.eventId) {
-              setEventData((prev: any) => ({ ...prev, id: p.cart.eventId, name: p.cart.eventName }));
-            }
-            showSuccessImmediately(p.orderID);
-            setTimeout(() => {
-              void completeBookingWithData(
-                p.orderID,
-                "cashfree",
-                p.cart,
-                p.email,
-                p.sessionId,
-                p.orderAmount,
-                p.bookingFee,
-                p.grandTotal,
-                p.appliedCoupon || "",
-                p.offerId,
-                p.cart.use_pass,
-                p.donationAmount,
-                p.orderID,
-              );
-            }, 200);
+          setCart(p.cart);
+          if (p.cart.type === "event" && p.cart.eventId) {
+            setEventData((prev: any) => ({ ...prev, id: p.cart.eventId, name: p.cart.eventName }));
+          }
+          showSuccessImmediately(p.orderID);
+          setTimeout(() => {
+            void completeBookingWithData(
+              p.orderID,
+              "cashfree",
+              p.cart,
+              p.email,
+              p.sessionId,
+              p.orderAmount,
+              p.bookingFee,
+              p.grandTotal,
+              p.appliedCoupon || "",
+              p.offerId,
+              p.cart.use_pass,
+              p.donationAmount,
+              p.orderID,
+            );
+          }, 200);
         }
       }
     }
@@ -1076,7 +1076,7 @@ export default function ReviewBookingPage() {
         toast.success("Ticket removed!");
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to update reservation.");
+      toast.error(getFriendlyErrorMessage(err, "Failed to update reservation."));
     } finally {
       setTicketUpdateInProgress(false);
     }
@@ -1138,8 +1138,10 @@ export default function ReviewBookingPage() {
       }
     } catch (err: any) {
       toast.error(
-        err.message ||
+        getFriendlyErrorMessage(
+          err,
           "Failed to update reservation. Selected tickets may not be available.",
+        ),
       );
     } finally {
       setTicketUpdateInProgress(false);
@@ -1194,7 +1196,7 @@ export default function ReviewBookingPage() {
       );
       setExpandedSection("none");
     } catch (err: unknown) {
-      setCouponError(err instanceof Error ? err.message : "Invalid coupon");
+      setCouponError(getFriendlyErrorMessage(err, "This promo code is invalid or has expired."));
       setCouponDiscount(0);
       setAppliedCoupon("");
     } finally {
@@ -1389,15 +1391,16 @@ export default function ReviewBookingPage() {
       });
     } catch (err: unknown) {
       setShowInProgressLoader(false);
-      let message =
+      let rawMsg =
         err instanceof Error
           ? err.message
           : "Booking failed. Please contact support with your payment ID.";
-      if (message.includes("offer_invalid") || message.includes("offer")) {
-        message = "The selected offer is no longer valid. Please review your order.";
+      if (rawMsg.includes("offer_invalid") || rawMsg.includes("offer")) {
+        rawMsg = "The selected offer is no longer valid. Please review your order.";
         setAppliedOffer(null);
         setOfferDiscount(0);
       }
+      const message = getFriendlyErrorMessage(rawMsg, "Booking could not be confirmed. If any amount was deducted, it will be automatically refunded.");
       setBookingError(message);
       toast.error(message);
       if (!isBookingCompletedRef.current) {
@@ -1450,7 +1453,7 @@ export default function ReviewBookingPage() {
     // Guard: if Razorpay modal is already open, just bring it back into focus.
     // This prevents creating a second payment order when the user clicks Pay Now again.
     if (razorpayRef.current) {
-      try { razorpayRef.current.open(); } catch (_) {}
+      try { razorpayRef.current.open(); } catch (_) { }
       return;
     }
 
@@ -1498,20 +1501,20 @@ export default function ReviewBookingPage() {
         cache: "no-store",
       });
       const latestEvent = await latestEventRes.json();
-      
-      if (!latestEvent || latestEvent.error || 
-          (latestEvent.status && latestEvent.status.toLowerCase() !== "approved") ||
-          latestEvent.is_sales_paused || 
-          latestEvent.is_canceled ||
-          isEventBookingClosed(latestEvent, nowMs) ||
-          isEventBookingNotOpenedYet(latestEvent, nowMs)) {
-        
+
+      if (!latestEvent || latestEvent.error ||
+        (latestEvent.status && latestEvent.status.toLowerCase() !== "approved") ||
+        latestEvent.is_sales_paused ||
+        latestEvent.is_canceled ||
+        isEventBookingClosed(latestEvent, nowMs) ||
+        isEventBookingNotOpenedYet(latestEvent, nowMs)) {
+
         const errorMsg = latestEvent?.is_sales_paused ? "Sales are paused for this event" :
-                         latestEvent?.is_canceled ? "This event has been cancelled" :
-                         isEventBookingClosed(latestEvent, nowMs) ? "Booking for this event is closed" :
-                         isEventBookingNotOpenedYet(latestEvent, nowMs) ? "Tickets for this event have not opened yet" :
-                         "This event is not available for booking";
-        
+          latestEvent?.is_canceled ? "This event has been cancelled" :
+            isEventBookingClosed(latestEvent, nowMs) ? "Booking for this event is closed" :
+              isEventBookingNotOpenedYet(latestEvent, nowMs) ? "Tickets for this event have not opened yet" :
+                "This event is not available for booking";
+
         toast.error(errorMsg);
         clearEventBookingStorage();
         reservationStore.clearReservation();
@@ -1547,44 +1550,50 @@ export default function ReviewBookingPage() {
     }
 
     try {
-      // Lock reservation and create payment order in parallel
-      const [lockRes, orderRes] = await Promise.all([
-        reservationStore.reservationId
-          ? fetch("/backend/api/bookings/events/start-payment", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                reservation_id: reservationStore.reservationId,
-              }),
-            })
-          : Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as any),
-        bookingApi.createPaymentOrder({
-          amount: grandTotal,
-          customer_phone: billing.phone,
-          customer_email: email || `user_${billing.phone}@ticpin.in`,
-          customer_id: session?.id || `phone_${billing.phone}`,
-          return_url: `${window.location.origin}${window.location.pathname}`,
-          type: cart.type || "event",
-        }),
-      ]);
-
-      if (reservationStore.reservationId && !lockRes.ok) {
-        const errorData = await lockRes.json();
-        // If start-payment fails it means the reservation already expired — reset paying state
-        isPayingRef.current = false;
-        inflightOrderIdRef.current = null;
-        throw new Error(
-          errorData.error ||
-            "Your ticket reservation lock has expired. Please select tickets again.",
-        );
-      }
-
+      // Step 1: Ensure ticket reservation lock transitions to PENDING_PAYMENT before creating payment order
       if (reservationStore.reservationId) {
+        const lockRes = await fetch("/backend/api/bookings/events/start-payment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reservation_id: reservationStore.reservationId,
+          }),
+        });
+
+        if (!lockRes.ok) {
+          const errorData = await lockRes.json();
+          isPayingRef.current = false;
+          inflightOrderIdRef.current = null;
+          throw new Error(
+            errorData.error ||
+            "Your ticket reservation lock has expired. Please select tickets again.",
+          );
+        }
+
         const lockData = await lockRes.json();
         if (lockData.payment_expires_at) {
           reservationStore.setExpiresAt(lockData.payment_expires_at);
         }
       }
+
+      // Step 2: Create payment order with pricing context in notes
+      const orderRes = await bookingApi.createPaymentOrder({
+        amount: grandTotal,
+        customer_phone: billing.phone,
+        customer_email: email || `user_${billing.phone}@ticpin.in`,
+        customer_id: session?.id || `phone_${billing.phone}`,
+        return_url: `${window.location.origin}${window.location.pathname}`,
+        type: cart.type || "event",
+        notes: {
+          event_id: cart.eventId || "",
+          reservation_id: reservationStore.reservationId || "",
+          coupon_code: appliedCoupon || "",
+          offer_id: appliedOffer?.id || "",
+          use_ticpass: isPassApplied ? "true" : "false",
+          donation_amount: String(isDonationAdded ? donationAmount : 0),
+          billing_state: billing.state || "",
+        },
+      });
 
       // Step 2: Pre-create PENDING booking record in DB before launching payment gateway
       // This ensures server-to-server webhooks and 10-second auto-reconciliation can confirm the booking even if the user's browser closes!
@@ -1688,8 +1697,8 @@ export default function ReviewBookingPage() {
             inflightOrderIdRef.current = null;
             showSuccessImmediately(
               response.razorpay_order_id ||
-                response.razorpay_payment_id ||
-                orderRes.order_id,
+              response.razorpay_payment_id ||
+              orderRes.order_id,
             );
             void completeBookingWithData(
               response.razorpay_payment_id,
@@ -1741,7 +1750,7 @@ export default function ReviewBookingPage() {
                     status: "cancelled",
                     reservation_id: reservationStore.reservationId || undefined,
                   });
-                } catch (_) {}
+                } catch (_) { }
               }
 
               // Safely revert reservation back to standard PENDING state
@@ -1790,11 +1799,9 @@ export default function ReviewBookingPage() {
     } catch (err: unknown) {
       setBookingLoading(false);
       isPayingRef.current = false;
-      setBookingError(
-        err instanceof Error
-          ? err.message
-          : "Payment initiation failed. Please try again.",
-      );
+      const friendlyMsg = getFriendlyErrorMessage(err, "Payment setup failed. Please try again.");
+      setBookingError(friendlyMsg);
+      toast.error(friendlyMsg);
     }
   };
 
@@ -1830,11 +1837,11 @@ export default function ReviewBookingPage() {
   if (showInProgressLoader) {
     const eventDateStr = eventData?.date
       ? new Date(eventData.date).toLocaleDateString("en-IN", {
-          timeZone: "UTC",
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-        })
+        timeZone: "UTC",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
       : "";
     const eventTimeStr = eventData?.time ? ` | ${formatTime12hr(eventData.time)} onwards` : "";
     const dateTimeStr = `${eventDateStr}${eventTimeStr}`;
@@ -1855,7 +1862,7 @@ export default function ReviewBookingPage() {
         <div className="flex flex-col items-center gap-4 max-w-[480px] w-full text-center animate-in fade-in duration-300">
           {/* Spinner */}
           <div className="w-8 h-8 border-[3px] border-[#5331EA] border-t-transparent rounded-full animate-spin" />
-          
+
           <h2 className="text-[18px] font-bold text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>
             Booking in progress
           </h2>
@@ -2072,7 +2079,7 @@ export default function ReviewBookingPage() {
           <div className="flex gap-[15px] items-center">
             <div className="w-[80px] h-[63px] bg-[#110D2C] rounded-[10px] overflow-hidden shrink-0 relative flex items-center justify-center shadow-sm border border-[#E1E1E1]">
               {eventData?.landscape_image_url ||
-              eventData?.portrait_image_url ? (
+                eventData?.portrait_image_url ? (
                 <Image
                   src={
                     eventData.landscape_image_url ||
@@ -2119,11 +2126,11 @@ export default function ReviewBookingPage() {
               >
                 {cart?.date
                   ? new Date(cart.date).toLocaleDateString("en-IN", {
-                      timeZone: "UTC",
-                      weekday: "short",
-                      day: "numeric",
-                      month: "short",
-                    })
+                    timeZone: "UTC",
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  })
                   : "Sat, 23 May"}
               </span>
               <span
@@ -2643,7 +2650,7 @@ export default function ReviewBookingPage() {
 
       {/* ====== DESKTOP VIEW (hidden md:block) ====== */}
       <div className="hidden md:flex flex-col min-h-screen w-full overflow-x-hidden">
-            <style>{`
+        <style>{`
                 @font-face {
                     font-family: 'Anek Tamil Condensed';
                     src: url('/fonts/AnekTamil_Condensed-Medium.ttf') format('truetype');

@@ -46,15 +46,8 @@ export default function AgreementsPanel() {
   };
 
   const handleDownload = (organizerId: string, category: string) => {
-    const url = newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category);
-    // Open in new tab which triggers PDF viewer with download option, or trigger direct download
-    const link = document.createElement('a');
-    link.href = url;
-    link.target = '_blank';
-    link.download = `agreement_${organizerId}_${category}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const url = `${newAdminApi.getOrganizerAgreementPreviewUrl(organizerId, category)}&download=true`;
+    window.location.href = url;
   };
 
   return (

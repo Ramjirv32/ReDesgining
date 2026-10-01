@@ -19,17 +19,17 @@ func GetPlatformStats(c *fiber.Ctx) error {
 
 	config.DB.Model(&models.Organizer{}).Count(&totalOrganizers)
 
-	// Pending KYC = organizers with any category status == "applied"
+	// Pending KYC = organizers with category_status or status == "pending" / "applied"
 	config.DB.Model(&models.Organizer{}).
-		Where("event_status = 'applied' OR play_status = 'applied' OR dining_status = 'applied'").
+		Where("event_status IN ('applied', 'pending') OR category_status ->> 'events' IN ('applied', 'pending') OR category_status ->> 'event' IN ('applied', 'pending')").
 		Count(&pendingKYC)
 
 	config.DB.Model(&models.Event{}).Count(&totalEvents)
 	config.DB.Model(&models.User{}).Count(&totalUsers)
 
-	// Checked-in today = verified bookings with check_in_time on today's date
+	// Checked-in today = verified bookings with check_in_time on today's date in Asia/Kolkata timezone
 	config.DB.Model(&models.VerifiedBooking{}).
-		Where("DATE(check_in_time) = CURRENT_DATE").
+		Where("DATE(check_in_time AT TIME ZONE 'Asia/Kolkata') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date").
 		Count(&checkedInToday)
 
 	config.DB.Model(&models.Verifier{}).Count(&activeVerifiers)
@@ -58,8 +58,13 @@ func GetSecurityLogs(c *fiber.Ctx) error {
 
 	db := config.DB.Model(&models.AuditLog{})
 
-	if eventType := c.Query("event_type"); eventType != "" {
-		db = db.Where("event_type ILIKE ?", "%"+eventType+"%")
+	search := c.Query("event_type")
+	if search == "" {
+		search = c.Query("search")
+	}
+	if search != "" {
+		pattern := "%" + search + "%"
+		db = db.Where("event_type ILIKE ? OR email ILIKE ? OR ip ILIKE ? OR path ILIKE ?", pattern, pattern, pattern, pattern)
 	}
 
 	db.Session(&gorm.Session{}).Count(&total)

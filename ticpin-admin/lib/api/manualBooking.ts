@@ -3,15 +3,21 @@ import { BACKEND_API_BASE } from '../backend';
 const BASE = BACKEND_API_BASE;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = typeof window !== 'undefined' ? (window.sessionStorage.getItem('ticpin_newadmin_token') || window.localStorage.getItem('ticpin_newadmin_token')) : null;
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'include',
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
+    headers,
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? 'Something went wrong');
   return data as T;
 }

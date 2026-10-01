@@ -13,7 +13,9 @@ import {
   Percent,
   CircleDollarSign,
   Ticket,
-  Layers
+  Layers,
+  Pause,
+  Play
 } from 'lucide-react';
 import { newAdminApi, OfferRecord, CreateOfferPayload, AdminListing } from '@/lib/api/admin';
 
@@ -125,6 +127,17 @@ export default function DynamicOffersPanel() {
       alert(err.message || 'Failed to create offer');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleOfferStatus = async (offer: any) => {
+    if (!offer?.id) return;
+    try {
+      await newAdminApi.updateOffer(offer.id, { is_active: !offer.is_active });
+      fetchOffers();
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Failed to update offer status');
     }
   };
 
@@ -582,13 +595,26 @@ export default function DynamicOffersPanel() {
                             )}
                           </td>
                           <td className="px-5 py-4 text-right">
-                            <button 
-                              onClick={() => o?.id && deleteOffer(o.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition"
-                              title="Delete Offer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => toggleOfferStatus(o)}
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-sm border transition ${
+                                  isActive
+                                    ? 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                                    : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                }`}
+                                title={isActive ? 'Pause Offer' : 'Resume Offer'}
+                              >
+                                {isActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                              </button>
+                              <button 
+                                onClick={() => o?.id && deleteOffer(o.id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#f5cccc] text-[#b23b3b] hover:bg-[#fff5f5] transition"
+                                title="Delete Offer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

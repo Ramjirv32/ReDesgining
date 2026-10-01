@@ -64,6 +64,9 @@ func RequireAdminPanelAuth(c *fiber.Ctx) error {
 }
 
 func RequireLegacyOrAdminPanelAuth(c *fiber.Ctx) error {
+	if c.Cookies("ticpin_token") != "" {
+		return requireOrganizerClaims(c, "ticpin_token")
+	}
 	adminCookieName := config.AdminAccessCookieName()
 	if c.Cookies(adminCookieName) != "" {
 		return requireOrganizerClaims(c, adminCookieName)

@@ -328,13 +328,13 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 		}
 
 		organizedList = append(organizedList, OrganizedEvent{
-			ID:         event.ID,
-			Name:       event.Name,
-			Category:   event.Category,
-			CatType:    catType,
-			DateTime:   event.Date.Format("02 Jan") + " - " + event.Time,
-			Year:       event.Date.Format("2006"),
-			Status:     status,
+			ID:               event.ID,
+			Name:             event.Name,
+			Category:         event.Category,
+			CatType:          catType,
+			DateTime:         event.Date.Format("02 Jan") + " - " + event.Time,
+			Year:             event.Date.Format("2006"),
+			Status:           status,
 			Capacity:         overallCapacity,
 			Sold:             agg.totalSold,
 			Remaining:        overallRemaining,
@@ -632,12 +632,17 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 }
 
 func ResendConfirmationEmail(organizerID, bookingID string) error {
+	organizerID = strings.TrimSpace(organizerID)
+	bookingID = strings.TrimSpace(bookingID)
+	if organizerID == "" {
+		return fmt.Errorf("organizerID is required")
+	}
 	if bookingID == "" {
 		return fmt.Errorf("bookingID is required")
 	}
 
 	var b models.Booking
-	if err := config.DB.Where("booking_id = ? OR id = ?", bookingID, bookingID).First(&b).Error; err != nil {
+	if err := config.DB.Where("(booking_id = ? OR id = ?) AND organizer_id = ?", bookingID, bookingID, organizerID).First(&b).Error; err != nil {
 		return fmt.Errorf("booking not found")
 	}
 

@@ -196,12 +196,19 @@ func LifecycleStatusFor(e *models.Event, now time.Time) LifecycleStatus {
 	}
 
 	current := now.In(location)
-	start := e.Date.In(location)
+	startDate := e.Date.In(location)
+	start := time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, location)
+	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "3:04PM", "3 PM", "3PM"} {
+		if parsed, errParse := time.ParseInLocation(layout, strings.TrimSpace(e.Time), location); errParse == nil {
+			start = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, location)
+			break
+		}
+	}
 	end := start
-	if e.EventEndDate != nil {
+	if e.EventEndDate != nil && !e.EventEndDate.IsZero() {
 		end = e.EventEndDate.In(location)
 	} else {
-		end = time.Date(start.Year(), start.Month(), start.Day(), 23, 59, 59, 999999999, location)
+		end = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 999999999, location)
 	}
 
 	switch {

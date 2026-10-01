@@ -61,7 +61,13 @@ func ListUsers(c *fiber.Ctx) error {
 	db := config.DB.Model(&models.User{}).Where("deleted_at IS NULL")
 	if search != "" {
 		likePattern := "%" + search + "%"
-		db = db.Where("name ILIKE ? OR phone ILIKE ?", likePattern, likePattern)
+		var matchedUserIDs []string
+		config.DB.Table("profiles").Where("email ILIKE ?", likePattern).Pluck("user_id", &matchedUserIDs)
+		if len(matchedUserIDs) > 0 {
+			db = db.Where("name ILIKE ? OR phone ILIKE ? OR id IN ?", likePattern, likePattern, matchedUserIDs)
+		} else {
+			db = db.Where("name ILIKE ? OR phone ILIKE ?", likePattern, likePattern)
+		}
 	}
 
 	// Fix: clone before Count to prevent LIMIT/OFFSET bleed
@@ -71,9 +77,44 @@ func ListUsers(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
+	type UserDirectoryItem struct {
+		ID        string    `json:"id"`
+		Name      string    `json:"name"`
+		Phone     string    `json:"phone"`
+		Email     string    `json:"email"`
+		CreatedAt time.Time `json:"createdAt"`
+		UpdatedAt time.Time `json:"updatedAt"`
+	}
+
+	userIDs := make([]string, len(users))
+	for i, u := range users {
+		userIDs[i] = u.ID
+	}
+
+	profileMap := make(map[string]string)
+	if len(userIDs) > 0 {
+		var profiles []models.Profile
+		config.DB.Select("user_id, email").Where("user_id IN ?", userIDs).Find(&profiles)
+		for _, p := range profiles {
+			profileMap[p.UserID] = p.Email
+		}
+	}
+
+	items := make([]UserDirectoryItem, len(users))
+	for i, u := range users {
+		items[i] = UserDirectoryItem{
+			ID:        u.ID,
+			Name:      u.Name,
+			Phone:     u.Phone,
+			Email:     profileMap[u.ID],
+			CreatedAt: u.CreatedAt,
+			UpdatedAt: u.UpdatedAt,
+		}
+	}
+
 	totalPages := (total + int64(limit) - 1) / int64(limit)
 	return c.JSON(fiber.Map{
-		"data":       users,
+		"data":       items,
 		"total":      total,
 		"page":       page,
 		"limit":      limit,

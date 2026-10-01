@@ -5,11 +5,34 @@ import (
 	"ticpin-backend/models"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 func UpdateCategoryStatus(organizerID, category, status string) error {
 	return UpdateCategoryStatusTx(config.DB, organizerID, category, status)
+}
+
+func UpdateCategoryStatusWithReason(organizerID, category, status, reason string) error {
+	err := UpdateCategoryStatus(organizerID, category, status)
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		_ = config.DB.Create(&models.AuditLog{
+			ID:        uuid.New().String(),
+			Timestamp: time.Now(),
+			EventType: "organizer.kyc.status_update",
+			UserID:    organizerID,
+			Details: map[string]interface{}{
+				"organizer_id": organizerID,
+				"category":     category,
+				"status":       status,
+				"reason":       reason,
+			},
+		}).Error
+	}
+	return nil
 }
 
 func UpdateCategoryStatusTx(db *gorm.DB, organizerID, category, status string) error {
@@ -39,6 +62,9 @@ func UpdateCategoryStatusTx(db *gorm.DB, organizerID, category, status string) e
 			profileCompleted = true
 		} else if status == "approved" {
 			roleStatus = "approved"
+			profileCompleted = true
+		} else if status == "rejected" {
+			roleStatus = "rejected"
 			profileCompleted = true
 		}
 

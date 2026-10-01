@@ -33,6 +33,7 @@ export type Booking = {
   qrCodeHash?: string;
   checkedIn: boolean;
   checkedInAt?: string;
+  isEmailSent?: boolean;
 
   // Account & Tax fields
   ticketPrice: number;

@@ -15,8 +15,14 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
+// qrProcessSem bounds concurrent QR generation and Cloudinary uploads to avoid connection starvation
+var qrProcessSem = make(chan struct{}, 25)
+
 // ProcessQRTemplate downloads the template, generates the QR natively, merges them, and uploads to Cloudinary
 func ProcessQRTemplate(templateURL, bookingID string) (string, error) {
+	qrProcessSem <- struct{}{}
+	defer func() { <-qrProcessSem }()
+
 	// 1. Generate QR Code natively
 	// Using High recovery and 480 pixel size to fit inside the white box with perfect margins
 	qrImg, err := generateNativeQR(bookingID, 480)
@@ -59,6 +65,9 @@ func ProcessQRTemplate(templateURL, bookingID string) (string, error) {
 // GeneratePlainQR generates a plain QR code, uploads it, and returns the URL.
 // Used as a fallback when there is no template or the template fails.
 func GeneratePlainQR(bookingID string) (string, error) {
+	qrProcessSem <- struct{}{}
+	defer func() { <-qrProcessSem }()
+
 	buf, err := qrcode.Encode(bookingID, qrcode.Medium, 500)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode plain qr: %v", err)

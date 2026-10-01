@@ -70,11 +70,11 @@ export default function UserPreferencesPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState<10 | 20 | 30 | 50>(10);
 
-  const loadPreferences = async () => {
+  const loadPreferences = async (limit = pageSize) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await adminApi.getUserPreferences(50);
+      const response = await adminApi.getUserPreferences(limit);
       setItems(response.data.items || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to load user preferences');
@@ -85,12 +85,8 @@ export default function UserPreferencesPanel() {
   };
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadPreferences();
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, []);
+    void loadPreferences(pageSize);
+  }, [pageSize]);
 
   const categoryItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

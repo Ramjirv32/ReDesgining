@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,10 +69,23 @@ type CancellationEmailData struct {
 	RefundAmount    string
 }
 
+func ensureConfig() {
+	if Cfg == nil {
+		InitConfig()
+	}
+}
+
+// smtpConcurrencySem bounds concurrent outbound SMTP connections to prevent rate-limit throttling
+var smtpConcurrencySem = make(chan struct{}, 15)
+
 func sendEmailWithAttachments(from, pass, to, subject, body string, attachments []EmailAttachment) error {
+	ensureConfig()
+	smtpConcurrencySem <- struct{}{}
+	defer func() { <-smtpConcurrencySem }()
+
 	cleanPass := strings.ReplaceAll(pass, " ", "")
 
-	fmt.Printf("[SMTP DEBUG] Gmail (Attachments: %d): %s -> %s\n", len(attachments), from, to)
+	fmt.Printf("[SMTP DEBUG] Mail (Attachments: %d): %s -> %s\n", len(attachments), from, to)
 
 	// Format From header with friendly display name to prevent spam classification
 	displayName := "Ticpin"
@@ -87,11 +101,23 @@ func sendEmailWithAttachments(from, pass, to, subject, body string, attachments 
 		displayName = "Ticpin Support"
 	}
 
-	// Use port 465 with implicit SSL (more reliable on many hosting providers)
-	d := gomail.NewDialer("smtp.gmail.com", 465, from, cleanPass)
+	smtpHost := os.Getenv("SMTP_HOST")
+	if smtpHost == "" {
+		smtpHost = "smtp.gmail.com"
+	}
+	smtpPort := 465
+	if portStr := os.Getenv("SMTP_PORT"); portStr != "" {
+		if p, err := strconv.Atoi(portStr); err == nil && p > 0 {
+			smtpPort = p
+		}
+	}
 
-	// Enable SSL
-	d.SSL = true
+	d := gomail.NewDialer(smtpHost, smtpPort, from, cleanPass)
+	if smtpPort == 465 {
+		d.SSL = true
+	} else {
+		d.SSL = false
+	}
 
 	// Set timeouts like Node.js
 	d.LocalName = "ticpin.in"
@@ -200,6 +226,10 @@ func renderBookingTemplate(templateName string, data BookingEmailData) (string, 
 	return body.String(), nil
 }
 
+func RenderBookingTemplate(templateName string, data BookingEmailData) (string, error) {
+	return renderBookingTemplate(templateName, data)
+}
+
 func renderCancellationTemplate(data CancellationEmailData) (string, error) {
 	tmpl, err := template.ParseFS(templateFS, "templates/cancellation.html")
 	if err != nil {
@@ -234,6 +264,7 @@ func parseCancellationDate(dateStr string) (day, date, month, timeStr string) {
 }
 
 func SendBookingConfirmation(toEmail string, category string, data BookingEmailData, attachments ...EmailAttachment) error {
+	ensureConfig()
 	var from, pass, subject, templateName string
 
 	switch category {

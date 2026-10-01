@@ -112,9 +112,11 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "play", playData); err != nil {
 			fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
+			config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
 			return fmt.Errorf("failed to send play confirmation email: %w", err)
 		}
 		fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
+		config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", true)
 		return nil
 
 	case "dining":
@@ -184,9 +186,11 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "dining", data); err != nil {
 			fmt.Printf("❌ Failed to send dining confirmation email to %s: %v\n", b.UserEmail, err)
+			config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
 			return fmt.Errorf("failed to send dining confirmation email: %w", err)
 		}
 		fmt.Printf("✅ Dining confirmation email sent successfully to %s\n", b.UserEmail)
+		config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", true)
 		return nil
 
 	case "events":

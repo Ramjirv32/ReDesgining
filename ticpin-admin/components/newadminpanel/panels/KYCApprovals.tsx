@@ -179,6 +179,15 @@ export default function KYCApprovalsPanel() {
   const handleApprovalAction = async (status: 'approved' | 'rejected') => {
     if (!selectedOrganizer || !editedSetup || !Array.isArray(selectedOrganizer.setups)) return;
 
+    let reason: string | undefined = undefined;
+    if (status === 'rejected') {
+      const inputReason = window.prompt('Please enter a reason for rejecting this KYC application (optional):');
+      if (inputReason === null) {
+        return; // Cancelled
+      }
+      reason = inputReason.trim() || undefined;
+    }
+
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -193,7 +202,7 @@ export default function KYCApprovalsPanel() {
         setups: updatedSetups,
       });
 
-      await newAdminApi.updateCategoryStatus(selectedOrganizer.organizer?.id, editedSetup.category, status);
+      await newAdminApi.updateCategoryStatus(selectedOrganizer.organizer?.id, editedSetup.category, status, reason);
 
       setMessage(`Category ${editedSetup.category} marked as ${status}`);
       setSelectedOrganizer(null);

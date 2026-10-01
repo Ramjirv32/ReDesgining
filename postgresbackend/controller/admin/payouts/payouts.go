@@ -83,13 +83,10 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 				existing.RequestedAt = reqAt
 			}
 		} else {
-			var org models.Organizer
-			config.DB.Where("id = ?", orgID).First(&org)
-
 			merged[orgID] = &PayoutRequest{
 				OrganizerID:    orgID,
-				OrganizerName:  org.Name,
-				OrganizerEmail: org.Email,
+				OrganizerName:  orgID,
+				OrganizerEmail: "",
 				TotalAmount:    grandTotal,
 				NetPayout:      netPayout,
 				BookingCount:   1,
@@ -163,6 +160,21 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		if err := query.Find(&bookings).Error; err == nil {
 			for _, b := range bookings {
 				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
+			}
+		}
+	}
+
+	if len(merged) > 0 {
+		orgIDs := make([]string, 0, len(merged))
+		for oid := range merged {
+			orgIDs = append(orgIDs, oid)
+		}
+		var orgs []models.Organizer
+		config.DB.Select("id, name, email").Where("id IN ?", orgIDs).Find(&orgs)
+		for _, org := range orgs {
+			if req, ok := merged[org.ID]; ok {
+				req.OrganizerName = org.Name
+				req.OrganizerEmail = org.Email
 			}
 		}
 	}

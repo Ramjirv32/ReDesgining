@@ -155,7 +155,7 @@ export default function GateScannersPanel() {
   const handleDeleteVerifier = async (phone: string) => {
     if (!confirm('Remove this verifier? They will no longer be able to scan tickets.')) return;
     try {
-      await newAdminApi.deleteEventVerifier(selectedEventId, phone);
+      await newAdminApi.deleteEventVerifier(selectedEventId, phone.trim());
       await fetchVerifiers(selectedEventId);
     } catch (err: any) {
       setVerifierError(err?.message ?? 'Failed to delete verifier.');

@@ -8,7 +8,7 @@ import (
 )
 
 func AttendeesRoutes(app *fiber.App) {
-	grp := app.Group("/api/organizer/overview/attendees", middleware.RequireAuth)
+	grp := app.Group("/api/organizer/overview/attendees", middleware.RequireLegacyOrAdminPanelAuth)
 	grp.Get("", attctrl.GetAttendeesListHandler)
 	grp.Post("/verify", attctrl.VerifyAttendeeHandler)
 }

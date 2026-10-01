@@ -945,6 +945,21 @@ export const newAdminApi = {
         ),
     getBookingDetails: (id: string, vertical: string) =>
         adminRequest<any>(`/newadmin/bookings/${id}?vertical=${encodeURIComponent(vertical)}`),
+    updateBookingContact: (id: string, data: { user_name: string; user_email: string; user_phone: string; vertical?: string }) =>
+        adminRequest<{ success: boolean; message: string; data?: any }>(`/newadmin/bookings/${id}/contact`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        }),
+    resendBookingConfirmation: (id: string, vertical = 'events') =>
+        adminRequest<{ success: boolean; message: string }>(`/newadmin/bookings/${id}/resend-confirmation`, {
+            method: 'POST',
+            body: JSON.stringify({ vertical }),
+        }),
+    bulkResendBookingConfirmation: (bookingIds: string[], vertical = 'events') =>
+        adminRequest<{ success: boolean; total: number; sent: number; failed: number; errors?: any[] }>(`/newadmin/bookings/bulk-resend-confirmation`, {
+            method: 'POST',
+            body: JSON.stringify({ booking_ids: bookingIds, vertical }),
+        }),
 
     // Booking Reminders
     listBookingReminders: (category = '', status = '', search = '', page = 1, limit = 25) =>
@@ -1238,12 +1253,12 @@ export const newAdminApi = {
 
     getReceiptPdfUrl: (category: string, bookingId: string) => {
         const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
-        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/newadmin/receipt-verification/receipt/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/newadmin/receipt-verification/receipt/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
     },
 
     getInvoicePdfUrl: (category: string, bookingId: string) => {
         const token = typeof window !== 'undefined' ? window.sessionStorage.getItem('ticpin_newadmin_token') || '' : '';
-        return `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/newadmin/receipt-verification/invoice/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
+        return `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:9000'}/api/admin/newadmin/receipt-verification/invoice/${category}/${bookingId}?admin_token=${encodeURIComponent(token)}`;
     },
 
     // Platform stats, security logs, donations

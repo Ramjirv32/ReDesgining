@@ -168,15 +168,9 @@ func UploadProfilePhoto(c *fiber.Ctx) error {
 	}
 	defer file.Close()
 
-	organizerID := c.FormValue("organizerId")
-	if organizerID == "" {
-		if val, ok := c.Locals("organizerId").(string); ok {
-			organizerID = val
-		}
-	}
-
-	if organizerID == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "organizerId not found"})
+	organizerID, ok := c.Locals("organizerId").(string)
+	if !ok || organizerID == "" {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: organizerId required"})
 	}
 
 	var resp *uploader.UploadResult

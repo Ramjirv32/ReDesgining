@@ -101,13 +101,26 @@ func ListPendingReminders(c *fiber.Ctx) error {
 	}
 
 	if q.Category == "" || q.Category == "event" {
-		var bookings []models.Booking
-		db := config.DB.Where("status IN ?", []string{"booked", "confirmed"})
-		if err := db.Find(&bookings).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		type EventBookingRow struct {
+			models.Booking
+			EventVenueName string `gorm:"column:event_venue_name"`
 		}
-		for _, b := range bookings {
-			appendRow("event", b.ID, b.BookingID, b.UserName, b.UserPhone, b.UserEmail, b.EventName, "Venue", b.BookedAt.Format("02 January 2006"), b.Status, b.IsReminderSent, b.ReminderSentAt, b.ReminderAttemptedAt, b.ReminderStatus, b.ReminderError)
+		var rowsE []EventBookingRow
+		db := config.DB.Table("bookings").
+			Select("bookings.*, COALESCE(events.venue_name, 'Main Venue') as event_venue_name").
+			Joins("LEFT JOIN events ON events.id = bookings.event_id").
+			Where("bookings.status IN ?", []string{"booked", "confirmed"})
+
+		if err := db.Order("bookings.created_at desc").Find(&rowsE).Error; err == nil {
+			for _, b := range rowsE {
+				venue := b.EventVenueName
+				if venue == "" {
+					venue = "Main Venue"
+				}
+				appendRow("event", b.ID, b.BookingID, b.UserName, b.UserPhone, b.UserEmail, b.EventName, venue, b.BookedAt.Format("02 January 2006"), b.Status, b.IsReminderSent, b.ReminderSentAt, b.ReminderAttemptedAt, b.ReminderStatus, b.ReminderError)
+			}
+		} else {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 	}
 	if q.Category == "" || q.Category == "play" {

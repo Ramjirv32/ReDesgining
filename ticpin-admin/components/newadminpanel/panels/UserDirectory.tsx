@@ -105,20 +105,10 @@ export default function UserDirectoryPanel() {
       const response = await newAdminApi.listUsers(page, PAGE_SIZE, appliedFilters.search);
       const rows = Array.isArray(response?.data) ? (response.data as DirectoryUser[]) : [];
 
-      const detailedRows = await Promise.all(
-        rows.map(async row => {
-          if (!row?.id) return { id: '', email: '' };
-          try {
-            const detail = (await newAdminApi.getUser(row.id)) as UserDetailResponse;
-            return {
-              ...row,
-              email: detail?.profile?.email || '',
-            };
-          } catch {
-            return { ...row, email: '' };
-          }
-        })
-      );
+      const detailedRows = rows.map(row => ({
+        ...row,
+        email: row.email || '',
+      }));
 
       const filteredRows = detailedRows.filter(user => {
         if (!user) return false;

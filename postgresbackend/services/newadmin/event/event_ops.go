@@ -3,6 +3,7 @@ package event
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"math/big"
 	"strings"
 	"time"
@@ -336,6 +337,18 @@ func ReplaceTicketCategories(eventID string, categories []models.TicketCategory,
 		if err := tx.Where("id = ?", eventID).First(&event).Error; err != nil {
 			return err
 		}
+		var tickets []models.BookingTicket
+		_ = tx.Table("booking_tickets").
+			Select("booking_tickets.*").
+			Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
+			Where("bookings.event_id = ? AND bookings.status NOT IN ?", eventID, []string{"cancelled", "canceled"}).
+			Find(&tickets).Error
+
+		soldByCategory := map[string]int{}
+		for _, t := range tickets {
+			soldByCategory[strings.ToLower(strings.TrimSpace(t.Category))] += t.Quantity
+		}
+
 		if err := tx.Where("event_id = ?", eventID).Delete(&models.TicketCategory{}).Error; err != nil {
 			return err
 		}
@@ -350,6 +363,10 @@ func ReplaceTicketCategories(eventID string, categories []models.TicketCategory,
 			}
 			if categories[i].Price < 0 {
 				return errors.New("ticket category price cannot be negative")
+			}
+			normName := strings.ToLower(strings.TrimSpace(categories[i].Name))
+			if sold := soldByCategory[normName]; sold > 0 && categories[i].Capacity < sold {
+				return fmt.Errorf("capacity for category %q (%d) cannot be less than tickets already sold (%d)", categories[i].Name, categories[i].Capacity, sold)
 			}
 		}
 		if len(categories) > 0 {
@@ -485,7 +502,8 @@ func DeleteEventVerifier(eventID, phone, adminID, adminEmail, ip string) error {
 		return err
 	}
 	phone = otpService.NormalizePhone(phone)
-	err = config.DB.Where("phone = ? AND organizer_id = ?", phone, event.OrganizerID).Delete(&models.Verifier{}).Error
+	_ = config.DB.Where("phone = ? AND event_id = ?", phone, eventID).Delete(&models.VerifierEventAssignment{}).Error
+	err = config.DB.Where("phone = ? AND (organizer_id = ? OR event_id = ?)", phone, event.OrganizerID, eventID).Delete(&models.Verifier{}).Error
 	if err == nil {
 		_ = createAuditLog(config.DB, "newadmin.event.verifier.delete", adminID, adminEmail, ip, "DELETE", "/api/admin/newadmin/events/"+eventID+"/verifiers/"+phone, 200, map[string]interface{}{
 			"event_id": eventID,

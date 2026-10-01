@@ -200,6 +200,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userName":                  b.UserName,
 				"userEmail":                 b.UserEmail,
 				"userPhone":                 b.UserPhone,
+				"isEmailSent":               b.IsEmailSent,
 				"grandTotal":                b.GrandTotal,
 				"status":                    mappedStatus,
 				"bookedAt":                  b.BookedAt,
@@ -233,6 +234,41 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"pincode":                   b.Pincode,
 				"nationality":               b.Nationality,
 			})
+		}
+
+		// Also include any manual bookings created directly for this event that are not yet in bookings
+		var manualBookings []models.ManualBooking
+		if err := config.DB.Preload("Tickets").Where("event_id = ? AND (booking_id IS NULL OR booking_id = '')", itemID).Find(&manualBookings).Error; err == nil {
+			for _, mb := range manualBookings {
+				ticketMaps := make([]fiber.Map, 0, len(mb.Tickets))
+				for _, t := range mb.Tickets {
+					ticketMaps = append(ticketMaps, fiber.Map{
+						"category": t.Category,
+						"quantity": t.Quantity,
+						"price":    t.Price,
+					})
+				}
+				bookings = append(bookings, fiber.Map{
+					"id":              mb.ID,
+					"bookingId":       mb.ID,
+					"itemId":          mb.EventID,
+					"userName":        mb.CustomerName,
+					"userEmail":       "",
+					"userPhone":       mb.CustomerPhone,
+					"isEmailSent":     true,
+					"grandTotal":      mb.GrandTotal,
+					"status":          mapBookingStatus(mb.Status),
+					"bookedAt":        mb.CreatedAt,
+					"date":            mb.CreatedAt.In(istLocation).Format("2006-01-02 03:04 PM"),
+					"tickets":         ticketMaps,
+					"vertical":        "events",
+					"paymentMethod":   "Manual",
+					"paymentStatus":   mb.Status,
+					"orderAmount":     mb.OrderAmount,
+					"bookingFee":      mb.BookingFee,
+					"address":         mb.CustomerAddress,
+				})
+			}
 		}
 
 	case "play":
@@ -271,6 +307,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userName":          b.UserName,
 				"userEmail":         b.UserEmail,
 				"userPhone":         b.UserPhone,
+				"isEmailSent":       b.IsEmailSent,
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
@@ -336,6 +373,7 @@ func GetBookingsByItem(c *fiber.Ctx) error {
 				"userName":          b.UserName,
 				"userEmail":         b.UserEmail,
 				"userPhone":         b.UserPhone,
+				"isEmailSent":       b.IsEmailSent,
 				"grandTotal":        b.GrandTotal,
 				"status":            mappedStatus,
 				"bookedAt":          b.BookedAt,
@@ -427,4 +465,289 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	default:
 		return c.Status(400).JSON(fiber.Map{"error": "invalid vertical parameter"})
 	}
+}
+
+// UpdateContactReq represents request body to update booking contact info
+type UpdateContactReq struct {
+	UserName  string `json:"user_name"`
+	UserEmail string `json:"user_email"`
+	UserPhone string `json:"user_phone"`
+	Vertical  string `json:"vertical"`
+}
+
+// UpdateBookingContact updates user contact info for a specific booking
+func UpdateBookingContact(c *fiber.Ctx) error {
+	bookingID := strings.TrimSpace(c.Params("id"))
+	if bookingID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "booking id is required"})
+	}
+
+	var req UpdateContactReq
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	name := strings.TrimSpace(req.UserName)
+	email := strings.TrimSpace(req.UserEmail)
+	phone := strings.TrimSpace(req.UserPhone)
+
+	if name == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Customer name cannot be empty"})
+	}
+	if email != "" && !strings.Contains(email, "@") {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Please provide a valid email address"})
+	}
+
+	vertical := strings.ToLower(strings.TrimSpace(req.Vertical))
+
+	// Attempt updating in events (models.Booking)
+	if vertical == "" || vertical == "events" {
+		var b models.Booking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&b).Error; err == nil {
+			updates := map[string]interface{}{
+				"user_name":  name,
+				"user_phone": phone,
+			}
+			if email != "" {
+				updates["user_email"] = email
+			}
+			if err := config.DB.Model(&b).Updates(updates).Error; err == nil {
+				return c.JSON(fiber.Map{
+					"success": true,
+					"message": "Booking contact updated successfully",
+					"data": fiber.Map{
+						"id":        b.ID,
+						"userName":  name,
+						"userEmail": email,
+						"userPhone": phone,
+					},
+				})
+			}
+		}
+
+		// Also check manual bookings
+		var mb models.ManualBooking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&mb).Error; err == nil {
+			if err := config.DB.Model(&mb).Updates(map[string]interface{}{
+				"customer_name":  name,
+				"customer_phone": phone,
+			}).Error; err == nil {
+				return c.JSON(fiber.Map{
+					"success": true,
+					"message": "Manual booking contact updated successfully",
+					"data": fiber.Map{
+						"id":        mb.ID,
+						"userName":  name,
+						"userEmail": email,
+						"userPhone": phone,
+					},
+				})
+			}
+		}
+	}
+
+	// Attempt updating in play (models.PlayBooking)
+	if vertical == "" || vertical == "play" {
+		var pb models.PlayBooking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&pb).Error; err == nil {
+			updates := map[string]interface{}{
+				"user_name":  name,
+				"user_phone": phone,
+			}
+			if email != "" {
+				updates["user_email"] = email
+			}
+			if err := config.DB.Model(&pb).Updates(updates).Error; err == nil {
+				return c.JSON(fiber.Map{
+					"success": true,
+					"message": "Play booking contact updated successfully",
+					"data": fiber.Map{
+						"id":        pb.ID,
+						"userName":  name,
+						"userEmail": email,
+						"userPhone": phone,
+					},
+				})
+			}
+		}
+	}
+
+	// Attempt updating in dining (models.DiningBooking)
+	if vertical == "" || vertical == "dining" {
+		var db models.DiningBooking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&db).Error; err == nil {
+			updates := map[string]interface{}{
+				"user_name":  name,
+				"user_phone": phone,
+			}
+			if email != "" {
+				updates["user_email"] = email
+			}
+			if err := config.DB.Model(&db).Updates(updates).Error; err == nil {
+				return c.JSON(fiber.Map{
+					"success": true,
+					"message": "Dining booking contact updated successfully",
+					"data": fiber.Map{
+						"id":        db.ID,
+						"userName":  name,
+						"userEmail": email,
+						"userPhone": phone,
+					},
+				})
+			}
+		}
+	}
+
+	return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Booking not found to update"})
+}
+
+// AdminResendReq represents optional request body for single confirmation
+type AdminResendReq struct {
+	Vertical string `json:"vertical"`
+}
+
+// AdminResendConfirmation triggers confirmation email/whatsapp from Admin Panel
+func AdminResendConfirmation(c *fiber.Ctx) error {
+	bookingID := strings.TrimSpace(c.Params("id"))
+	if bookingID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "booking ID is required"})
+	}
+
+	var req AdminResendReq
+	_ = c.BodyParser(&req)
+	vertical := strings.ToLower(strings.TrimSpace(req.Vertical))
+	if vertical == "" {
+		vertical = strings.ToLower(strings.TrimSpace(c.Query("vertical", "events")))
+	}
+
+	// Find the booking and send
+	var targetID string
+	var resolvedVertical string
+
+	if vertical == "play" {
+		var pb models.PlayBooking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&pb).Error; err != nil {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Play booking not found"})
+		}
+		targetID = pb.ID
+		resolvedVertical = "play"
+	} else if vertical == "dining" {
+		var db models.DiningBooking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&db).Error; err != nil {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Dining booking not found"})
+		}
+		targetID = db.ID
+		resolvedVertical = "dining"
+	} else {
+		var b models.Booking
+		if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&b).Error; err == nil {
+			targetID = b.ID
+			resolvedVertical = "events"
+		} else {
+			// Check manual bookings
+			var mb models.ManualBooking
+			if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&mb).Error; err == nil && mb.BookingID != "" {
+				targetID = mb.BookingID
+				resolvedVertical = "events"
+			} else {
+				// Fallback to checking play/dining if vertical was defaulted
+				var pb models.PlayBooking
+				if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&pb).Error; err == nil {
+					targetID = pb.ID
+					resolvedVertical = "play"
+				} else {
+					var db models.DiningBooking
+					if err := config.DB.Where("id = ? OR booking_id = ?", bookingID, bookingID).First(&db).Error; err == nil {
+						targetID = db.ID
+						resolvedVertical = "dining"
+					} else {
+						return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Booking not found"})
+					}
+				}
+			}
+		}
+	}
+
+	if err := bookingsvc.SendConfirmationEmail(targetID, resolvedVertical); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": fmt.Sprintf("Failed to send confirmation: %v", err),
+		})
+	}
+
+	// Update is_email_sent in DB
+	if resolvedVertical == "events" {
+		config.DB.Model(&models.Booking{}).Where("id = ?", targetID).Update("is_email_sent", true)
+	} else if resolvedVertical == "play" {
+		config.DB.Model(&models.PlayBooking{}).Where("id = ?", targetID).Update("is_email_sent", true)
+	} else if resolvedVertical == "dining" {
+		config.DB.Model(&models.DiningBooking{}).Where("id = ?", targetID).Update("is_email_sent", true)
+	}
+
+	return c.JSON(fiber.Map{
+		"success": true,
+		"message": "Confirmation sent successfully",
+	})
+}
+
+// AdminBulkResendReq represents request for bulk confirmation sending
+type AdminBulkResendReq struct {
+	BookingIDs []string `json:"booking_ids"`
+	Vertical   string   `json:"vertical"`
+}
+
+// AdminBulkResendConfirmation sends confirmations in bulk for selected bookings
+func AdminBulkResendConfirmation(c *fiber.Ctx) error {
+	var req AdminBulkResendReq
+	if err := c.BodyParser(&req); err != nil || len(req.BookingIDs) == 0 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "booking_ids list is required and cannot be empty"})
+	}
+
+	vertical := strings.ToLower(strings.TrimSpace(req.Vertical))
+	if vertical == "" {
+		vertical = "events"
+	}
+
+	// Cap at 100 to prevent timeouts
+	ids := req.BookingIDs
+	if len(ids) > 100 {
+		ids = ids[:100]
+	}
+
+	sentCount := 0
+	failedCount := 0
+	type FailedItem struct {
+		ID     string `json:"id"`
+		Reason string `json:"reason"`
+	}
+	failedItems := []FailedItem{}
+
+	for _, idStr := range ids {
+		idStr = strings.TrimSpace(idStr)
+		if idStr == "" {
+			continue
+		}
+
+		err := bookingsvc.SendConfirmationEmail(idStr, vertical)
+		if err != nil {
+			failedCount++
+			failedItems = append(failedItems, FailedItem{ID: idStr, Reason: err.Error()})
+		} else {
+			sentCount++
+			if vertical == "events" {
+				config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", idStr, idStr).Update("is_email_sent", true)
+			} else if vertical == "play" {
+				config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", idStr, idStr).Update("is_email_sent", true)
+			} else if vertical == "dining" {
+				config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", idStr, idStr).Update("is_email_sent", true)
+			}
+		}
+	}
+
+	return c.JSON(fiber.Map{
+		"success": true,
+		"total":   len(ids),
+		"sent":    sentCount,
+		"failed":  failedCount,
+		"errors":  failedItems,
+	})
 }

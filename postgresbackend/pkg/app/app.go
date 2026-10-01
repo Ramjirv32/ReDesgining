@@ -477,7 +477,7 @@ func InitApp() *fiber.App {
 
 	// Background tasks only if NOT on Vercel
 	if os.Getenv("VERCEL") != "1" {
-		worker.Init(5, 100)
+		worker.Init(50, 10000)
 	}
 
 	// Routes

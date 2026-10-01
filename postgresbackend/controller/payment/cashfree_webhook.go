@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
+	couponsvc "ticpin-backend/services/coupon"
 	attendessvc "ticpin-backend/services/organizer/attendes"
 	passservice "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
@@ -173,7 +175,7 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			}
 
 			if found {
-				if paidAmount < expectedAmount-1.0 || paidAmount > expectedAmount+1.0 {
+				if math.Abs(paidAmount-expectedAmount) > 1.0 {
 					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
 					config.DB.Model(t.model).Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).Update("status", "failed")
 					processedSuccessfully = true
@@ -205,9 +207,17 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 						if err := tx.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
 							// Update reservation status to CONFIRMED
 							tx.Model(&models.EventReservation{}).
-								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", booking.EventID, booking.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
+								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?", booking.EventID, booking.UserID, booking.ID, []string{"PENDING", "PENDING_PAYMENT"}).
 								Order("created_at desc").Limit(1).
 								Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"})
+
+							// Increment coupon usage upon confirmed payment
+							if booking.CouponCode != "" {
+								var dbCoupon models.Coupon
+								if err := tx.Where("code = ?", booking.CouponCode).First(&dbCoupon).Error; err == nil {
+									_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, booking.UserID, booking.UserEmail, booking.ID, booking.GrandTotal)
+								}
+							}
 						}
 					}
 					return nil

@@ -1,6 +1,8 @@
 package admincoupon
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"ticpin-backend/cache"
@@ -12,6 +14,26 @@ import (
 	"github.com/google/uuid"
 	"github.com/gofiber/fiber/v2"
 )
+
+func parseCouponDate(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, nil
+	}
+	formats := []string{
+		time.RFC3339,
+		"2006-01-02T15:04:05Z07:00",
+		"2006-01-02T15:04:05",
+		"2006-01-02T15:04",
+		"2006-01-02",
+	}
+	for _, f := range formats {
+		if t, err := time.Parse(f, s); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid date format: %s", s)
+}
 
 func CreateCoupon(c *fiber.Ctx) error {
 	var input struct {
@@ -42,15 +64,15 @@ func CreateCoupon(c *fiber.Ctx) error {
 	var validFrom, validUntil time.Time
 	var err error
 	if input.ValidFrom != "" {
-		validFrom, err = time.Parse(time.RFC3339, input.ValidFrom)
+		validFrom, err = parseCouponDate(input.ValidFrom)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid valid_from date format"})
 		}
 	}
 	if input.ValidUntil != "" {
-		validUntil, err = time.Parse(time.RFC3339, input.ValidUntil)
+		validUntil, err = parseCouponDate(input.ValidUntil)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid valid_until date format"})
 		}
 	}
 
@@ -178,10 +200,10 @@ func UpdateCoupon(c *fiber.Ctx) error {
 
 	var validFrom, validUntil time.Time
 	if input.ValidFrom != "" {
-		validFrom, _ = time.Parse(time.RFC3339, input.ValidFrom)
+		validFrom, _ = parseCouponDate(input.ValidFrom)
 	}
 	if input.ValidUntil != "" {
-		validUntil, _ = time.Parse(time.RFC3339, input.ValidUntil)
+		validUntil, _ = parseCouponDate(input.ValidUntil)
 	}
 
 	coupon := models.Coupon{

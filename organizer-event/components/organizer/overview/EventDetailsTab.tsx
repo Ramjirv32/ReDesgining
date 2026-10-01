@@ -3,11 +3,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRouter } from 'next/navigation';
-import { 
-  Search, 
-  Plus, 
-  Edit, 
-  Eye, 
+import {
+  Search,
+  Plus,
+  Edit,
+  Eye,
   Pause,
   ChevronDown,
   BarChart2,
@@ -68,7 +68,7 @@ interface BookingItem {
   qty: number;
   amount: number;
   date: string;
-  dateIso: string; 
+  dateIso: string;
   time: string;
   status: 'Paid' | 'Pending' | 'Refunded' | 'Cancelled' | 'Expired';
   imageBg: string;
@@ -96,13 +96,13 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
   const [events, setEvents] = useState<OrganizedEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>(eventId || '');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  
+
   // Details Toggle Accordion State
   const [isDetailsOpen, setIsDetailsOpen] = useState<boolean>(true);
-  
+
   // Category Multi-select Filter
   const [selectedCategories, setSelectedCategories] = useState<string[]>(['Tech', 'Sports', 'Expo', 'Concert']);
-  
+
   // Guest Directory Filter States
   const [bookingSearch, setBookingSearch] = useState<string>('');
   const [selectedTierFilter, setSelectedTierFilter] = useState<string>('All');
@@ -110,7 +110,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('All');
   const [customFromDate, setCustomFromDate] = useState<string>(formatDateInput(defaultFromDate));
   const [customToDate, setCustomToDate] = useState<string>(formatDateInput(today));
-  
+
   const [bookingLimit, setBookingLimit] = useState<number>(10);
   const [guestPage, setGuestPage] = useState<number>(1);
 
@@ -230,7 +230,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
     } finally {
       setLoadingBookings(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedEmailFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
 
   useEffect(() => {
@@ -239,7 +239,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
   useEffect(() => {
     fetchBookings();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEventId, debouncedSearch, selectedTierFilter, selectedStatusFilter, selectedEmailFilter, selectedDateFilter, customFromDate, customToDate, guestPage, bookingLimit]);
 
   // Reset guest page index whenever filter changes (excluding page itself)
@@ -250,7 +250,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
   const selectedEvent = events.find(e => e.id === selectedEventId) || events[0];
 
   const handleToggleCategory = (cat: string) => {
-    setSelectedCategories(prev => 
+    setSelectedCategories(prev =>
       prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
     );
   };
@@ -268,8 +268,8 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
   // Event list filters
   const filteredEvents = events.filter(evt => {
-    const matchesSearch = evt.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          evt.id.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = evt.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      evt.id.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategories.includes(evt.catType);
     return matchesSearch && matchesCategory;
   });
@@ -306,7 +306,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
   return (
     <div className="space-y-6 text-black pb-6 p-6 rounded-[15px] bg-[#D3CBF5]/10" style={{ fontFamily: 'var(--font-anek-latin), var(--font-inter), sans-serif' }}>
-      
+
       {/* Toast Alert popup */}
       {notification && (
         <div className="fixed top-5 right-5 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-lg shadow-2xl z-50 flex items-center gap-2 border border-slate-700 animate-fadeIn">
@@ -320,20 +320,20 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
       {/* Accordion Panels for Tiers & Guests */}
       {isDetailsOpen && (
         <div className="space-y-6 animate-fadeIn">
-          
+
           {/* Detailed Ticket Tier Breakdown */}
           <div className="space-y-3">
             <h3 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-wider">
               Detailed Ticket Tier Breakdown & Logistics: {selectedEvent.name}
             </h3>
-            
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              
+
               {/* Left Card: Overall Metrics */}
               <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm flex flex-col justify-between space-y-6">
                 <div>
                   <h4 className="text-lg font-black text-slate-900 mb-6">Overall Metrics for {selectedEvent.name.split(' ')[0]}</h4>
-                  
+
                   <div className="grid grid-cols-2 gap-x-5 gap-y-5">
                     <div className="flex items-center gap-3.5">
                       <div className="w-13 h-13 bg-sky-100 text-[#0070e0] rounded-xl flex items-center justify-center shrink-0 border border-sky-200 shadow-sm">
@@ -403,7 +403,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                     <span className="text-[#0070e0] font-black text-sm">{Math.round((selectedEvent.sold / (selectedEvent.capacity || 1)) * 100)}%</span>
                   </div>
                   <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
-                    <div 
+                    <div
                       className="h-full bg-[#0070e0] rounded-full transition-all duration-300"
                       style={{ width: `${(selectedEvent.sold / (selectedEvent.capacity || 1)) * 100}%` }}
                     ></div>
@@ -415,7 +415,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
               {/* Right Card: Event Ticket Tiers detailed breakdown */}
               <div className="lg:col-span-2 bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
                 <h4 className="text-lg font-bold text-slate-900 mb-6">Event Ticket Tiers Detailed Breakdown</h4>
-                
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left border-collapse">
                     <thead>
@@ -431,7 +431,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-800 font-semibold text-sm">
                       {selectedEvent.tiers.map((tier, idx) => {
-                        let statusColor = 'bg-amber-100 text-amber-900 border border-amber-300'; 
+                        let statusColor = 'bg-amber-100 text-amber-900 border border-amber-300';
                         if (tier.status === 'Sold Out') statusColor = 'bg-rose-100 text-rose-900 border border-rose-300';
                         else if (tier.status === 'Available') statusColor = 'bg-emerald-100 text-emerald-900 border border-emerald-300';
 
@@ -445,8 +445,8 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                             <td className="py-3.5 px-4">
                               <div className="flex items-center gap-3 w-[150px]">
                                 <div className="w-[85px] h-2.5 bg-slate-100 rounded-full overflow-hidden shrink-0 border border-slate-200">
-                                  <div 
-                                    className="h-full bg-[#0070e0] rounded-full" 
+                                  <div
+                                    className="h-full bg-[#0070e0] rounded-full"
                                     style={{ width: `${tier.salesProgress}%` }}
                                   ></div>
                                 </div>
@@ -505,7 +505,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                 <span className="text-xs text-emerald-800 block mt-1.5 font-bold">100% Base Ticket Sales to Bank</span>
               </div>
             </div>
-            
+
             <div className="mt-4 pt-4 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center text-sm text-slate-700 gap-2 font-bold">
               <div>
                 * Total amount charged to customers = Ticket subtotal (₹{totalEventBaseSales.toLocaleString()}) + Ticpin booking fee (₹{totalEventTicpinFee.toLocaleString()}) = <span className="text-slate-900 font-black text-base">₹{totalEventUserPaid.toLocaleString()}</span>
@@ -515,7 +515,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
           {/* Guest Directory */}
           <div className="bg-white rounded-[15px] p-6 border border-[#AEAEAE] shadow-sm space-y-5">
-            
+
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
                 <h3 className="text-xl sm:text-2xl font-black text-slate-900">
@@ -532,7 +532,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
             {/* Filter controls panel */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 p-5 bg-slate-50 border border-slate-300 rounded-[15px] text-sm">
-              
+
               {/* Search input - triggers complete filter scan */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Search Guests</span>
@@ -693,7 +693,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono font-bold text-slate-900 text-xs">
-                          <div 
+                          <div
                             onClick={() => handleCopyText(b.id, 'Booking ID')}
                             className="inline-flex items-center gap-1 hover:text-[#5331EA] cursor-pointer group bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md"
                             title="Click to copy Booking ID"
@@ -751,9 +751,9 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                         <td className="py-2.5 px-3 font-bold text-slate-700 text-xs whitespace-nowrap">{b.date}</td>
                         <td className="py-2.5 px-3">
                           <div className="flex items-center justify-center">
-                            <button 
+                            <button
                               onClick={() => handleSelectBooking(b)}
-                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-300 shadow-xs transition-colors" 
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-300 shadow-xs transition-colors"
                               title="View Ticket Details & QR"
                             >
                               <Eye size={15} />
@@ -786,14 +786,14 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
 
               {/* Functional table pagination */}
               <div className="flex justify-end items-center gap-1.5 text-sm text-slate-600 font-semibold select-none shrink-0">
-                <button 
+                <button
                   onClick={() => setGuestPage(prev => Math.max(prev - 1, 1))}
                   disabled={guestPage === 1}
                   className={`px-3 py-1.5 rounded-lg border border-slate-300 text-slate-800 transition-colors ${guestPage === 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white shadow-xs'}`}
                 >
                   Previous
                 </button>
-                
+
                 {Array.from({ length: Math.min(totalPages, 5) }).map((_, idx) => {
                   const pgNum = idx + 1;
                   return (
@@ -806,10 +806,10 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                     </button>
                   );
                 })}
-                
+
                 {totalPages > 5 && <span className="px-1 text-slate-400 font-bold">...</span>}
 
-                <button 
+                <button
                   onClick={() => setGuestPage(prev => Math.min(prev + 1, totalPages))}
                   disabled={guestPage === totalPages}
                   className={`px-3 py-1.5 rounded-lg border border-slate-300 text-slate-800 transition-colors ${guestPage === totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 bg-white shadow-xs'}`}
@@ -822,7 +822,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
             {/* Inline Boarding Pass / Ticket Detail Section */}
             {activeTicketBooking && (
               <div ref={ticketPassRef} className="mt-5 p-6 bg-white text-slate-800 rounded-[15px] border border-slate-300 shadow-md relative animate-fadeIn">
-                <button 
+                <button
                   onClick={() => setActiveTicketBooking(null)}
                   className="absolute right-5 top-5 text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
                   title="Close Details"
@@ -859,7 +859,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Booking Ref</span>
-                        <div 
+                        <div
                           onClick={() => handleCopyText(activeTicketBooking.id, 'Booking Ref')}
                           className="text-sm font-mono font-bold text-slate-900 mt-0.5 flex items-center gap-1.5 hover:text-[#5331EA] cursor-pointer group"
                           title="Click to copy Booking Ref"
@@ -906,8 +906,8 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                           <div>
                             <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Refund Amt</span>
                             <span className="font-extrabold text-slate-900 text-sm">
-                              {activeTicketBooking.refundAmount && activeTicketBooking.refundAmount > 0 
-                                ? `₹${activeTicketBooking.refundAmount.toLocaleString()}` 
+                              {activeTicketBooking.refundAmount && activeTicketBooking.refundAmount > 0
+                                ? `₹${activeTicketBooking.refundAmount.toLocaleString()}`
                                 : '₹0 (No Refund)'}
                             </span>
                           </div>
@@ -955,7 +955,7 @@ export default function EventDetailsTab({ eventId }: { eventId?: string }) {
                       <span className="text-[10px] font-black text-[#5331EA] bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">
                         {activeTicketBooking.tierDetails || `${activeTicketBooking.qty}x ${activeTicketBooking.tier}`}
                       </span>
-                      
+
                       {(activeTicketBooking.status === 'Cancelled' || activeTicketBooking.status === 'Refunded' || activeTicketBooking.status === 'Expired') && (
                         <div className="absolute inset-0 bg-red-600/90 backdrop-blur-[1px] flex items-center justify-center rotate-6 scale-110 shadow-lg border-y border-dashed border-white rounded-[15px]">
                           <span className="text-white font-black text-base tracking-widest uppercase select-none">

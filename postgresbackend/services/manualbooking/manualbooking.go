@@ -317,7 +317,14 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			discountAmount = math.Max(0, expectedSubtotal-1.0)
 		}
 
-		grandTotal := math.Round(math.Max(0, expectedSubtotal-discountAmount+bookingFee)*100) / 100
+		// Authoritative Booking fee calculation: ticket subtotal * 6%
+		calculatedBookingFee := math.Round((expectedSubtotal * 0.06) * 100) / 100
+		platformFeeBeforeGST := math.Round((calculatedBookingFee / 1.18) * 100) / 100
+		totalGST := math.Round((calculatedBookingFee - platformFeeBeforeGST) * 100) / 100
+		cgst := math.Round((totalGST / 2.0) * 100) / 100
+		sgst := math.Round((totalGST - cgst) * 100) / 100
+
+		grandTotal := math.Round(math.Max(0, expectedSubtotal-discountAmount+calculatedBookingFee)*100) / 100
 		if grandTotal > 0 && grandTotal < 1.0 {
 			grandTotal = 1.0
 		}
@@ -333,7 +340,7 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			EventName:      event.Name,
 			Tickets:        tickets,
 			OrderAmount:    expectedSubtotal,
-			BookingFee:     bookingFee,
+			BookingFee:     calculatedBookingFee,
 			DiscountAmount: discountAmount,
 			OfferID:        offerID,
 			GrandTotal:     grandTotal,
@@ -341,11 +348,11 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			PaymentID:      paymentIDStr,
 			PaymentStatus:  paymentStatusStr,
 			TicketPrice:    expectedSubtotal,
-			PlatformFee:    bookingFee,
-			CGST:           0,
-			SGST:           0,
+			PlatformFee:    platformFeeBeforeGST,
+			CGST:           cgst,
+			SGST:           sgst,
 			IGST:           0,
-			TotalGST:       0,
+			TotalGST:       totalGST,
 			TotalPayable:   grandTotal,
 			OrganizerState: event.City,
 			PaymentGateway: gatewayStr,
@@ -363,7 +370,7 @@ func CreateBooking(admin *models.ManualBookingAdmin, customerName, customerPhone
 			CustomerName:  customerName,
 			CustomerPhone: customerPhone,
 			OrderAmount:   expectedSubtotal,
-			BookingFee:    bookingFee,
+			BookingFee:    calculatedBookingFee,
 			GrandTotal:    grandTotal,
 			PaymentID:     paymentIDStr,
 			Status:        statusStr,

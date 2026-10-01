@@ -9,7 +9,6 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"ticpin-backend/services/bookingstatus"
-	eventservice "ticpin-backend/services/event"
 	organizersvc "ticpin-backend/services/organizer"
 	"ticpin-backend/services/organizer/attendes"
 	"ticpin-backend/services/organizer/gatecontrol"
@@ -31,21 +30,139 @@ type ScannerClaims struct {
 	jwt.RegisteredClaims
 }
 
-func ScannerEventWindow(activeEvent *models.Event, location *time.Location) (time.Time, time.Time) {
+type ScannerAccessInfo struct {
+	EventID              string    `json:"event_id"`
+	ScannerOpensAt       time.Time `json:"scanner_opens_at"`
+	EventStartsAt        time.Time `json:"event_starts_at"`
+	EventEndsAt          time.Time `json:"event_ends_at"`
+	LifecycleStatus      string    `json:"lifecycle_status"` // "upcoming", "live", "completed", "cancelled"
+	CanCheckIn           bool      `json:"can_check_in"`
+	CanCheckOut          bool      `json:"can_check_out"`
+	CheckInButtonText    string    `json:"check_in_button_text"`
+	CheckInBlockedReason string    `json:"check_in_blocked_reason"`
+	StatusMessage        string    `json:"status_message"`
+}
+
+func EvaluateScannerAccess(activeEvent *models.Event) ScannerAccessInfo {
+	if activeEvent == nil || activeEvent.ID == "" || activeEvent.ID == "none" {
+		return ScannerAccessInfo{
+			EventID:              "none",
+			LifecycleStatus:      "completed",
+			CanCheckIn:           false,
+			CanCheckOut:          false,
+			CheckInButtonText:    "NO ACTIVE EVENT",
+			CheckInBlockedReason: "No active event found",
+			StatusMessage:        "No active event",
+		}
+	}
+
+	location, err := time.LoadLocation(activeEvent.Timezone)
+	if err != nil || activeEvent.Timezone == "" {
+		location, _ = time.LoadLocation("Asia/Kolkata")
+	}
+	if location == nil {
+		location = time.UTC
+	}
+
+	now := time.Now().In(location)
 	startDate := activeEvent.Date.In(location)
-	start := time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, location)
+	eventStartsAt := time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, location)
+
 	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "3:04PM", "3 PM", "3PM"} {
-		if parsed, err := time.ParseInLocation(layout, strings.TrimSpace(activeEvent.Time), location); err == nil {
-			start = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, location)
+		if parsed, errParse := time.ParseInLocation(layout, strings.TrimSpace(activeEvent.Time), location); errParse == nil {
+			eventStartsAt = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, location)
 			break
 		}
 	}
-	end := time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 999999999, location)
-	if activeEvent.EventEndDate != nil {
-		endDate := activeEvent.EventEndDate.In(location)
-		end = time.Date(endDate.Year(), endDate.Month(), endDate.Day(), 23, 59, 59, 999999999, location)
+
+	// Calculate gate opening time
+	scannerOpensAt := eventStartsAt
+	if activeEvent.Guide.GatesOpenBefore && activeEvent.Guide.GatesOpenBeforeValue > 0 {
+		unit := strings.ToLower(strings.TrimSpace(activeEvent.Guide.GatesOpenBeforeUnit))
+		switch unit {
+		case "hours", "hour", "hrs", "hr":
+			scannerOpensAt = scannerOpensAt.Add(-time.Duration(activeEvent.Guide.GatesOpenBeforeValue) * time.Hour)
+		default:
+			scannerOpensAt = scannerOpensAt.Add(-time.Duration(activeEvent.Guide.GatesOpenBeforeValue) * time.Minute)
+		}
 	}
-	return start, end
+
+	// Calculate event end time (respecting exact EventEndDate timestamp)
+	var eventEndsAt time.Time
+	if activeEvent.EventEndDate != nil && !activeEvent.EventEndDate.IsZero() {
+		eventEndsAt = activeEvent.EventEndDate.In(location)
+	} else {
+		eventEndsAt = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 999999999, location)
+	}
+
+	info := ScannerAccessInfo{
+		EventID:        activeEvent.ID,
+		ScannerOpensAt: scannerOpensAt,
+		EventStartsAt:  eventStartsAt,
+		EventEndsAt:    eventEndsAt,
+	}
+
+	if activeEvent.IsCanceled || strings.EqualFold(activeEvent.Status, "cancelled") {
+		info.LifecycleStatus = "cancelled"
+		info.CanCheckIn = false
+		info.CanCheckOut = false
+		info.CheckInButtonText = "CANCELLED"
+		info.CheckInBlockedReason = "This event has been cancelled"
+		info.StatusMessage = "Event Cancelled"
+		return info
+	}
+
+	if ScannerEventBypassEnabled() {
+		info.LifecycleStatus = "live"
+		info.CanCheckIn = true
+		info.CanCheckOut = true
+		info.CheckInButtonText = "CHECK IN"
+		info.StatusMessage = "Event Live (Bypass Enabled)"
+		return info
+	}
+
+	nowDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
+	openDay := time.Date(scannerOpensAt.Year(), scannerOpensAt.Month(), scannerOpensAt.Day(), 0, 0, 0, 0, location)
+	daysDiff := int(openDay.Sub(nowDay).Hours() / 24)
+
+	if now.Before(scannerOpensAt) {
+		info.LifecycleStatus = "upcoming"
+		info.CanCheckIn = false
+		info.CanCheckOut = false
+
+		if daysDiff == 0 {
+			info.CheckInBlockedReason = fmt.Sprintf("Scanner opens today at %s", scannerOpensAt.Format("03:04 PM"))
+			info.CheckInButtonText = fmt.Sprintf("Opens at %s", scannerOpensAt.Format("03:04 PM"))
+		} else if daysDiff == 1 {
+			info.CheckInBlockedReason = fmt.Sprintf("Scanner opens tomorrow at %s", scannerOpensAt.Format("03:04 PM"))
+			info.CheckInButtonText = fmt.Sprintf("Opens Tomorrow %s", scannerOpensAt.Format("03:04 PM"))
+		} else {
+			info.CheckInBlockedReason = fmt.Sprintf("Scanner opens on %s at %s", scannerOpensAt.Format("02 Jan 2006"), scannerOpensAt.Format("03:04 PM"))
+			info.CheckInButtonText = fmt.Sprintf("Opens on %s", scannerOpensAt.Format("02 Jan"))
+		}
+		info.StatusMessage = info.CheckInBlockedReason
+	} else if now.After(eventEndsAt) {
+		info.LifecycleStatus = "completed"
+		info.CanCheckIn = false
+		info.CanCheckOut = false
+		info.CheckInButtonText = "EVENT COMPLETED"
+		info.CheckInBlockedReason = "This event has ended"
+		info.StatusMessage = "Event Completed"
+	} else {
+		info.LifecycleStatus = "live"
+		info.CanCheckIn = true
+		info.CanCheckOut = true
+		info.CheckInButtonText = "CHECK IN"
+		info.CheckInBlockedReason = ""
+		info.StatusMessage = "Event Live"
+	}
+
+	return info
+}
+
+func ScannerEventWindow(activeEvent *models.Event, location *time.Location) (time.Time, time.Time) {
+	info := EvaluateScannerAccess(activeEvent)
+	return info.ScannerOpensAt, info.EventEndsAt
 }
 
 func jwtSecret() []byte {
@@ -121,9 +238,12 @@ func AuthenticateScanner(c *fiber.Ctx) (*ScannerClaims, error) {
 			}
 		}
 	} else if claims.Role == "verifier" {
-		var verifier models.Verifier
-		if err := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; err != nil {
-			return nil, errors.New("unauthorized: verifier phone not registered")
+		var assignment models.VerifierEventAssignment
+		if errA := config.DB.Where("phone = ? AND is_active = true", claims.ID).First(&assignment).Error; errA != nil {
+			var verifier models.Verifier
+			if errV := config.DB.Where("phone = ?", claims.ID).First(&verifier).Error; errV != nil {
+				return nil, errors.New("unauthorized: verifier phone not registered")
+			}
 		}
 		// Event authorization is deliberately deferred to the scan handler,
 		// which has the request's event_id and can validate the exact active
@@ -153,18 +273,14 @@ func AuthorizeScannerEvent(claims *ScannerClaims, eventID string) (*models.Event
 	if claims.Role == "verifier" {
 		var assignment models.VerifierEventAssignment
 		err := config.DB.Where("phone = ? AND event_id = ? AND is_active = true AND revoked_at IS NULL", claims.ID, eventID).First(&assignment).Error
-		if err != nil {
-			var verifier models.Verifier
-			if config.DB.Where("phone = ? AND event_id = ?", claims.ID, eventID).First(&verifier).Error != nil {
-				return nil, errors.New("You are not a verifier of this event")
-			}
-			if verifier.OrganizerID != event.OrganizerID {
-				return nil, errors.New("You are not a verifier of this event")
-			}
-		} else if assignment.OrganizerID != event.OrganizerID {
-			return nil, errors.New("You are not a verifier of this event")
+		if err == nil {
+			return &event, nil
 		}
-		return &event, nil
+		var verifier models.Verifier
+		if err := config.DB.Where("phone = ? AND event_id = ?", claims.ID, eventID).First(&verifier).Error; err == nil {
+			return &event, nil
+		}
+		return nil, errors.New("You are not a verifier of this event")
 	}
 
 	if claims.Role != "admin" && claims.Role != "organizer" {
@@ -705,18 +821,7 @@ func GetActiveEvent(args ...string) (*models.Event, error) {
 		if err == nil {
 			return &event, nil
 		}
-
-		// Fallback: If no event in strict live window, return the organizer's latest approved event
-		errFallback := config.DB.
-			Where("organizer_id = ? AND status = ? AND is_canceled = ?", orgID, "approved", false).
-			Order("date DESC").
-			Order("created_at DESC").
-			First(&event).Error
-		if errFallback == nil {
-			return &event, nil
-		}
-
-		// Organizer has no approved events -> Return No Active Event
+		// Organizer has no live approved events -> Return No Active Event
 		return &mockEvent, nil
 	}
 
@@ -728,16 +833,6 @@ func GetActiveEvent(args ...string) (*models.Event, error) {
 		Order("created_at ASC").
 		First(&event).Error
 	if err == nil {
-		return &event, nil
-	}
-
-	// Fallback global: latest approved event
-	errFallback := config.DB.
-		Where("status = ? AND is_canceled = ?", "approved", false).
-		Order("date DESC").
-		Order("created_at DESC").
-		First(&event).Error
-	if errFallback == nil {
 		return &event, nil
 	}
 
@@ -806,80 +901,52 @@ func PublicCheckIn(c *fiber.Ctx) error {
 		GateID               string         `json:"gate_id"`
 	}
 	_ = c.BodyParser(&reqPayload)
-	eventID := strings.TrimSpace(reqPayload.EventID)
-	if eventID == "" {
-		eventID = strings.TrimSpace(reqPayload.EventIDLegacy)
-	}
-	if eventID == "" {
-		// Compatibility for older scanner clients: bind the request to the
-		// current event, then still perform assignment authorization below.
-		active, activeErr := GetActiveEvent()
-		if activeErr != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event context"})
-		}
-		eventID = active.ID
-	}
-	activeEvent, err := AuthorizeScannerEvent(claims, eventID)
-	if err != nil {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
-	}
-	if eventservice.LifecycleStatusFor(activeEvent, time.Now()) != eventservice.LifecycleLive {
-		return c.Status(fiber.StatusConflict).JSON(fiber.Map{
-			"code":     "EVENT_NOT_LIVE",
-			"error":    "cannot check-in: no live event is available",
-			"event_id": activeEvent.ID,
-		})
-	}
-
 	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
 	vGate := getVerifierGate(claims.ID, claims.Role)
 
-	// 1. Fetch booking
+	// 1. Fetch booking first
 	var booking models.Booking
-	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
-		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
-		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
-		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
+	if err := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
+		logGateControlAction(claims.OrganizerID, "", "", bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
+		return c.Status(404).JSON(fiber.Map{"code": "BOOKING_NOT_FOUND", "error": "Not a valid QR"})
 	}
 
-	// 2. Validate booking belongs to the active event
-	if booking.EventID != activeEvent.ID {
-		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+	targetEventID := strings.TrimSpace(reqPayload.EventID)
+	if targetEventID == "" {
+		targetEventID = strings.TrimSpace(reqPayload.EventIDLegacy)
+	}
+	if targetEventID != "" && booking.EventID != targetEventID {
+		logGateControlAction(booking.OrganizerID, targetEventID, "", booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+		return c.Status(400).JSON(fiber.Map{"code": "EVENT_MISMATCH", "error": "ticket booking is for a different event"})
+	}
+
+	activeEvent, errAuth := AuthorizeScannerEvent(claims, booking.EventID)
+	if errAuth != nil {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"code":  "SCANNER_NOT_ASSIGNED",
+			"error": "You are not a verifier of this event",
+		})
+	}
+
+	if activeEvent.Guide.EventID == "" {
+		config.DB.Where("event_id = ?", activeEvent.ID).First(&activeEvent.Guide)
+	}
+
+	access := EvaluateScannerAccess(activeEvent)
+	if !access.CanCheckIn && !ScannerEventBypassEnabled() {
+		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: "+access.StatusMessage, access.CheckInBlockedReason)
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
-	}
 
-	// 2.5 Validate check-in is on the event date only
-	if !ScannerEventBypassEnabled() {
-		location, _ := time.LoadLocation("Asia/Kolkata")
-		if location == nil {
-			location = time.UTC
+		errorCode := "EVENT_NOT_LIVE"
+		if access.LifecycleStatus == "completed" {
+			errorCode = "EVENT_COMPLETED"
 		}
-		nowLocal := time.Now().In(location)
-		
-		// Event date comparison
-		eventDate := activeEvent.Date.In(location)
-		today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
-		eventDay := time.Date(eventDate.Year(), eventDate.Month(), eventDate.Day(), 0, 0, 0, 0, location)
-		
-		eventStart, eventEnd := ScannerEventWindow(activeEvent, location)
-
-		if nowLocal.Before(eventStart) {
-			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
-			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			
-			if today.Add(24 * time.Hour).Equal(eventDay) {
-				return c.Status(400).JSON(fiber.Map{"error": "Event starts on Tomorrow"})
-			}
-			
-			eventDateFormatted := activeEvent.Date.Format("2006-01-02")
-			return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("Event starts on %s", eventDateFormatted)})
-		}
-		if nowLocal.After(eventEnd) {
-			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
-			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			return c.Status(400).JSON(fiber.Map{"error": "Event is Closed"})
-		}
+		return c.Status(400).JSON(fiber.Map{
+			"code":     errorCode,
+			"error":    access.CheckInBlockedReason,
+			"status":   access.LifecycleStatus,
+			"event_id": activeEvent.ID,
+		})
 	}
 
 	// Serialize scans for this booking. The lock covers the read/compute/write
@@ -1070,77 +1137,52 @@ func PublicCheckOut(c *fiber.Ctx) error {
 		TicketCategoryCounts map[string]int `json:"ticket_category_counts"`
 		GateID               string         `json:"gate_id"`
 	}
-	_ = c.BodyParser(&reqPayload)
-	eventID := strings.TrimSpace(reqPayload.EventID)
-	if eventID == "" {
-		eventID = strings.TrimSpace(reqPayload.EventIDLegacy)
-	}
-	if eventID == "" {
-		active, activeErr := GetActiveEvent()
-		if activeErr != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to fetch active event context"})
-		}
-		eventID = active.ID
-	}
-	activeEvent, err := AuthorizeScannerEvent(claims, eventID)
-	if err != nil {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
-	}
-	if eventservice.LifecycleStatusFor(activeEvent, time.Now()) != eventservice.LifecycleLive {
-		return c.Status(fiber.StatusConflict).JSON(fiber.Map{
-			"code":     "EVENT_NOT_LIVE",
-			"error":    "cannot check-out: no live event is available",
-			"event_id": activeEvent.ID,
-		})
-	}
-
 	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
 	vGate := getVerifierGate(claims.ID, claims.Role)
 
+	// 1. Fetch booking first
 	var booking models.Booking
-	if err := config.DB.Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
-		logGateControlAction(claims.OrganizerID, activeEvent.ID, activeEvent.Name, bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
-		gatecontrol.InvalidateGateCache(claims.OrganizerID, activeEvent.ID)
-		return c.Status(404).JSON(fiber.Map{"error": "Not a valid QR"})
+	if err := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID).First(&booking).Error; err != nil {
+		logGateControlAction(claims.OrganizerID, "", "", bookingID, "Unknown", "", claims.ID, vName, vGate, "Blocked: Invalid Ticket", "Not Found")
+		return c.Status(404).JSON(fiber.Map{"code": "BOOKING_NOT_FOUND", "error": "Not a valid QR"})
 	}
 
-	if booking.EventID != activeEvent.ID {
-		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+	targetEventID := strings.TrimSpace(reqPayload.EventID)
+	if targetEventID == "" {
+		targetEventID = strings.TrimSpace(reqPayload.EventIDLegacy)
+	}
+	if targetEventID != "" && booking.EventID != targetEventID {
+		logGateControlAction(booking.OrganizerID, targetEventID, "", booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Wrong Event", "Event Mismatch")
+		return c.Status(400).JSON(fiber.Map{"code": "EVENT_MISMATCH", "error": "ticket booking is for a different event"})
+	}
+
+	activeEvent, errAuth := AuthorizeScannerEvent(claims, booking.EventID)
+	if errAuth != nil {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"code":  "SCANNER_NOT_ASSIGNED",
+			"error": "You are not a verifier of this event",
+		})
+	}
+
+	if activeEvent.Guide.EventID == "" {
+		config.DB.Where("event_id = ?", activeEvent.ID).First(&activeEvent.Guide)
+	}
+
+	access := EvaluateScannerAccess(activeEvent)
+	if !access.CanCheckOut && !ScannerEventBypassEnabled() {
+		logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: "+access.StatusMessage, access.CheckInBlockedReason)
 		gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-		return c.Status(400).JSON(fiber.Map{"error": "ticket booking is for a different event"})
-	}
 
-	// Validate check-out is on the event date only
-	if !ScannerEventBypassEnabled() {
-		location, _ := time.LoadLocation("Asia/Kolkata")
-		if location == nil {
-			location = time.UTC
+		errorCode := "EVENT_NOT_LIVE"
+		if access.LifecycleStatus == "completed" {
+			errorCode = "EVENT_COMPLETED"
 		}
-		nowLocal := time.Now().In(location)
-		
-		// Event date comparison
-		eventDate := activeEvent.Date.In(location)
-		today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
-		eventDay := time.Date(eventDate.Year(), eventDate.Month(), eventDate.Day(), 0, 0, 0, 0, location)
-		
-		eventStart, eventEnd := ScannerEventWindow(activeEvent, location)
-
-		if nowLocal.Before(eventStart) {
-			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Future", "Date: "+activeEvent.Date.Format("2006-01-02"))
-			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			
-			if today.Add(24 * time.Hour).Equal(eventDay) {
-				return c.Status(400).JSON(fiber.Map{"error": "Event starts on Tomorrow"})
-			}
-			
-			eventDateFormatted := activeEvent.Date.Format("2006-01-02")
-			return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("Event starts on %s", eventDateFormatted)})
-		}
-		if nowLocal.After(eventEnd) {
-			logGateControlAction(booking.OrganizerID, activeEvent.ID, activeEvent.Name, booking.BookingID, booking.UserName, booking.UserPhone, claims.ID, vName, vGate, "Blocked: Event Expired", "Date: "+activeEvent.Date.Format("2006-01-02"))
-			gatecontrol.InvalidateGateCache(booking.OrganizerID, activeEvent.ID)
-			return c.Status(400).JSON(fiber.Map{"error": "Event is Closed"})
-		}
+		return c.Status(400).JSON(fiber.Map{
+			"code":     errorCode,
+			"error":    access.CheckInBlockedReason,
+			"status":   access.LifecycleStatus,
+			"event_id": activeEvent.ID,
+		})
 	}
 
 	tx := config.DB.Begin()
@@ -1306,7 +1348,8 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 		if authErr != nil {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "verifier is not authorized for this event"})
 		}
-		if eventservice.LifecycleStatusFor(event, time.Now()) != eventservice.LifecycleLive {
+		access := EvaluateScannerAccess(event)
+		if access.LifecycleStatus != "live" {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"code": "EVENT_NOT_LIVE", "error": "event is not live"})
 		}
 		return scannerEventStats(c, event, claims)
@@ -1366,9 +1409,15 @@ func GetActiveEventAPI(c *fiber.Ctx) error {
 		}
 	}
 
+	access := EvaluateScannerAccess(event)
 	return c.JSON(fiber.Map{
-		"event":         event,
-		"verifier_gate": verifierGate,
+		"event":            event,
+		"event_id":         event.ID,
+		"lifecycle_status": access.LifecycleStatus,
+		"is_live":          (access.LifecycleStatus == "live"),
+		"can_check_in":     access.CanCheckIn,
+		"can_check_out":    access.CanCheckOut,
+		"verifier_gate":    verifierGate,
 		"stats": fiber.Map{
 			"totalBooked":      totalBooked,
 			"totalCheckedIn":   totalCheckedIn,
@@ -1392,10 +1441,20 @@ func scannerEventStats(c *fiber.Ctx, event *models.Event, claims *ScannerClaims)
 			verifierGate = assignment.Gate
 		}
 	}
-	return c.JSON(fiber.Map{"event": event, "verifier_gate": verifierGate, "stats": fiber.Map{
-		"totalBooked": totalBooked, "totalCheckedIn": totalCheckedIn, "totalCheckedOut": totalCheckedOut,
-		"totalAttendees": totalCheckedIn + totalCheckedOut, "cancelledTickets": cancelledTickets,
-	}})
+	access := EvaluateScannerAccess(event)
+	return c.JSON(fiber.Map{
+		"event":            event,
+		"event_id":         event.ID,
+		"lifecycle_status": access.LifecycleStatus,
+		"is_live":          (access.LifecycleStatus == "live"),
+		"can_check_in":     access.CanCheckIn,
+		"can_check_out":    access.CanCheckOut,
+		"verifier_gate":    verifierGate,
+		"stats": fiber.Map{
+			"totalBooked": totalBooked, "totalCheckedIn": totalCheckedIn, "totalCheckedOut": totalCheckedOut,
+			"totalAttendees": totalCheckedIn + totalCheckedOut, "cancelledTickets": cancelledTickets,
+		},
+	})
 }
 
 // GetScannerEvents returns every currently live event assigned to the verifier.
@@ -1406,7 +1465,7 @@ func GetScannerEvents(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
-	query := config.DB.Model(&models.Event{}).Where("status = ? AND is_canceled = ?", "approved", false)
+	query := config.DB.Model(&models.Event{}).Preload("Guide").Where("status = ? AND is_canceled = ?", "approved", false)
 	gates := map[string]string{}
 	if claims.Role == "verifier" {
 		var assignments []models.VerifierEventAssignment
@@ -1446,33 +1505,26 @@ func GetScannerEvents(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to load scanner events"})
 	}
 
-	location, _ := time.LoadLocation("Asia/Kolkata")
-	if location == nil {
-		location = time.UTC
-	}
-	nowLocal := time.Now().In(location)
-
+	includeAll := c.Query("all") == "true" || c.Query("status") == "all"
 	result := make([]fiber.Map, 0, len(events))
 	for _, event := range events {
-		eventStart, eventEnd := ScannerEventWindow(&event, location)
-
-		var status string
-		if nowLocal.Before(eventStart) {
-			status = "upcoming"
-		} else if nowLocal.After(eventEnd) {
-			status = "past"
-		} else {
-			status = "live"
+		access := EvaluateScannerAccess(&event)
+		if !includeAll && access.LifecycleStatus != "live" {
+			continue // Strictly exclude completed and upcoming events from scanner homepage
 		}
 
-		isLive := (status == "live")
+		isLive := (access.LifecycleStatus == "live")
 		item := fiber.Map{
 			"event":            event,
 			"event_id":         event.ID,
-			"lifecycle_status": status,
+			"lifecycle_status": access.LifecycleStatus,
 			"is_live":          isLive,
-			"can_check_in":     isLive,
-			"can_check_out":    isLive,
+			"can_check_in":     access.CanCheckIn,
+			"can_check_out":    access.CanCheckOut,
+			"scanner_opens_at": access.ScannerOpensAt.Format(time.RFC3339),
+			"event_starts_at":  access.EventStartsAt.Format(time.RFC3339),
+			"event_ends_at":    access.EventEndsAt.Format(time.RFC3339),
+			"status_message":   access.StatusMessage,
 		}
 		if claims.Role == "verifier" {
 			item["gate"] = gates[event.ID]

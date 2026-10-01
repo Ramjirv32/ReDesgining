@@ -94,73 +94,61 @@ export default function HomePage() {
       if (eventsRes.ok) {
         const eventsData = await eventsRes.json();
         const rawEvents = eventsData.events || [];
-        const allMapped = rawEvents.map((entry: any) => {
-          const ev = entry.event || entry;
-          const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            year: "numeric"
-          }) : "";
-          const isLive = entry.is_live || entry.lifecycle_status === "live";
-          return {
-            id: ev.id || entry.event_id,
-            name: ev.name || "Ticpin Event",
-            venueName: ev.venue_name || ev.venueName || "Main Venue",
-            date: eventDate,
-            time: formatTime12Hr(ev.time),
-            portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
-            status: entry.lifecycle_status || (isLive ? "live" : "upcoming")
-          };
-        });
+        const liveList = rawEvents
+          .map((entry: any) => {
+            const ev = entry.event || entry;
+            const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric"
+            }) : "";
+            const isLive = entry.is_live || entry.lifecycle_status === "live";
+            return {
+              id: ev.id || entry.event_id,
+              name: ev.name || "Ticpin Event",
+              venueName: ev.venue_name || ev.venueName || "Main Venue",
+              date: eventDate,
+              time: formatTime12Hr(ev.time),
+              portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
+              status: entry.lifecycle_status || (isLive ? "live" : "upcoming")
+            };
+          })
+          .filter((entry: any) => entry.status === "live");
 
-        const liveList = allMapped.filter((entry: any) => entry.status === "live");
+        setLiveEvents(liveList);
         if (liveList.length > 0) {
-          setLiveEvents(liveList);
           setActiveEvent(liveList[0]);
-        } else if (allMapped.length > 0) {
-          setLiveEvents(allMapped);
-          setActiveEvent(allMapped[0]);
+        } else {
+          setActiveEvent(null);
         }
-      }
 
-      // 2. Fetch stats for the active live event
-      const statsRes = await fetch(`${backendUrl}/api/scanner/active-event`, {
-        headers: { "Authorization": `Bearer ${token}` },
-        credentials: "include"
-      });
-      if (statsRes.ok) {
-        const data = await statsRes.json();
-        if (data.event && data.event.id && data.event.id !== "none") {
-          const ev = data.event;
-          const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            year: "numeric"
-          }) : "";
-          const activeEvObj = {
-            id: ev.id,
-            name: ev.name || "Ticpin Event",
-            venueName: ev.venue_name || ev.venueName || "Main Venue",
-            date: eventDate,
-            time: formatTime12Hr(ev.time),
-            portraitImageUrl: ev.portrait_image_url || ev.portraitImageUrl,
-            status: "live"
-          };
-          setActiveEvent(activeEvObj);
-          setLiveEvents((prev) => {
-            if (prev.length === 0) return [activeEvObj];
-            return prev;
+        // 2. Fetch stats for the active live event
+        const targetId = liveList.length > 0 ? liveList[0].id : null;
+        if (targetId) {
+          const statsRes = await fetch(`${backendUrl}/api/scanner/active-event?event_id=${encodeURIComponent(targetId)}`, {
+            headers: { "Authorization": `Bearer ${token}` },
+            credentials: "include"
           });
-        }
-        if (data.stats) {
+          if (statsRes.ok) {
+            const data = await statsRes.json();
+            if (data.stats) {
+              setStats({
+                totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
+                totalBooked: Number(data.stats.totalBooked || 0),
+                totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
+                totalAttendees: Number(data.stats.totalAttendees || 0),
+                cancelledTickets: Number(data.stats.cancelledTickets || 0)
+              });
+            }
+          }
+        } else {
           setStats({
-            totalCheckedIn: Number(data.stats.totalCheckedIn || 0),
-            totalBooked: Number(data.stats.totalBooked || 0),
-            totalCheckedOut: Number(data.stats.totalCheckedOut || 0),
-            totalAttendees: Number(data.stats.totalAttendees || 0),
-            cancelledTickets: Number(data.stats.cancelledTickets || 0)
+            totalCheckedIn: 0,
+            totalBooked: 0,
+            totalCheckedOut: 0,
+            totalAttendees: 0,
+            cancelledTickets: 0
           });
         }
       }
@@ -255,9 +243,11 @@ export default function HomePage() {
                   )}
                   <div className="flex-grow h-full py-3 px-3.5 flex flex-col justify-between min-w-0">
                     <div>
-                      <span className="inline-block bg-[#D6FAE5] text-[#009133] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[5px]">
-                        LIVE
-                      </span>
+                      {event.status === "live" && (
+                        <span className="inline-block bg-[#D6FAE5] text-[#009133] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[5px]">
+                          LIVE
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-bold text-[18px] text-black leading-tight truncate">
                       {event.name}

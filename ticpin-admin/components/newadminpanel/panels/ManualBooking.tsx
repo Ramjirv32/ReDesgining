@@ -280,8 +280,11 @@ export default function ManualBookingPanel() {
     if (!ev || selectedTickets.length === 0 || !customerName || !customerPhone) return;
     setBookingCreating(true);
     setError(null);
+    const token = typeof window !== 'undefined'
+      ? window.sessionStorage.getItem('ticpin_newadmin_token') || window.localStorage.getItem('ticpin_newadmin_token')
+      : null;
     try {
-      const res = await manualBookingApi.createBooking(null, ev.id, {
+      const res = await manualBookingApi.createBooking(token, ev.id, {
         customer_name: customerName,
         customer_phone: customerPhone,
         customer_email: customerEmail,
@@ -329,7 +332,10 @@ export default function ManualBookingPanel() {
     try {
       setActionSuccessMessage(null);
       setError(null);
-      await manualBookingApi.sendWhatsApp(null, manualBookingId);
+      const token = typeof window !== 'undefined'
+        ? window.sessionStorage.getItem('ticpin_newadmin_token') || window.localStorage.getItem('ticpin_newadmin_token')
+        : null;
+      await manualBookingApi.sendWhatsApp(token, manualBookingId);
       setActionSuccessMessage('✅ Ticket QR photo message sent directly to customer WhatsApp via Twilio!');
     } catch (err: any) {
       setError(err.message || 'Failed to send WhatsApp message');

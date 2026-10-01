@@ -63,13 +63,21 @@ func createRedisClient(host, port, password string) (redis.UniversalClient, bool
 		return nil, false
 	}
 
+	opt.PoolSize = 100
+	opt.MinIdleConns = 20
+	opt.DialTimeout = 5 * time.Second
+	opt.ReadTimeout = 3 * time.Second
+	opt.WriteTimeout = 3 * time.Second
+
 	var client redis.UniversalClient
 	isCluster := strings.Contains(opt.Addr, "redis.azure.net") || strings.Contains(opt.Addr, "cache.amazonaws.com") || strings.HasSuffix(opt.Addr, ":10000") || strings.HasSuffix(opt.Addr, ":6380")
 	if isCluster {
 		client = redis.NewClusterClient(&redis.ClusterOptions{
-			Addrs:     []string{opt.Addr},
-			Password:  opt.Password,
-			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+			Addrs:        []string{opt.Addr},
+			Password:     opt.Password,
+			PoolSize:     100,
+			MinIdleConns: 20,
+			TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12},
 		})
 	} else {
 		client = redis.NewClient(opt)

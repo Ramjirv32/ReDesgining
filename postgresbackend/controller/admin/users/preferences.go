@@ -69,42 +69,115 @@ func cleanTags(values ...string) []string {
 }
 
 func eventPreferenceItems(limit int) []preferenceItem {
-	var rows []preferenceLikeRow
+	var likedRows []preferenceLikeRow
 	_ = config.DB.Model(&models.UserLike{}).
 		Select("event_id as item_id, count(*) as total_likes").
 		Where("event_id <> ''").
 		Group("event_id").
 		Order("total_likes desc").
 		Limit(limit).
-		Scan(&rows).Error
+		Scan(&likedRows).Error
 
-	items := make([]preferenceItem, 0, len(rows))
-	for _, row := range rows {
-		var event models.Event
-		if err := config.DB.Where("id = ?", row.ItemID).First(&event).Error; err != nil {
-			continue
+	var bookedIDs []string
+	_ = config.DB.Model(&models.Booking{}).
+		Select("event_id").
+		Where("event_id <> '' AND status <> ?", "cancelled").
+		Group("event_id").
+		Order("count(*) desc").
+		Limit(limit).
+		Pluck("event_id", &bookedIDs).Error
+
+	eventIDSet := make(map[string]bool)
+	eventIDs := make([]string, 0, len(likedRows)+len(bookedIDs))
+	likeMap := make(map[string]int64, len(likedRows))
+	for _, r := range likedRows {
+		if !eventIDSet[r.ItemID] {
+			eventIDSet[r.ItemID] = true
+			eventIDs = append(eventIDs, r.ItemID)
+		}
+		likeMap[r.ItemID] = r.TotalLikes
+	}
+	for _, id := range bookedIDs {
+		if !eventIDSet[id] {
+			eventIDSet[id] = true
+			eventIDs = append(eventIDs, id)
+		}
+	}
+	if len(eventIDs) == 0 {
+		return []preferenceItem{}
+	}
+	if len(eventIDs) > limit {
+		eventIDs = eventIDs[:limit]
+	}
+
+	var events []models.Event
+	config.DB.Where("id IN ?", eventIDs).Find(&events)
+
+	type bMetric struct {
+		EventID     string `gorm:"column:event_id"`
+		Bookings    int64  `gorm:"column:bookings"`
+		RepeatUsers int64  `gorm:"column:repeat_users"`
+	}
+	var bMetrics []bMetric
+	config.DB.Model(&models.Booking{}).
+		Select("event_id, count(*) as bookings, count(distinct user_id) as repeat_users").
+		Where("event_id IN ? AND status <> ?", eventIDs, "cancelled").
+		Group("event_id").
+		Scan(&bMetrics)
+
+	bookingMap := make(map[string]preferenceBookingMetrics, len(bMetrics))
+	for _, bm := range bMetrics {
+		bookingMap[bm.EventID] = preferenceBookingMetrics{
+			Bookings:    bm.Bookings,
+			RepeatUsers: bm.RepeatUsers,
+		}
+	}
+
+	orgIDs := make([]string, 0, len(events))
+	for _, e := range events {
+		if e.OrganizerID != "" {
+			orgIDs = append(orgIDs, e.OrganizerID)
+		}
+	}
+	var organizers []models.Organizer
+	if len(orgIDs) > 0 {
+		config.DB.Select("id, name, email").Where("id IN ?", orgIDs).Find(&organizers)
+	}
+	orgMap := make(map[string]models.Organizer, len(organizers))
+	for _, o := range organizers {
+		orgMap[o.ID] = o
+	}
+
+	items := make([]preferenceItem, 0, len(events))
+	for _, event := range events {
+		metrics := bookingMap[event.ID]
+		likes := likeMap[event.ID]
+		org := orgMap[event.OrganizerID]
+		orgName := org.Name
+		if orgName == "" {
+			orgName = event.OrganizerID
+			if orgName == "" {
+				orgName = "-"
+			}
+		}
+		orgEmail := org.Email
+		if orgEmail == "" {
+			orgEmail = "-"
 		}
 
-		var metrics preferenceBookingMetrics
-		_ = config.DB.Model(&models.Booking{}).
-			Select("count(*) as bookings, count(distinct user_id) as repeat_users").
-			Where("event_id = ? AND status <> ?", event.ID, "cancelled").
-			Scan(&metrics).Error
-
-		organizer, organizerEmail := organizerSummary(event.OrganizerID)
 		items = append(items, preferenceItem{
 			ID:             event.ID,
 			Name:           event.Name,
 			Category:       "events",
 			City:           event.City,
-			Organizer:      organizer,
-			OrganizerEmail: organizerEmail,
-			TotalLikes:     row.TotalLikes,
+			Organizer:      orgName,
+			OrganizerEmail: orgEmail,
+			TotalLikes:     likes,
 			Rating:         0,
 			Bookings:       metrics.Bookings,
-			Searches:       row.TotalLikes + metrics.Bookings,
+			Searches:       likes + metrics.Bookings,
 			RepeatUsers:    metrics.RepeatUsers,
-			ConversionRate: conversionRate(metrics.Bookings, row.TotalLikes),
+			ConversionRate: conversionRate(metrics.Bookings, likes),
 			Trend:          "+0%",
 			Tags:           cleanTags(event.Category, event.SubCategory, event.VenueName),
 		})

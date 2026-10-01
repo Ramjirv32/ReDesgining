@@ -9,9 +9,14 @@ import (
 
 // GetDashboardOverviewHandler fetches all metrics for the organizer's selected event
 func GetDashboardOverviewHandler(c *fiber.Ctx) error {
-	orgID, ok := c.Locals("organizerId").(string)
-	if !ok || orgID == "" {
+	orgID, _ := c.Locals("organizerId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+	role, _ := c.Locals("role").(string)
+	if !isAdmin && role != "admin" && orgID == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
+	}
+	if isAdmin || role == "admin" {
+		isAdmin = true
 	}
 
 	eventID := c.Query("eventId")
@@ -34,7 +39,7 @@ func GetDashboardOverviewHandler(c *fiber.Ctx) error {
 		fromDate, toDate = &start, &end
 		bypassCache = true
 	}
-	data, err := overview.GetEventDashboardOverview(orgID, eventID, bypassCache, fromDate, toDate)
+	data, err := overview.GetEventDashboardOverview(orgID, eventID, isAdmin, bypassCache, fromDate, toDate)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}

@@ -8,7 +8,7 @@ import { formatDateTimeTo12Hour, formatTimeTo12Hour } from '@/lib/utils';
 import {
   Search, CheckCircle, ChevronRight, Loader2, Send, CreditCard, Calendar,
   User, Eye, ArrowLeft, AlertTriangle, FileText, ArrowRight, ShieldCheck, Mail, Phone, MapPin, Printer, Building, Coffee, Activity, X,
-  Ticket, BarChart2, Gem, RefreshCw, AlertCircle, TrendingUp, Percent, Copy
+  Ticket, BarChart2, Gem, RefreshCw, AlertCircle, TrendingUp, Percent, Copy, Pencil
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -482,6 +482,117 @@ function BookingsInnerPanel() {
   const [cancelFee, setCancelFee] = useState<number>(0);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  // Multi-select & Batch Notification States
+  const [selectedBookingIds, setSelectedBookingIds] = useState<Set<string>>(new Set());
+  const [bulkSending, setBulkSending] = useState(false);
+  const [sendingSingleId, setSendingSingleId] = useState<string | null>(null);
+
+  // Edit Booking Modal States
+  const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+  const [editForm, setEditForm] = useState({ userName: '', userEmail: '', userPhone: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  // Global Toast Notification
+  const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setToastMessage({ type, text });
+    setTimeout(() => {
+      setToastMessage(prev => prev?.text === text ? null : prev);
+    }, 4500);
+  };
+
+  // Clear selections when item or filter changes
+  useEffect(() => {
+    setSelectedBookingIds(new Set());
+  }, [itemId, currentPage, search, statusFilter]);
+
+  // Handler for Single Send Confirmation
+  const handleSendSingleConfirmation = async (booking: Booking) => {
+    setSendingSingleId(booking.id);
+    try {
+      await newAdminApi.resendBookingConfirmation(booking.id, vertical || 'events');
+      setBookings(prev => prev.map(b => b.id === booking.id ? { ...b, isEmailSent: true } : b));
+      showToast('success', `Confirmation notification sent to ${booking.userName} (${booking.userPhone || booking.userEmail})`);
+    } catch (err: any) {
+      console.error('Failed to send confirmation:', err);
+      showToast('error', err?.message || 'Failed to send confirmation notification');
+    } finally {
+      setSendingSingleId(null);
+    }
+  };
+
+  // Handler for Bulk Send Confirmation
+  const handleBulkSendConfirmations = async () => {
+    if (selectedBookingIds.size === 0) return;
+    const ids = Array.from(selectedBookingIds);
+    setBulkSending(true);
+    try {
+      const res = await newAdminApi.bulkResendBookingConfirmation(ids, vertical || 'events');
+      setBookings(prev => prev.map(b => ids.includes(b.id) ? { ...b, isEmailSent: true } : b));
+      showToast('success', `Bulk sent confirmation notifications: ${res.sent} succeeded, ${res.failed} failed`);
+      setSelectedBookingIds(new Set());
+    } catch (err: any) {
+      console.error('Failed bulk confirmation sending:', err);
+      showToast('error', err?.message || 'Failed to send bulk confirmations');
+    } finally {
+      setBulkSending(false);
+    }
+  };
+
+  // Handler for Edit Booking
+  const handleOpenEditModal = (booking: Booking) => {
+    setEditingBooking(booking);
+    setEditForm({
+      userName: booking.userName || '',
+      userEmail: booking.userEmail || '',
+      userPhone: booking.userPhone || '',
+    });
+    setEditError('');
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBooking) return;
+    if (!editForm.userName.trim()) {
+      setEditError('Customer Name is required');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      await newAdminApi.updateBookingContact(editingBooking.id, {
+        user_name: editForm.userName.trim(),
+        user_email: editForm.userEmail.trim(),
+        user_phone: editForm.userPhone.trim(),
+        vertical: vertical || 'events',
+      });
+
+      // Update local bookings state
+      setBookings(prev => prev.map(b => b.id === editingBooking.id ? {
+        ...b,
+        userName: editForm.userName.trim(),
+        userEmail: editForm.userEmail.trim(),
+        userPhone: editForm.userPhone.trim(),
+      } : b));
+
+      setAllItemBookings(prev => prev.map(b => b.id === editingBooking.id ? {
+        ...b,
+        userName: editForm.userName.trim(),
+        userEmail: editForm.userEmail.trim(),
+        userPhone: editForm.userPhone.trim(),
+      } : b));
+
+      showToast('success', `Customer details for booking ${editingBooking.bookingId} updated successfully`);
+      setEditingBooking(null);
+    } catch (err: any) {
+      console.error('Failed to update booking contact:', err);
+      setEditError(err?.message || 'Failed to update customer details. Please try again.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   // Computed state references
   const activeBooking = useMemo(() => {
@@ -587,6 +698,28 @@ function BookingsInnerPanel() {
   // Server-side pagination: pages are driven by the backend total count
   const totalPages = Math.max(1, Math.ceil(serverTotal / pageSize));
   const paginatedBookings = filteredBookings; // backend already returns the page slice
+
+  const allCurrentPageSelected = paginatedBookings.length > 0 && paginatedBookings.every(b => selectedBookingIds.has(b.id));
+
+  const toggleSelectAll = () => {
+    if (allCurrentPageSelected) {
+      setSelectedBookingIds(new Set());
+    } else {
+      const next = new Set(selectedBookingIds);
+      paginatedBookings.forEach(b => next.add(b.id));
+      setSelectedBookingIds(next);
+    }
+  };
+
+  const toggleSelectBooking = (id: string) => {
+    const next = new Set(selectedBookingIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setSelectedBookingIds(next);
+  };
 
   const getPageNumbers = () => {
     const pages: (number | string)[] = [];
@@ -1070,7 +1203,7 @@ function BookingsInnerPanel() {
                     <div className="border-t border-[#f8fafc] pt-3">
                       <span className="text-[#657c88] font-semibold text-xs block mb-2">Item Categories & Quantities</span>
                       <div className="space-y-1.5">
-                        {activeBooking.tickets.map((t, idx) => (
+                        {activeBooking?.tickets?.map((t, idx) => (
                           <div key={idx} className="flex justify-between items-center bg-slate-50 px-3 py-2 rounded-sm border border-slate-150 text-xs">
                             <span className="font-bold text-[#23404d] uppercase">{t.category}</span>
                             <span className="text-[#405864] font-bold">
@@ -1591,7 +1724,7 @@ function BookingsInnerPanel() {
                       </tr>
                     </thead>
                     <tbody>
-                      {activeBooking.tickets.map((t, idx) => (
+                      {activeBooking?.tickets?.map((t, idx) => (
                         <tr key={idx} className="border-b border-slate-100 last:border-b-0 text-slate-700">
                           <td className="p-3">
                             <p className="font-bold text-slate-800 uppercase">{t.category}</p>
@@ -1747,7 +1880,7 @@ function BookingsInnerPanel() {
                       </tr>
                     </thead>
                     <tbody>
-                      {activeBooking.tickets.map((t, idx) => {
+                      {activeBooking?.tickets?.map((t, idx) => {
                         // Dynamic IGST vs CGST/SGST detection
                         const isIntrastate = (activeBooking.state || 'Karnataka').toLowerCase() === 'karnataka';
                         const ticketBaseTotal = t.price * t.quantity;
@@ -2289,20 +2422,33 @@ function BookingsInnerPanel() {
               {/* Ledger Records Table */}
               <section className="border border-[#d3dde4] rounded-sm bg-white shadow-sm overflow-hidden flex flex-col flex-1 min-h-[400px] w-full">
                 <div className="flex items-center justify-between border-b border-[#e2e8ec] bg-[#fbfcfd] px-6 py-4">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">Bookings Ledger Database</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#728994]">Bookings Ledger Database</span>
+                    {selectedBookingIds.size > 0 && (
+                      <span className="text-xs font-bold text-[#1f68b3] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                        {selectedBookingIds.size} selected
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const csvContent = "data:text/csv;charset=utf-8,"
-                        + ["Booking ID,Customer,Email,Tickets,Amount,Status,Date"].join(",") + "\n"
-                        + filteredBookings.map(b => `"${b.bookingId}","${b.userName}","${b.userEmail}","${b.tickets.map(t => `${t.category} x${t.quantity}`).join(' | ')}",${b.grandTotal},"${b.status}","${b.date}"`).join("\n");
-                      const encodedUri = encodeURI(csvContent);
+                      const rows = filteredBookings.map(b => {
+                        const ticketsStr = Array.isArray(b.tickets)
+                          ? b.tickets.map(t => `${t.category || 'Ticket'} x${t.quantity || 1}`).join(' | ')
+                          : '';
+                        return `"${b.bookingId || ''}","${b.userName || ''}","${b.userPhone || ''}","${b.userEmail || ''}","${ticketsStr}",${b.grandTotal || 0},"${b.status || ''}","${b.date || ''}"`;
+                      });
+                      const csvContent = ["Booking ID,Customer,Phone,Email,Tickets,Amount,Status,Date", ...rows].join("\n");
+                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
                       const link = document.createElement("a");
-                      link.setAttribute("href", encodedUri);
-                      link.setAttribute("download", `ledger_${activeItem?.id}_bookings.csv`);
+                      link.setAttribute("href", url);
+                      link.setAttribute("download", `ledger_${activeItem?.id || 'all'}_bookings.csv`);
                       document.body.appendChild(link);
                       link.click();
                       document.body.removeChild(link);
+                      URL.revokeObjectURL(url);
                     }}
                     className="inline-flex h-12 items-center gap-1.5 rounded-sm border border-[#d4dbe0] bg-white hover:bg-[#f6f9fb] px-6 text-sm font-semibold text-[#506774] transition-all cursor-pointer"
                   >
@@ -2310,27 +2456,79 @@ function BookingsInnerPanel() {
                   </button>
                 </div>
 
+                {/* Bulk Action Banner */}
+                {selectedBookingIds.size > 0 && (
+                  <div className="bg-[#264755] text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#1b343f] animate-fade-in shadow-inner">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-sm">
+                        {selectedBookingIds.size} Selected
+                      </span>
+                      <span className="text-xs font-medium text-slate-200">
+                        Dispatch email & WhatsApp confirmations in bulk to selected customers.
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookingIds(new Set())}
+                        className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-xs font-semibold rounded-sm transition cursor-pointer"
+                      >
+                        Clear Selection
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkSending}
+                        onClick={handleBulkSendConfirmations}
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#0070e0] hover:bg-[#005bb5] text-white text-xs font-bold rounded-sm transition shadow-sm cursor-pointer disabled:opacity-50"
+                      >
+                        {bulkSending ? (
+                          <>
+                            <Loader2 size={13} className="animate-spin" />
+                            <span>Sending Notifications...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send size={13} />
+                            <span>Send Confirmation to Selected ({selectedBookingIds.size})</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="overflow-x-auto flex-1 font-semibold text-sm">
                   {filteredBookings.length === 0 ? (
                     <div className="py-24 text-center text-sm font-bold uppercase tracking-widest text-[#657c88]">
                       No bookings logged for this filter query
                     </div>
                   ) : (
-                    <table className="w-full text-left border-collapse text-sm">
-                      <thead className="bg-[#fbfcfd] text-[#213844] border-b border-[#e2e8ec]">
+                    <table className="w-full text-left border-collapse text-sm min-w-[1450px]">
+                      <thead className="bg-[#fbfcfd] text-[#213844] border-b border-[#e2e8ec] text-xs uppercase tracking-wider font-bold">
                         <tr>
-                          <th className="px-3 py-4 font-semibold w-28">Booking ID</th>
-                          <th className="px-3 py-4 font-semibold">Email</th>
-                          <th className="px-3 py-4 font-semibold">Name</th>
-                          <th className="px-3 py-4 font-semibold">Ticket Category & Qty</th>
-                          <th className="px-3 py-4 font-semibold w-24 text-right">Ticket Price</th>
-                          <th className="px-3 py-4 font-semibold w-28 text-right">Booking Charge (Excl. GST)</th>
-                          <th className="px-3 py-4 font-semibold w-24 text-right">GST (18%)</th>
-                          <th className="px-3 py-4 font-semibold w-28 text-right">Total Booking Fee</th>
-                          <th className="px-3 py-4 font-semibold w-28 text-right">Grand Total</th>
-                          <th className="px-3 py-4 font-semibold w-36">Date & Time</th>
-                          <th className="px-3 py-4 font-semibold w-24">Status</th>
-                          <th className="px-3 py-4 font-semibold text-right w-20">Actions</th>
+                          <th className="w-12 px-3 py-4 text-center">
+                            <input
+                              type="checkbox"
+                              checked={allCurrentPageSelected}
+                              onChange={toggleSelectAll}
+                              className="w-4 h-4 rounded border-slate-300 text-[#264755] focus:ring-[#264755] cursor-pointer"
+                              title="Select all on this page"
+                            />
+                          </th>
+                          <th className="px-3 py-4 w-28">Booking ID</th>
+                          <th className="px-3 py-4 min-w-[140px]">Customer</th>
+                          <th className="px-3 py-4 min-w-[130px]">Phone Number</th>
+                          <th className="px-3 py-4 min-w-[180px]">Email</th>
+                          <th className="px-3 py-4 min-w-[150px]">Ticket Category & Qty</th>
+                          <th className="px-3 py-4 w-24 text-right">Ticket Price</th>
+                          <th className="px-3 py-4 w-28 text-right">Booking Charge (Excl. GST)</th>
+                          <th className="px-3 py-4 w-24 text-right">GST (18%)</th>
+                          <th className="px-3 py-4 w-28 text-right">Total Booking Fee</th>
+                          <th className="px-3 py-4 w-28 text-right">Grand Total</th>
+                          <th className="px-3 py-4 w-36 whitespace-nowrap">Date & Time</th>
+                          <th className="px-3 py-4 w-24 text-center">Status</th>
+                          <th className="px-3 py-4 w-32 text-center">Notification</th>
+                          <th className="px-3 py-4 text-center w-24">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2338,9 +2536,19 @@ function BookingsInnerPanel() {
                           const totalBookingFee = b.bookingFee ?? b.platformFee ?? 0;
                           const baseBookingFee = Math.round((totalBookingFee / 1.18) * 100) / 100;
                           const bookingGst = Math.round((totalBookingFee - baseBookingFee) * 100) / 100;
+                          const isSent = Boolean(b.isEmailSent);
+                          const isSending = sendingSingleId === b.id;
 
                           return (
-                            <tr key={b.id} className="border-b border-[#edf1f4] align-top hover:bg-[#fafcfd]">
+                            <tr key={b.id} className="border-b border-[#edf1f4] align-middle hover:bg-[#fafcfd] transition-colors">
+                              <td className="px-3 py-4 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedBookingIds.has(b.id)}
+                                  onChange={() => toggleSelectBooking(b.id)}
+                                  className="w-4 h-4 rounded border-slate-300 text-[#264755] focus:ring-[#264755] cursor-pointer"
+                                />
+                              </td>
                               <td className="px-3 py-4 text-[#24404d]">
                                 <button
                                   type="button"
@@ -2350,11 +2558,14 @@ function BookingsInnerPanel() {
                                   {b.bookingId}
                                 </button>
                               </td>
-                              <td className="px-3 py-4 text-[#405864] text-xs font-semibold">
-                                {b.userEmail}
-                              </td>
                               <td className="px-3 py-4 text-[#23404d] font-semibold">
-                                {b.userName}
+                                {b.userName || '—'}
+                              </td>
+                              <td className="px-3 py-4 text-[#405864] text-xs font-mono font-semibold whitespace-nowrap">
+                                {b.userPhone || '—'}
+                              </td>
+                              <td className="px-3 py-4 text-[#405864] text-xs font-semibold">
+                                {b.userEmail || '—'}
                               </td>
                               <td className="px-3 py-4 text-[#405864]">
                                 {b.tickets && b.tickets.length > 0 ? (
@@ -2383,8 +2594,8 @@ function BookingsInnerPanel() {
                               <td className="px-3 py-4 text-right text-[#23404d] font-bold">
                                 ₹{b.status === 'Cancelled' ? b.penaltyAmount : b.grandTotal}
                               </td>
-                              <td className="px-3 py-4 text-[#405864] text-xs font-mono">{b.date}</td>
-                              <td className="px-3 py-4">
+                              <td className="px-3 py-4 text-[#405864] text-xs font-mono whitespace-nowrap">{b.date}</td>
+                              <td className="px-3 py-4 text-center">
                                 <span className={`rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wide border ${b.status === 'Successful'
                                     ? 'bg-[#eef9f0] text-[#1d8a43] border-[#b9dfcc]'
                                     : b.status === 'Cancelled'
@@ -2394,15 +2605,68 @@ function BookingsInnerPanel() {
                                   {b.status === 'Successful' ? 'Done' : b.status}
                                 </span>
                               </td>
-                              <td className="px-3 py-4 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => selectBooking(b.id)}
-                                  className="text-xs font-bold text-[#1f68b3] hover:text-[#0f4d89] transition-all cursor-pointer underline"
-                                  title="View Detail Ledger"
-                                >
-                                  View
-                                </button>
+                              <td className="px-3 py-4 text-center whitespace-nowrap">
+                                {isSent ? (
+                                  <div className="inline-flex items-center gap-1.5 justify-center">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-xs">
+                                      <CheckCircle size={12} className="text-emerald-600" />
+                                      Sent
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isSending}
+                                      onClick={() => handleSendSingleConfirmation(b)}
+                                      className="p-1 text-slate-400 hover:text-[#264755] hover:bg-slate-100 rounded transition cursor-pointer disabled:opacity-50"
+                                      title="Resend confirmation notification"
+                                    >
+                                      {isSending ? (
+                                        <Loader2 size={12} className="animate-spin text-[#264755]" />
+                                      ) : (
+                                        <RefreshCw size={12} />
+                                      )}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isSending}
+                                    onClick={() => handleSendSingleConfirmation(b)}
+                                    className="inline-flex items-center gap-1 px-3 py-1 bg-[#0070e0] hover:bg-[#005bb5] text-white text-xs font-bold rounded-md transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                                    title="Send ticket confirmation email & WhatsApp"
+                                  >
+                                    {isSending ? (
+                                      <>
+                                        <Loader2 size={11} className="animate-spin" />
+                                        <span>Sending</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Send size={11} />
+                                        <span>Send</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-3 py-4">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => selectBooking(b.id)}
+                                    className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md border border-slate-300 shadow-xs transition-colors cursor-pointer"
+                                    title="View Detail Ledger"
+                                  >
+                                    <Eye size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditModal(b)}
+                                    className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md border border-blue-200 shadow-xs transition-colors cursor-pointer"
+                                    title="Edit Customer Contact Info"
+                                  >
+                                    <Pencil size={15} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -2487,6 +2751,140 @@ function BookingsInnerPanel() {
             </div>
           )}
         </div>
+
+        {/* Edit Booking Customer Details Modal */}
+        {editingBooking && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-fade-in font-sans">
+            <div className="bg-white rounded-sm shadow-2xl max-w-md w-full border border-slate-300 overflow-hidden">
+              {/* Modal Header */}
+              <div className="bg-[#264755] text-white px-6 py-4 flex justify-between items-center">
+                <div>
+                  <h3 className="text-sm font-bold flex items-center gap-2 uppercase tracking-wide">
+                    <Pencil className="w-4 h-4 text-sky-300" /> Edit Customer Details
+                  </h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Booking ID: <span className="font-mono font-bold text-white">{editingBooking.bookingId}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingBooking(null)}
+                  className="text-white hover:text-sky-200 text-lg cursor-pointer transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+                {editError && (
+                  <div className="rounded-sm border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                    {editError}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-[#6e8591]">
+                    Customer Name <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={editForm.userName}
+                      onChange={e => setEditForm(prev => ({ ...prev, userName: e.target.value }))}
+                      placeholder="e.g. John Doe"
+                      required
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] bg-white pl-9 pr-3 text-sm font-semibold text-[#213844] outline-none transition focus:border-[#2b5263]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-[#6e8591]">
+                    Phone Number <span className="text-slate-400 font-normal lowercase">(entered at booking)</span>
+                  </label>
+                  <div className="relative">
+                    <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={editForm.userPhone}
+                      onChange={e => setEditForm(prev => ({ ...prev, userPhone: e.target.value }))}
+                      placeholder="e.g. 9876543210"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] bg-white pl-9 pr-3 text-sm font-semibold text-[#213844] outline-none transition focus:border-[#2b5263]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-[#6e8591]">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="email"
+                      value={editForm.userEmail}
+                      onChange={e => setEditForm(prev => ({ ...prev, userEmail: e.target.value }))}
+                      placeholder="e.g. customer@example.com"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] bg-white pl-9 pr-3 text-sm font-semibold text-[#213844] outline-none transition focus:border-[#2b5263]"
+                    />
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingBooking(null)}
+                    className="px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-sm cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#264755] hover:bg-[#203e4b] text-xs font-semibold text-white rounded-sm shadow-sm cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {savingEdit ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <span>Save Changes</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Global Toast Notification */}
+        {toastMessage && (
+          <div className="fixed bottom-6 right-6 z-50 animate-fade-in shadow-xl">
+            <div className={`flex items-center gap-2.5 px-4 py-3 rounded-md text-xs font-semibold border ${
+              toastMessage.type === 'success'
+                ? 'bg-emerald-900 text-emerald-50 border-emerald-700'
+                : 'bg-rose-900 text-rose-50 border-rose-700'
+            }`}>
+              {toastMessage.type === 'success' ? (
+                <CheckCircle size={16} className="text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle size={16} className="text-rose-400 shrink-0" />
+              )}
+              <span className="max-w-xs">{toastMessage.text}</span>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="ml-2 text-white/60 hover:text-white cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import (
 
 // SetupGateControlRoutes configures the routing for gate control operations
 func GateControlRoutes(app *fiber.App) {
-	gateControlGroup := app.Group("/api/organizer/overview/gatecontrol", middleware.RequireAuth)
+	gateControlGroup := app.Group("/api/organizer/overview/gatecontrol", middleware.RequireLegacyOrAdminPanelAuth)
 
 	// Fetch logs and stats
 	gateControlGroup.Get("/", gatecontrol.GetGateLogs)

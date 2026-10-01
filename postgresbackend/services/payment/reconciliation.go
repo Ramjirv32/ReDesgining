@@ -4,6 +4,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
+	couponsvc "ticpin-backend/services/coupon"
 	attendessvc "ticpin-backend/services/organizer/attendes"
 	"time"
 
@@ -51,9 +52,16 @@ func ReconcilePendingBookings() {
 
 					// Update reservation status to CONFIRMED
 					tx.Model(&models.EventReservation{}).
-						Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", b.EventID, b.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
+						Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?", b.EventID, b.UserID, b.ID, []string{"PENDING", "PENDING_PAYMENT"}).
 						Order("created_at desc").Limit(1).
 						Updates(map[string]interface{}{"booking_id": b.ID, "status": "CONFIRMED"})
+
+					if b.CouponCode != "" {
+						var dbCoupon models.Coupon
+						if err := tx.Where("code = ?", b.CouponCode).First(&dbCoupon).Error; err == nil {
+							_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, b.UserID, b.UserEmail, b.ID, b.GrandTotal)
+						}
+					}
 
 					return nil
 				})

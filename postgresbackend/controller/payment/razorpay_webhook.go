@@ -9,6 +9,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
+	couponsvc "ticpin-backend/services/coupon"
 	attendessvc "ticpin-backend/services/organizer/attendes"
 	passservice "ticpin-backend/services/pass"
 	paymentsvc "ticpin-backend/services/payment"
@@ -201,9 +202,17 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 						if rowsUpdated > 0 {
 							// Update reservation status to CONFIRMED
 							tx.Model(&models.EventReservation{}).
-								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?", booking.EventID, booking.UserID, []string{"PENDING", "PENDING_PAYMENT"}).
+								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?", booking.EventID, booking.UserID, booking.ID, []string{"PENDING", "PENDING_PAYMENT"}).
 								Order("created_at desc").Limit(1).
 								Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"})
+
+							// Increment coupon usage upon confirmed payment
+							if booking.CouponCode != "" {
+								var dbCoupon models.Coupon
+								if err := tx.Where("code = ?", booking.CouponCode).First(&dbCoupon).Error; err == nil {
+									_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, booking.UserID, booking.UserEmail, booking.ID, booking.GrandTotal)
+								}
+							}
 						}
 						return nil
 					})

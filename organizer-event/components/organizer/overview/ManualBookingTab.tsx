@@ -16,7 +16,6 @@ import {
 } from '@/lib/api/manualBooking';
 import { eventsApi } from '@/lib/api/events';
 
-const BOOKING_FEE = 0;
 
 function formatMoney(n: number) {
   return `₹${n.toFixed(0)}`;
@@ -236,7 +235,13 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
     return selectedItems.reduce((acc, item) => acc + item.total, 0);
   }, [selectedItems]);
 
-  const grandTotal = orderAmount + BOOKING_FEE;
+  const bookingFee = useMemo(() => {
+    return Math.round(orderAmount * 0.06 * 100) / 100;
+  }, [orderAmount]);
+
+  const grandTotal = useMemo(() => {
+    return Math.round((orderAmount + bookingFee) * 100) / 100;
+  }, [orderAmount, bookingFee]);
 
   // Filtered Bookings for List View (Exclusively Confirmed & Paid Bookings)
   const confirmedBookingsList = useMemo(() => {
@@ -341,7 +346,7 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
           price: i.price,
         })),
         order_amount: orderAmount,
-        booking_fee: BOOKING_FEE,
+        booking_fee: bookingFee,
       };
 
       const res = await manualBookingApi.createBooking(eventId, payload);
@@ -944,9 +949,13 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
                         <span className="font-black text-slate-900">₹{item.total}</span>
                       </div>
                     ))}
+                    <div className="flex justify-between text-xs font-bold text-slate-600">
+                      <span>Booking Fee (6% incl. GST)</span>
+                      <span className="font-black text-slate-700">₹{bookingFee.toFixed(2)}</span>
+                    </div>
                     <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-black text-slate-900">
                       <span>Grand Total</span>
-                      <span className="text-lg text-[#0070e0]">₹{grandTotal}</span>
+                      <span className="text-lg text-[#0070e0]">₹{grandTotal.toFixed(2)}</span>
                     </div>
                   </div>
 

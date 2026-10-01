@@ -66,7 +66,7 @@ func GetBookings(c *fiber.Ctx) error {
 	switch category {
 	case "events", "event":
 		var bookings []models.Booking
-		if err := config.DB.Where("event_id = ?", itemId).Order("created_at DESC").Find(&bookings).Error; err != nil {
+		if err := config.DB.Preload("Tickets").Where("event_id = ?", itemId).Order("created_at DESC").Find(&bookings).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 		for i := range bookings {
@@ -98,7 +98,7 @@ func GetBookings(c *fiber.Ctx) error {
 
 	case "play":
 		var bookings []models.PlayBooking
-		if err := config.DB.Where("play_id = ?", itemId).Order("booked_at DESC").Find(&bookings).Error; err != nil {
+		if err := config.DB.Preload("Tickets").Where("play_id = ?", itemId).Order("booked_at DESC").Find(&bookings).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 		}
 		var response []models.Booking

@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -219,6 +220,22 @@ func UpdateEvent(c *fiber.Ctx) error {
 
 func DeleteEvent(c *fiber.Ctx) error {
 	id := c.Params("id")
+
+	var bookingCount int64
+	config.DB.Model(&models.Booking{}).Where("event_id = ?", id).Count(&bookingCount)
+	if bookingCount > 0 {
+		return c.Status(400).JSON(fiber.Map{
+			"error": fmt.Sprintf("Cannot delete event: %d bookings exist for this event. Cancel or refund bookings first.", bookingCount),
+		})
+	}
+
+	var manualBookingCount int64
+	config.DB.Model(&models.ManualBooking{}).Where("event_id = ?", id).Count(&manualBookingCount)
+	if manualBookingCount > 0 {
+		return c.Status(400).JSON(fiber.Map{
+			"error": fmt.Sprintf("Cannot delete event: %d manual bookings exist for this event.", manualBookingCount),
+		})
+	}
 
 	// Optimized cascade delete: Use GORM's association deletion with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

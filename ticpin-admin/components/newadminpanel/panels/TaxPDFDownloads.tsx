@@ -5,6 +5,7 @@ import {
   Music, Gamepad2, Utensils, ChevronRight, Search, Download,
   Loader2, AlertCircle, CheckCircle
 } from 'lucide-react';
+import { authedAdminFetch } from '@/lib/api/admin';
 
 type Step = 'categories' | 'organizers' | 'items' | 'generating';
 
@@ -65,7 +66,7 @@ export default function TaxPDFDownloadsPanel() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/backend/api/admin/tax-pdf/categories');
+      const response = await authedAdminFetch('/backend/api/admin/tax-pdf/categories');
       const data = await response.json();
       setCategories(data.categories || []);
     } catch (err) {
@@ -89,7 +90,7 @@ export default function TaxPDFDownloadsPanel() {
     // Fetch organizers for this category
     setLoading(true);
     try {
-      const response = await fetch(`/backend/api/admin/tax-pdf/organizers?category=${categoryId}`);
+      const response = await authedAdminFetch(`/backend/api/admin/tax-pdf/organizers?category=${categoryId}`);
       const data = await response.json();
       setOrganizers(data.organizers || []);
       setStep('organizers');
@@ -111,7 +112,7 @@ export default function TaxPDFDownloadsPanel() {
     // Fetch items for this organizer
     setLoading(true);
     try {
-      const response = await fetch(
+      const response = await authedAdminFetch(
         `/backend/api/admin/tax-pdf/items?category=${selectedCategory}&organizer_id=${org.id}`
       );
       const data = await response.json();
@@ -137,7 +138,7 @@ export default function TaxPDFDownloadsPanel() {
     setSuccessMessage(null);
 
     try {
-      const response = await fetch('/backend/api/admin/tax-pdf/generate', {
+      const response = await authedAdminFetch('/backend/api/admin/tax-pdf/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

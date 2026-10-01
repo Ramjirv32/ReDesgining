@@ -117,13 +117,27 @@ func Update(id string, o *models.EventOffer) error {
 		return err
 	}
 
-	original.Title = o.Title
-	original.Description = o.Description
-	original.DiscountType = o.DiscountType
-	original.DiscountValue = o.DiscountValue
-	original.AppliesTo = o.AppliesTo
-	original.EntityIDs = o.EntityIDs
-	original.ValidUntil = o.ValidUntil
+	if o.Title != "" {
+		original.Title = o.Title
+	}
+	if o.Description != "" {
+		original.Description = o.Description
+	}
+	if o.DiscountType != "" {
+		original.DiscountType = o.DiscountType
+	}
+	if o.DiscountValue > 0 {
+		original.DiscountValue = o.DiscountValue
+	}
+	if o.AppliesTo != "" {
+		original.AppliesTo = o.AppliesTo
+	}
+	if len(o.EntityIDs) > 0 {
+		original.EntityIDs = o.EntityIDs
+	}
+	if !o.ValidUntil.IsZero() {
+		original.ValidUntil = o.ValidUntil
+	}
 	original.IsActive = o.IsActive
 	if o.Image != "" {
 		original.Image = o.Image

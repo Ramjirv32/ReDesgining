@@ -1,6 +1,7 @@
 package event
 
 import (
+	"net/url"
 	"strings"
 
 	"ticpin-backend/models"
@@ -174,7 +175,11 @@ func CreateEventVerifier(c *fiber.Ctx) error {
 
 func DeleteEventVerifier(c *fiber.Ctx) error {
 	adminID, adminEmail := adminIdentity(c)
-	if err := eventsvc.DeleteEventVerifier(c.Params("id"), c.Params("phone"), adminID, adminEmail, c.IP()); err != nil {
+	phone := c.Params("phone")
+	if unescaped, err := url.QueryUnescape(phone); err == nil && unescaped != "" {
+		phone = unescaped
+	}
+	if err := eventsvc.DeleteEventVerifier(c.Params("id"), phone, adminID, adminEmail, c.IP()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	cacheUtil.InvalidateCache("event")

@@ -232,15 +232,6 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	if bookingID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "booking ID is required"})
 	}
-	requestedEventID := strings.TrimSpace(c.Query("event_id"))
-	if requestedEventID == "" && claims.Role == "verifier" {
-		return c.Status(400).JSON(fiber.Map{"error": "event_id is required for verifier ticket lookup"})
-	}
-	if requestedEventID != "" {
-		if _, err := scannerctrl.AuthorizeScannerEvent(claims, requestedEventID); err != nil {
-			return c.Status(403).JSON(fiber.Map{"error": "scanner is not authorized for this event"})
-		}
-	}
 
 	// Intercept and decrypt JWT payload if provided
 	if strings.HasPrefix(bookingID, "eyJ") {
@@ -269,73 +260,57 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 	// Try to resolve param as a TicketQRToken first (10-digit numeric token encoded in QR)
 	var tokenRow models.TicketQRToken
 	if tokenLookupErr := config.DB.Where("token = ?", bookingID).First(&tokenRow).Error; tokenLookupErr == nil {
-		// Found a QR token — resolve to its booking_id
 		bookingID = tokenRow.BookingID
 		fmt.Printf("DEBUG: Resolved QR token to booking_id: %s\n", bookingID)
 	}
 
-	bookingQuery := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID)
-	if requestedEventID != "" {
-		bookingQuery = bookingQuery.Where("event_id = ?", requestedEventID)
-	}
-	err := bookingQuery.First(&eventBooking).Error
+	err := config.DB.Preload("Tickets").Where("booking_id = ?", bookingID).First(&eventBooking).Error
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
-	}
-	if requestedEventID != "" && eventBooking.EventID != requestedEventID {
-		return c.Status(403).JSON(fiber.Map{"error": "ticket belongs to a different event"})
+		return c.Status(404).JSON(fiber.Map{
+			"code":  "BOOKING_NOT_FOUND",
+			"error": "Ticket not found. Check the Booking ID",
+		})
 	}
 
-	// Validate event start/end date for scanner verifiers
-	var activeEvent models.Event
-	eventLifecycle := "live"
-	canCheckIn := true
-	checkInBlockedReason := ""
-	checkInButtonText := "CHECK IN"
-
-	if errEv := config.DB.Where("id = ?", eventBooking.EventID).First(&activeEvent).Error; errEv == nil {
-		if !scannerctrl.ScannerEventBypassEnabled() {
-			location, _ := time.LoadLocation("Asia/Kolkata")
-			if location == nil {
-				location = time.UTC
-			}
-			nowLocal := time.Now().In(location)
-			eventStart, eventEnd := scannerctrl.ScannerEventWindow(&activeEvent, location)
-			nowDay := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, location)
-			startDay := time.Date(eventStart.Year(), eventStart.Month(), eventStart.Day(), 0, 0, 0, 0, location)
-
-			if nowLocal.Before(eventStart) {
-				eventLifecycle = "upcoming"
-				canCheckIn = false
-				daysUntil := int(startDay.Sub(nowDay).Hours() / 24)
-				if daysUntil == 1 {
-					checkInBlockedReason = "Event is on tomorrow"
-					checkInButtonText = "Event is Tomorrow"
-				} else if daysUntil > 1 {
-					checkInBlockedReason = fmt.Sprintf("Event starts on %s", activeEvent.Date.In(location).Format("02 Jan 2006"))
-					checkInButtonText = fmt.Sprintf("Starts on %s", activeEvent.Date.In(location).Format("02 Jan 2006"))
-				} else {
-					checkInBlockedReason = fmt.Sprintf("Event starts today at %s", activeEvent.Time)
-					checkInButtonText = fmt.Sprintf("Starts at %s", activeEvent.Time)
-				}
-			} else if nowLocal.After(eventEnd) {
-				eventLifecycle = "past"
-				canCheckIn = false
-				checkInBlockedReason = "This event has ended"
-				checkInButtonText = "EVENT ENDED"
-			}
-		}
+	// Authorize scanner claims against the ticket's actual event
+	activeEvent, errAuth := scannerctrl.AuthorizeScannerEvent(claims, eventBooking.EventID)
+	if errAuth != nil {
+		return c.Status(403).JSON(fiber.Map{
+			"code":  "SCANNER_NOT_ASSIGNED",
+			"error": "You are not a verifier of this event",
+		})
 	}
+
+	if activeEvent.Guide.EventID == "" {
+		config.DB.Where("event_id = ?", activeEvent.ID).First(&activeEvent.Guide)
+	}
+
+	access := scannerctrl.EvaluateScannerAccess(activeEvent)
 
 	booking := interface{}(&eventBooking)
 	bookingType := "event"
 	response := buildBookingResponse(booking, bookingType)
-	response["event_lifecycle"] = eventLifecycle
-	response["can_check_in"] = canCheckIn
-	response["check_in_blocked_reason"] = checkInBlockedReason
-	response["check_in_button_text"] = checkInButtonText
+	response["event_id"] = activeEvent.ID
+	response["event_lifecycle"] = access.LifecycleStatus
+	response["can_check_in"] = access.CanCheckIn
+	response["can_check_out"] = access.CanCheckOut
+	response["check_in_blocked_reason"] = access.CheckInBlockedReason
+	response["check_in_button_text"] = access.CheckInButtonText
+	response["status_message"] = access.StatusMessage
+	response["scanner_opens_at"] = access.ScannerOpensAt.Format(time.RFC3339)
+	response["event_starts_at"] = access.EventStartsAt.Format(time.RFC3339)
+	response["event_ends_at"] = access.EventEndsAt.Format(time.RFC3339)
 	if activeEvent.EventEndDate != nil {
 		response["event_end_date"] = activeEvent.EventEndDate.Format(time.RFC3339)
+	}
+
+	var verifiedLog models.VerifiedBooking
+	if errLog := config.DB.Where("booking_id = ?", eventBooking.BookingID).First(&verifiedLog).Error; errLog == nil {
+		response["verified_status"] = verifiedLog.Status
+		response["check_in_time_str"] = verifiedLog.CheckInTimeStr
+		response["check_out_time_str"] = verifiedLog.CheckOutTimeStr
+		response["verified_gate"] = verifiedLog.Gate
+		response["verified_day"] = verifiedLog.Day
 	}
 
 	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.
@@ -462,6 +437,7 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 
 		response["id"] = b.BookingID
 		response["booking_id"] = b.BookingID
+		response["event_id"] = b.EventID
 		response["event_name"] = eventName
 		if event.LandscapeImageURL != "" {
 			response["event_image_url"] = event.LandscapeImageURL

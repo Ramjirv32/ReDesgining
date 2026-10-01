@@ -303,6 +303,18 @@ func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
 		if err == nil {
 			return claims, nil
 		}
+		orgClaims, errOrg := config.ParseOrganizerToken(tokenStr)
+		if errOrg == nil {
+			adminID := "super_admin"
+			if orgClaims.Role == "organizer" && orgClaims.OrganizerID != "" {
+				adminID = orgClaims.OrganizerID
+			}
+			return &config.ManualBookingClaims{
+				AdminID: adminID,
+				Email:   orgClaims.Email,
+				EventID: "",
+			}, nil
+		}
 	}
 
 	// Check Organizer session cookie (ticpin_token)

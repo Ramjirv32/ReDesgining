@@ -30,8 +30,8 @@ func CacheResponse(ttl time.Duration, keyPrefix string) fiber.Handler {
 			return c.Next()
 		}
 
-		// Don't cache if explicit No-Cache header is present
-		if strings.Contains(c.Get("Cache-Control"), "no-cache") {
+		// Don't cache if explicit No-Cache header is present or bypassCache/refresh requested
+		if strings.Contains(c.Get("Cache-Control"), "no-cache") || c.Query("bypassCache") == "true" || c.Query("refresh") == "true" {
 			return c.Next()
 		}
 

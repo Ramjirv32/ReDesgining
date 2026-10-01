@@ -80,9 +80,12 @@ type DashboardOverviewResponse struct {
 	Earnings     []EarningRow     `json:"earnings"`
 }
 
-// GetEventDashboardOverview retrieves overview statistics for an event owned by the organizer
-func GetEventDashboardOverview(organizerID string, eventID string, bypassCache bool, dateRange ...*time.Time) (*DashboardOverviewResponse, error) {
+// GetEventDashboardOverview retrieves overview statistics for an event owned by the organizer (or any event if admin)
+func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool, bypassCache bool, dateRange ...*time.Time) (*DashboardOverviewResponse, error) {
 	cacheKey := fmt.Sprintf("organizer_overview:dashboard:%s:%s", organizerID, eventID)
+	if isAdmin {
+		cacheKey = fmt.Sprintf("organizer_overview:dashboard:admin:%s", eventID)
+	}
 
 	if !bypassCache {
 		if val, ok := cache.GlobalCache.Get(cacheKey); ok {
@@ -96,7 +99,11 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	}
 
 	var event models.Event
-	err := config.DB.Preload("TicketCategories").Where("id = ? AND organizer_id = ?", eventID, organizerID).First(&event).Error
+	eventQuery := config.DB.Preload("TicketCategories").Where("id = ?", eventID)
+	if !isAdmin && organizerID != "admin" && organizerID != "super_admin" {
+		eventQuery = eventQuery.Where("organizer_id = ?", organizerID)
+	}
+	err := eventQuery.First(&event).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return &DashboardOverviewResponse{
@@ -130,30 +137,31 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	// Only count real sold bookings; cancelled and refund-related rows should not inflate metrics.
 	var bookings []models.Booking
 	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).Preload("Tickets").
-		Where("event_id = ? AND organizer_id = ? AND status IN ?", eventID, organizerID, bookingstatus.SaleStatuses()).
+		Where("event_id = ? AND status IN ?", event.ID, bookingstatus.SaleStatuses()).
 		Find(&bookings).Error; err != nil {
 		return nil, err
 	}
 
 	// Fetch checked-in records
 	var verifiedBookings []models.VerifiedBooking
-	if err := config.DB.Where("event_id = ? AND organizer_id = ?", eventID, organizerID).Find(&verifiedBookings).Error; err != nil {
+	if err := config.DB.Where("event_id = ?", event.ID).Find(&verifiedBookings).Error; err != nil {
 		return nil, err
 	}
 
 	// 1. Calculate Stats
 	var totalTicketsSold int64
-	var totalRevenue float64
 	var totalAmountPaid float64
 	var organizerNetRevenue float64
 	for _, b := range bookings {
-		totalRevenue += b.GrandTotal
 		totalAmountPaid += b.GrandTotal
-		organizerNetRevenue += b.OrderAmount // Base Ticket Sales
+		organizerNetRevenue += b.OrderAmount // Base Ticket Sales (Organizer revenue)
 		for _, t := range b.Tickets {
 			totalTicketsSold += int64(t.Quantity)
 		}
 	}
+	totalAmountPaid = math.Round(totalAmountPaid*100) / 100
+	organizerNetRevenue = math.Round(organizerNetRevenue*100) / 100
+	totalRevenue := organizerNetRevenue
 
 	var totalCapacity int64
 	for _, cat := range event.TicketCategories {
@@ -221,7 +229,7 @@ func GetEventDashboardOverview(organizerID string, eventID string, bypassCache b
 	}
 
 	var verifierStaffCount int64
-	config.DB.Model(&models.Verifier{}).Where("organizer_id = ?", organizerID).Count(&verifierStaffCount)
+	config.DB.Model(&models.Verifier{}).Where("organizer_id = ?", event.OrganizerID).Count(&verifierStaffCount)
 
 	details := EventDetail{
 		Duration:        duration,

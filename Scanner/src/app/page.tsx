@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   AlertTriangle,
+  AlertCircle,
   XCircle,
   Search,
   Sparkles,
@@ -56,10 +57,16 @@ interface ScannedTicket {
   verified_gate?: string;
   verified_day?: string;
   event_end_date?: string;
-  event_lifecycle?: "upcoming" | "live" | "past";
+  event_lifecycle?: "upcoming" | "live" | "completed" | "cancelled" | "past";
   can_check_in?: boolean;
+  can_check_out?: boolean;
   check_in_blocked_reason?: string;
   check_in_button_text?: string;
+  eventId?: string;
+  status_message?: string;
+  scanner_opens_at?: string;
+  event_starts_at?: string;
+  event_ends_at?: string;
 }
 
 
@@ -158,6 +165,11 @@ export default function TicketScannerPage() {
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [scannerError, setScannerError] = useState<string | null>(null);
+  const [scanResultDialog, setScanResultDialog] = useState<{
+    type: "unauthorized" | "not_found" | "error";
+    title: string;
+    message: string;
+  } | null>(null);
   const [scannerEvents, setScannerEvents] = useState<Array<{
     id: string;
     name: string;
@@ -778,7 +790,21 @@ export default function TicketScannerPage() {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         videoRef.current.setAttribute("playsinline", "true"); // required for iOS
-        videoRef.current.play();
+        try {
+          const playPromise = videoRef.current.play();
+          if (playPromise !== undefined) {
+            playPromise.catch((playErr: any) => {
+              // Ignore AbortError caused when switching tabs or pausing before playback starts
+              if (playErr?.name !== "AbortError") {
+                console.warn("Video play error:", playErr);
+              }
+            });
+          }
+        } catch (playErr: any) {
+          if (playErr?.name !== "AbortError") {
+            console.warn("Video play error:", playErr);
+          }
+        }
         setCameraActive(true);
         setCameraPermission("granted");
       }
@@ -799,6 +825,12 @@ export default function TicketScannerPage() {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
+    }
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+        videoRef.current.srcObject = null;
+      } catch (_) {}
     }
     setCameraActive(false);
     setFlashOn(false);
@@ -886,6 +918,7 @@ export default function TicketScannerPage() {
     if (verifying || showBottomSheet) return;
     setVerifying(true);
     setScannerError(null);
+    setScanResultDialog(null);
     stopCamera();
 
     // Check if code is a URL (extract ID from URL if so)
@@ -896,11 +929,10 @@ export default function TicketScannerPage() {
     }
 
     try {
-      // 1. Try fetching from the actual API endpoint
+      // 1. Fetch ticket directly by ID/token without forcing scanner active event ID
       const backendUrl = "/backend";
       const token = localStorage.getItem("scanner_token");
-      const eventQuery = activeEvent?.id ? `?event_id=${encodeURIComponent(activeEvent.id)}` : "";
-      const response = await fetch(`${backendUrl}/api/bookings/public/${ticketId}${eventQuery}`, {
+      const response = await fetch(`${backendUrl}/api/bookings/public/${encodeURIComponent(ticketId)}`, {
         headers: {
           "Authorization": `Bearer ${token}`
         },
@@ -916,6 +948,7 @@ export default function TicketScannerPage() {
         // Map backend booking details to local ticket view format
         const ticket: ScannedTicket = {
           id: data.id || ticketId,
+          eventId: data.event_id || data.eventId || activeEvent?.id,
           userName: data.user_name || data.userName || "Customer",
           userPhone: data.user_phone || data.userPhone || "N/A",
           eventName: data.event_name || data.eventName || "Ticpin Event",
@@ -933,91 +966,91 @@ export default function TicketScannerPage() {
           verified_day: data.verified_day || "",
           event_lifecycle: data.event_lifecycle,
           can_check_in: data.can_check_in ?? true,
+          can_check_out: data.can_check_out ?? true,
           check_in_blocked_reason: data.check_in_blocked_reason,
-          check_in_button_text: data.check_in_button_text
+          check_in_button_text: data.check_in_button_text,
+          status_message: data.status_message,
+          scanner_opens_at: data.scanner_opens_at,
+          event_starts_at: data.event_starts_at,
+          event_ends_at: data.event_ends_at
         };
+        setScanResultDialog(null);
         triggerBottomSheet(ticket);
         return;
       }
       const data = await response.json().catch(() => ({}));
-      setScannerError(cleanErrorMessage(data.error || "Ticket could not be verified"));
+      const codeType = data.code || "";
+      const rawError = data.error || "";
+      let errMsg = cleanErrorMessage(rawError || "Ticket could not be verified");
+
+      if (response.status === 403 || codeType === "SCANNER_NOT_ASSIGNED" || rawError.toLowerCase().includes("not a verifier")) {
+        errMsg = "You are not a verifier of this event";
+        setScanResultDialog({
+          type: "unauthorized",
+          title: "Access Denied",
+          message: "You are not a verifier of this event"
+        });
+      } else if (response.status === 404 || codeType === "BOOKING_NOT_FOUND" || rawError.toLowerCase().includes("not found")) {
+        errMsg = "Ticket not found. Check the Booking ID";
+        setScanResultDialog({
+          type: "not_found",
+          title: "Ticket Not Found",
+          message: "Ticket not found. Check the Booking ID"
+        });
+      } else {
+        setScanResultDialog({
+          type: "error",
+          title: "Verification Failed",
+          message: errMsg
+        });
+      }
+
+      setScannerError(errMsg);
       playSound("error");
       setVerifying(false);
-      startCamera();
+      // Do not restart camera automatically; wait for user tap
       return;
     } catch (err) {
       console.warn("Backend request failed:", err);
-      setScannerError("Could not reach server. Please check your connection and try again.");
+      const errMsg = "Unable to reach the server. Try again";
+      setScannerError(errMsg);
+      setScanResultDialog({
+        type: "error",
+        title: "Connection Error",
+        message: errMsg
+      });
       playSound("error");
       setVerifying(false);
-      startCamera();
     }
   };
 
   const triggerBottomSheet = (ticket: ScannedTicket) => {
-    // 1. Check if event is ended (TOP PRIORITY: overrides checked_in, checked_out, or not checked in)
-    const isEventEnded = () => {
-      if (ticket.event_lifecycle === "past") return true;
-      if (ticket.event_end_date) {
-        const endDate = new Date(ticket.event_end_date);
-        if (new Date() > endDate) return true;
-      }
-      if (ticket.date && ticket.date !== "TBA") {
-        const ticketDate = new Date(ticket.date);
-        const today = new Date();
-        const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
-        const ticketZero = new Date(ticketDate.getFullYear(), ticketDate.getMonth(), ticketDate.getDate(), 0, 0, 0);
-        if (ticketZero.getTime() < todayZero.getTime()) {
-          if (!ticket.event_end_date) return true;
-          const endZero = new Date(new Date(ticket.event_end_date).getFullYear(), new Date(ticket.event_end_date).getMonth(), new Date(ticket.event_end_date).getDate(), 23, 59, 59);
-          if (today.getTime() > endZero.getTime()) return true;
-        }
-      }
-      return false;
-    };
-
-    const ended = isEventEnded();
-
-    // 2. Check if event is upcoming (tomorrow / future)
-    let isUpcoming = (ticket.can_check_in === false || ticket.event_lifecycle === "upcoming");
-    if (!isUpcoming && !ended && ticket.date && ticket.date !== "TBA") {
-      const ticketDate = new Date(ticket.date);
-      const today = new Date();
-      const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0);
-      const ticketZero = new Date(ticketDate.getFullYear(), ticketDate.getMonth(), ticketDate.getDate(), 0, 0, 0);
-      if (ticketZero.getTime() > todayZero.getTime()) {
-        const diffDays = Math.round((ticketZero.getTime() - todayZero.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays === 1) {
-          ticket.check_in_button_text = "EVENT IS TOMORROW";
-          ticket.check_in_blocked_reason = "Event is on tomorrow";
-        } else {
-          ticket.check_in_button_text = `STARTS ON ${ticketDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
-          ticket.check_in_blocked_reason = `Event starts on ${ticketDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
-        }
-        ticket.can_check_in = false;
-        ticket.event_lifecycle = "upcoming";
-        isUpcoming = true;
-      }
-    }
+    const isCompleted = ticket.event_lifecycle === "completed" || ticket.event_lifecycle === "past" || ticket.status_message === "Event Completed";
+    const isCancelled = ticket.status === "cancelled" || ticket.status === "refunded" || ticket.event_lifecycle === "cancelled";
+    const isUpcoming = ticket.event_lifecycle === "upcoming" || (ticket.can_check_in === false && !isCompleted && !isCancelled);
 
     setScannedTicket(ticket);
     setVerifying(false);
 
-    if (ended) {
-      ticket.check_in_button_text = "EVENT ENDED";
+    if (isCompleted) {
+      ticket.check_in_button_text = "EVENT COMPLETED";
       ticket.check_in_blocked_reason = "This event has ended";
       ticket.can_check_in = false;
-      ticket.event_lifecycle = "past";
+      ticket.can_check_out = false;
+      ticket.event_lifecycle = "completed";
       setSheetStatus("event_ended");
       playSound("error");
-    } else if (ticket.status === "cancelled" || ticket.status === "refunded") {
+    } else if (isCancelled) {
       setSheetStatus("cancelled");
-    } else if (ticket.status === "checked_out" || ticket.verified_status === "checked_out") {
-      setSheetStatus("already_checked_out");
-    } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
-      setSheetStatus("already_checked_in");
+      playSound("error");
     } else if (isUpcoming) {
       setSheetStatus("not_live");
+      playSound("success");
+    } else if (ticket.status === "checked_in" || ticket.verified_status === "checked_in") {
+      setSheetStatus("already_checked_in");
+      playSound("success");
+    } else if (ticket.status === "checked_out" || ticket.verified_status === "checked_out") {
+      setSheetStatus("already_checked_out");
       playSound("success");
     } else {
       setSheetStatus("valid");
@@ -1048,7 +1081,7 @@ export default function TicketScannerPage() {
           "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify({
-          event_id: activeEvent?.id || undefined,
+          event_id: scannedTicket.eventId || activeEvent?.id || undefined,
         }),
         credentials: "include"
       });
@@ -1124,6 +1157,9 @@ export default function TicketScannerPage() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
+        body: JSON.stringify({
+          event_id: scannedTicket.eventId || activeEvent?.id || undefined,
+        }),
         credentials: "include"
       });
       if (response.status === 401) {
@@ -1180,6 +1216,8 @@ export default function TicketScannerPage() {
     setScannedTicket(null);
     setManualCode("");
     setManualEntryOpen(false);
+    setScanResultDialog(null);
+    setScannerError(null);
 
     // Resume camera scanning if on the scanner tab
     if (activeTab === "scanner") {
@@ -1691,7 +1729,7 @@ export default function TicketScannerPage() {
                                   : 'text-[#5331EA]'
                               }`}>
                                 {sheetStatus === 'event_ended'
-                                  ? 'EVENT ENDED'
+                                  ? 'EVENT COMPLETED'
                                   : sheetStatus === 'not_live'
                                   ? (scannedTicket.check_in_button_text || 'NOT LIVE')
                                   : (scannedTicket.status?.replace('_', ' ') || 'CONFIRMED')}
@@ -1703,7 +1741,7 @@ export default function TicketScannerPage() {
                         {/* Actions Area */}
                         <div className="w-full max-w-[352px] mx-auto space-y-3 pb-2 shrink-0 text-center">
                           {sheetStatus === "event_ended" && (
-                            <div className="space-y-2">
+                            <div className="space-y-3">
                               {scannedTicket.verified_status && (
                                 <div className="text-xs font-semibold text-gray-600 bg-gray-100 p-2 rounded-lg text-center">
                                   Previous Activity: <span className="font-bold text-black capitalize">{scannedTicket.verified_status.replace('_', ' ')}</span> {scannedTicket.verified_day ? `(${scannedTicket.verified_day})` : ""}
@@ -1713,11 +1751,27 @@ export default function TicketScannerPage() {
                                 disabled
                                 className="w-full h-11 text-white bg-[#A33D3D] font-bold rounded-[10px] flex items-center justify-center text-[18px] cursor-not-allowed shadow-none uppercase tracking-wide px-3 text-center"
                               >
-                                EVENT ENDED
+                                EVENT COMPLETED
                               </button>
                               <p className="text-[11px] text-center text-red-500 font-semibold leading-tight">
-                                This event has ended • Tickets can no longer be verified or checked in
+                                This event has ended • Tickets can no longer be checked in or out
                               </p>
+                              <div className="flex gap-2 w-full pt-1">
+                                <button
+                                  type="button"
+                                  onClick={dismissBottomSheet}
+                                  className="flex-1 h-11 bg-[#5331EA] hover:bg-[#4323cb] text-white font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO SCANNER
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => router.push("/home")}
+                                  className="flex-1 h-11 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO HOME
+                                </button>
+                              </div>
                             </div>
                           )}
 
@@ -1749,25 +1803,59 @@ export default function TicketScannerPage() {
                           )}
 
                           {sheetStatus === "cancelled" && (
-                            <button
-                              disabled
-                              className="w-full h-11 text-white bg-red-500 font-medium rounded-[10px] flex items-center justify-center text-[20px] cursor-not-allowed shadow-none"
-                            >
-                              TICKET CANCELLED
-                            </button>
+                            <div className="space-y-3">
+                              <button
+                                disabled
+                                className="w-full h-11 text-white bg-red-500 font-medium rounded-[10px] flex items-center justify-center text-[18px] cursor-not-allowed shadow-none"
+                              >
+                                TICKET CANCELLED
+                              </button>
+                              <div className="flex gap-2 w-full pt-1">
+                                <button
+                                  type="button"
+                                  onClick={dismissBottomSheet}
+                                  className="flex-1 h-11 bg-[#5331EA] hover:bg-[#4323cb] text-white font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO SCANNER
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => router.push("/home")}
+                                  className="flex-1 h-11 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO HOME
+                                </button>
+                              </div>
+                            </div>
                           )}
 
                           {sheetStatus === "not_live" && (
-                            <div className="space-y-2">
+                            <div className="space-y-3">
                               <button
                                 disabled
                                 className="w-full h-11 text-white bg-[#7E75A8] font-bold rounded-[10px] flex items-center justify-center text-[16px] cursor-not-allowed shadow-none uppercase tracking-wide px-3 text-center"
                               >
-                                {scannedTicket?.check_in_button_text || "EVENT IS TOMORROW"}
+                                {scannedTicket?.check_in_button_text || "EVENT IS UPCOMING"}
                               </button>
                               <p className="text-[11px] text-center text-gray-500 font-semibold leading-tight">
-                                {scannedTicket?.check_in_blocked_reason || "Event is not live today"} • Try to scan on event day
+                                {scannedTicket?.check_in_blocked_reason || "Scanner is not open today"}
                               </p>
+                              <div className="flex gap-2 w-full pt-1">
+                                <button
+                                  type="button"
+                                  onClick={dismissBottomSheet}
+                                  className="flex-1 h-11 bg-[#5331EA] hover:bg-[#4323cb] text-white font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO SCANNER
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => router.push("/home")}
+                                  className="flex-1 h-11 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-[10px] flex items-center justify-center text-[14px] transition-colors shadow-none"
+                                >
+                                  BACK TO HOME
+                                </button>
+                              </div>
                             </div>
                           )}
 
@@ -1853,8 +1941,51 @@ export default function TicketScannerPage() {
                         {/* Hidden canvas for jsQR capture */}
                         <canvas ref={canvasRef} className="hidden" />
 
+                        {/* Persistent Scan Result Modal (Unauthorized / Not Found / Error) */}
+                        {scanResultDialog && (
+                          <div className="absolute inset-0 bg-[#0A0132]/95 z-40 flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
+                            <div className="w-full max-w-[340px] bg-white rounded-[24px] p-6 shadow-2xl flex flex-col items-center space-y-4">
+                              <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
+                                scanResultDialog.type === "unauthorized" ? "bg-rose-100 text-rose-600" :
+                                scanResultDialog.type === "not_found" ? "bg-amber-100 text-amber-600" :
+                                "bg-red-100 text-red-600"
+                              }`}>
+                                <AlertCircle className="w-9 h-9" />
+                              </div>
+                              <div className="space-y-1">
+                                <h3 className="text-xl font-bold text-gray-900">
+                                  {scanResultDialog.title}
+                                </h3>
+                                <p className="text-sm font-medium text-gray-600">
+                                  {scanResultDialog.message}
+                                </p>
+                              </div>
+                              <div className="w-full flex flex-col gap-2 pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setScanResultDialog(null);
+                                    setScannerError(null);
+                                    startCamera();
+                                  }}
+                                  className="w-full h-11 bg-[#5331EA] hover:bg-[#4323cb] text-white font-semibold rounded-[12px] flex items-center justify-center text-[15px] transition-colors"
+                                >
+                                  BACK TO SCANNER
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => router.push("/home")}
+                                  className="w-full h-11 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold rounded-[12px] flex items-center justify-center text-[15px] transition-colors"
+                                >
+                                  BACK TO HOME
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Scan error banner */}
-                        {scannerError && (
+                        {scannerError && !scanResultDialog && (
                           <div className={`absolute top-5 left-5 right-5 z-30 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-xl transition-all ${
                             scannerError === "Event starts on Tomorrow" || scannerError.startsWith("Event starts on")
                               ? "border-amber-400/80 bg-amber-950/95 text-amber-100"

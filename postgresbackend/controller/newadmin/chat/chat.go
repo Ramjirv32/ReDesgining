@@ -106,18 +106,35 @@ func ListChatSessions(c *fiber.Ctx) error {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch sessions"})
 	}
 
-	sessionsWithUnread := []SessionWithUnread{}
-	for _, session := range sessions {
-		var unreadCount int64
-		config.DB.Model(&models.ChatMessage{}).Where(
-			"session_id = ? AND sender = ? AND is_read = ?",
-			session.SessionID, "user", false,
-		).Count(&unreadCount)
+	sessionsWithUnread := make([]SessionWithUnread, 0, len(sessions))
+	if len(sessions) > 0 {
+		sessionIDs := make([]string, len(sessions))
+		for i, s := range sessions {
+			sessionIDs[i] = s.SessionID
+		}
 
-		sessionsWithUnread = append(sessionsWithUnread, SessionWithUnread{
-			ChatSession: session,
-			UnreadCount: unreadCount,
-		})
+		type unreadResult struct {
+			SessionID   string `gorm:"column:session_id"`
+			UnreadCount int64  `gorm:"column:unread_count"`
+		}
+		var unreadResults []unreadResult
+		config.DB.Model(&models.ChatMessage{}).
+			Select("session_id, COUNT(*) as unread_count").
+			Where("session_id IN ? AND sender = ? AND is_read = ?", sessionIDs, "user", false).
+			Group("session_id").
+			Scan(&unreadResults)
+
+		unreadMap := make(map[string]int64, len(unreadResults))
+		for _, r := range unreadResults {
+			unreadMap[r.SessionID] = r.UnreadCount
+		}
+
+		for _, session := range sessions {
+			sessionsWithUnread = append(sessionsWithUnread, SessionWithUnread{
+				ChatSession: session,
+				UnreadCount: unreadMap[session.SessionID],
+			})
+		}
 	}
 
 	return c.JSON(fiber.Map{

@@ -200,12 +200,13 @@ func UpdateCategoryStatus(c *fiber.Ctx) error {
 	var body struct {
 		Category string `json:"category"`
 		Status   string `json:"status"`
+		Reason   string `json:"reason"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid body"})
 	}
 
-	if err := organizersvc.UpdateCategoryStatus(id, body.Category, body.Status); err != nil {
+	if err := organizersvc.UpdateCategoryStatusWithReason(id, body.Category, body.Status, body.Reason); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 
@@ -389,7 +390,12 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 		signedAt = setup.CreatedAt.Format("2006-01-02 15:04:05")
 	}
 
-	// 1. Generate clean PDF on-the-fly and stream inline (100% reliable)
+	disposition := "inline"
+	if c.Query("download") == "true" {
+		disposition = "attachment"
+	}
+
+	// 1. Generate clean PDF on-the-fly and stream inline or as attachment
 	pdfBytes, err := verifysvc.GenerateAgreementPDF(
 		email,
 		signedAt,
@@ -398,7 +404,7 @@ func GetOrganizerAgreementPDF(c *fiber.Ctx) error {
 	)
 	if err == nil && len(pdfBytes) > 0 {
 		c.Set("Content-Type", "application/pdf")
-		c.Set("Content-Disposition", fmt.Sprintf("inline; filename=agreement_%s_%s.pdf", organizerID, category))
+		c.Set("Content-Disposition", fmt.Sprintf("%s; filename=agreement_%s_%s.pdf", disposition, organizerID, category))
 		return c.Send(pdfBytes)
 	}
 

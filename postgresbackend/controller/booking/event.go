@@ -192,16 +192,21 @@ func CreateEventBooking(c *fiber.Ctx) error {
 						if resUp.Error != nil {
 							return resUp.Error
 						}
-						if resUp.RowsAffected == 0 {
-							return errors.New("active reservation not found or already confirmed")
-						}
-					} else {
-						var reservation models.EventReservation
-						if err := tx.Where(
-							"event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '') AND status IN ?",
-							eventId, userId, []string{"PENDING", "PENDING_PAYMENT"},
-						).Order("created_at desc").First(&reservation).Error; err == nil {
-							tx.Model(&reservation).Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
+					}
+					// Also confirm any pending reservation linked to this event/user/booking
+					var reservation models.EventReservation
+					if err := tx.Where(
+						"event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?",
+						eventId, userId, existing.ID, []string{"PENDING", "PENDING_PAYMENT"},
+					).Order("created_at desc").First(&reservation).Error; err == nil {
+						tx.Model(&reservation).Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
+					}
+
+					// Increment coupon usage now that booking is confirmed
+					if existing.CouponCode != "" {
+						var dbCoupon models.Coupon
+						if err := tx.Where("code = ?", existing.CouponCode).First(&dbCoupon).Error; err == nil {
+							_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, existing.UserID, existing.UserEmail, existing.ID, existing.GrandTotal)
 						}
 					}
 					return nil
@@ -473,7 +478,7 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			return errors.New("failed to link reservation to booking")
 		}
 
-		if couponCode != "" {
+		if (bookingStatus == "booked" || bookingStatus == "confirmed") && couponCode != "" {
 			var dbCoupon models.Coupon
 			if err := tx.Where("code = ?", couponCode).First(&dbCoupon).Error; err == nil {
 				if err := couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, req.UserID, req.UserEmail, booking.ID, pricingRes.GrandTotal); err != nil {

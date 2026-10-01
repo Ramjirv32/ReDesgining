@@ -146,27 +146,42 @@ func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeS
 		return err
 	}
 
-	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
-	if err != nil {
-		return fmt.Errorf("failed to create aisensy request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
+	var lastErr error
 	client := &http.Client{Timeout: 10 * time.Second}
-	awaitAiSensyRateLimit()
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("aisensy request failed: %w", err)
-	}
-	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
-	fmt.Printf("📲 AiSensy Response [Booking_confirmation -> %s]: status=%d body=%s\n", phone, resp.StatusCode, string(respBody))
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		return fmt.Errorf("aisensy whatsapp failed (status %d): %s", resp.StatusCode, string(respBody))
+	for attempt := 1; attempt <= 3; attempt++ {
+		req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(bodyBytes))
+		if err != nil {
+			return fmt.Errorf("failed to create aisensy request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+
+		awaitAiSensyRateLimit()
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("aisensy request attempt %d failed: %w", attempt, err)
+			time.Sleep(time.Duration(attempt) * 500 * time.Millisecond)
+			continue
+		}
+
+		respBody, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+
+		fmt.Printf("📲 AiSensy Response (attempt %d) [Booking_confirmation -> %s]: status=%d body=%s\n", attempt, phone, resp.StatusCode, string(respBody))
+		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated {
+			return nil
+		}
+
+		lastErr = fmt.Errorf("aisensy whatsapp failed (status %d): %s", resp.StatusCode, string(respBody))
+		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
+			time.Sleep(time.Duration(attempt) * 1 * time.Second)
+			continue
+		}
+		// If it's a 4xx error other than 429 (like invalid template param), retrying won't help
+		break
 	}
 
-	return nil
+	return lastErr
 }
 
 // SendOTPWhatsApp sends a WhatsApp OTP code via AiSensy template "ticpin auth".

@@ -107,8 +107,9 @@ export const manualBookingApi = {
     offline_payment_mode?: string;
     tickets: { category: string; quantity: number; price: number }[];
     order_amount: number;
-    booking_fee: number;
+    booking_fee?: number;
   }) => {
+    const calculatedFee = payload.booking_fee ?? Math.round(payload.order_amount * 0.06 * 100) / 100;
     const backendBody = {
       eventId,
       customerName: payload.customer_name,
@@ -116,7 +117,7 @@ export const manualBookingApi = {
       customerEmail: payload.customer_email || '',
       tickets: payload.tickets,
       orderAmount: payload.order_amount,
-      bookingFee: payload.booking_fee,
+      bookingFee: calculatedFee,
       paymentMethod: payload.payment_method || 'offline',
       transactionId: payload.transaction_id || '',
       offlinePaymentMode: payload.offline_payment_mode || 'cash',
@@ -156,7 +157,7 @@ export const manualBookingApi = {
       message: res.message,
       booking_id: bookingObj?.booking_id || res.booking_id || '',
       manual_booking_id: manualObj?.id || res.manual_booking_id || bookingObj?.id || '',
-      grand_total: bookingObj?.grand_total || manualObj?.grand_total || res.grand_total || (payload.order_amount + payload.booking_fee),
+      grand_total: bookingObj?.grand_total || manualObj?.grand_total || res.grand_total || (payload.order_amount + calculatedFee),
       payment_link_url: res.data?.shortUrl || res.payment_link_url || '',
       qr_image_url: res.data?.qrImageUrl || res.qr_image_url || '',
       qr_cloudinary_url: res.data?.qrImageUrl || res.qr_cloudinary_url || '',
