@@ -447,6 +447,9 @@ func ParseManualBookingToken(tokenString string) (*ManualBookingClaims, error) {
 	if !token.Valid {
 		return nil, errors.New("invalid token")
 	}
+	if claims.AdminID == "" {
+		return nil, errors.New("not a manual booking token: missing admin_id")
+	}
 	return claims, nil
 }
 

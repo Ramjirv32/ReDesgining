@@ -299,14 +299,21 @@ func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
 	}
 
 	if tokenStr != "" {
+		// 1. First check if it's a dedicated Manual Booking token with valid AdminID
 		claims, err := config.ParseManualBookingToken(tokenStr)
-		if err == nil {
+		if err == nil && claims != nil && claims.AdminID != "" {
 			return claims, nil
 		}
+
+		// 2. Fall back to parsing as Organizer/Admin Token
 		orgClaims, errOrg := config.ParseOrganizerToken(tokenStr)
-		if errOrg == nil {
+		if errOrg == nil && orgClaims != nil {
 			adminID := "super_admin"
-			if orgClaims.Role == "organizer" && orgClaims.OrganizerID != "" {
+			if orgClaims.IsAdmin || orgClaims.Role == "admin" {
+				adminID = "super_admin"
+			} else if orgClaims.Role == "organizer" && orgClaims.OrganizerID != "" {
+				adminID = orgClaims.OrganizerID
+			} else if orgClaims.OrganizerID != "" {
 				adminID = orgClaims.OrganizerID
 			}
 			return &config.ManualBookingClaims{
@@ -317,26 +324,32 @@ func adminFromHeader(c *fiber.Ctx) (*config.ManualBookingClaims, error) {
 		}
 	}
 
-	// Check Organizer session cookie (ticpin_token)
-	orgToken := c.Cookies("ticpin_token")
-	if orgToken != "" {
-		claims, err := config.ParseOrganizerToken(orgToken)
-		if err == nil {
+	// 3. Check Admin Access session cookie (ticpin_admin_access)
+	adminToken := c.Cookies(config.AdminAccessCookieName())
+	if adminToken != "" {
+		claims, err := config.ParseOrganizerToken(adminToken)
+		if err == nil && claims != nil {
+			adminID := "super_admin"
+			if !claims.IsAdmin && claims.Role == "organizer" && claims.OrganizerID != "" {
+				adminID = claims.OrganizerID
+			}
 			return &config.ManualBookingClaims{
-				AdminID: claims.OrganizerID,
+				AdminID: adminID,
 				Email:   claims.Email,
 				EventID: "",
 			}, nil
 		}
 	}
 
-	// Check Admin Access session cookie (ticpin_admin_access)
-	adminToken := c.Cookies(config.AdminAccessCookieName())
-	if adminToken != "" {
-		claims, err := config.ParseOrganizerToken(adminToken)
-		if err == nil {
+	// 4. Check Organizer session cookie (ticpin_token)
+	orgToken := c.Cookies("ticpin_token")
+	if orgToken != "" {
+		claims, err := config.ParseOrganizerToken(orgToken)
+		if err == nil && claims != nil {
 			adminID := "super_admin"
-			if claims.Role == "organizer" && claims.OrganizerID != "" {
+			if !claims.IsAdmin && claims.Role == "organizer" && claims.OrganizerID != "" {
+				adminID = claims.OrganizerID
+			} else if claims.OrganizerID != "" {
 				adminID = claims.OrganizerID
 			}
 			return &config.ManualBookingClaims{

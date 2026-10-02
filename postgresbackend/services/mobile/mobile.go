@@ -51,6 +51,8 @@ func GetEventDetails(id string) (*models.Event, []models.EventOffer, error) {
 	if err != nil || event == nil || !eventservice.IsViewable(event, time.Now()) {
 		return nil, nil, errors.New("event not found")
 	}
+	eventservice.UpdateDynamicPriceStartsFrom(event)
+	eventservice.UpdateLayoutAvailability(event)
 	offers, _ := offerservice.GetForEntity("event", event.ID)
 	return event, offers, nil
 }

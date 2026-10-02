@@ -259,8 +259,8 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 
 	if hasAvailable {
 		e.PriceStartsFrom = minPrice
-	} else if len(e.TicketCategories) > 0 {
-		e.PriceStartsFrom = calculateMinPrice(e.TicketCategories)
+	} else if len(e.TicketCategories) > 0 || (e.IsLayoutBased && e.LayoutJSON != "") {
+		e.PriceStartsFrom = 0
 	}
 }
 
