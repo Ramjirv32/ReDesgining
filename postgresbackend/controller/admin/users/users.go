@@ -13,6 +13,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 func GetUser(c *fiber.Ctx) error {
 	id := c.Params("id")
 
@@ -189,7 +191,7 @@ func GetUserDetails(c *fiber.Ctx) error {
 				Type:        "event",
 				EntityName:  b.EventName,
 				Status:      b.Status,
-				BookingDate: b.BookedAt.Format("02 Jan 2006"),
+				BookingDate: b.BookedAt.In(istLoc).Format("02 Jan 2006"),
 				Amount:      &amt,
 				CreatedAt:   b.BookedAt.Format(time.RFC3339),
 				Metadata:    b,

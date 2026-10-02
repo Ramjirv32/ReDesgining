@@ -17,6 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 func GetBookingDetails(c *fiber.Ctx) error {
 	// Check if database is connected
 	if config.DB == nil {
@@ -416,7 +418,7 @@ func buildBookingResponse(booking interface{}, bookingType string) fiber.Map {
 
 		formattedDate := ""
 		if !event.Date.IsZero() {
-			formattedDate = event.Date.Format("2006-01-02")
+			formattedDate = event.Date.In(istLoc).Format("2006-01-02")
 		}
 
 		eventName := event.Name

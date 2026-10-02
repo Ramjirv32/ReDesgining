@@ -109,7 +109,7 @@ func GenerateReceiptPDF(b *models.Booking, orgName string) ([]byte, error) {
 	// Meta details: Transaction number & Date
 	pdf.SetFont("Arial", "", 8)
 	pdf.CellFormat(190, 4, fmt.Sprintf("TRANSACTION NUMBER: %s", b.PaymentID), "", 1, "R", false, 0, "")
-	pdf.CellFormat(190, 4, fmt.Sprintf("RECEIPT DATE: %s", b.BookedAt.Format("January 02, 2006")), "", 1, "R", false, 0, "")
+	pdf.CellFormat(190, 4, fmt.Sprintf("RECEIPT DATE: %s", b.BookedAt.In(istLoc).Format("January 02, 2006")), "", 1, "R", false, 0, "")
 	pdf.Ln(4)
 
 	// Header Separator line
@@ -384,7 +384,7 @@ func GenerateInvoicePDF(b *models.Booking) ([]byte, error) {
 		supplyVal,
 		orderID,
 		fmt.Sprintf("VT/INV/%s", b.BookingID),
-		b.BookedAt.Format("January 02, 2006"),
+		b.BookedAt.In(istLoc).Format("January 02, 2006"),
 		"No",
 		strings.ToUpper(paymentGateway),
 		paymentID,

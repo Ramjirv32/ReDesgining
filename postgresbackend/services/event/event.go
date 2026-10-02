@@ -612,7 +612,13 @@ func GetByID(id string, bypassCache bool) (*models.Event, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &e, 10*time.Second)
+	if e.ID != "" {
+		cache.GlobalCache.Set("event:"+e.ID, &e, cache.TTLMedium)
+	}
+	if e.Slug != "" {
+		cache.GlobalCache.Set("event:"+e.Slug, &e, cache.TTLMedium)
+	}
+	cache.GlobalCache.Set(cacheKey, &e, cache.TTLMedium)
 
 	UpdateDynamicPriceStartsFrom(&e)
 	UpdateLayoutAvailability(&e)

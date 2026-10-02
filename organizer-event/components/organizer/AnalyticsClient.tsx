@@ -257,7 +257,7 @@ export default function AnalyticsClient({ initialData, initialFilter, organizerI
                                                 <RechartsTooltip 
                                                     contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}
                                                     formatter={(value: any, name: any) => [`₹${Number(value).toLocaleString('en-IN')}`, String(name).charAt(0).toUpperCase() + String(name).slice(1)]}
-                                                    labelFormatter={(label: any) => new Date(label).toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric'})}
+                                                    labelFormatter={(label: any) => new Date(label).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'short', day: 'numeric'})}
                                                 />
                                                 <Area type="monotone" dataKey="collected" stroke="#5331EA" strokeWidth={3} fillOpacity={1} fill="url(#colorCollected)" />
                                                 <Area type="monotone" dataKey="refunded" stroke="#E7C200" strokeWidth={3} fillOpacity={1} fill="url(#colorRefunded)" />

@@ -43,7 +43,8 @@ func SendAdminOTP(c *fiber.Ctx) error {
 
 	if err := organizersvc.SendOTP(email, "admin"); err != nil {
 		if strings.HasPrefix(err.Error(), "cooldown:") {
-			return c.Status(429).JSON(fiber.Map{"error": "Too many attempts. Please wait before retrying."})
+			msg := strings.TrimPrefix(err.Error(), "cooldown:")
+			return c.Status(429).JSON(fiber.Map{"error": msg})
 		}
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}

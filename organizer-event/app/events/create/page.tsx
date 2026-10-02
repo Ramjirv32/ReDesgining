@@ -722,15 +722,13 @@ const CreateEventPage = () => {
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                // ✅ FIXED: Construct UTC ISO string directly to avoid timezone shift
-                // When user enters "Dec 21, 2025 at 12:00 AM", send "2025-12-21T00:00:00Z"
-                const utcISO = `${date}T${hourStr}:${minuteStr}:00Z`;
-                return utcISO; // Return UTC string directly (no local conversion!)
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }

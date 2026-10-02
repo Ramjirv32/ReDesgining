@@ -82,7 +82,7 @@ function BookingsAnalyticsView({
     }
   });
   const dailySales = Array.from(dailyMap.entries()).map(([dateStr, v]) => ({
-    date: new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+    date: new Date(dateStr).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' }),
     sales: v.sales,
     revenue: v.revenue,
   }));
@@ -873,7 +873,7 @@ function BookingsInnerPanel() {
     return Array.from(dailyMap.entries()).map(([dateStr, val]) => {
       const d = new Date(dateStr);
       return {
-        date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        date: d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' }),
         sales: val.sales,
         revenue: val.revenue
       };

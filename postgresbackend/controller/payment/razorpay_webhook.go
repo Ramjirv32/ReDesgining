@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"os"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -311,7 +312,9 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				}
 
 				if found {
-					if paidAmount >= expectedAmount-1.0 && paidAmount <= expectedAmount+1.0 {
+					paidPaise := int64(math.Round(paidAmount * 100))
+					expectedPaise := int64(math.Round(expectedAmount * 100))
+					if paidPaise == expectedPaise {
 						updates := map[string]interface{}{"status": "booked", "paid_at": now}
 						if t.category == "events" {
 							updates["transaction_id"] = orderID
@@ -338,7 +341,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 							processedSuccessfully = true
 						}
 					} else {
-						fmt.Printf("WARNING: Razorpay Payment amount mismatch for default %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
+						fmt.Printf("WARNING: Razorpay Payment amount mismatch for default %s Booking. Paid: %f (paise: %d), Expected: %f (paise: %d)\n", t.category, paidAmount, paidPaise, expectedAmount, expectedPaise)
 						config.DB.Model(t.model).Where("payment_id = ? OR order_id = ?", orderID, orderID).Update("status", "failed")
 						processedSuccessfully = true
 					}

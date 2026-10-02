@@ -390,7 +390,7 @@ export default function TicketScannerPage() {
           name: event.name || "Ticpin Event",
           organizerName: event.organizer_name || event.organizerName || event.organizer?.name || event.organizer_id || "Assigned organizer",
           venueName: event.venue_name || event.venueName || "Main Venue",
-          date: event.date ? new Date(event.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "",
+          date: event.date ? new Date(event.date).toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "",
           time: formatTime12Hr(event.time),
           gate: entry.gate,
           isLive: entry.is_live ?? true,
@@ -434,6 +434,7 @@ export default function TicketScannerPage() {
         const data = await response.json();
         if (data.event && data.event.id && data.event.id !== "none") {
           const eventDate = data.event.date ? new Date(data.event.date).toLocaleDateString("en-US", {
+            timeZone: "Asia/Kolkata",
             weekday: "short",
             month: "short",
             day: "numeric",
@@ -2273,6 +2274,7 @@ export default function TicketScannerPage() {
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <span className="text-[10px] font-bold text-gray-400 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                                   {new Date(v.createdAt).toLocaleDateString("en-IN", {
+                                    timeZone: "Asia/Kolkata",
                                     day: "numeric",
                                     month: "short"
                                   })}

@@ -14,6 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 type StatCard struct {
 	TotalTicketsSold    int64   `json:"totalTicketsSold"`
 	OverallCapacity     float64 `json:"overallCapacity"`
@@ -178,12 +180,12 @@ func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool,
 
 	// 2. Daily Sales
 	dailyMap := make(map[string]*DailySales)
-	now := time.Now()
+	now := time.Now().In(istLoc)
 	startDate := now.AddDate(0, 0, -29)
 	endDate := now
 	if len(dateRange) >= 2 && dateRange[0] != nil && dateRange[1] != nil {
-		startDate = *dateRange[0]
-		endDate = *dateRange[1]
+		startDate = (*dateRange[0]).In(istLoc)
+		endDate = (*dateRange[1]).In(istLoc)
 	}
 	numDays := int(endDate.Sub(startDate).Hours()/24) + 1
 	if numDays < 1 {
@@ -198,7 +200,7 @@ func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool,
 		dailyMap[d] = &DailySales{Date: d, Sales: 0, Revenue: 0.0}
 	}
 	for _, b := range bookings {
-		dateStr := b.BookedAt.Format("02 Jan")
+		dateStr := b.BookedAt.In(istLoc).Format("02 Jan")
 		if ds, ok := dailyMap[dateStr]; ok {
 			var qty int64
 			for _, t := range b.Tickets {

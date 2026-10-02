@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"time"
@@ -162,9 +163,9 @@ func VerifyPaymentAmount(paymentID string, expectedAmountInPaise int64) (bool, e
 		return false, fmt.Errorf("razorpay error: %s", payment.ErrorDesc)
 	}
 
-	// Verify amount matches (within 100 paise tolerance for rounding)
-	if payment.Amount < expectedAmountInPaise-100 || payment.Amount > expectedAmountInPaise+100 {
-		return false, fmt.Errorf("amount mismatch: got %d, expected %d", payment.Amount, expectedAmountInPaise)
+	// Verify exact amount in paise matches
+	if payment.Amount != expectedAmountInPaise {
+		return false, fmt.Errorf("amount mismatch: got %d paise, expected %d paise", payment.Amount, expectedAmountInPaise)
 	}
 
 	return true, nil
@@ -295,9 +296,11 @@ func VerifyCashfreePaymentAmount(orderID string, expectedAmount float64) (bool, 
 		}
 	}
 
-	// Verify amount matches (within 1.0 INR tolerance for rounding)
-	if orderAmount < expectedAmount-1.0 || orderAmount > expectedAmount+1.0 {
-		return false, fmt.Errorf("amount mismatch: got %.2f, expected %.2f", orderAmount, expectedAmount)
+	// Verify exact amount matches (converted to paise)
+	orderPaise := int64(math.Round(orderAmount * 100))
+	expectedPaise := int64(math.Round(expectedAmount * 100))
+	if orderPaise != expectedPaise {
+		return false, fmt.Errorf("amount mismatch: got %.2f (paise: %d), expected %.2f (paise: %d)", orderAmount, orderPaise, expectedAmount, expectedPaise)
 	}
 
 	return true, nil

@@ -15,6 +15,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 // generateShortToken generates a 10-digit random token string
 func generateShortToken() string {
 	n, err := rand.Int(rand.Reader, big.NewInt(9000000000))
@@ -46,10 +48,10 @@ func SendConfirmationEmail(orderID string, category string) error {
 			dateStr := b.Date
 			if dateStr != "" {
 				if t, err := time.Parse("2006-01-02", dateStr); err == nil {
-					dateStr = t.Format("02 Jan 2006")
+					dateStr = t.In(istLoc).Format("02 Jan 2006")
 				}
 			} else {
-				dateStr = b.BookedAt.Format("02 Jan 2006")
+				dateStr = b.BookedAt.In(istLoc).Format("02 Jan 2006")
 			}
 			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Play Slot Booking", dateStr, b.Slot)
 		}()
@@ -71,15 +73,15 @@ func SendConfirmationEmail(orderID string, category string) error {
 			ticketCount += ticket.Quantity
 		}
 
-		dayStr := b.BookedAt.Format("Monday")
-		dateStr := b.BookedAt.Format("02")
-		monthStr := b.BookedAt.Format("January")
+		dayStr := b.BookedAt.In(istLoc).Format("Monday")
+		dateStr := b.BookedAt.In(istLoc).Format("02")
+		monthStr := b.BookedAt.In(istLoc).Format("January")
 		// Bug #11 Fix: use actual slot date, not booking creation date
 		if b.Date != "" {
 			if slotDate, err := time.Parse("2006-01-02", b.Date); err == nil {
-				dayStr = slotDate.Format("Monday")
-				dateStr = slotDate.Format("02")
-				monthStr = slotDate.Format("January")
+				dayStr = slotDate.In(istLoc).Format("Monday")
+				dateStr = slotDate.In(istLoc).Format("02")
+				monthStr = slotDate.In(istLoc).Format("January")
 			}
 		}
 		timeStr := b.Slot
@@ -136,10 +138,10 @@ func SendConfirmationEmail(orderID string, category string) error {
 			dateStr := b.Date
 			if dateStr != "" {
 				if t, err := time.Parse("2006-01-02", dateStr); err == nil {
-					dateStr = t.Format("02 Jan 2006")
+					dateStr = t.In(istLoc).Format("02 Jan 2006")
 				}
 			} else {
-				dateStr = b.BookedAt.Format("02 Jan 2006")
+				dateStr = b.BookedAt.In(istLoc).Format("02 Jan 2006")
 			}
 			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Dining Reservation", dateStr, b.TimeSlot)
 		}()
@@ -155,14 +157,14 @@ func SendConfirmationEmail(orderID string, category string) error {
 		}
 
 		// Issue 37 Fix: Dining confirmation uses actual reservation date, not booking creation date
-		dayStr := b.BookedAt.Format("Monday")
-		dateStr := b.BookedAt.Format("02")
-		monthStr := b.BookedAt.Format("January")
+		dayStr := b.BookedAt.In(istLoc).Format("Monday")
+		dateStr := b.BookedAt.In(istLoc).Format("02")
+		monthStr := b.BookedAt.In(istLoc).Format("January")
 		if b.Date != "" {
 			if parsedDate, err := time.Parse("2006-01-02", b.Date); err == nil {
-				dayStr = parsedDate.Format("Monday")
-				dateStr = parsedDate.Format("02")
-				monthStr = parsedDate.Format("January")
+				dayStr = parsedDate.In(istLoc).Format("Monday")
+				dateStr = parsedDate.In(istLoc).Format("02")
+				monthStr = parsedDate.In(istLoc).Format("January")
 			}
 		}
 
@@ -221,7 +223,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 
 		// Trigger WhatsApp Booking Confirmation via AiSensy for both User & Organizer in parallel
 		go func() {
-			dateStr := event.Date.Format("02/01/2006")
+			dateStr := event.Date.In(istLoc).Format("02/01/2006")
 
 			// 1. Send WhatsApp confirmation to User's entered phone number
 			if b.UserPhone != "" {
@@ -255,14 +257,14 @@ func SendConfirmationEmail(orderID string, category string) error {
 			ticketCount += ticket.Quantity
 		}
 
-		dayStr := b.BookedAt.Format("Monday")
-		dateStr := b.BookedAt.Format("02")
-		monthStr := b.BookedAt.Format("January")
+		dayStr := b.BookedAt.In(istLoc).Format("Monday")
+		dateStr := b.BookedAt.In(istLoc).Format("02")
+		monthStr := b.BookedAt.In(istLoc).Format("January")
 		// Issue 38 Fix: For events, if event.Date is set, use the event date for the email day/date/month
 		if !event.Date.IsZero() {
-			dayStr = event.Date.Format("Monday")
-			dateStr = event.Date.Format("02")
-			monthStr = event.Date.Format("January")
+			dayStr = event.Date.In(istLoc).Format("Monday")
+			dateStr = event.Date.In(istLoc).Format("02")
+			monthStr = event.Date.In(istLoc).Format("January")
 		}
 		formattedTime := formatConfirmationTime(event.Time)
 
@@ -362,7 +364,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 					CustomerPhone: b.UserPhone,
 					BookingID:     b.BookingID,
 					AmountPaid:    b.GrandTotal,
-					BookedAt:      b.BookedAt.Format("02 Jan 2006, 03:04 PM"),
+					BookedAt:      b.BookedAt.In(istLoc).Format("02 Jan 2006, 03:04 PM"),
 					Tickets:       ticketsList,
 				}
 
@@ -408,7 +410,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 				}
 			}
 
-			bookingDateTime := b.BookedAt.Format("02 January 2006 & 03:04 PM")
+			bookingDateTime := b.BookedAt.In(istLoc).Format("02 January 2006 & 03:04 PM")
 			eventImage := event.LandscapeImageURL
 			if eventImage == "" {
 				eventImage = event.PortraitImageURL

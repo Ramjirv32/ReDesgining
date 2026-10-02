@@ -11,6 +11,8 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 type ChartPoint struct {
 	Date      string  `json:"date"`
 	Collected float64 `json:"collected"`
@@ -29,17 +31,17 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 	var endDate time.Time
 	if filter == "custom" {
 		var err error
-		filterDate, err = time.Parse("2006-01-02", c.Query("start_date"))
+		filterDate, err = time.ParseInLocation("2006-01-02", c.Query("start_date"), istLoc)
 		if err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "valid start_date is required"})
 		}
-		endDate, err = time.Parse("2006-01-02", c.Query("end_date"))
+		endDate, err = time.ParseInLocation("2006-01-02", c.Query("end_date"), istLoc)
 		if err != nil || endDate.Before(filterDate) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "valid end_date on or after start_date is required"})
 		}
-		endDate = endDate.Add(24*time.Hour - time.Nanosecond)
+		endDate = time.Date(endDate.Year(), endDate.Month(), endDate.Day(), 23, 59, 59, 999999999, istLoc)
 	}
-	now := time.Now()
+	now := time.Now().In(istLoc)
 	switch filter {
 	case "week":
 		filterDate = now.AddDate(0, 0, -7)
@@ -132,21 +134,21 @@ func GetOrganizerAnalytics(c *fiber.Ctx) error {
 	}
 
 	for _, b := range eventBookings {
-		dStr := b.BookedAt.Format("2006-01-02")
+		dStr := b.BookedAt.In(istLoc).Format("2006-01-02")
 		if pt, ok := chartMap[dStr]; ok {
 			pt.Collected += b.GrandTotal
 			pt.Refunded += b.RefundAmount
 		}
 	}
 	for _, b := range playBookings {
-		dStr := b.BookedAt.Format("2006-01-02")
+		dStr := b.BookedAt.In(istLoc).Format("2006-01-02")
 		if pt, ok := chartMap[dStr]; ok {
 			pt.Collected += b.GrandTotal
 			pt.Refunded += b.RefundAmount
 		}
 	}
 	for _, b := range diningBookings {
-		dStr := b.BookedAt.Format("2006-01-02")
+		dStr := b.BookedAt.In(istLoc).Format("2006-01-02")
 		if pt, ok := chartMap[dStr]; ok {
 			pt.Collected += b.GrandTotal
 			pt.Refunded += b.RefundAmount

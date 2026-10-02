@@ -16,7 +16,7 @@ import { EventMediaKind, validateEventMediaFile } from '@/lib/mediaValidation';
 
 type EventPoc = { name: string; email: string; mobile: string };
 type EventSalesNotif = { email: string; mobile: string };
-type EventArtist = { name: string; image_url: string; description: string };
+type EventArtist = { name: string; image_url: string; description: string; order_number?: number };
 type EventTicketCategory = { id?: string | number; name: string; price: string; capacity: string; image_url: string; has_image: boolean };
 
 const normalizeKeyPart = (value: string | undefined) => (value ?? '').trim().toLowerCase();
@@ -54,7 +54,7 @@ const dedupeSalesNotifs = (items: EventSalesNotif[]) => {
 const dedupeArtists = (items: EventArtist[]) => {
     const seen = new Set<string>();
     return items
-        .map(item => ({ name: item.name?.trim() ?? '', image_url: item.image_url?.trim() ?? '', description: item.description?.trim() ?? '' }))
+        .map(item => ({ name: item.name?.trim() ?? '', image_url: item.image_url?.trim() ?? '', description: item.description?.trim() ?? '', order_number: item.order_number }))
         .filter(item => {
             const key = normalizeKeyPart(item.name);
             if (!key || seen.has(key)) return false;
@@ -248,6 +248,15 @@ const CreateEventPage = () => {
     const [uploading, setUploading] = useState<Record<string, boolean>>({});
     const [submitLoading, setSubmitLoading] = useState(false);
     const [submitMsg, setSubmitMsg] = useState('');
+    const showSubmitError = (message: string) => {
+        const cleanMessage = message.replace(/^❌\s*/, '');
+        setSubmitMsg(`❌ ${cleanMessage}`);
+        toast.error(cleanMessage, 7000);
+    };
+    const showSubmitSuccess = (message: string) => {
+        setSubmitMsg(`✅ ${message}`);
+        toast.success(message);
+    };
 
     // Dropdown States
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -661,67 +670,65 @@ const CreateEventPage = () => {
 
         // Validate required fields with scroll-to-field
         if (!eventName.trim()) {
-            setSubmitMsg('❌ Event name is required. Please scroll to the top and fill it in.');
+            showSubmitError('Event name is required. Please scroll to the top and fill it in.');
             scrollToField('create-event-name-input');
             return;
         }
         if (selections.category === 'Select Category') {
-            setSubmitMsg('❌ Please select a category.');
+            showSubmitError('Please select a category.');
             scrollToField('create-category-dropdown');
             return;
         }
         if (selections.city === 'Select City') {
-            setSubmitMsg('❌ Please select a city.');
+            showSubmitError('Please select a city.');
             scrollToField('create-city-dropdown');
             return;
         }
         if (!eventDate) {
-            setSubmitMsg('❌ Event date is required. Please choose an event date.');
+            showSubmitError('Event date is required. Please choose an event date.');
             scrollToField('create-event-date-input');
             return;
         }
         if (!eventTime || eventTime === '00:00') {
-            setSubmitMsg('❌ Event time is required. Please set an event time.');
+            showSubmitError('Event time is required. Please set an event time.');
             scrollToField('create-event-time-start');
             return;
         }
         if (!duration) {
-            setSubmitMsg('❌ Event duration is required. Please enter a duration.');
+            showSubmitError('Event duration is required. Please enter a duration.');
             scrollToField('create-event-duration-input');
             return;
         }
         if (!ticketOpenDate) {
-            setSubmitMsg('❌ Ticket open date is required. Please set the ticket opening date.');
+            showSubmitError('Ticket open date is required. Please set the ticket opening date.');
             scrollToField('create-ticket-open-date-input');
             return;
         }
         if (!ticketCloseDate) {
-            setSubmitMsg('❌ Ticket close date is required. Please set the ticket closing date.');
+            showSubmitError('Ticket close date is required. Please set the ticket closing date.');
             scrollToField('create-ticket-close-date-input');
             return;
         }
         if (!portraitUrl || !landscapeUrl) {
-            setSubmitMsg('❌ Please upload both portrait and landscape card images.');
+            showSubmitError('Please upload both portrait and landscape card images.');
             scrollToField('create-portrait-upload');
             return;
         }
         if (pocs.length === 0) {
-            setSubmitMsg('❌ Please add at least one Point of Contact.');
+            showSubmitError('Please add at least one Point of Contact.');
             scrollToField('create-poc-section');
             return;
         }
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                // ✅ FIXED: Construct UTC ISO string directly to avoid timezone shift
-                // When user enters "Dec 21, 2025 at 12:00 AM", send "2025-12-21T00:00:00Z"
-                const utcISO = `${date}T${hourStr}:${minuteStr}:00Z`;
-                return utcISO; // Return UTC string directly (no local conversion!)
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }
@@ -737,15 +744,15 @@ const CreateEventPage = () => {
         const endTimeObj = eEnd ? new Date(eEnd) : null;
 
         if (openTimeObj && closeTimeObj && openTimeObj >= closeTimeObj) {
-            setSubmitMsg('Ticket Open Date & Time must be strictly before Ticket Close Date & Time.');
+            showSubmitError('Ticket Open Date & Time must be before Ticket Close Date & Time.');
             return;
         }
         if (closeTimeObj && endTimeObj && closeTimeObj > endTimeObj) {
-            setSubmitMsg('Ticket Close Date & Time cannot be after Event End Date & Time.');
+            showSubmitError('Ticket Close Date & Time cannot be after Event End Date & Time.');
             return;
         }
         if (startDateTime && endTimeObj && startDateTime >= endTimeObj) {
-            setSubmitMsg('Event Start Date & Time must be strictly before Event End Date & Time.');
+            showSubmitError('Event Start Date & Time must be before Event End Date & Time.');
             return;
         }
 
@@ -792,10 +799,11 @@ const CreateEventPage = () => {
                 youtube_video_url: youtubeVideoUrl,
                 prohibited_items: prohibitedItems,
                 faqs: faqs,
-                artists: dedupeArtists(artists).map(a => ({
+                artists: dedupeArtists(artists).map((a, idx) => ({
                     name: a.name,
                     image_url: a.image_url,
                     description: a.description,
+                    order_number: a.order_number ?? (idx + 1),
                 })),
                 // Preserve id if present (for editing existing categories) and guard against NaN
                 ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
@@ -819,7 +827,7 @@ const CreateEventPage = () => {
                 is_layout_based: isLayoutBased,
                 layout_json: layoutJson
             });
-            setSubmitMsg('✅ Event created successfully!');
+            showSubmitSuccess('Event created successfully!');
             sessionStorage.removeItem('event-create-draft');
             sessionStorage.removeItem('is-layout-based');
             sessionStorage.removeItem('ticket-layout-json');
@@ -829,9 +837,9 @@ const CreateEventPage = () => {
         } catch (err) {
             const rawMsg = err instanceof Error ? err.message : 'Submission failed.';
             if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
-                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+                showSubmitError('We could not create the event because of a server error. Please try again.');
             } else {
-                setSubmitMsg(rawMsg);
+                showSubmitError(rawMsg);
             }
         } finally {
             setSubmitLoading(false);
@@ -1685,13 +1693,23 @@ const CreateEventPage = () => {
                                         <button onClick={() => setArtists(prev => prev.filter((_, i) => i !== idx))}
                                             className="text-red-500 text-[18px] font-medium hover:underline">Remove</button>
                                     </div>
-                                    {/* Name */}
-                                    <div>
-                                        <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Artist Name <span className="text-[#5331EA]">*</span></label>
-                                        <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
-                                            <input type="text" placeholder="Enter artist name" value={artist.name}
-                                                onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, name: e.target.value } : a))}
-                                                className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                    {/* Name & Order Number */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="md:col-span-2">
+                                            <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Artist Name <span className="text-[#5331EA]">*</span></label>
+                                            <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
+                                                <input type="text" placeholder="Enter artist name" value={artist.name}
+                                                    onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, name: e.target.value } : a))}
+                                                    className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[18px] font-medium text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>Order Number</label>
+                                            <div className="border border-[#686868] rounded-[10px] h-[56px] flex items-center px-6 mt-2 bg-white">
+                                                <input type="number" min="1" placeholder="1" value={artist.order_number ?? (idx + 1)}
+                                                    onChange={e => setArtists(prev => prev.map((a, i) => i === idx ? { ...a, order_number: parseInt(e.target.value, 10) || 0 } : a))}
+                                                    className="w-full bg-transparent outline-none text-[20px] text-black placeholder-[#AEAEAE]" />
+                                            </div>
                                         </div>
                                     </div>
                                     {/* Description */}
@@ -2119,66 +2137,66 @@ const CreateEventPage = () => {
                                         </div>
                                     </div>
 
-                                    {/* Time Select */}
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[25px] font-medium text-[#5331EA]">Gates open before <span className="text-[#5331EA]">*</span></span>
-                                        <div className="flex items-center gap-4 w-[840px]">
-                                            {(() => {
-                                                const u = (guide.gatesOpenBeforeUnit || 'Minutes').toLowerCase();
-                                                const val = guide.gatesOpenBeforeValue || 0;
-                                                let curH = 0;
-                                                let curM = 0;
-                                                if (u.startsWith('hour') && !u.includes('min')) {
-                                                    curH = val;
-                                                    curM = 0;
-                                                } else {
-                                                    curH = Math.floor(val / 60);
-                                                    curM = val % 60;
-                                                }
+                                     {/* Time Select */}
+                                     <div className="flex items-center justify-between">
+                                         <span className="text-[25px] font-medium text-[#5331EA]">Gates open before <span className="text-[#5331EA]">*</span></span>
+                                         <div className="flex items-center gap-4 w-[840px]">
+                                             {(() => {
+                                                 const u = (guide.gatesOpenBeforeUnit || 'Minutes').toLowerCase();
+                                                 const val = guide.gatesOpenBeforeValue || 0;
+                                                 let curH = 0;
+                                                 let curM = 0;
+                                                 if (u.startsWith('hour') && !u.includes('min')) {
+                                                     curH = val;
+                                                     curM = 0;
+                                                 } else {
+                                                     curH = Math.floor(val / 60);
+                                                     curM = val % 60;
+                                                 }
 
-                                                const handleChange = (h: number, m: number) => {
-                                                    if (h > 0 && m > 0) {
-                                                        setGuide({ ...guide, gatesOpenBeforeValue: h * 60 + m, gatesOpenBeforeUnit: 'Minutes' });
-                                                    } else if (h > 0 && m === 0) {
-                                                        setGuide({ ...guide, gatesOpenBeforeValue: h, gatesOpenBeforeUnit: 'Hours' });
-                                                    } else {
-                                                        setGuide({ ...guide, gatesOpenBeforeValue: m || 30, gatesOpenBeforeUnit: 'Minutes' });
-                                                    }
-                                                };
+                                                 const handleChange = (h: number, m: number) => {
+                                                     if (h > 0 && m > 0) {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: h * 60 + m, gatesOpenBeforeUnit: 'Minutes' });
+                                                     } else if (h > 0 && m === 0) {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: h, gatesOpenBeforeUnit: 'Hours' });
+                                                     } else {
+                                                         setGuide({ ...guide, gatesOpenBeforeValue: m || 30, gatesOpenBeforeUnit: 'Minutes' });
+                                                     }
+                                                 };
 
-                                                const minuteOptions = Array.from(new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, curM])).sort((a, b) => a - b);
+                                                 const minuteOptions = Array.from(new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, curM])).sort((a, b) => a - b);
 
-                                                return (
-                                                    <>
-                                                        <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
-                                                            <select
-                                                                className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
-                                                                value={curH}
-                                                                onChange={e => handleChange(Number(e.target.value), curM)}
-                                                            >
-                                                                {[...Array(25)].map((_, i) => (
-                                                                    <option key={i} value={i}>{i} {i === 1 ? 'Hour' : 'Hours'}</option>
-                                                                ))}
-                                                            </select>
-                                                            <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
-                                                        </div>
-                                                        <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
-                                                            <select
-                                                                className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
-                                                                value={curM}
-                                                                onChange={e => handleChange(curH, Number(e.target.value))}
-                                                            >
-                                                                {minuteOptions.map(m => (
-                                                                    <option key={m} value={m}>{m} Minutes</option>
-                                                                ))}
-                                                            </select>
-                                                            <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
-                                                        </div>
-                                                    </>
-                                                );
-                                            })()}
-                                        </div>
-                                    </div>
+                                                 return (
+                                                     <>
+                                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
+                                                             <select
+                                                                 className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
+                                                                 value={curH}
+                                                                 onChange={e => handleChange(Number(e.target.value), curM)}
+                                                             >
+                                                                 {[...Array(25)].map((_, i) => (
+                                                                     <option key={i} value={i}>{i} {i === 1 ? 'Hour' : 'Hours'}</option>
+                                                                 ))}
+                                                             </select>
+                                                             <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
+                                                         </div>
+                                                         <div className="relative border border-[#686868] rounded-[10px] h-[64px] w-[412px] flex items-center px-6">
+                                                             <select
+                                                                 className="w-full appearance-none bg-transparent outline-none text-[25px] text-[#000]"
+                                                                 value={curM}
+                                                                 onChange={e => handleChange(curH, Number(e.target.value))}
+                                                             >
+                                                                 {minuteOptions.map(m => (
+                                                                     <option key={m} value={m}>{m} Minutes</option>
+                                                                 ))}
+                                                             </select>
+                                                             <ChevronDown size={24} className="absolute right-6 pointer-events-none" />
+                                                         </div>
+                                                     </>
+                                                 );
+                                             })()}
+                                         </div>
+                                     </div>
                                 </div>
 
                                 {/* Note Box */}

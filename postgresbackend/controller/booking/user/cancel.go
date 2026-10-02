@@ -16,6 +16,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 func CancelBooking(c *fiber.Ctx) error {
 	// Check if database is connected
 	if config.DB == nil {
@@ -383,9 +385,9 @@ func CancelBooking(c *fiber.Ctx) error {
 			venueName = b.EventName
 			var event models.Event
 			if err := config.DB.Where("id = ?", b.EventID).First(&event).Error; err == nil {
-				dateStr = fmt.Sprintf("%s (%s)", event.Date.Format("2006-01-02"), event.Time)
+				dateStr = fmt.Sprintf("%s (%s)", event.Date.In(istLoc).Format("2006-01-02"), event.Time)
 			} else {
-				dateStr = b.BookedAt.Format("2006-01-02")
+				dateStr = b.BookedAt.In(istLoc).Format("2006-01-02")
 			}
 			totalStr = fmt.Sprintf("%.2f", b.GrandTotal)
 		case *models.PlayBooking:

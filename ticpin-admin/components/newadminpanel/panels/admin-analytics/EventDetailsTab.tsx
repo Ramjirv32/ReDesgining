@@ -78,8 +78,9 @@ export default function EventDetailsTab() {
   yesterday.setDate(today.getDate() - 1);
   const defaultFromDate = new Date(today);
   defaultFromDate.setDate(today.getDate() - 7);
-  const formatDateInput = (date: Date) => date.toISOString().slice(0, 10);
-  const yesterdayLabel = yesterday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const formatDateInput = (date: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  const yesterdayLabel = yesterday.toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric' });
 
   const [events, setEvents] = useState<OrganizedEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>('');

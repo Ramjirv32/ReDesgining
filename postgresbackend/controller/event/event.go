@@ -65,6 +65,12 @@ func GetEventByID(c *fiber.Ctx) error {
 	eventservice.UpdateDynamicPriceStartsFrom(event)
 	eventservice.UpdateLayoutAvailability(event)
 	cm.SetEntity("event", id, event, cache.TTLMedium)
+	if event.ID != "" && event.ID != id {
+		cm.SetEntity("event", event.ID, event, cache.TTLMedium)
+	}
+	if event.Slug != "" && event.Slug != id {
+		cm.SetEntity("event", event.Slug, event, cache.TTLMedium)
+	}
 	publicEvent := *event
 	redactPrivateEventFields(&publicEvent)
 	return c.Status(fiber.StatusOK).JSON(publicEvent)

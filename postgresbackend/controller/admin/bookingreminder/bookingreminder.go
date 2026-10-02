@@ -2,6 +2,7 @@ package bookingreminder
 
 import (
 	"strings"
+	"time"
 
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 )
+
+var istLoc = time.FixedZone("IST", 5*3600+1800)
 
 // SendReminder sends a reminder to a specific booking
 func SendReminder(c *fiber.Ctx) error {
@@ -117,7 +120,7 @@ func ListPendingReminders(c *fiber.Ctx) error {
 				if venue == "" {
 					venue = "Main Venue"
 				}
-				appendRow("event", b.ID, b.BookingID, b.UserName, b.UserPhone, b.UserEmail, b.EventName, venue, b.BookedAt.Format("02 January 2006"), b.Status, b.IsReminderSent, b.ReminderSentAt, b.ReminderAttemptedAt, b.ReminderStatus, b.ReminderError)
+				appendRow("event", b.ID, b.BookingID, b.UserName, b.UserPhone, b.UserEmail, b.EventName, venue, b.BookedAt.In(istLoc).Format("02 January 2006"), b.Status, b.IsReminderSent, b.ReminderSentAt, b.ReminderAttemptedAt, b.ReminderStatus, b.ReminderError)
 			}
 		} else {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})

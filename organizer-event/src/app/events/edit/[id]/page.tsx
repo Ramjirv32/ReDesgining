@@ -16,7 +16,7 @@ import { EventMediaKind, validateEventMediaFile } from '@/lib/mediaValidation';
 
 type EventPoc = { name: string; email: string; mobile: string };
 type EventSalesNotif = { email: string; mobile: string };
-type EventArtist = { id?: string | number; name: string; image_url: string; description: string };
+type EventArtist = { id?: string | number; name: string; image_url: string; description: string; order_number?: number };
 type EventTicketCategory = { id?: string | number; name: string; price: string; capacity: string; image_url: string; has_image: boolean };
 
 const normalizeKeyPart = (value: string | undefined) => (value ?? '').trim().toLowerCase();
@@ -167,6 +167,15 @@ export default function EditEventPage() {
     const [uploading, setUploading] = useState<Record<string, boolean>>({});
     const [submitLoading, setSubmitLoading] = useState(false);
     const [submitMsg, setSubmitMsg] = useState('');
+    const showSubmitError = (message: string) => {
+        const cleanMessage = message.replace(/^❌\s*/, '');
+        setSubmitMsg(`❌ ${cleanMessage}`);
+        toast.error(cleanMessage, 7000);
+    };
+    const showSubmitSuccess = (message: string) => {
+        setSubmitMsg(`✅ ${message}`);
+        toast.success(message);
+    };
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
     const [selections, setSelections] = useState({ category: 'Select Category', subCategory: 'Select Sub-Category', city: 'Select City' });
     const [hasCheckedSession, setHasCheckedSession] = useState(false);
@@ -434,52 +443,62 @@ export default function EditEventPage() {
                     }
                 }
 
+                const extractISTDateTime = (dateStr: string) => {
+                    const dt = new Date(dateStr);
+                    if (isNaN(dt.getTime())) return null;
+                    const formatter = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: 'Asia/Kolkata',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false
+                    });
+                    const parts = formatter.formatToParts(dt);
+                    const getPart = (type: string) => parts.find(p => p.type === type)?.value || '00';
+                    const y = getPart('year');
+                    const m = getPart('month');
+                    const dayVal = getPart('day');
+                    let h24 = parseInt(getPart('hour'), 10);
+                    if (h24 === 24) h24 = 0;
+                    const ampm = h24 >= 12 ? 'PM' : 'AM';
+                    const h12 = (h24 % 12 || 12).toString();
+                    const minute = getPart('minute');
+                    return { date: `${y}-${m}-${dayVal}`, hour: h12, minute, ampm };
+                };
+
                 if (d.ticket_open_date) {
-                    const dt = new Date(d.ticket_open_date as string);
-                    if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setTicketOpenDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setTicketOpenHour(h12);
-                        setTicketOpenMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setTicketOpenAmpm(ampm);
+                    const parsed = extractISTDateTime(d.ticket_open_date as string);
+                    if (parsed) {
+                        setTicketOpenDate(parsed.date);
+                        setTicketOpenHour(parsed.hour);
+                        setTicketOpenMinute(parsed.minute);
+                        setTicketOpenAmpm(parsed.ampm);
                     }
                 }
 
                 if (d.ticket_close_date) {
-                    const dt = new Date(d.ticket_close_date as string);
-                    if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setTicketCloseDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setTicketCloseHour(h12);
-                        setTicketCloseMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setTicketCloseAmpm(ampm);
+                    const parsed = extractISTDateTime(d.ticket_close_date as string);
+                    if (parsed) {
+                        setTicketCloseDate(parsed.date);
+                        setTicketCloseHour(parsed.hour);
+                        setTicketCloseMinute(parsed.minute);
+                        setTicketCloseAmpm(parsed.ampm);
                     }
                 }
 
                 if (d.event_end_date) {
                     const dt = new Date(d.event_end_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setEventEndDate(`${y}-${m}-${dayVal}`);
                         setOriginalEventEndDate(dt);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setEventEndHour(h12);
-                        setEventEndMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setEventEndAmpm(ampm);
+                    }
+                    const parsed = extractISTDateTime(d.event_end_date as string);
+                    if (parsed) {
+                        setEventEndDate(parsed.date);
+                        setEventEndHour(parsed.hour);
+                        setEventEndMinute(parsed.minute);
+                        setEventEndAmpm(parsed.ampm);
                     }
                 }
 
@@ -620,7 +639,7 @@ export default function EditEventPage() {
                     youtube_video_url: yt,
                     prohibited_items: pi,
                     faqs: faqList.map(f => ({ question: f.question, answer: f.answer })),
-                    artists: artistList.map(a => ({ name: a.name, image_url: a.image_url, description: a.description })),
+                    artists: artistList.map((a, idx) => ({ name: a.name, image_url: a.image_url, description: a.description, order_number: a.order_number ?? (idx + 1) })),
                     ticket_categories: ticketCatList.map(t => ({ name: t.name, price: String(t.price ?? ''), capacity: String(t.capacity ?? ''), image_url: t.image_url, has_image: t.has_image })),
                     is_layout_based: isLayoutBasedVal,
                     layout_json: layoutJsonVal,
@@ -654,14 +673,13 @@ export default function EditEventPage() {
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                const localISO = `${date}T${hourStr}:${minuteStr}:00`;
-                const d = new Date(localISO);
-                return d.toISOString();
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }
@@ -709,7 +727,7 @@ export default function EditEventPage() {
             youtube_video_url: youtubeVideoUrl,
             prohibited_items: prohibitedItems,
             faqs: faqs.map(f => ({ id: f.id, question: f.question, answer: f.answer })),
-            artists: dedupeArtists(artists).map(a => ({ id: a.id, name: a.name, image_url: a.image_url, description: a.description })),
+            artists: dedupeArtists(artists).map((a, idx) => ({ id: a.id, name: a.name, image_url: a.image_url, description: a.description, order_number: a.order_number ?? (idx + 1) })),
             ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
                 id: t.id,
                 name: t.name,
@@ -834,6 +852,7 @@ export default function EditEventPage() {
             sessionStorage.setItem(`edit-mode-${id}`, 'true');
         }
 
+        sessionStorage.setItem('ticket-editor-return-url', `/events/edit/${id}`);
         router.push('/ticket-layout-editor');
     };
 
@@ -855,62 +874,60 @@ export default function EditEventPage() {
 
         // Validate required fields
         if (!eventName.trim()) {
-            setSubmitMsg('❌ Event name is required. Please scroll to the top and fill it in.');
+            showSubmitError('Event name is required. Please scroll to the top and fill it in.');
             scrollToField('event-name-input');
             return;
         }
         if (selections.category === 'Select Category') {
-            setSubmitMsg('❌ Please select a category.');
+            showSubmitError('Please select a category.');
             scrollToField('category-dropdown');
             return;
         }
         if (selections.city === 'Select City') {
-            setSubmitMsg('❌ Please select a city.');
+            showSubmitError('Please select a city.');
             scrollToField('city-dropdown');
             return;
         }
         if (!eventDate) {
-            setSubmitMsg('❌ Event date is required. Please choose an event date.');
+            showSubmitError('Event date is required. Please choose an event date.');
             scrollToField('event-date-input');
             return;
         }
         if (!eventTime || eventTime === '00:00') {
-            setSubmitMsg('❌ Event time is required. Please set an event time.');
+            showSubmitError('Event time is required. Please set an event time.');
             scrollToField('event-time-start');
             return;
         }
         if (!duration) {
-            setSubmitMsg('❌ Event duration is required. Please enter a duration.');
+            showSubmitError('Event duration is required. Please enter a duration.');
             scrollToField('event-duration-input');
             return;
         }
         if (!ticketOpenDate) {
-            setSubmitMsg('❌ Ticket open date is required. Please set the ticket opening date.');
+            showSubmitError('Ticket open date is required. Please set the ticket opening date.');
             scrollToField('ticket-open-date-input');
             return;
         }
         if (!ticketCloseDate) {
-            setSubmitMsg('❌ Ticket close date is required. Please set the ticket closing date.');
+            showSubmitError('Ticket close date is required. Please set the ticket closing date.');
             scrollToField('ticket-close-date-input');
             return;
         }
         if (!portraitUrl || !landscapeUrl) {
-            setSubmitMsg('❌ Please upload both portrait and landscape images.');
+            showSubmitError('Please upload both portrait and landscape images.');
             scrollToField('portrait-upload');
             return;
         }
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                // ✅ FIXED: Construct UTC ISO string directly to avoid timezone shift
-                // When user enters "Dec 21, 2025 at 12:00 AM", send "2025-12-21T00:00:00Z"
-                const utcISO = `${date}T${hourStr}:${minuteStr}:00Z`;
-                return utcISO; // Return UTC string directly (no local conversion!)
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }
@@ -932,15 +949,15 @@ export default function EditEventPage() {
         const endTimeObj = eEnd ? new Date(eEnd) : null;
 
         if (openTimeObj && closeTimeObj && openTimeObj >= closeTimeObj) {
-            setSubmitMsg('Ticket Open Date & Time must be strictly before Ticket Close Date & Time.');
+            showSubmitError('Ticket Open Date & Time must be before Ticket Close Date & Time.');
             return;
         }
         if (closeTimeObj && endTimeObj && closeTimeObj > endTimeObj) {
-            setSubmitMsg('Ticket Close Date & Time cannot be after Event End Date & Time.');
+            showSubmitError('Ticket Close Date & Time cannot be after Event End Date & Time.');
             return;
         }
         if (startDateTime && endTimeObj && startDateTime >= endTimeObj) {
-            setSubmitMsg('Event Start Date & Time must be strictly before Event End Date & Time.');
+            showSubmitError('Event Start Date & Time must be before Event End Date & Time.');
             return;
         }
 
@@ -987,11 +1004,12 @@ export default function EditEventPage() {
                 youtube_video_url: youtubeVideoUrl,
                 prohibited_items: prohibitedItems,
                 faqs,
-                artists: dedupeArtists(artists).map(a => ({
+                artists: dedupeArtists(artists).map((a, idx) => ({
                     id: a.id,
                     name: a.name,
                     image_url: a.image_url,
                     description: a.description,
+                    order_number: a.order_number ?? (idx + 1),
                 })),
                 ticket_categories: dedupeTicketCategories(ticketCategories).map(t => ({
                     id: t.id,
@@ -1018,14 +1036,14 @@ export default function EditEventPage() {
             sessionStorage.removeItem('ticket-layout-json');
             sessionStorage.removeItem('is-layout-based');
             sessionStorage.removeItem('ticket-editor-return-url');
-            setSubmitMsg('✅ Event updated successfully!');
+            showSubmitSuccess('Event updated successfully!');
             setTimeout(() => router.push('/?category=events'), 1800);
         } catch (err) {
             const rawMsg = err instanceof Error ? err.message : 'Update failed.';
             if (rawMsg.toLowerCase().includes("sql") || rawMsg.toLowerCase().includes("database") || rawMsg.toLowerCase().includes("500") || rawMsg.toLowerCase().includes("gorm") || rawMsg.toLowerCase().includes("pq:") || rawMsg.toLowerCase().includes("connection")) {
-                setSubmitMsg('An internal database or server error occurred. Please try again later.');
+                showSubmitError('We could not update the event because of a server error. Please try again.');
             } else {
-                setSubmitMsg(rawMsg);
+                showSubmitError(rawMsg);
             }
         } finally {
             setSubmitLoading(false);

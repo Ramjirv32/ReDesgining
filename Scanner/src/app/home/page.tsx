@@ -98,6 +98,7 @@ export default function HomePage() {
           .map((entry: any) => {
             const ev = entry.event || entry;
             const eventDate = ev.date ? new Date(ev.date).toLocaleDateString("en-US", {
+              timeZone: "Asia/Kolkata",
               weekday: "short",
               month: "short",
               day: "numeric",

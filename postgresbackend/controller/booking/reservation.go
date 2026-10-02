@@ -132,7 +132,7 @@ func CreateReservation(c *fiber.Ctx) error {
 
 		// Validate Ticket Open Date
 		if event.TicketOpenDate != nil && time.Now().Before(*event.TicketOpenDate) {
-			return fmt.Errorf("ticket booking opens on %s", event.TicketOpenDate.In(time.Local).Format("02 Jan 2006 at 03:04 PM"))
+			return fmt.Errorf("ticket booking opens on %s", event.TicketOpenDate.In(istLoc).Format("02 Jan 2006 at 03:04 PM"))
 		}
 
 		// 3. Clear previous reservation if provided (for atomic quantity updates within the same tab session)

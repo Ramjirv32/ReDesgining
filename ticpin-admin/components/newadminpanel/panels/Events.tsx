@@ -540,7 +540,15 @@ export default function EventsPanel() {
   const formatToDateInput = (dateStr: any) => {
     if (!dateStr) return '';
     try {
-      return new Date(dateStr).toISOString().split('T')[0];
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return '';
+      const formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      return formatter.format(d);
     } catch {
       return '';
     }
@@ -550,9 +558,25 @@ export default function EventsPanel() {
     if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
-      const pad = (n: number) => n.toString().padStart(2, '0');
-      // Use UTC methods to preserve the original UTC time without timezone conversion
-      return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+      if (isNaN(d.getTime())) return '';
+      const formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+      const parts = formatter.formatToParts(d);
+      const getPart = (type: string) => parts.find(p => p.type === type)?.value || '00';
+      const year = getPart('year');
+      const month = getPart('month');
+      const day = getPart('day');
+      let hour = getPart('hour');
+      if (hour === '24') hour = '00';
+      const minute = getPart('minute');
+      return `${year}-${month}-${day}T${hour}:${minute}`;
     } catch {
       return '';
     }
@@ -683,7 +707,15 @@ export default function EventsPanel() {
   const normalizeDateToISO = (val?: string): string | null => {
     if (!val) return null;
     try {
-      const d = new Date(val);
+      if (val.includes('+') || val.endsWith('Z')) {
+        const d = new Date(val);
+        return isNaN(d.getTime()) ? null : d.toISOString();
+      }
+      if (val.includes('T')) {
+        const d = new Date(`${val}:00+05:30`);
+        return isNaN(d.getTime()) ? null : d.toISOString();
+      }
+      const d = new Date(`${val}T00:00:00+05:30`);
       return isNaN(d.getTime()) ? null : d.toISOString();
     } catch {
       return null;

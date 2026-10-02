@@ -17,6 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Response Types
 // ─────────────────────────────────────────────────────────────────────────────
@@ -332,8 +334,8 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 			Name:             event.Name,
 			Category:         event.Category,
 			CatType:          catType,
-			DateTime:         event.Date.Format("02 Jan") + " - " + event.Time,
-			Year:             event.Date.Format("2006"),
+			DateTime:         event.Date.In(istLoc).Format("02 Jan") + " - " + event.Time,
+			Year:             event.Date.In(istLoc).Format("2006"),
 			Status:           status,
 			Capacity:         overallCapacity,
 			Sold:             agg.totalSold,
@@ -407,13 +409,13 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		}
 	}
 
-	now := time.Now()
+	now := time.Now().In(istLoc)
 	if datePeriod != "" && datePeriod != "All" {
 		switch datePeriod {
 		case "Yesterday":
 			yesterday := now.AddDate(0, 0, -1)
-			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, now.Location())
-			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, now.Location())
+			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, istLoc)
+			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, istLoc)
 			queryTx = queryTx.Where("created_at >= ? AND created_at <= ?", start, end)
 		case "Prev3Days":
 			queryTx = queryTx.Where("created_at >= ?", now.AddDate(0, 0, -3))
@@ -421,10 +423,10 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			queryTx = queryTx.Where("created_at >= ?", now.AddDate(0, 0, -7))
 		case "Custom":
 			if fromDate != "" && toDate != "" {
-				tFrom, errFrom := time.Parse("2006-01-02", fromDate)
-				tTo, errTo := time.Parse("2006-01-02", toDate)
+				tFrom, errFrom := time.ParseInLocation("2006-01-02", fromDate, istLoc)
+				tTo, errTo := time.ParseInLocation("2006-01-02", toDate, istLoc)
 				if errFrom == nil && errTo == nil {
-					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, tTo.Location())
+					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, istLoc)
 					queryTx = queryTx.Where("created_at >= ? AND created_at <= ?", tFrom, end)
 				}
 			}
@@ -481,8 +483,8 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 		switch datePeriod {
 		case "Yesterday":
 			yesterday := now.AddDate(0, 0, -1)
-			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, now.Location())
-			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, now.Location())
+			start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, istLoc)
+			end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, istLoc)
 			qtyQuery = qtyQuery.Where("bookings.created_at >= ? AND bookings.created_at <= ?", start, end)
 		case "Prev3Days":
 			qtyQuery = qtyQuery.Where("bookings.created_at >= ?", now.AddDate(0, 0, -3))
@@ -490,10 +492,10 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			qtyQuery = qtyQuery.Where("bookings.created_at >= ?", now.AddDate(0, 0, -7))
 		case "Custom":
 			if fromDate != "" && toDate != "" {
-				tFrom, errFrom := time.Parse("2006-01-02", fromDate)
-				tTo, errTo := time.Parse("2006-01-02", toDate)
+				tFrom, errFrom := time.ParseInLocation("2006-01-02", fromDate, istLoc)
+				tTo, errTo := time.ParseInLocation("2006-01-02", toDate, istLoc)
 				if errFrom == nil && errTo == nil {
-					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, tTo.Location())
+					end := time.Date(tTo.Year(), tTo.Month(), tTo.Day(), 23, 59, 59, 999999999, istLoc)
 					qtyQuery = qtyQuery.Where("bookings.created_at >= ? AND bookings.created_at <= ?", tFrom, end)
 				}
 			}
@@ -595,9 +597,9 @@ func GetEventBookings(organizerID string, eventID string, query string, tier str
 			Tier:            tierName,
 			Qty:             qty,
 			Amount:          b.GrandTotal,
-			Date:            b.BookedAt.Format("Jan 02, 2006"),
-			DateIso:         b.BookedAt.Format("2006-01-02"),
-			Time:            b.BookedAt.Format("03:04 PM"),
+			Date:            b.BookedAt.In(istLoc).Format("Jan 02, 2006"),
+			DateIso:         b.BookedAt.In(istLoc).Format("2006-01-02"),
+			Time:            b.BookedAt.In(istLoc).Format("03:04 PM"),
 			Status:          displayStatus,
 			ImageBg:         bgColors[i%len(bgColors)],
 			CancelReason:    b.CancelReason,

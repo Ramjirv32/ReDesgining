@@ -42,7 +42,7 @@ func SendBookingReminder(bookingID string, category string, force bool) (*Remind
 
 		eventName = b.EventName
 		venueName = "Venue"
-		eventDate = b.BookedAt.Format("02 January 2006")
+		eventDate = b.BookedAt.In(loc).Format("02 January 2006")
 		eventTime = "TBD"
 		timeDisplay = "TBD"
 		mediaURL = defaultMediaURL

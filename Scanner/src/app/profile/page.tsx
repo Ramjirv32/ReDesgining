@@ -84,6 +84,7 @@ export default function ProfilePage() {
           const eventDate = new Date(data.event.date).toLocaleDateString(
             "en-US",
             {
+              timeZone: "Asia/Kolkata",
               weekday: "short",
               month: "short",
               day: "numeric",

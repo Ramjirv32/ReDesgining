@@ -285,6 +285,8 @@ func (db *DiningBooking) AfterFind(tx *gorm.DB) (err error) {
 	return nil
 }
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 // Implementation of Remindable interface for all booking types
 func (b *Booking) GetUserID() string       { return b.UserID }
 func (b *Booking) GetUserPhone() string    { return b.UserPhone }
@@ -292,7 +294,7 @@ func (b *Booking) GetUserEmail() string    { return b.UserEmail }
 func (b *Booking) GetUserName() string     { return b.UserName }
 func (b *Booking) GetItemName() string     { return b.EventName }
 func (b *Booking) GetVenueName() string    { return "Venue" }
-func (b *Booking) GetDate() string         { return b.BookedAt.Format("02 January 2006") }
+func (b *Booking) GetDate() string         { return b.BookedAt.In(istLoc).Format("02 January 2006") }
 func (b *Booking) GetTime() string         { return "TBD" }
 func (b *Booking) GetBookingID() string    { return b.BookingID }
 func (b *Booking) GetIsReminderSent() bool { return b.IsReminderSent }

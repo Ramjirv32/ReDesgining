@@ -436,7 +436,7 @@ func CreatePlay(b *models.PlayBooking) error {
 		return errors.New("at least one court/ticket is required")
 	}
 
-	todayStr := time.Now().Format("2006-01-02")
+	todayStr := time.Now().In(istLoc).Format("2006-01-02")
 	if b.Date < todayStr {
 		return fmt.Errorf("cannot book a slot in the past (date: %s)", b.Date)
 	}

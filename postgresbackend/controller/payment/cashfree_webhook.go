@@ -175,8 +175,10 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			}
 
 			if found {
-				if math.Abs(paidAmount-expectedAmount) > 1.0 {
-					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f, Expected: %f\n", t.category, paidAmount, expectedAmount)
+				paidPaise := int64(math.Round(paidAmount * 100))
+				expectedPaise := int64(math.Round(expectedAmount * 100))
+				if paidPaise != expectedPaise {
+					fmt.Printf("WARNING: Cashfree Payment amount mismatch for %s Booking. Paid: %f (paise: %d), Expected: %f (paise: %d)\n", t.category, paidAmount, paidPaise, expectedAmount, expectedPaise)
 					config.DB.Model(t.model).Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).Update("status", "failed")
 					processedSuccessfully = true
 					continue

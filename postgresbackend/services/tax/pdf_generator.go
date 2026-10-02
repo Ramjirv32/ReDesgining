@@ -14,6 +14,8 @@ import (
 	"github.com/jung-kurt/gofpdf/v2"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 var signatureBytes []byte
 
 func init() {
@@ -46,7 +48,7 @@ func GenerateTaxPDF(itemName string, itemDate time.Time, itemTime string, organi
 		orgDetails += " / " + organizerPhone
 	}
 
-	invoiceDate := time.Now().Format("January 02, 2006")
+	invoiceDate := time.Now().In(istLoc).Format("January 02, 2006")
 	orderID := "N/A"
 	paymentID := "N/A"
 	invoiceNo := "VT/INV/N/A"

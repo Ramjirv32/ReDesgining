@@ -443,52 +443,62 @@ export default function EditEventPage() {
                     }
                 }
 
+                const extractISTDateTime = (dateStr: string) => {
+                    const dt = new Date(dateStr);
+                    if (isNaN(dt.getTime())) return null;
+                    const formatter = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: 'Asia/Kolkata',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false
+                    });
+                    const parts = formatter.formatToParts(dt);
+                    const getPart = (type: string) => parts.find(p => p.type === type)?.value || '00';
+                    const y = getPart('year');
+                    const m = getPart('month');
+                    const dayVal = getPart('day');
+                    let h24 = parseInt(getPart('hour'), 10);
+                    if (h24 === 24) h24 = 0;
+                    const ampm = h24 >= 12 ? 'PM' : 'AM';
+                    const h12 = (h24 % 12 || 12).toString();
+                    const minute = getPart('minute');
+                    return { date: `${y}-${m}-${dayVal}`, hour: h12, minute, ampm };
+                };
+
                 if (d.ticket_open_date) {
-                    const dt = new Date(d.ticket_open_date as string);
-                    if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setTicketOpenDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setTicketOpenHour(h12);
-                        setTicketOpenMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setTicketOpenAmpm(ampm);
+                    const parsed = extractISTDateTime(d.ticket_open_date as string);
+                    if (parsed) {
+                        setTicketOpenDate(parsed.date);
+                        setTicketOpenHour(parsed.hour);
+                        setTicketOpenMinute(parsed.minute);
+                        setTicketOpenAmpm(parsed.ampm);
                     }
                 }
 
                 if (d.ticket_close_date) {
-                    const dt = new Date(d.ticket_close_date as string);
-                    if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setTicketCloseDate(`${y}-${m}-${dayVal}`);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setTicketCloseHour(h12);
-                        setTicketCloseMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setTicketCloseAmpm(ampm);
+                    const parsed = extractISTDateTime(d.ticket_close_date as string);
+                    if (parsed) {
+                        setTicketCloseDate(parsed.date);
+                        setTicketCloseHour(parsed.hour);
+                        setTicketCloseMinute(parsed.minute);
+                        setTicketCloseAmpm(parsed.ampm);
                     }
                 }
 
                 if (d.event_end_date) {
                     const dt = new Date(d.event_end_date as string);
                     if (!isNaN(dt.getTime())) {
-                        const y = dt.getUTCFullYear();
-                        const m = (dt.getUTCMonth() + 1).toString().padStart(2, '0');
-                        const dayVal = dt.getUTCDate().toString().padStart(2, '0');
-                        setEventEndDate(`${y}-${m}-${dayVal}`);
                         setOriginalEventEndDate(dt);
-                        const h24 = dt.getUTCHours();
-                        const ampm = h24 >= 12 ? 'PM' : 'AM';
-                        const h12 = (h24 % 12 || 12).toString();
-                        setEventEndHour(h12);
-                        setEventEndMinute(dt.getUTCMinutes().toString().padStart(2, '0'));
-                        setEventEndAmpm(ampm);
+                    }
+                    const parsed = extractISTDateTime(d.event_end_date as string);
+                    if (parsed) {
+                        setEventEndDate(parsed.date);
+                        setEventEndHour(parsed.hour);
+                        setEventEndMinute(parsed.minute);
+                        setEventEndAmpm(parsed.ampm);
                     }
                 }
 
@@ -663,14 +673,13 @@ export default function EditEventPage() {
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                const localISO = `${date}T${hourStr}:${minuteStr}:00`;
-                const d = new Date(localISO);
-                return d.toISOString();
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }
@@ -843,6 +852,7 @@ export default function EditEventPage() {
             sessionStorage.setItem(`edit-mode-${id}`, 'true');
         }
 
+        sessionStorage.setItem('ticket-editor-return-url', `/events/edit/${id}`);
         router.push('/ticket-layout-editor');
     };
 
@@ -911,15 +921,13 @@ export default function EditEventPage() {
 
         const parseDateString = (date: string, hour: string, minute: string, ampm: string) => {
             if (!date) return null;
-            let h24 = parseInt(hour) % 12;
+            let h24 = parseInt(hour, 10) % 12;
             if (ampm === 'PM') h24 += 12;
             const hourStr = h24.toString().padStart(2, '0');
             const minuteStr = minute.padStart(2, '0');
             try {
-                // ✅ FIXED: Construct UTC ISO string directly to avoid timezone shift
-                // When user enters "Dec 21, 2025 at 12:00 AM", send "2025-12-21T00:00:00Z"
-                const utcISO = `${date}T${hourStr}:${minuteStr}:00Z`;
-                return utcISO; // Return UTC string directly (no local conversion!)
+                const d = new Date(`${date}T${hourStr}:${minuteStr}:00+05:30`);
+                return isNaN(d.getTime()) ? null : d.toISOString();
             } catch (e) {
                 return null;
             }

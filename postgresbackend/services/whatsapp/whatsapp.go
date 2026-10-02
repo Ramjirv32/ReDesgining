@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	istLoc = time.FixedZone("IST", 5*3600+1800)
 	// aisensyLimiter ensures we never exceed 40 requests per second (1 request per 25ms)
 	aisensyLimiter = time.NewTicker(25 * time.Millisecond)
 )
@@ -78,7 +79,7 @@ func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeS
 		venueName = "Venue"
 	}
 	if dateStr == "" {
-		dateStr = time.Now().Format("02/01/2006")
+		dateStr = time.Now().In(istLoc).Format("02/01/2006")
 	}
 	if timeStr == "" {
 		timeStr = "TBD"
@@ -289,7 +290,7 @@ func SendSalesNotificationWhatsApp(to, eventName, bookingID, customerName, custo
 	}
 
 	if bookingDateTime == "" {
-		bookingDateTime = time.Now().Format("02 January 2006 & 03:04 PM")
+		bookingDateTime = time.Now().In(istLoc).Format("02 January 2006 & 03:04 PM")
 	}
 	if mediaURL == "" {
 		mediaURL = "https://res.cloudinary.com/dk4oxsddy/image/upload/v1787851890/ticpin/media/lkxyk2ww9tubqqstiqpn.jpg"
@@ -390,10 +391,10 @@ func SendEventReminderWhatsApp(to, eventName, dateStr, timeStr, venueStr, bookin
 		eventName = "Ticpin Event"
 	}
 	if dateStr == "" {
-		dateStr = time.Now().Format("02 January 2006")
+		dateStr = time.Now().In(istLoc).Format("02 January 2006")
 	}
 	if timeStr == "" {
-		timeStr = time.Now().Format("03:04 PM")
+		timeStr = time.Now().In(istLoc).Format("03:04 PM")
 	}
 	if venueStr == "" {
 		venueStr = "Event Venue"
@@ -462,8 +463,8 @@ func SendEventReminderWhatsApp(to, eventName, dateStr, timeStr, venueStr, bookin
 
 // SendNotificationWhatsApp sends an admin broadcast / push notification to user or organizer via WhatsApp using template "Event_remainder".
 func SendNotificationWhatsApp(to, title, description, mediaURL string) error {
-	dateStr := time.Now().Format("02 January 2006")
-	timeStr := time.Now().Format("03:04 PM")
+	dateStr := time.Now().In(istLoc).Format("02 January 2006")
+	timeStr := time.Now().In(istLoc).Format("03:04 PM")
 	venueStr := "Ticpin App"
 	return SendEventReminderWhatsApp(to, title, dateStr, timeStr, venueStr, "ANNOUNCEMENT", description, mediaURL)
 }

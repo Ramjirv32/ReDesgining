@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+var istLoc = time.FixedZone("IST", 5*3600+1800)
+
 // GetBookingHistory retrieves all bookings for a user formatted for mobile
 func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, error) {
 	if config.DB == nil {
@@ -76,7 +78,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				"order_amount":    b.OrderAmount,
 				"grand_total":     b.GrandTotal,
 				"status":          b.Status,
-				"date":            eventDate.Format("2006-01-02"),
+				"date":            eventDate.In(istLoc).Format("2006-01-02"),
 				"booked_at":       b.BookedAt,
 				"user_name":       b.UserName,
 				"user_phone":      b.UserPhone,
@@ -335,9 +337,9 @@ func buildBookingResponse(booking interface{}, bookingType string) map[string]in
 
 		formattedDate := ""
 		if !event.Date.IsZero() {
-			formattedDate = event.Date.Format("2006-01-02")
+			formattedDate = event.Date.In(istLoc).Format("2006-01-02")
 		} else if !b.BookedAt.IsZero() {
-			formattedDate = b.BookedAt.Format("2006-01-02")
+			formattedDate = b.BookedAt.In(istLoc).Format("2006-01-02")
 		}
 
 		eventName := event.Name

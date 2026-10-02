@@ -598,7 +598,7 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
                         </td>
                         <td className="px-4 py-3.5 text-xs font-semibold text-slate-700">{b.verified_gate || '-'}</td>
                         <td className="px-4 py-3.5 text-xs text-slate-600 font-medium">
-                          {new Date(b.created_at).toLocaleDateString()}
+                          {new Date(b.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}
                         </td>
                         <td className="px-4 py-3.5 text-center">
                           <button
