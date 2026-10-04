@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"strings"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
@@ -230,6 +231,8 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 					if rowsUpdated > 0 {
 						var booking models.Booking
 						if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
+							cm := cache.NewCacheManager()
+							cm.InvalidateEntityType("event")
 							attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 						}
 						go func(id string, cat string) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
@@ -48,19 +49,22 @@ type UnverifiedBooking struct {
 }
 
 type AttendeesResponse struct {
-	TotalCheckedIn   int64               `json:"totalCheckedIn"`
-	MainGateCount    int64               `json:"mainGateCount"`
-	Gate2Count       int64               `json:"gate2Count"`
-	VipGateCount     int64               `json:"vipGateCount"`
-	CategoryTotals   []CategoryTotal     `json:"categoryTotals"`
-	TotalTicketCount int64               `json:"totalTicketCount"`
-	GateOpeningTime  string              `json:"gateOpeningTime"`
-	TotalRecords     int64               `json:"totalRecords"`
-	TotalPages       int                 `json:"totalPages"`
-	Page             int                 `json:"page"`
-	Limit            int                 `json:"limit"`
-	CheckedIn        []AttendeeLog       `json:"checkedIn"`
-	Unverified       []UnverifiedBooking `json:"unverified"`
+	TotalCheckedIn       int64               `json:"totalCheckedIn"`
+	MainGateCount        int64               `json:"mainGateCount"`
+	Gate2Count           int64               `json:"gate2Count"`
+	VipGateCount         int64               `json:"vipGateCount"`
+	CategoryTotals       []CategoryTotal     `json:"categoryTotals"`
+	TotalTicketCount     int64               `json:"totalTicketCount"`
+	GateOpeningTime      string              `json:"gateOpeningTime"`
+	TotalRecords         int64               `json:"totalRecords"`
+	TotalPages           int                 `json:"totalPages"`
+	Page                 int                 `json:"page"`
+	Limit                int                 `json:"limit"`
+	CheckedIn            []AttendeeLog       `json:"checkedIn"`
+	Unverified           []UnverifiedBooking `json:"unverified"`
+	CanCheckIn           bool                `json:"canCheckIn"`
+	CheckInBlockedReason string              `json:"checkInBlockedReason"`
+	LifecycleStatus      string              `json:"lifecycleStatus"`
 }
 
 type CategoryTotal struct {
@@ -315,6 +319,12 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, sta
 		Unverified:      unverifiedList,
 		GateOpeningTime: gateOpeningTime,
 	}
+
+	canCheckIn, blockedReason, lifecycle := EvaluateEventDayAccess(&event)
+	resp.CanCheckIn = canCheckIn
+	resp.CheckInBlockedReason = blockedReason
+	resp.LifecycleStatus = lifecycle
+
 	var categoryTotals []CategoryTotal
 	if err := config.DB.Table("booking_tickets bt").Select("bt.category, COALESCE(SUM(bt.quantity), 0) AS total").
 		Joins("JOIN bookings b ON b.id = bt.booking_id").
@@ -331,12 +341,92 @@ func GetAttendeesList(organizerID, eventID, query, category, gate, verifier, sta
 	return resp, nil
 }
 
+func EvaluateEventDayAccess(event *models.Event) (canCheckIn bool, blockedReason string, lifecycleStatus string) {
+	if event == nil || event.ID == "" || event.ID == "none" {
+		return false, "No active event found", "completed"
+	}
+
+	location, err := time.LoadLocation(event.Timezone)
+	if err != nil || event.Timezone == "" {
+		location, _ = time.LoadLocation("Asia/Kolkata")
+	}
+	if location == nil {
+		location = time.UTC
+	}
+
+	now := time.Now().In(location)
+	startDate := event.Date.In(location)
+	eventStartsAt := time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, location)
+
+	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "3:04PM", "3 PM", "3PM"} {
+		if parsed, errParse := time.ParseInLocation(layout, strings.TrimSpace(event.Time), location); errParse == nil {
+			eventStartsAt = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, location)
+			break
+		}
+	}
+
+	// Calculate gate opening time
+	scannerOpensAt := eventStartsAt
+	if event.Guide.GatesOpenBefore && event.Guide.GatesOpenBeforeValue > 0 {
+		unit := strings.ToLower(strings.TrimSpace(event.Guide.GatesOpenBeforeUnit))
+		switch unit {
+		case "hours", "hour", "hrs", "hr":
+			scannerOpensAt = scannerOpensAt.Add(-time.Duration(event.Guide.GatesOpenBeforeValue) * time.Hour)
+		default:
+			scannerOpensAt = scannerOpensAt.Add(-time.Duration(event.Guide.GatesOpenBeforeValue) * time.Minute)
+		}
+	}
+
+	// Calculate event end time
+	var eventEndsAt time.Time
+	if event.EventEndDate != nil && !event.EventEndDate.IsZero() {
+		eventEndsAt = event.EventEndDate.In(location)
+	} else {
+		eventEndsAt = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 999999999, location)
+	}
+
+	if event.IsCanceled || strings.EqualFold(event.Status, "cancelled") {
+		return false, "This event has been cancelled", "cancelled"
+	}
+
+	if os.Getenv("SCANNER_EVENT_BYPASS") == "true" {
+		return true, "", "live"
+	}
+
+	nowDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
+	openDay := time.Date(scannerOpensAt.Year(), scannerOpensAt.Month(), scannerOpensAt.Day(), 0, 0, 0, 0, location)
+	daysDiff := int(openDay.Sub(nowDay).Hours() / 24)
+
+	if now.Before(scannerOpensAt) {
+		if daysDiff == 0 {
+			return false, fmt.Sprintf("Check-in opens today at %s", scannerOpensAt.Format("03:04 PM")), "upcoming"
+		} else if daysDiff == 1 {
+			return false, fmt.Sprintf("Check-in opens tomorrow at %s", scannerOpensAt.Format("03:04 PM")), "upcoming"
+		} else {
+			return false, fmt.Sprintf("Check-in opens on %s at %s", scannerOpensAt.Format("02 Jan 2006"), scannerOpensAt.Format("03:04 PM")), "upcoming"
+		}
+	} else if now.After(eventEndsAt) {
+		return false, "This event has ended", "completed"
+	}
+
+	return true, "", "live"
+}
+
 func VerifyAttendee(organizerID, bookingID, gateName, verifiedBy string) error {
 	var booking models.Booking
 	if err := config.DB.Session(&gorm.Session{SkipHooks: true}).
 		Where("booking_id = ? AND organizer_id = ?", bookingID, organizerID).
 		First(&booking).Error; err != nil {
 		return fmt.Errorf("booking not found")
+	}
+
+	// Event-day validation: organizer can only verify when event is live on event day
+	var event models.Event
+	if err := config.DB.Preload("Guide").Where("id = ?", booking.EventID).First(&event).Error; err == nil {
+		canCheckIn, blockedReason, _ := EvaluateEventDayAccess(&event)
+		if !canCheckIn {
+			return fmt.Errorf("cannot check-in: %s", blockedReason)
+		}
 	}
 
 	if booking.Status == "checked_in" {

@@ -17,7 +17,7 @@ import (
 // GetEventChooseTickets returns details, availability, and offers for a specific event
 func GetEventChooseTickets(id string) (*models.Event, map[string]int, []models.EventOffer, error) {
 	event, err := eventservice.GetByID(id, false)
-	if err != nil || event == nil || event.Status != "approved" {
+	if err != nil || event == nil || !eventservice.IsViewable(event, time.Now()) {
 		return nil, nil, nil, errors.New("event not found")
 	}
 	booked, _ := bookingservice.GetAvailability(event.ID)

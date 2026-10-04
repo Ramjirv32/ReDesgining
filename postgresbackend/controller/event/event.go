@@ -7,6 +7,7 @@ import (
 	bookingsvc "ticpin-backend/services/booking"
 	eventservice "ticpin-backend/services/event"
 	offersvc "ticpin-backend/services/offer"
+	shortlinksvc "ticpin-backend/services/shortlink"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -51,6 +52,12 @@ func GetEventByID(c *fiber.Ctx) error {
 			}
 			eventservice.UpdateDynamicPriceStartsFrom(e)
 			eventservice.UpdateLayoutAvailability(e)
+			if e.ShortURL == "" {
+				if link, err := shortlinksvc.GetOrCreateForEvent(e.Slug); err == nil && link != nil {
+					e.ShortURL = link.ShortURL
+					e.ShortCode = link.ShortCode
+				}
+			}
 			publicEvent := *e
 			redactPrivateEventFields(&publicEvent)
 			return c.JSON(publicEvent)
@@ -64,6 +71,10 @@ func GetEventByID(c *fiber.Ctx) error {
 	}
 	eventservice.UpdateDynamicPriceStartsFrom(event)
 	eventservice.UpdateLayoutAvailability(event)
+	if link, err := shortlinksvc.GetOrCreateForEvent(event.Slug); err == nil && link != nil {
+		event.ShortURL = link.ShortURL
+		event.ShortCode = link.ShortCode
+	}
 	cm.SetEntity("event", id, event, cache.TTLMedium)
 	if event.ID != "" && event.ID != id {
 		cm.SetEntity("event", event.ID, event, cache.TTLMedium)

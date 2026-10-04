@@ -37,6 +37,7 @@ import (
 	playroutes "ticpin-backend/routes/play"
 	"ticpin-backend/routes/profile"
 	scannerroutes "ticpin-backend/routes/scanner"
+	shortlinkroutes "ticpin-backend/routes/shortlink"
 	"ticpin-backend/routes/user"
 	"ticpin-backend/services/chat"
 	"ticpin-backend/worker"
@@ -218,6 +219,7 @@ func InitApp() *fiber.App {
 				&models.VerifiedBooking{},
 				&models.GateControlLog{},
 				&models.RefreshToken{},
+				&models.EventShortLink{},
 			); err != nil {
 				stdlog.Printf("[WARN] Normalization tables migration error: %v", err)
 			} else {
@@ -358,7 +360,7 @@ func InitApp() *fiber.App {
 	})
 
 	// CORS — single source of truth + explicit defaults
-	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in"
+	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in,https://link.ticpin.in,https://www.link.ticpin.in,https://ticpin-link.ticpin-org.workers.dev"
 	envOrigins := os.Getenv("CORS_ORIGINS")
 	corsOrigins := defaultOrigins
 	if envOrigins != "" {
@@ -370,7 +372,14 @@ func InitApp() *fiber.App {
 		allowedOriginList[i] = strings.TrimSpace(origin)
 	}
 	app.Use(cors.New(cors.Config{
-		AllowOrigins:     corsOrigins,
+		AllowOriginsFunc: func(origin string) bool {
+			for _, domain := range allowedOriginList {
+				if domain != "" && matchesAllowedOrigin(origin, domain) {
+					return true
+				}
+			}
+			return false
+		},
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Ticpin-Internal",
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
 		AllowCredentials: true,
@@ -409,8 +418,12 @@ func InitApp() *fiber.App {
 		origin := c.Get("Origin")
 		internalKey := c.Get("X-Ticpin-Internal")
 
-		// If it's a direct backend-to-backend Next.js request, we inject this header
-		if internalKey == "ticpin-ssr-secret" {
+		// If it's a direct backend-to-backend Next.js request, check secret
+		expectedSecret := os.Getenv("INTERNAL_API_SECRET")
+		if expectedSecret == "" {
+			expectedSecret = "ticpin-ssr-secret"
+		}
+		if internalKey != "" && internalKey == expectedSecret {
 			return c.Next()
 		}
 
@@ -510,6 +523,7 @@ func InitApp() *fiber.App {
 
 	newadminroutes.NewAdminRoutes(app)
 	manualbookingroutes.RegisterRoutes(app)
+	shortlinkroutes.RegisterRoutes(app)
 	if os.Getenv("RUN_INDEXES") == "true" {
 		dbindex.RunIndexes()
 		if err := migrations.AddMissingIndexes(config.DB); err != nil {

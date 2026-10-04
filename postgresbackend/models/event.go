@@ -123,6 +123,8 @@ type Event struct {
 	IsCanceled            bool             `gorm:"type:boolean;default:false" json:"is_canceled"`
 	IsLayoutBased         bool             `gorm:"type:boolean;default:false" json:"is_layout_based"`
 	LayoutJSON            string           `gorm:"type:text" json:"layout_json"`
+	ShortURL              string           `gorm:"-" json:"short_url,omitempty"`
+	ShortCode             string           `gorm:"-" json:"short_code,omitempty"`
 	CreatedAt             time.Time        `json:"createdAt"`
 	UpdatedAt             time.Time        `json:"updatedAt"`
 	DeletedAt             gorm.DeletedAt   `gorm:"index" json:"-"`
@@ -175,6 +177,8 @@ type PublicEventDTO struct {
 	IsCanceled            bool             `json:"is_canceled"`
 	IsLayoutBased         bool             `json:"is_layout_based"`
 	LayoutJSON            string           `json:"layout_json"`
+	ShortURL              string           `json:"short_url,omitempty"`
+	ShortCode             string           `json:"short_code,omitempty"`
 	CreatedAt             time.Time        `json:"createdAt"`
 	UpdatedAt             time.Time        `json:"updatedAt"`
 	// Derived lifecycle fields

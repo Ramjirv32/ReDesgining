@@ -51,7 +51,56 @@ func (cm *CacheManager) InvalidateEntityType(entityType string) {
 	cm.cache.DeleteByPrefix(entityType + ":")
 	cm.cache.DeleteByPrefix("list:" + entityType)
 
-	if entityType == "offer" {
+	switch entityType {
+	case "event":
+		cm.cache.DeletePattern("resp:*:events_list:*")
+		cm.cache.DeletePattern("resp:*:event_detail:*")
+		cm.cache.DeletePattern("resp:*:event_avail:*")
+		cm.cache.DeletePattern("resp:*:event_offers:*")
+		cm.cache.DeletePattern("resp:*:mb_events:*")
+		cm.cache.DeletePattern("resp:*:mb_event_detail:*")
+		cm.cache.DeletePattern("resp:*:shortlink:*")
+		cm.cache.DeletePattern("resp:*:mobile:*")
+		cm.cache.DeletePattern("resp:*:events*")
+		cm.cache.DeletePattern("resp:*:event*")
+		cm.cache.DeletePattern("resp:*:org_dashboard:*")
+		cm.cache.DeletePattern("resp:*:org_analytics:*")
+		cm.cache.DeletePattern("resp:*:org_tickets_ov:*")
+		cm.cache.DeletePattern("resp:*:org_payouts:*")
+		cm.cache.DeletePattern("resp:org_*")
+		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
+		cm.cache.DeleteByPrefix("org:")
+		cm.cache.DeletePattern("event:*")
+	case "play":
+		cm.cache.DeletePattern("resp:*:play_list:*")
+		cm.cache.DeletePattern("resp:*:play_detail:*")
+		cm.cache.DeletePattern("resp:*:play_avail:*")
+		cm.cache.DeletePattern("resp:*:play_offers:*")
+		cm.cache.DeletePattern("resp:*:mobile:*")
+		cm.cache.DeletePattern("resp:*:play*")
+		cm.cache.DeletePattern("resp:*:org_dashboard:*")
+		cm.cache.DeletePattern("resp:*:org_analytics:*")
+		cm.cache.DeletePattern("resp:*:org_tickets_ov:*")
+		cm.cache.DeletePattern("resp:*:org_payouts:*")
+		cm.cache.DeletePattern("resp:org_*")
+		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
+		cm.cache.DeleteByPrefix("org:")
+		cm.cache.DeletePattern("play:*")
+	case "dining":
+		cm.cache.DeletePattern("resp:*:dining_list:*")
+		cm.cache.DeletePattern("resp:*:dining_detail:*")
+		cm.cache.DeletePattern("resp:*:dining_offers:*")
+		cm.cache.DeletePattern("resp:*:mobile:*")
+		cm.cache.DeletePattern("resp:*:dining*")
+		cm.cache.DeletePattern("resp:*:org_dashboard:*")
+		cm.cache.DeletePattern("resp:*:org_analytics:*")
+		cm.cache.DeletePattern("resp:*:org_tickets_ov:*")
+		cm.cache.DeletePattern("resp:*:org_payouts:*")
+		cm.cache.DeletePattern("resp:org_*")
+		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
+		cm.cache.DeleteByPrefix("org:")
+		cm.cache.DeletePattern("dining:*")
+	case "offer":
 		cm.cache.DeletePattern("resp:*:event_offers:*")
 		cm.cache.DeletePattern("resp:*:play_offers:*")
 		cm.cache.DeletePattern("resp:*:dining_offers:*")
@@ -59,13 +108,15 @@ func (cm *CacheManager) InvalidateEntityType(entityType string) {
 		cm.cache.DeletePattern("resp:*:offers:*")
 		cm.cache.DeleteByPrefix("offer:")
 		cm.cache.DeleteByPrefix("list:offer")
-	}
-
-	// Invalidate organizer overview, bookings, verifiers, gates, and attendees caches when entities change
-	if entityType == "event" || entityType == "play" || entityType == "dining" {
-		cm.cache.DeleteByPrefix("organizer_overview:dashboard:")
+	case "organizer":
+		cm.cache.DeletePattern("resp:*:org_*")
+		cm.cache.DeletePattern("resp:*:organizer*")
+		cm.cache.DeletePattern("resp:*:org_dashboard:*")
+		cm.cache.DeletePattern("resp:*:org_analytics:*")
+		cm.cache.DeletePattern("resp:*:org_tickets_ov:*")
+		cm.cache.DeletePattern("resp:*:org_payouts:*")
 		cm.cache.DeleteByPrefix("org:")
-		cm.cache.DeletePattern("resp:*:mobile:*")
+		cm.cache.DeleteByPrefix("organizer_overview:")
 	}
 }
 

@@ -28,6 +28,11 @@ func CreateOrderHandler(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID != "" {
+		req.CustomerID = authUserID
+	}
+
 	if req.Amount <= 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "amount must be positive"})
 	}
@@ -131,6 +136,14 @@ func VerifyPassHandler(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
 	}
 
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID != "" {
+		req.UserID = authUserID
+	}
+	if req.UserID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "user_id is required"})
+	}
+
 	isValid := payment.VerifyRazorpaySignature(req.RazorpayOrderID, req.RazorpayPaymentID, req.RazorpaySignature)
 	if !isValid {
 		fmt.Printf("DEBUG: Invalid signature - order:%s payment:%s\n", req.RazorpayOrderID, req.RazorpayPaymentID)
@@ -171,3 +184,25 @@ func VerifyPassHandler(c *fiber.Ctx) error {
 		"pass":    p,
 	})
 }
+
+// CheckOrderStatusHandler checks payment status for a specific order on demand
+func CheckOrderStatusHandler(c *fiber.Ctx) error {
+	orderID := c.Query("order_id")
+	if orderID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+	}
+
+	isPaid, paymentID, bookingID := payment.ReconcileOrderByID(orderID)
+	if isPaid {
+		return c.JSON(fiber.Map{
+			"status":     "PAID",
+			"payment_id": paymentID,
+			"booking_id": bookingID,
+		})
+	}
+
+	return c.JSON(fiber.Map{
+		"status": "PENDING",
+	})
+}
+

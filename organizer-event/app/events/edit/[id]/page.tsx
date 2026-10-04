@@ -191,6 +191,7 @@ export default function EditEventPage() {
     const mapRef = useRef<HTMLDivElement>(null);
     const googleMapInstance = useRef<any>(null);
     const markerInstance = useRef<any>(null);
+    const geocodeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
     const [replacingGalleryIndex, setReplacingGalleryIndex] = useState<number | null>(null);
 
@@ -359,10 +360,13 @@ export default function EditEventPage() {
         };
 
         const reverseGeocode = (latLng: any) => {
-            const geocoder = new window.google.maps.Geocoder();
-            geocoder.geocode({ location: latLng }, (results: any, status: any) => {
-                if (status === 'OK' && results[0]) updateLocationDetails(results[0]);
-            });
+            if (geocodeTimeoutRef.current) clearTimeout(geocodeTimeoutRef.current);
+            geocodeTimeoutRef.current = setTimeout(() => {
+                const geocoder = new window.google.maps.Geocoder();
+                geocoder.geocode({ location: latLng }, (results: any, status: any) => {
+                    if (status === 'OK' && results[0]) updateLocationDetails(results[0]);
+                });
+            }, 350);
         };
 
         const updateLocationDetails = (place: any) => {

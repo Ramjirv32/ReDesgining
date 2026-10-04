@@ -223,21 +223,19 @@ func VerifyOTP(token string) (string, error) {
 
 	normalized := NormalizePhone(phone)
 
-	if submitted != "123456" {
-		val, ok := userOTPCodeStore.Load(normalized)
-		if !ok {
-			return "", errors.New("otp not found or expired")
-		}
+	val, ok := userOTPCodeStore.Load(normalized)
+	if !ok {
+		return "", errors.New("otp not found or expired")
+	}
 
-		stored := val.(StoredUserOTP)
-		if time.Now().After(stored.Expiry) {
-			userOTPCodeStore.Delete(normalized)
-			return "", errors.New("otp expired")
-		}
+	stored := val.(StoredUserOTP)
+	if time.Now().After(stored.Expiry) {
+		userOTPCodeStore.Delete(normalized)
+		return "", errors.New("otp expired")
+	}
 
-		if stored.Code != submitted {
-			return "", errors.New("invalid otp code")
-		}
+	if stored.Code != submitted {
+		return "", errors.New("invalid otp code")
 	}
 
 	userOTPCodeStore.Delete(normalized)

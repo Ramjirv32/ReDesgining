@@ -21,6 +21,7 @@ interface ActiveEvent {
   venueName: string;
   date: string;
   time: string;
+  gate?: string;
 }
 
 export default function ProfilePage() {
@@ -30,6 +31,8 @@ export default function ProfilePage() {
   const [userIdentifier, setUserIdentifier] = useState("");
   const [verifierGate, setVerifierGate] = useState("");
   const [activeEvent, setActiveEvent] = useState<ActiveEvent | null>(null);
+  const [assignedEvents, setAssignedEvents] = useState<ActiveEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -60,7 +63,7 @@ export default function ProfilePage() {
       if (gate) {
         setVerifierGate(gate);
       }
-      fetchActiveEvent();
+      fetchAssignedEvents();
     }
   }, [router]);
 
@@ -69,36 +72,104 @@ export default function ProfilePage() {
     router.push(path);
   };
 
-  const fetchActiveEvent = async () => {
+  const fetchAssignedEvents = async () => {
     try {
       const backendUrl = "/backend";
-      const response = await fetch(`${backendUrl}/api/scanner/active-event`, {
+      const token = localStorage.getItem("scanner_token");
+      if (!token) return;
+
+      const response = await fetch(`${backendUrl}/api/scanner/events`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("scanner_token")}`,
+          Authorization: `Bearer ${token}`,
+        },
+        credentials: "include",
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const events: ActiveEvent[] = (data.events || []).map((entry: any) => {
+          const event = entry.event || entry;
+          const eventDate = event.date
+            ? new Date(event.date).toLocaleDateString("en-US", {
+                timeZone: "Asia/Kolkata",
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
+            : "";
+          return {
+            id: event.id || entry.event_id,
+            name: event.name || "Ticpin Event",
+            venueName: event.venue_name || event.venueName || "Main Venue",
+            date: eventDate,
+            time: formatTime12Hr(event.time),
+            gate: entry.gate || event.gate,
+          };
+        });
+
+        setAssignedEvents(events);
+
+        if (events.length > 0) {
+          const savedEventId = localStorage.getItem("scanner_selected_event_id");
+          const target = events.find((e) => e.id === savedEventId) || events[0];
+          setSelectedEventId(target.id);
+          setActiveEvent(target);
+          if (target.gate) {
+            setVerifierGate(target.gate);
+            localStorage.setItem("scanner_gate", target.gate);
+          }
+          localStorage.setItem("scanner_selected_event_id", target.id);
+
+          fetchActiveEvent(target.id);
+        } else {
+          fetchActiveEvent();
+        }
+      } else {
+        fetchActiveEvent();
+      }
+    } catch (e) {
+      console.warn("Failed to fetch assigned events:", e);
+      fetchActiveEvent();
+    }
+  };
+
+  const fetchActiveEvent = async (eventId?: string) => {
+    try {
+      const backendUrl = "/backend";
+      const token = localStorage.getItem("scanner_token");
+      if (!token) return;
+      const eventQuery = eventId ? `?event_id=${encodeURIComponent(eventId)}` : "";
+      const response = await fetch(`${backendUrl}/api/scanner/active-event${eventQuery}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
         },
         credentials: "include",
       });
       if (response.ok) {
         const data = await response.json();
-        if (data.event) {
-          const eventDate = new Date(data.event.date).toLocaleDateString(
-            "en-US",
-            {
-              timeZone: "Asia/Kolkata",
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            },
-          );
-          setActiveEvent({
+        if (data.event && data.event.id && data.event.id !== "none") {
+          const eventDate = data.event.date
+            ? new Date(data.event.date).toLocaleDateString(
+                "en-US",
+                {
+                  timeZone: "Asia/Kolkata",
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                },
+              )
+            : "";
+          setActiveEvent((prev) => ({
             id: data.event.id,
             name: data.event.name,
             venueName:
               data.event.venue_name || data.event.venueName || "Main Venue",
             date: eventDate,
             time: formatTime12Hr(data.event.time),
-          });
+            gate: data.verifier_gate || prev?.gate,
+          }));
         }
         if (data.verifier_gate) {
           setVerifierGate(data.verifier_gate);
@@ -108,6 +179,20 @@ export default function ProfilePage() {
     } catch (e) {
       console.warn("Failed to fetch active event details:", e);
     }
+  };
+
+  const handleEventChange = (eventId: string) => {
+    setSelectedEventId(eventId);
+    localStorage.setItem("scanner_selected_event_id", eventId);
+    const target = assignedEvents.find((e) => e.id === eventId);
+    if (target) {
+      setActiveEvent(target);
+      if (target.gate) {
+        setVerifierGate(target.gate);
+        localStorage.setItem("scanner_gate", target.gate);
+      }
+    }
+    fetchActiveEvent(eventId);
   };
 
   const handleLogout = async () => {
@@ -125,6 +210,7 @@ export default function ProfilePage() {
     localStorage.removeItem("scanner_role");
     localStorage.removeItem("scanner_id");
     localStorage.removeItem("scanner_gate");
+    localStorage.removeItem("scanner_selected_event_id");
 
     // Hard redirect to fully reset all React state
     window.location.href = "/";
@@ -212,13 +298,32 @@ export default function ProfilePage() {
                 </h3>
 
                 <div className="bg-white rounded-[20px] border border-[#EBEBEB] divide-y divide-[#F2F2F2] overflow-hidden shadow-sm text-sm">
-                  <div className="flex justify-between items-center p-4">
-                    <span className="text-[#686868] font-medium">
+                  <div className="flex justify-between items-center p-4 gap-3">
+                    <span className="text-[#686868] font-medium shrink-0">
                       Assigned Event
                     </span>
-                    <span className="font-bold text-black text-right max-w-[180px] truncate">
-                      {activeEvent ? activeEvent.name : "The Ocean Symphony"}
-                    </span>
+                    {assignedEvents.length > 1 ? (
+                      <div className="relative max-w-[200px]">
+                        <select
+                          value={selectedEventId}
+                          onChange={(e) => handleEventChange(e.target.value)}
+                          className="font-bold text-black text-right bg-transparent border border-gray-200 rounded-lg px-2 py-1 text-xs outline-none cursor-pointer truncate max-w-[190px] focus:border-[#5331EA]"
+                        >
+                          {assignedEvents.map((ev) => (
+                            <option key={ev.id} value={ev.id} className="text-black bg-white">
+                              {ev.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <span
+                        className="font-bold text-black text-right max-w-[180px] truncate"
+                        title={activeEvent?.name || assignedEvents[0]?.name}
+                      >
+                        {activeEvent?.name || (assignedEvents.length > 0 ? assignedEvents[0].name : "No Assigned Event")}
+                      </span>
+                    )}
                   </div>
                   <div className="flex justify-between items-center p-4">
                     <span className="text-[#686868] font-medium">
@@ -227,7 +332,7 @@ export default function ProfilePage() {
                     <span className="font-bold text-black max-w-[180px] truncate">
                       {userRole === "admin"
                         ? "All Access (Admin)"
-                        : verifierGate || "Main Gate"}
+                        : verifierGate || activeEvent?.gate || "Main Gate"}
                     </span>
                   </div>
                   <div className="flex justify-between items-center p-4">

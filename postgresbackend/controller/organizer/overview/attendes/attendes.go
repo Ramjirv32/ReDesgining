@@ -70,7 +70,7 @@ func VerifyAttendeeHandler(c *fiber.Ctx) error {
 
 	err := attendes.VerifyAttendee(orgID, req.BookingID, gate, "Organizer Dashboard")
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	return c.JSON(fiber.Map{

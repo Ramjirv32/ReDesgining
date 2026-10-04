@@ -15,13 +15,30 @@ func jwtSecret() []byte {
 }
 
 func requireOrganizerClaims(c *fiber.Ctx, cookieName string) error {
-	tokenStr := c.Cookies(cookieName)
+	var tokenStr string
+
+	// 1. Explicit Authorization Bearer header takes top priority
+	authHeader := c.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		tokenStr = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	}
+
+	// 2. Check requested cookie
+	if tokenStr == "" && cookieName != "" {
+		tokenStr = c.Cookies(cookieName)
+	}
+
+	// 3. Fallback to admin or organizer cookie
 	if tokenStr == "" {
-		authHeader := c.Get("Authorization")
-		if strings.HasPrefix(authHeader, "Bearer ") {
-			tokenStr = strings.TrimPrefix(authHeader, "Bearer ")
+		adminCookieName := config.AdminAccessCookieName()
+		if c.Cookies(adminCookieName) != "" {
+			tokenStr = c.Cookies(adminCookieName)
+		} else if c.Cookies("ticpin_token") != "" {
+			tokenStr = c.Cookies("ticpin_token")
 		}
 	}
+
+	// 4. Fallback to query params
 	if tokenStr == "" {
 		tokenStr = c.Query("token")
 		if tokenStr == "" {
@@ -64,19 +81,24 @@ func RequireAdminPanelAuth(c *fiber.Ctx) error {
 }
 
 func RequireLegacyOrAdminPanelAuth(c *fiber.Ctx) error {
-	if c.Cookies("ticpin_token") != "" {
-		return requireOrganizerClaims(c, "ticpin_token")
+	authHeader := c.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		return requireOrganizerClaims(c, "")
 	}
 	adminCookieName := config.AdminAccessCookieName()
 	if c.Cookies(adminCookieName) != "" {
 		return requireOrganizerClaims(c, adminCookieName)
 	}
-	return requireOrganizerClaims(c, "ticpin_token")
+	if c.Cookies("ticpin_token") != "" {
+		return requireOrganizerClaims(c, "ticpin_token")
+	}
+	return requireOrganizerClaims(c, "")
 }
 
 func RequireAdmin(c *fiber.Ctx) error {
-	role, ok := c.Locals("role").(string)
-	if !ok || role != "admin" {
+	role, _ := c.Locals("role").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+	if role != "admin" && !isAdmin {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: admin access required"})
 	}
 	return c.Next()

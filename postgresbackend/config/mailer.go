@@ -253,7 +253,14 @@ func parseCancellationDate(dateStr string) (day, date, month, timeStr string) {
 	baseDate := dateStr
 	if idx := strings.Index(dateStr, " ("); idx != -1 {
 		baseDate = strings.TrimSpace(dateStr[:idx])
-		timeStr = strings.TrimSuffix(strings.TrimSpace(dateStr[idx+1:]), ")")
+		timeRaw := strings.TrimSuffix(strings.TrimSpace(dateStr[idx+1:]), ")")
+		for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "03:04 PM", "3:04PM", "03:04PM", "3:04 AM", "03:04 AM", "3:04AM", "03:04AM"} {
+			if t, err := time.Parse(layout, timeRaw); err == nil {
+				timeRaw = t.Format("03:04 PM")
+				break
+			}
+		}
+		timeStr = timeRaw
 	}
 
 	if parsed, err := time.Parse("2006-01-02", baseDate); err == nil {

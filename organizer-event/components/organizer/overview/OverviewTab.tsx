@@ -221,7 +221,8 @@ export default function OverviewTab({ eventId, listingName, listing }: OverviewT
 
   const fetchVerifiers = async () => {
     try {
-      const res = await fetch('/backend/api/scanner/verifiers', { credentials: 'include' });
+      const url = eventId ? `/backend/api/scanner/verifiers?eventId=${encodeURIComponent(eventId)}` : '/backend/api/scanner/verifiers';
+      const res = await fetch(url, { credentials: 'include' });
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json)) setVerifiersList(json);

@@ -87,11 +87,15 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
   const [pendingPaymentUrl, setPendingPaymentUrl] = useState<string | null>(null);
   const [pendingManualId, setPendingManualId] = useState<string | null>(null);
 
-  // Poll Razorpay payment status when active
+  // Poll Razorpay payment status when active with timeout
   useEffect(() => {
     if (!isPollingRazorpay || !pendingManualId) return;
 
+    let attempts = 0;
+    const maxAttempts = 30; // 30 * 3s = 90s max
+
     const checkStatus = async () => {
+      attempts++;
       try {
         const res = await manualBookingApi.checkPayment(pendingManualId);
         if (res.status === 'booked' || res.status === 'confirmed' || res.status === 'Paid') {
@@ -99,9 +103,19 @@ export default function ManualBookingTab({ eventId }: { eventId: string }) {
           setPortalView('pay');
           setActionSuccessMessage('Razorpay payment verified & manual booking confirmed! Confirmation email & WhatsApp sent.');
           fetchBookingsList();
+          return;
+        } else if (res.status === 'failed' || res.status === 'cancelled') {
+          setIsPollingRazorpay(false);
+          setError('Payment was not completed or failed.');
+          return;
         }
       } catch (err) {
         console.error('Polling payment status error:', err);
+      }
+
+      if (attempts >= maxAttempts) {
+        setIsPollingRazorpay(false);
+        setError('Payment polling timed out. Please refresh the booking list to verify status.');
       }
     };
 

@@ -11,6 +11,7 @@ import (
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	couponsvc "ticpin-backend/services/coupon"
+	eventsvc "ticpin-backend/services/event"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
 
@@ -86,6 +87,21 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	}
 	if event.Status != "approved" {
 		return nil, errors.New("event is not approved for booking")
+	}
+	if event.IsCanceled {
+		return nil, errors.New("event has been cancelled")
+	}
+	if event.IsSalesPaused {
+		return nil, errors.New("event ticket sales are currently paused")
+	}
+	if !allowExpiredReservation {
+		lifecycle := eventsvc.GetEventLifecycle(&event, time.Now())
+		if !lifecycle.CanBook {
+			if lifecycle.BookingReason != "" {
+				return nil, errors.New(lifecycle.BookingReason)
+			}
+			return nil, errors.New("event is not open for booking")
+		}
 	}
 
 	ticketCategories := event.TicketCategories

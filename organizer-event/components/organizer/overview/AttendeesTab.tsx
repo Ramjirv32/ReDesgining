@@ -15,7 +15,9 @@ import {
     Edit,
     Trash2,
     Eye,
-    Copy
+    Copy,
+    Clock,
+    AlertCircle
 } from 'lucide-react';
 import { BookingData } from './types';
 
@@ -94,13 +96,15 @@ export default function AttendeesTab({
         }
     };
 
-    // Verification modal states
     const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
     const [inputBookingId, setInputBookingId] = useState('');
     const [verificationFeedback, setVerificationFeedback] = useState<{
         type: 'success' | 'warning' | 'error';
         message: string;
     } | null>(null);
+    const [canCheckIn, setCanCheckIn] = useState<boolean>(true);
+    const [checkInBlockedReason, setCheckInBlockedReason] = useState<string>('');
+    const [lifecycleStatus, setLifecycleStatus] = useState<string>('live');
 
     // Dropdown open states
     const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -195,6 +199,9 @@ export default function AttendeesTab({
                     setGateOpeningTime(d.gateOpeningTime || '');
                     setTotalRecords(d.totalRecords || 0);
                     setTotalPages(d.totalPages || 1);
+                    setCanCheckIn(d.canCheckIn ?? true);
+                    setCheckInBlockedReason(d.checkInBlockedReason || '');
+                    setLifecycleStatus(d.lifecycleStatus || 'live');
                 }
             }
         } catch (err) {
@@ -223,6 +230,14 @@ export default function AttendeesTab({
     // Action: Verify attendee online using the new API
     const handleVerifyAttendee = async () => {
         setVerificationFeedback(null);
+        if (!canCheckIn) {
+            setVerificationFeedback({
+                type: 'error',
+                message: checkInBlockedReason || 'Verification is only permitted on the event day.'
+            });
+            return;
+        }
+
         if (!inputBookingId.trim()) {
             setVerificationFeedback({ type: 'error', message: 'Please enter a valid Booking ID.' });
             return;
@@ -898,9 +913,27 @@ export default function AttendeesTab({
 
                         {/* Content */}
                         <div className="p-6 space-y-4">
-                            <p className="text-xs text-slate-500 font-semibold">
-                                Enter the ticket Booking ID below to check check-in status and verify access permissions.
-                            </p>
+                            {!canCheckIn ? (
+                                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
+                                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 uppercase tracking-wide">
+                                        <Clock size={14} className="text-amber-600 shrink-0" />
+                                        <span>
+                                            {lifecycleStatus === 'upcoming'
+                                                ? 'Check-In Locked (Event Not Today)'
+                                                : lifecycleStatus === 'completed'
+                                                    ? 'Event Completed'
+                                                    : 'Check-In Unavailable'}
+                                        </span>
+                                    </div>
+                                    <p className="text-[11.5px] text-amber-700 font-semibold leading-relaxed">
+                                        {checkInBlockedReason || 'Attendee verification and check-in are only active on the day of the event.'}
+                                    </p>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-slate-500 font-semibold">
+                                    Enter the ticket Booking ID below to check check-in status and verify access permissions.
+                                </p>
+                            )}
 
                             <div className="space-y-1.5">
                                 <label className="text-[10px] font-bold text-[#AEAEAE] uppercase tracking-wider">Booking ID</label>
@@ -909,14 +942,24 @@ export default function AttendeesTab({
                                         type="text"
                                         value={inputBookingId}
                                         onChange={(e) => setInputBookingId(e.target.value)}
+                                        disabled={!canCheckIn}
                                         placeholder="e.g. TIC-9901-GA"
-                                        className="flex-1 h-10 px-3 bg-white border border-[#AEAEAE] rounded-lg outline-none focus:border-[#5331EA] text-xs font-bold placeholder-slate-400 text-slate-800"
+                                        className={`flex-1 h-10 px-3 bg-white border border-[#AEAEAE] rounded-lg outline-none text-xs font-bold placeholder-slate-400 text-slate-800 ${
+                                            !canCheckIn ? 'bg-slate-100 cursor-not-allowed opacity-60' : 'focus:border-[#5331EA]'
+                                        }`}
                                     />
                                     <button
                                         onClick={handleVerifyAttendee}
-                                        className="h-10 px-4 bg-[#5331EA] hover:bg-[#4223ca] text-white text-xs font-bold rounded-lg transition-colors"
+                                        disabled={!canCheckIn}
+                                        className={`h-10 px-4 text-white text-xs font-bold rounded-lg transition-colors shrink-0 ${
+                                            !canCheckIn
+                                                ? 'bg-slate-400 cursor-not-allowed'
+                                                : 'bg-[#5331EA] hover:bg-[#4223ca]'
+                                        }`}
                                     >
-                                        Verify
+                                        {!canCheckIn
+                                            ? (lifecycleStatus === 'completed' ? 'Event Ended' : 'Event Day Only')
+                                            : 'Verify'}
                                     </button>
                                 </div>
                             </div>

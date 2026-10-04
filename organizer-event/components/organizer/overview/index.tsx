@@ -149,7 +149,10 @@ export default function OrganizerOverview() {
   const fetchVerifiers = useCallback(async () => {
     setLoadingVerifiers(true);
     try {
-      const res = await fetch('/backend/api/scanner/verifiers', {
+      const url = id 
+        ? `/backend/api/scanner/verifiers?eventId=${encodeURIComponent(id)}`
+        : '/backend/api/scanner/verifiers';
+      const res = await fetch(url, {
         credentials: 'include'
       });
       if (res.ok) {
@@ -167,7 +170,7 @@ export default function OrganizerOverview() {
     } finally {
       setLoadingVerifiers(false);
     }
-  }, []);
+  }, [id]);
 
   const fetchGates = useCallback(async () => {
     setLoadingGates(true);
@@ -194,7 +197,10 @@ export default function OrganizerOverview() {
 
   const fetchLiveStats = useCallback(async () => {
     try {
-      const res = await fetch('/backend/api/scanner/active-event', {
+      const url = id 
+        ? `/backend/api/scanner/active-event?eventId=${encodeURIComponent(id)}`
+        : '/backend/api/scanner/active-event';
+      const res = await fetch(url, {
         credentials: 'include'
       });
       if (res.ok) {
@@ -210,7 +216,7 @@ export default function OrganizerOverview() {
       console.error('Failed to load live stats:', err);
       setVerifierError('Live gate statistics could not be loaded because of a network error.');
     }
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     fetchListingDetails();
@@ -269,7 +275,10 @@ export default function OrganizerOverview() {
 
   const handleDeleteVerifier = async (phone: string) => {
     try {
-      const res = await fetch(`/backend/api/scanner/verifiers/${encodeURIComponent(phone)}`, {
+      const url = id
+        ? `/backend/api/scanner/verifiers/${encodeURIComponent(phone)}?eventId=${encodeURIComponent(id)}`
+        : `/backend/api/scanner/verifiers/${encodeURIComponent(phone)}`;
+      const res = await fetch(url, {
         method: 'DELETE',
         credentials: 'include'
       });

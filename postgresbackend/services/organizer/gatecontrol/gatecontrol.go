@@ -196,7 +196,14 @@ func GetGateControlData(organizerID, eventID, query, gate, status string, page, 
 	db.Model(&models.GateControlLog{}).Where("organizer_id = ? AND event_id = ?", organizerID, eventID).Count(&totalEntries)
 	db.Model(&models.GateControlLog{}).Where("organizer_id = ? AND event_id = ? AND status != 'Verified'", organizerID, eventID).Count(&issuesCount)
 	db.Model(&models.GateControlLog{}).Where("organizer_id = ? AND event_id = ?", organizerID, eventID).Distinct("gate_name").Count(&totalGates)
-	db.Model(&models.Verifier{}).Where("organizer_id = ?", organizerID).Count(&activeStaff)
+	
+	var assignmentStaffCount int64
+	db.Model(&models.VerifierEventAssignment{}).Where("organizer_id = ? AND event_id = ? AND is_active = ?", organizerID, eventID, true).Count(&assignmentStaffCount)
+	if assignmentStaffCount > 0 {
+		activeStaff = assignmentStaffCount
+	} else {
+		db.Model(&models.Verifier{}).Where("organizer_id = ? AND event_id = ?", organizerID, eventID).Count(&activeStaff)
+	}
 
 	location, _ := time.LoadLocation("Asia/Kolkata")
 

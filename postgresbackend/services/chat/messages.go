@@ -20,8 +20,10 @@ func getMessages(c *fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Session ID required"})
 	}
 
-	isAdmin := c.Query("admin", "false") == "true"
-	userID := c.Query("userId", "")
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: authentication required"})
+	}
 
 	var session models.ChatSession
 	err := config.DB.Where("session_id = ?", sessionID).First(&session).Error
@@ -32,8 +34,8 @@ func getMessages(c *fiber.Ctx) error {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Database error"})
 	}
 
-	if !isAdmin && userID != "" && session.UserID != userID {
-		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "Not authorized to access this session"})
+	if !auth.IsAdmin && session.UserID != auth.UserID {
+		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: not authorized to access this session"})
 	}
 
 	var messages []models.ChatMessage
@@ -52,9 +54,22 @@ func sendMessage(c *fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Session ID required"})
 	}
 
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: authentication required"})
+	}
+
+	var session models.ChatSession
+	if err := config.DB.Where("session_id = ?", sessionID).First(&session).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "Session not found"})
+		}
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Database error"})
+	}
+
 	contentType := c.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
-		return sendMessageWithFiles(c, sessionID)
+		return sendMessageWithFiles(c, sessionID, session, auth)
 	}
 
 	var input struct {
@@ -71,31 +86,38 @@ func sendMessage(c *fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request"})
 	}
 
-	if strings.TrimSpace(input.UserID) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User ID is required"})
-	}
-	if strings.TrimSpace(input.UserEmail) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User email is required"})
-	}
 	if strings.TrimSpace(input.Message) == "" {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Message is required"})
 	}
-	if strings.TrimSpace(input.UserType) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User type is required"})
-	}
 
 	validSenders := map[string]bool{
-		"user":  true,
-		"admin": true,
+		"user":      true,
+		"admin":     true,
+		"assistant": true,
 	}
 	if !validSenders[input.Sender] {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid sender. Must be 'user' or 'admin'"})
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid sender. Must be 'user', 'admin' or 'assistant'"})
 	}
 
-	input.UserID = strings.TrimSpace(input.UserID)
-	input.UserEmail = strings.TrimSpace(input.UserEmail)
+	if input.Sender == "assistant" {
+		input.UserID = "ticpin-ai"
+		input.UserEmail = "support@ticpin.in"
+		input.UserType = "bot"
+	} else if input.Sender == "admin" {
+		if !auth.IsAdmin {
+			return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: admin access required to send admin messages"})
+		}
+		input.UserID = auth.UserID
+	} else {
+		if !auth.IsAdmin && session.UserID != auth.UserID {
+			return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: you can only send messages to your own session"})
+		}
+		input.UserID = session.UserID
+		input.UserEmail = session.UserEmail
+		input.UserType = session.UserType
+	}
+
 	input.Message = strings.TrimSpace(input.Message)
-	input.UserType = strings.TrimSpace(input.UserType)
 
 	message := models.ChatMessage{
 		ID:        uuid.New().String(),
@@ -128,54 +150,57 @@ func sendMessage(c *fiber.Ctx) error {
 	return c.Status(http.StatusCreated).JSON(message)
 }
 
-func sendMessageWithFiles(c *fiber.Ctx, sessionID string) error {
+func sendMessageWithFiles(c *fiber.Ctx, sessionID string, session models.ChatSession, auth *ChatAuth) error {
 	form, err := c.MultipartForm()
 	if err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Failed to parse form data"})
 	}
 	defer form.RemoveAll()
 
-	userIDs := form.Value["userId"]
-	userEmails := form.Value["userEmail"]
-	userTypes := form.Value["userType"]
 	messages := form.Value["message"]
 	senders := form.Value["sender"]
 
-	if len(userIDs) == 0 || len(userEmails) == 0 || len(userTypes) == 0 || len(senders) == 0 {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Missing required fields"})
+	if len(senders) == 0 {
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Missing sender field"})
 	}
 
-	userID := userIDs[0]
-	userEmail := userEmails[0]
-	userType := userTypes[0]
+	sender := senders[0]
 	message := ""
 	if len(messages) > 0 {
 		message = messages[0]
 	}
-	sender := senders[0]
-
-	if strings.TrimSpace(userID) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User ID is required"})
-	}
-	if strings.TrimSpace(userEmail) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User email is required"})
-	}
-	if strings.TrimSpace(userType) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User type is required"})
-	}
 
 	validSenders := map[string]bool{
-		"user":  true,
-		"admin": true,
+		"user":      true,
+		"admin":     true,
+		"assistant": true,
 	}
 	if !validSenders[sender] {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid sender. Must be 'user' or 'admin'"})
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid sender. Must be 'user', 'admin' or 'assistant'"})
 	}
 
-	userID = strings.TrimSpace(userID)
-	userEmail = strings.TrimSpace(userEmail)
+	var userID, userEmail, userType string
+	if sender == "assistant" {
+		userID = "ticpin-ai"
+		userEmail = "support@ticpin.in"
+		userType = "bot"
+	} else if sender == "admin" {
+		if !auth.IsAdmin {
+			return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: admin access required to send admin messages"})
+		}
+		userID = auth.UserID
+		userEmail = auth.Email
+		userType = "admin"
+	} else {
+		if !auth.IsAdmin && session.UserID != auth.UserID {
+			return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: you can only send messages to your own session"})
+		}
+		userID = session.UserID
+		userEmail = session.UserEmail
+		userType = session.UserType
+	}
+
 	message = strings.TrimSpace(message)
-	userType = strings.TrimSpace(userType)
 
 	var fileUrl, fileType string
 	files := form.File["file0"]

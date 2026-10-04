@@ -79,7 +79,8 @@ type Booking struct {
 	BookedAt            time.Time       `gorm:"column:created_at;autoCreateTime" json:"booked_at"`
 	PaidAt              *time.Time      `gorm:"column:paid_at" json:"paid_at,omitempty"`
 	TicpassApplied      bool            `json:"ticpass_applied,omitempty"`
-	IsEmailSent         bool            `gorm:"column:is_email_sent;type:boolean;default:true" json:"is_email_sent"`
+	IsEmailSent         bool            `gorm:"column:is_email_sent;type:boolean;default:false" json:"is_email_sent"`
+	ConfirmationSentAt  *time.Time      `gorm:"column:confirmation_sent_at" json:"confirmation_sent_at,omitempty"`
 	IsReminderSent      bool            `gorm:"column:is_reminder_sent;type:boolean;default:false" json:"is_reminder_sent"`
 	ReminderSentAt      *time.Time      `gorm:"column:reminder_sent_at" json:"reminder_sent_at,omitempty"`
 	ReminderEmailSentAt *time.Time      `gorm:"column:reminder_email_sent_at" json:"reminder_email_sent_at,omitempty"`
@@ -169,7 +170,8 @@ type PlayBooking struct {
 	TotalPayable              float64    `gorm:"type:numeric(10,2);not null" json:"total_payable"`
 	OrganizerState            string     `gorm:"type:varchar(100);not null" json:"organizer_state"`
 	ReceiptVerificationStatus string     `gorm:"type:varchar(50);default:'pending';not null" json:"receipt_verification_status"`
-	IsEmailSent               bool       `gorm:"column:is_email_sent;type:boolean;default:true" json:"is_email_sent"`
+	IsEmailSent               bool       `gorm:"column:is_email_sent;type:boolean;default:false" json:"is_email_sent"`
+	ConfirmationSentAt        *time.Time `gorm:"column:confirmation_sent_at" json:"confirmation_sent_at,omitempty"`
 	IsReminderSent            bool       `gorm:"column:is_reminder_sent;type:boolean;default:false" json:"is_reminder_sent"`
 	ReminderSentAt            *time.Time `gorm:"column:reminder_sent_at" json:"reminder_sent_at,omitempty"`
 	ReminderEmailSentAt       *time.Time `gorm:"column:reminder_email_sent_at" json:"reminder_email_sent_at,omitempty"`
@@ -237,7 +239,8 @@ type DiningBooking struct {
 	Status              string     `gorm:"type:varchar(50);not null;default:'pending'" json:"status"`
 	BookedAt            time.Time  `gorm:"autoCreateTime" json:"booked_at"`
 	TicpassApplied      bool       `json:"ticpass_applied,omitempty"`
-	IsEmailSent         bool       `gorm:"column:is_email_sent;type:boolean;default:true" json:"is_email_sent"`
+	IsEmailSent         bool       `gorm:"column:is_email_sent;type:boolean;default:false" json:"is_email_sent"`
+	ConfirmationSentAt  *time.Time `gorm:"column:confirmation_sent_at" json:"confirmation_sent_at,omitempty"`
 	IsReminderSent      bool       `gorm:"column:is_reminder_sent;type:boolean;default:false" json:"is_reminder_sent"`
 	ReminderSentAt      *time.Time `gorm:"column:reminder_sent_at" json:"reminder_sent_at,omitempty"`
 	ReminderEmailSentAt *time.Time `gorm:"column:reminder_email_sent_at" json:"reminder_email_sent_at,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -62,6 +63,74 @@ func SendLocalGatewayTicket(phone, eventName, bookingID, customerName, qrURL str
 	return nil
 }
 
+// Format12HourTime converts 24-hour time or unformatted time strings (e.g., "23:00", "23:00:00", "18:30 onwards", "18:00 - 21:00", "2026-10-08T23:00:00Z")
+// into a clean 12-hour AM/PM format (e.g., "11:00 PM", "11:00 PM onwards", "06:00 PM - 09:00 PM").
+func Format12HourTime(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+
+	// Suffix handling (like " onwards")
+	suffix := ""
+	lower := strings.ToLower(raw)
+	if strings.HasSuffix(lower, " onwards") {
+		suffix = " onwards"
+		raw = strings.TrimSpace(raw[:len(raw)-len(" onwards")])
+	}
+
+	// Range handling (like "18:00 - 21:00", "18:00 to 21:00")
+	for _, sep := range []string{" - ", " – ", " — ", " to "} {
+		if strings.Contains(raw, sep) {
+			parts := strings.SplitN(raw, sep, 2)
+			p1 := Format12HourTime(parts[0])
+			p2 := Format12HourTime(parts[1])
+			if p1 != parts[0] || p2 != parts[1] {
+				return p1 + sep + p2 + suffix
+			}
+		}
+	}
+
+	// ISO datetime check
+	if strings.Contains(raw, "T") {
+		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+			if t, err := time.Parse(layout, raw); err == nil {
+				return t.In(istLoc).Format("03:04 PM") + suffix
+			}
+		}
+	}
+
+	upper := strings.ToUpper(raw)
+
+	// Direct 12-hour or 24-hour parsing
+	for _, layout := range []string{
+		"15:04:05",
+		"15:04",
+		"3:04 PM",
+		"03:04 PM",
+		"3:04PM",
+		"03:04PM",
+		"3:04 AM",
+		"03:04 AM",
+		"3:04AM",
+		"03:04AM",
+		"15:04:05.000",
+		"15:04:05.000000",
+	} {
+		if t, err := time.Parse(layout, upper); err == nil {
+			return t.Format("03:04 PM") + suffix
+		}
+	}
+
+	// Single hour integer (e.g., "18" -> "06:00 PM", "9" -> "09:00 AM")
+	if h, err := strconv.Atoi(raw); err == nil && h >= 0 && h <= 23 {
+		t := time.Date(2000, 1, 1, h, 0, 0, 0, time.UTC)
+		return t.Format("03:04 PM") + suffix
+	}
+
+	return raw + suffix
+}
+
 // SendBookingConfirmation sends a WhatsApp booking confirmation via AiSensy API.
 func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeStr, mediaURL, qrTemplateURL string) error {
 	apiKey := os.Getenv("AISENSY_API_KEY")
@@ -83,6 +152,8 @@ func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeS
 	}
 	if timeStr == "" {
 		timeStr = "TBD"
+	} else {
+		timeStr = Format12HourTime(timeStr)
 	}
 
 	if mediaURL == "" {
@@ -106,14 +177,6 @@ func SendBookingConfirmation(to, eventName, bookingID, venueName, dateStr, timeS
 
 	if strings.HasPrefix(mediaURL, "http://") {
 		mediaURL = "https://" + strings.TrimPrefix(mediaURL, "http://")
-	}
-
-	if timeStr != "" {
-		if t, err := time.Parse("15:04", timeStr); err == nil {
-			timeStr = t.Format("03:04 PM")
-		} else if t, err := time.Parse("15:04:00", timeStr); err == nil {
-			timeStr = t.Format("03:04 PM")
-		}
 	}
 
 	payload := map[string]interface{}{
@@ -395,6 +458,8 @@ func SendEventReminderWhatsApp(to, eventName, dateStr, timeStr, venueStr, bookin
 	}
 	if timeStr == "" {
 		timeStr = time.Now().In(istLoc).Format("03:04 PM")
+	} else {
+		timeStr = Format12HourTime(timeStr)
 	}
 	if venueStr == "" {
 		venueStr = "Event Venue"

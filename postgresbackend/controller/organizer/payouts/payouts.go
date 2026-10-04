@@ -13,9 +13,27 @@ func GetPayoutsList(c *fiber.Ctx) error {
 	}
 
 	itemID := c.Query("item_id", "")
+	if itemID == "" {
+		itemID = c.Query("itemId", "")
+	}
+	if itemID == "" {
+		itemID = c.Query("eventId", "")
+	}
+	if itemID == "" {
+		itemID = c.Query("event_id", "")
+	}
 	category := c.Query("category", "event")
+	page := c.QueryInt("page", 1)
+	if page < 1 {
+		page = 1
+	}
+	limit := c.QueryInt("limit", 200)
+	if limit < 1 || limit > 500 {
+		limit = 200
+	}
+	offset := (page - 1) * limit
 
-	bookings, err := payouts.GetPayoutBookings(organizerID, itemID, category)
+	bookings, err := payouts.GetPayoutBookings(organizerID, itemID, category, limit, offset)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to load payouts"})
 	}
@@ -32,6 +50,9 @@ func TriggerPayout(c *fiber.Ctx) error {
 
 	var req struct {
 		ItemID     string   `json:"item_id"`
+		ItemIDAlt  string   `json:"itemId"`
+		EventID    string   `json:"eventId"`
+		EventIDAlt string   `json:"event_id"`
 		Category   string   `json:"category"`
 		BookingIDs []string `json:"booking_ids"`
 	}
@@ -40,11 +61,22 @@ func TriggerPayout(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	if req.ItemID == "" || req.Category == "" {
+	targetID := req.ItemID
+	if targetID == "" {
+		targetID = req.ItemIDAlt
+	}
+	if targetID == "" {
+		targetID = req.EventID
+	}
+	if targetID == "" {
+		targetID = req.EventIDAlt
+	}
+
+	if targetID == "" || req.Category == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "item_id and category are required"})
 	}
 
-	err := payouts.TriggerInstantSettlement(organizerID, req.ItemID, req.Category, req.BookingIDs)
+	err := payouts.TriggerInstantSettlement(organizerID, targetID, req.Category, req.BookingIDs)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}

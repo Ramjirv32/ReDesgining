@@ -90,6 +90,9 @@ interface EventData {
     is_canceled?: boolean;
     is_layout_based?: boolean;
     layout_json?: string;
+    slug?: string;
+    short_url?: string;
+    short_code?: string;
 }
 
 import { getMinPrice, formatEventDateUTCWithDay, slugify } from '@/lib/utils';
@@ -140,9 +143,10 @@ interface EventDetailClientProps {
     id: string;
     offers?: OfferRecord[];
     initialBookedMap?: Record<string, number>;
+    isMobileServer?: boolean;
 }
 
-export default function EventDetailClient({ event, id, offers = [], initialBookedMap = {} }: EventDetailClientProps) {
+export default function EventDetailClient({ event, id, offers = [], initialBookedMap = {}, isMobileServer }: EventDetailClientProps) {
     if (!event || !event.status || event.status.toLowerCase() !== 'approved') {
         notFound();
     }
@@ -154,7 +158,7 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
     const organizerSession = getOrganizerSession();
     const [bookedMap, setBookedMap] = useState<Record<string, number>>(initialBookedMap);
     const [availabilityLoaded, setAvailabilityLoaded] = useState(true);
-    const isMobile = useIsMobile();
+    const isMobile = useIsMobile(isMobileServer);
     const nowMs = useCurrentTime();
     const [showAllAmenities, setShowAllAmenities] = useState(false);
     const [showFaqModal, setShowFaqModal] = useState(false);

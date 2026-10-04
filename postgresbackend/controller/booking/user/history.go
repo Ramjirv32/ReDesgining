@@ -37,7 +37,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		}
 	}
 
-	var allBookings []fiber.Map
+	allBookings := make([]fiber.Map, 0)
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking

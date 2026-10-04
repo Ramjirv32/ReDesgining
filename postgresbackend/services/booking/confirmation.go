@@ -26,10 +26,11 @@ func generateShortToken() string {
 	return fmt.Sprintf("%010d", n.Int64()+1000000000)
 }
 
-func SendConfirmationEmail(orderID string, category string) error {
+func SendConfirmationEmail(orderID string, category string, force ...bool) error {
 	if orderID == "" {
 		return fmt.Errorf("orderID cannot be empty")
 	}
+	isForce := len(force) > 0 && force[0]
 	switch category {
 	case "play":
 		var b models.PlayBooking
@@ -43,6 +44,27 @@ func SendConfirmationEmail(orderID string, category string) error {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
+		// Atomic idempotency guard: ensure auto-confirmation notifications are only dispatched ONCE
+		if !isForce {
+			claimPlay := config.DB.Model(&models.PlayBooking{}).
+				Where("id = ? AND confirmation_sent_at IS NULL", b.ID).
+				Updates(map[string]interface{}{
+					"confirmation_sent_at": time.Now(),
+					"is_email_sent":        true,
+				})
+			if claimPlay.Error != nil {
+				return claimPlay.Error
+			}
+			if claimPlay.RowsAffected == 0 {
+				fmt.Printf("ℹ️ Confirmation notifications already sent or in-flight for play booking %s, skipping duplicate\n", b.BookingID)
+				return nil
+			}
+		} else {
+			config.DB.Model(&models.PlayBooking{}).Where("id = ?", b.ID).Update("confirmation_sent_at", time.Now())
+		}
+
+		timeStr := formatConfirmationTime(b.Slot)
+
 		// Trigger WhatsApp Confirmation
 		go func() {
 			dateStr := b.Date
@@ -53,7 +75,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 			} else {
 				dateStr = b.BookedAt.In(istLoc).Format("02 Jan 2006")
 			}
-			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Play Slot Booking", dateStr, b.Slot)
+			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Play Slot Booking", dateStr, timeStr)
 		}()
 
 		// Trigger Email Confirmation
@@ -84,7 +106,6 @@ func SendConfirmationEmail(orderID string, category string) error {
 				monthStr = slotDate.In(istLoc).Format("January")
 			}
 		}
-		timeStr := b.Slot
 
 		playName := play.Name
 		if playName == "" {
@@ -114,7 +135,10 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "play", playData); err != nil {
 			fmt.Printf("❌ Failed to send play confirmation email to %s: %v\n", b.UserEmail, err)
-			config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
+			config.DB.Model(&models.PlayBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Updates(map[string]interface{}{
+				"is_email_sent":        false,
+				"confirmation_sent_at": nil,
+			})
 			return fmt.Errorf("failed to send play confirmation email: %w", err)
 		}
 		fmt.Printf("✅ Play confirmation email sent successfully to %s\n", b.UserEmail)
@@ -133,6 +157,27 @@ func SendConfirmationEmail(orderID string, category string) error {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
 		}
 
+		// Atomic idempotency guard: ensure auto-confirmation notifications are only dispatched ONCE
+		if !isForce {
+			claimDining := config.DB.Model(&models.DiningBooking{}).
+				Where("id = ? AND confirmation_sent_at IS NULL", b.ID).
+				Updates(map[string]interface{}{
+					"confirmation_sent_at": time.Now(),
+					"is_email_sent":        true,
+				})
+			if claimDining.Error != nil {
+				return claimDining.Error
+			}
+			if claimDining.RowsAffected == 0 {
+				fmt.Printf("ℹ️ Confirmation notifications already sent or in-flight for dining booking %s, skipping duplicate\n", b.BookingID)
+				return nil
+			}
+		} else {
+			config.DB.Model(&models.DiningBooking{}).Where("id = ?", b.ID).Update("confirmation_sent_at", time.Now())
+		}
+
+		timeStr := formatConfirmationTime(b.TimeSlot)
+
 		// Trigger WhatsApp Confirmation for Dining
 		go func() {
 			dateStr := b.Date
@@ -143,7 +188,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 			} else {
 				dateStr = b.BookedAt.In(istLoc).Format("02 Jan 2006")
 			}
-			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Dining Reservation", dateStr, b.TimeSlot)
+			_ = config.SendWhatsAppBookingConfirmation(b.UserName, b.VenueName, "Dining Reservation", dateStr, timeStr)
 		}()
 
 		var dining models.Dining
@@ -172,7 +217,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 			Day:               dayStr,
 			Date:              dateStr,
 			Month:             monthStr,
-			Time:              b.TimeSlot,
+			Time:              timeStr,
 			RestaurantName:    b.VenueName,
 			RestaurantAddress: b.City,
 			Location:          b.City,
@@ -188,7 +233,10 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "dining", data); err != nil {
 			fmt.Printf("❌ Failed to send dining confirmation email to %s: %v\n", b.UserEmail, err)
-			config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
+			config.DB.Model(&models.DiningBooking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Updates(map[string]interface{}{
+				"is_email_sent":        false,
+				"confirmation_sent_at": nil,
+			})
 			return fmt.Errorf("failed to send dining confirmation email: %w", err)
 		}
 		fmt.Printf("✅ Dining confirmation email sent successfully to %s\n", b.UserEmail)
@@ -205,6 +253,25 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 36 Fix: Guard confirmation behind confirmed payment/sale status
 		if !bookingstatus.IsSaleStatus(b.Status) {
 			return fmt.Errorf("booking status is %s; cannot send confirmation for pending or failed bookings", b.Status)
+		}
+
+		// Atomic idempotency guard: ensure auto-confirmation notifications are only dispatched ONCE
+		if !isForce {
+			claimEvent := config.DB.Model(&models.Booking{}).
+				Where("id = ? AND confirmation_sent_at IS NULL", b.ID).
+				Updates(map[string]interface{}{
+					"confirmation_sent_at": time.Now(),
+					"is_email_sent":        true,
+				})
+			if claimEvent.Error != nil {
+				return claimEvent.Error
+			}
+			if claimEvent.RowsAffected == 0 {
+				fmt.Printf("ℹ️ Confirmation notifications already sent or in-flight for event booking %s (ID: %s), skipping duplicate\n", b.BookingID, b.ID)
+				return nil
+			}
+		} else {
+			config.DB.Model(&models.Booking{}).Where("id = ?", b.ID).Update("confirmation_sent_at", time.Now())
 		}
 
 		var event models.Event
@@ -267,6 +334,13 @@ func SendConfirmationEmail(orderID string, category string) error {
 			monthStr = event.Date.In(istLoc).Format("January")
 		}
 		formattedTime := formatConfirmationTime(event.Time)
+		gateOpeningTime := formattedTime
+		if event.Guide.GatesOpenBefore && event.Guide.GatesOpenBeforeValue > 0 {
+			_, _, _, gateOpenStr := calculateEventSchedule(&event, istLoc)
+			if gateOpenStr != "" {
+				gateOpeningTime = gateOpenStr
+			}
+		}
 
 		eventImage := event.LandscapeImageURL
 		if eventImage == "" {
@@ -308,7 +382,7 @@ func SendConfirmationEmail(orderID string, category string) error {
 			Location:        location,
 			BookingID:       b.BookingID,
 			TicketCount:     ticketCount,
-			GateOpeningTime: formattedTime,
+			GateOpeningTime: gateOpeningTime,
 			UserPhone:       b.UserPhone,
 			Offer:           b.CouponCode,
 			EventImageURL:   eventImage,
@@ -323,7 +397,10 @@ func SendConfirmationEmail(orderID string, category string) error {
 		// Issue 34 Fix: Email sent synchronously to handle and return failures
 		if err := config.SendBookingConfirmation(b.UserEmail, "events", eventData); err != nil {
 			fmt.Printf("❌ Failed to send event confirmation email to %s: %v\n", b.UserEmail, err)
-			config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Update("is_email_sent", false)
+			config.DB.Model(&models.Booking{}).Where("id = ? OR booking_id = ?", b.ID, b.BookingID).Updates(map[string]interface{}{
+				"is_email_sent":        false,
+				"confirmation_sent_at": nil,
+			})
 
 			// Notify Admin email about email failure so admin/organizer can manually handle
 			go func(bkID, evName, uEmail, sendErr string) {
@@ -448,10 +525,11 @@ func SendConfirmationEmail(orderID string, category string) error {
 // SendConfirmationEmailWithRetry retries a confirmation email a few times with
 // backoff. This survives transient SMTP failures (rate limits, timeouts) and the
 // brief window where a booking's status may not yet be committed as "booked".
-func SendConfirmationEmailWithRetry(orderID string, category string) {
+func SendConfirmationEmailWithRetry(orderID string, category string, force ...bool) {
 	const maxAttempts = 3
+	isForce := len(force) > 0 && force[0]
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		err := SendConfirmationEmail(orderID, category)
+		err := SendConfirmationEmail(orderID, category, isForce)
 		if err == nil {
 			return
 		}
@@ -465,18 +543,11 @@ func SendConfirmationEmailWithRetry(orderID string, category string) {
 }
 
 func formatConfirmationTime(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	res := whatsapp.Format12HourTime(raw)
+	if res == "" {
 		return "TBA"
 	}
-
-	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "03:04 PM", "3:04PM", "03:04PM"} {
-		if t, err := time.Parse(layout, raw); err == nil {
-			return t.Format("03:04 PM")
-		}
-	}
-
-	return raw
+	return res
 }
 
 func eventConfirmationLocation(event models.Event, b models.Booking) string {

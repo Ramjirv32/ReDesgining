@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -162,7 +163,7 @@ func CheckEmailExists(c *fiber.Ctx) error {
 }
 
 func LookupProfilePublic(c *fiber.Ctx) error {
-	email := c.Query("email")
+	email := strings.TrimSpace(c.Query("email"))
 	if email == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "email query parameter required"})
 	}
@@ -171,5 +172,15 @@ func LookupProfilePublic(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "profile not found"})
 	}
+
+	authUserID, _ := c.Locals("userId").(string)
+	authUserEmail, _ := c.Locals("userEmail").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+
+	// If not authenticated or not the owner/admin, do not leak phone/address
+	if !isAdmin && (authUserID == "" || (p.UserID != authUserID && !strings.EqualFold(authUserEmail, email))) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "authentication required to view full profile details"})
+	}
+
 	return c.JSON(p)
 }

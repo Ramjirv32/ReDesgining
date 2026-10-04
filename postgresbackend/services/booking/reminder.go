@@ -23,8 +23,8 @@ func StartBookingReminderWorker() {
 		ProcessUpcomingReminders("play")
 		ProcessUpcomingReminders("dining")
 
-		// Run every 15 minutes to catch reminder trigger windows
-		ticker := time.NewTicker(15 * time.Minute)
+		// Run every 1 minute to catch reminder trigger windows promptly
+		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
 		for range ticker.C {
 			ProcessUpcomingReminders("event")

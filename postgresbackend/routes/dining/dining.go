@@ -12,7 +12,7 @@ import (
 
 func DiningRoutes(app *fiber.App) {
 	dining := app.Group("/api/dining")
-	dining.Get("", middleware.CacheResponse(5*time.Minute, "dining_list"), ctrl.GetAllDinings)
-	dining.Get("/:id", middleware.CacheResponse(5*time.Minute, "dining_detail"), ctrl.GetDiningByID)
-	dining.Get("/:id/offers", middleware.CacheResponse(5*time.Minute, "dining_offers"), offerctrl.GetDiningOffers)
+	dining.Get("", middleware.CacheResponse(3*time.Second, "dining_list"), ctrl.GetAllDinings)
+	dining.Get("/:id", middleware.CacheResponse(3*time.Second, "dining_detail"), ctrl.GetDiningByID)
+	dining.Get("/:id/offers", middleware.CacheResponse(1*time.Minute, "dining_offers"), offerctrl.GetDiningOffers)
 }

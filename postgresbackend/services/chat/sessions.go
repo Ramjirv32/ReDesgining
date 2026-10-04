@@ -8,17 +8,89 @@ import (
 	"time"
 
 	"ticpin-backend/config"
+	"ticpin-backend/middleware"
 	"ticpin-backend/models"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
+type ChatAuth struct {
+	UserID  string
+	Email   string
+	Role    string
+	IsAdmin bool
+}
+
+func getChatAuth(c *fiber.Ctx) *ChatAuth {
+	adminCookie := config.AdminAccessCookieName()
+	tokenCandidates := []string{c.Cookies(adminCookie), c.Cookies("ticpin_token")}
+	authHeader := c.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		tokenCandidates = append(tokenCandidates, strings.TrimPrefix(authHeader, "Bearer "))
+	}
+	if qToken := c.Query("token"); qToken != "" {
+		tokenCandidates = append(tokenCandidates, qToken)
+	}
+	if qAdmin := c.Query("admin_token"); qAdmin != "" {
+		tokenCandidates = append(tokenCandidates, qAdmin)
+	}
+
+	for _, tStr := range tokenCandidates {
+		if strings.TrimSpace(tStr) == "" {
+			continue
+		}
+		claims := &config.OrganizerClaims{}
+		token, err := jwt.ParseWithClaims(tStr, claims, func(t *jwt.Token) (interface{}, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fiber.ErrUnauthorized
+			}
+			return config.JWTSecret(), nil
+		})
+		if err == nil && token.Valid {
+			isAdmin := claims.Role == "admin" || claims.IsAdmin
+			return &ChatAuth{
+				UserID:  claims.OrganizerID,
+				Email:   claims.Email,
+				Role:    claims.Role,
+				IsAdmin: isAdmin,
+			}
+		}
+	}
+
+	userTokenCandidates := []string{c.Cookies("ticpin_user_token")}
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		userTokenCandidates = append(userTokenCandidates, strings.TrimPrefix(authHeader, "Bearer "))
+	}
+	for _, tStr := range userTokenCandidates {
+		if strings.TrimSpace(tStr) == "" {
+			continue
+		}
+		claims := &middleware.UserClaims{}
+		token, err := jwt.ParseWithClaims(tStr, claims, func(t *jwt.Token) (interface{}, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fiber.ErrUnauthorized
+			}
+			return config.JWTSecret(), nil
+		})
+		if err == nil && token.Valid {
+			return &ChatAuth{
+				UserID:  claims.UserID,
+				Email:   "",
+				Role:    "user",
+				IsAdmin: false,
+			}
+		}
+	}
+
+	return nil
+}
+
 func getSessions(c *fiber.Ctx) error {
 	userType := c.Query("userType", "")
-	userID := c.Query("userId", "")
 	category := c.Query("category", "")
 	dateFilter := c.Query("dateFilter", "")
 	limitStr := c.Query("limit", "10")
@@ -33,10 +105,19 @@ func getSessions(c *fiber.Ctx) error {
 	}
 	offset := (page - 1) * limit
 
-	isAdmin := c.Query("admin", "false") == "true"
+	requestedAdmin := c.Query("admin", "false") == "true"
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: authentication required"})
+	}
+
+	if requestedAdmin && !auth.IsAdmin {
+		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: admin access required"})
+	}
+
 	query := config.DB.Model(&models.ChatSession{})
 
-	if isAdmin {
+	if requestedAdmin && auth.IsAdmin {
 		if category != "" {
 			query = query.Where("category = ?", category)
 		}
@@ -68,11 +149,10 @@ func getSessions(c *fiber.Ctx) error {
 
 		query = query.Where("status IN ?", []string{"pending", "active"})
 	} else {
+		// Non-admin can only view sessions they own
+		query = query.Where("user_id = ?", auth.UserID)
 		if userType != "" {
 			query = query.Where("user_type = ?", userType)
-		}
-		if userID != "" {
-			query = query.Where("user_id = ?", userID)
 		}
 		if category != "" {
 			query = query.Where("category = ?", category)
@@ -90,7 +170,7 @@ func getSessions(c *fiber.Ctx) error {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch sessions"})
 	}
 
-	if isAdmin {
+	if requestedAdmin && auth.IsAdmin {
 		type SessionWithUnread struct {
 			models.ChatSession
 			UnreadCount int64 `json:"unreadCount"`
@@ -124,6 +204,11 @@ func getSessions(c *fiber.Ctx) error {
 }
 
 func createSession(c *fiber.Ctx) error {
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: please log in to start a support chat"})
+	}
+
 	var input struct {
 		UserID    string `json:"userId"`
 		UserEmail string `json:"userEmail"`
@@ -136,20 +221,28 @@ func createSession(c *fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request"})
 	}
 
-	if strings.TrimSpace(input.UserID) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User ID is required"})
-	}
+	// Force authenticated UserID to prevent impersonation
+	input.UserID = auth.UserID
+
 	if strings.TrimSpace(input.UserEmail) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User email is required"})
+		if auth.Email != "" {
+			input.UserEmail = auth.Email
+		} else {
+			input.UserEmail = "user@ticpin.in"
+		}
 	}
 	if strings.TrimSpace(input.UserName) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User name is required"})
+		input.UserName = "Ticpin User"
 	}
 	if strings.TrimSpace(input.UserType) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "User type is required"})
+		if auth.Role == "organizer" {
+			input.UserType = "organizer"
+		} else {
+			input.UserType = "user"
+		}
 	}
 	if strings.TrimSpace(input.Category) == "" {
-		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Category is required"})
+		input.Category = "event"
 	}
 
 	validUserTypes := map[string]bool{
@@ -228,6 +321,11 @@ func createSession(c *fiber.Ctx) error {
 }
 
 func endSession(c *fiber.Ctx) error {
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: authentication required"})
+	}
+
 	sessionID := c.Params("sessionId")
 	if sessionID == "" {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Session ID required"})
@@ -240,6 +338,10 @@ func endSession(c *fiber.Ctx) error {
 			return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "Session not found"})
 		}
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Database error"})
+	}
+
+	if !auth.IsAdmin && session.UserID != auth.UserID {
+		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: not authorized to end this session"})
 	}
 
 	if session.Status == "closed" {
@@ -266,14 +368,14 @@ func endSession(c *fiber.Ctx) error {
 		UserEmail: session.UserEmail,
 		UserType:  session.UserType,
 		Category:  session.Category,
-		Message:   "This chat has been ended by the administrator. You can view this conversation in history. Please raise a new ticket if you need further assistance.",
+		Message:   "This chat has been ended. You can view this conversation in history. Please raise a new ticket if you need further assistance.",
 		Sender:    "system",
 		IsRead:    true,
 		CreatedAt: now,
 	}
 	config.DB.Create(&systemMsg)
 
-	log.Info().Str("session_id", sessionID).Msg("Session closed by admin")
+	log.Info().Str("session_id", sessionID).Msg("Session closed")
 
 	return c.JSON(fiber.Map{
 		"success": true,
@@ -282,6 +384,11 @@ func endSession(c *fiber.Ctx) error {
 }
 
 func acceptSession(c *fiber.Ctx) error {
+	auth := getChatAuth(c)
+	if auth == nil || !auth.IsAdmin {
+		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: admin access required"})
+	}
+
 	sessionID := c.Params("sessionId")
 	if sessionID == "" {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Session ID required"})
@@ -335,18 +442,40 @@ func acceptSession(c *fiber.Ctx) error {
 }
 
 func markAsRead(c *fiber.Ctx) error {
+	auth := getChatAuth(c)
+	if auth == nil {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: authentication required"})
+	}
+
 	sessionID := c.Params("sessionId")
 	if sessionID == "" {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "Session ID required"})
 	}
 
-	err := config.DB.Model(&models.ChatMessage{}).Where(
-		"session_id = ? AND sender = ? AND is_read = ?",
-		sessionID, "user", false,
-	).Updates(map[string]interface{}{"is_read": true}).Error
+	var session models.ChatSession
+	if err := config.DB.Where("session_id = ?", sessionID).First(&session).Error; err != nil {
+		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "Session not found"})
+	}
 
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to mark as read")
+	if !auth.IsAdmin && session.UserID != auth.UserID {
+		return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "forbidden: not authorized for this session"})
+	}
+
+	var updateErr error
+	if auth.IsAdmin {
+		updateErr = config.DB.Model(&models.ChatMessage{}).Where(
+			"session_id = ? AND sender = ? AND is_read = ?",
+			sessionID, "user", false,
+		).Updates(map[string]interface{}{"is_read": true}).Error
+	} else {
+		updateErr = config.DB.Model(&models.ChatMessage{}).Where(
+			"session_id = ? AND sender IN ? AND is_read = ?",
+			sessionID, []string{"admin", "system"}, false,
+		).Updates(map[string]interface{}{"is_read": true}).Error
+	}
+
+	if updateErr != nil {
+		log.Error().Err(updateErr).Msg("Failed to mark as read")
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to mark as read"})
 	}
 

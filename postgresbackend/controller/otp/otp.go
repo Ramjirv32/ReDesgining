@@ -52,9 +52,22 @@ func SendOTP(c *fiber.Ctx) error {
 func VerifyOTP(c *fiber.Ctx) error {
 	var req struct {
 		Token string `json:"token"`
+		Phone string `json:"phone"`
+		Email string `json:"email"`
+		OTP   string `json:"otp"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
+	}
+
+	if req.Token == "" && req.OTP != "" {
+		id := strings.TrimSpace(req.Email)
+		if id == "" {
+			id = strings.TrimSpace(req.Phone)
+		}
+		if id != "" {
+			req.Token = id + ":" + strings.TrimSpace(req.OTP)
+		}
 	}
 
 	if req.Token == "" {

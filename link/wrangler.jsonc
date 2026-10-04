@@ -1,0 +1,31 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "ticpin-link",
+	"minify": true,
+	"compatibility_date": "2026-06-21",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"vars": {
+		"BACKEND_URL": "https://consolebackendserver.ticpin.in",
+		"NEXT_PUBLIC_BACKEND_URL": "https://consolebackendserver.ticpin.in",
+		"NEXT_PUBLIC_SHORT_LINK_BASE_URL": "https://link.ticpin.in"
+	},
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"services": [
+		{
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "ticpin-link"
+		}
+	],
+	"images": {
+		"binding": "IMAGES"
+	}
+}
+

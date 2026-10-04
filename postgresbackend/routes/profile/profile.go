@@ -13,8 +13,8 @@ func ProfileRoutes(app *fiber.App) {
 
 	// Public endpoint for email checking (no auth required)
 	app.Get("/api/profiles/check-email", middleware.RateLimit("auth"), ctrl.CheckEmailExists)
-	// Public endpoint for profile lookup (no auth required)
-	app.Get("/api/profiles/lookup-public", ctrl.LookupProfilePublic)
+	// Public endpoint for profile lookup (authenticated or self check)
+	app.Get("/api/profiles/lookup-public", middleware.OptionalUserAuth, ctrl.LookupProfilePublic)
 
 	profiles.Post("", ctrl.CreateProfile)
 	profiles.Get("/lookup", ctrl.LookupProfile)

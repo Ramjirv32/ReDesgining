@@ -2,7 +2,6 @@ package user
 
 import (
 	"ticpin-backend/cache"
-	"ticpin-backend/config"
 	"ticpin-backend/models"
 	userservice "ticpin-backend/services/user"
 
@@ -22,27 +21,20 @@ func CreateUser(c *fiber.Ctx) error {
 }
 
 func LoginUser(c *fiber.Ctx) error {
-	var req struct {
-		Phone string `json:"phone"`
-	}
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
-	}
-
-	u, err := userservice.Login(req.Phone)
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Login failed. Please try again."})
-	}
-
-	if err := config.SetUserAuthCookies(c, u.ID, u.Phone, ""); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "failed to set session"})
-	}
-
-	return c.JSON(u)
+	return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+		"error": "direct passwordless login is disabled; please use OTP verification",
+	})
 }
 
 func GetUser(c *fiber.Ctx) error {
 	userID := c.Params("id")
+	authUserID, _ := c.Locals("userId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+
+	if authUserID != userID && !isAdmin {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "access denied"})
+	}
+
 	cm := cache.NewCacheManager()
 	if cached, ok := cm.GetEntity("user", userID); ok {
 		return c.JSON(cached)

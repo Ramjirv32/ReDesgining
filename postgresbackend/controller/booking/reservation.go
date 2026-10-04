@@ -176,7 +176,7 @@ func CreateReservation(c *fiber.Ctx) error {
 		// 4. Calculate total booked + active locked tickets per category
 		// Confirm Booked:
 		var confirmedBookings []models.Booking
-		if err := tx.Where("event_id = ? AND status IN ?", req.EventID, bookingstatus.SaleStatuses()).Find(&confirmedBookings).Error; err != nil {
+		if err := tx.Preload("Tickets").Where("event_id = ? AND status IN ?", req.EventID, bookingstatus.SaleStatuses()).Find(&confirmedBookings).Error; err != nil {
 			return err
 		}
 
@@ -432,6 +432,18 @@ func StartPaymentProcess(c *fiber.Ctx) error {
 	if res.Status == "EXPIRED" || (res.Status == "PENDING" && res.ExpiresAt.Before(time.Now())) {
 		config.DB.Model(&models.EventReservation{}).Where("id = ? AND status = 'PENDING'", res.ID).Update("status", "EXPIRED")
 		return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": "Your reservation has expired. Please select tickets again."})
+	}
+
+	// Verify underlying event is still active and sales are open
+	var ev models.Event
+	if err := config.DB.Where("id = ?", res.EventID).First(&ev).Error; err != nil || ev.Status != "approved" || ev.IsCanceled {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "This event is no longer available for booking."})
+	}
+	if ev.IsSalesPaused {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Ticket sales are currently paused for this event."})
+	}
+	if ev.TicketCloseDate != nil && time.Now().After(*ev.TicketCloseDate) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Ticket bookings have closed for this event."})
 	}
 
 	// 3. Transition to PENDING_PAYMENT conditionally

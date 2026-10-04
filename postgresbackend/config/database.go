@@ -55,7 +55,10 @@ func ConnectDB() error {
 			}
 		}
 	}
-	_ = DB.Exec("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT true")
+	_ = DB.Exec("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_email_sent BOOLEAN DEFAULT false")
+	_ = DB.Exec("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS confirmation_sent_at TIMESTAMPTZ")
+	_ = DB.Exec("ALTER TABLE play_bookings ADD COLUMN IF NOT EXISTS confirmation_sent_at TIMESTAMPTZ")
+	_ = DB.Exec("ALTER TABLE dining_bookings ADD COLUMN IF NOT EXISTS confirmation_sent_at TIMESTAMPTZ")
 
 	sqlDB.SetMaxIdleConns(25)
 	sqlDB.SetMaxOpenConns(80)

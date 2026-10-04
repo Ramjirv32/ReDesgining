@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// GetPayoutBookings fetches the bookings and their payout status
-func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error) {
+// GetPayoutBookings fetches the bookings and their payout status with pagination support
+func GetPayoutBookings(organizerID, itemID, category string, limit, offset int) (interface{}, error) {
 	var err error
 	utrMap := make(map[string]string)
 
@@ -45,6 +45,9 @@ func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error
 		if itemID != "" {
 			query = query.Where("event_id = ?", itemID)
 		}
+		if limit > 0 {
+			query = query.Limit(limit).Offset(offset)
+		}
 		err = query.Order("created_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
@@ -63,6 +66,9 @@ func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error
 		if itemID != "" {
 			query = query.Where("play_id = ?", itemID)
 		}
+		if limit > 0 {
+			query = query.Limit(limit).Offset(offset)
+		}
 		err = query.Order("booked_at DESC").Find(&bookings).Error
 		for i := range bookings {
 			bookings[i].UTRNumber = getUTR(bookings[i].SettlementID)
@@ -80,6 +86,9 @@ func GetPayoutBookings(organizerID, itemID, category string) (interface{}, error
 		query := config.DB.Where("organizer_id = ? AND status IN ?", organizerID, bookingstatus.PayoutEligibleStatuses())
 		if itemID != "" {
 			query = query.Where("dining_id = ?", itemID)
+		}
+		if limit > 0 {
+			query = query.Limit(limit).Offset(offset)
 		}
 		err = query.Order("booked_at DESC").Find(&bookings).Error
 		for i := range bookings {

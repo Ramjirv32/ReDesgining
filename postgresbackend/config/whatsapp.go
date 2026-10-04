@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type WhatsAppText struct {
@@ -110,6 +111,14 @@ func SendWhatsAppBookingConfirmation(customerName, venueName, activityName, date
 	toPhone := Cfg.WhatsAppSandboxPhone
 	if toPhone == "" {
 		toPhone = "919345150564"
+	}
+
+	timeStr = strings.TrimSpace(timeStr)
+	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "03:04 PM", "3:04PM", "03:04PM", "3:04 AM", "03:04 AM", "3:04AM", "03:04AM"} {
+		if t, err := time.Parse(layout, timeStr); err == nil {
+			timeStr = t.Format("03:04 PM")
+			break
+		}
 	}
 
 	payload := WhatsAppTemplateMessageReq{

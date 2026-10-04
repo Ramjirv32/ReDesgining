@@ -131,6 +131,17 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 			// 2. If it exists as "pending" and we are now confirming it (status "booked" or empty)
 			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
+				var ev models.Event
+				if err := config.DB.Where("id = ?", existing.EventID).First(&ev).Error; err != nil {
+					return c.Status(404).JSON(fiber.Map{"error": "event not found"})
+				}
+				if ev.Status != "approved" || ev.IsCanceled {
+					return c.Status(400).JSON(fiber.Map{"error": "event is no longer available for booking"})
+				}
+				if ev.IsSalesPaused {
+					return c.Status(400).JSON(fiber.Map{"error": "event ticket sales are currently paused"})
+				}
+
 				// Require verified payment for confirmation
 				if existing.GrandTotal > 0 {
 					if req.PaymentGateway != "razorpay" && req.PaymentGateway != "cashfree" {
@@ -215,6 +226,10 @@ func CreateEventBooking(c *fiber.Ctx) error {
 				if txErr != nil {
 					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to confirm booking: " + txErr.Error()})
 				}
+
+				cm := cache.NewCacheManager()
+				cm.InvalidateEntityType("event")
+				attendessvc.InvalidateOrganizerEventCaches(existing.OrganizerID, existing.EventID)
 
 				// Send confirmation email in background
 				go func(id string) {
@@ -500,6 +515,8 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	}
 
 	bookingSuccess = true
+	cm := cache.NewCacheManager()
+	cm.InvalidateEntityType("event")
 	attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 
 	// Send confirmation email

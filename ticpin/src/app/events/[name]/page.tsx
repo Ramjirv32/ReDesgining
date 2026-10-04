@@ -6,8 +6,8 @@ import { Suspense } from 'react';
 import MobileEventDetailsClient from './MobileEventDetailsClient';
 import { SERVER_BACKEND_API_BASE } from '@/lib/server-backend';
 
-export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const dynamic = 'force-dynamic';
 
 interface Artist {
     name: string;
@@ -73,6 +73,9 @@ interface EventData {
     is_canceled?: boolean;
     is_layout_based?: boolean;
     layout_json?: string;
+    slug?: string;
+    short_url?: string;
+    short_code?: string;
 }
 
 import { cache } from 'react';
@@ -100,13 +103,30 @@ export async function generateMetadata({ params }: { params: Promise<{ name: str
     const { name } = await params;
     const event = await getEventData(name);
     if (!event) return { title: 'Not Found | Ticpin' };
+
+    const location = (event.city || event.venue_name || '').trim();
+    const title = location ? `${event.name} | ${location}` : event.name;
+    const description = location
+        ? `Buy Tickets for ${event.name} | ${location} on Ticpin`
+        : `Buy Tickets for ${event.name} on Ticpin`;
+
+    const images = event.landscape_image_url
+        ? [{ url: event.landscape_image_url }]
+        : (event.portrait_image_url ? [{ url: event.portrait_image_url }] : []);
+
     return {
-        title: `Book Tickets for ${event.name} | Ticpin`,
-        description: event.description ?? `Book tickets for ${event.name} on Ticpin.`,
+        title: `Book Tickets for ${title} | Ticpin`,
+        description,
         openGraph: {
-            title: event.name,
-            description: event.description ?? `Book tickets for ${event.name}`,
-            images: event.landscape_image_url ? [{ url: event.landscape_image_url }] : [],
+            title,
+            description,
+            images,
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title,
+            description,
+            images: images.map(i => i.url),
         },
     };
 }
@@ -116,7 +136,7 @@ const getEventOffers = cache(async (id: string) => {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
         const res = await fetch(`${SERVER_BACKEND_API_BASE}/events/${id}/offers`, {
-            next: { revalidate: 10 },
+            cache: 'no-store',
             signal: controller.signal
         });
         clearTimeout(timeoutId);
@@ -182,23 +202,14 @@ export default async function EventDetailPage({ params }: { params: Promise<{ na
         getEventAvailability(event.id),
     ]);
 
-    if (isMobile) {
-        const mobileData = await getMobileEventData(event.id);
-        if (mobileData && mobileData.event && mobileData.event.status && mobileData.event.status.toLowerCase() === 'approved') {
-            return (
-                <Suspense fallback={
-                    <div className="min-h-screen bg-[#EAEAEA] flex items-center justify-center">
-                        <div className="w-10 h-10 rounded-full border-4 border-[#866BFF] border-t-transparent animate-spin" />
-                    </div>
-                }>
-                    <MobileEventDetailsClient event={mobileData.event} offers={mobileData.offers?.length ? mobileData.offers : offers} />
-                </Suspense>
-            );
-        } else {
-            notFound();
-        }
-    }
-
-    return <EventDetailClient event={event} id={event.id} offers={offers} initialBookedMap={initialBookedMap} />;
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen bg-white flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full border-4 border-black border-t-transparent animate-spin" />
+            </div>
+        }>
+            <EventDetailClient event={event} id={event.id} offers={offers} initialBookedMap={initialBookedMap} isMobileServer={isMobile} />
+        </Suspense>
+    );
 }
 

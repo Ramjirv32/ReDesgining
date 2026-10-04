@@ -304,6 +304,7 @@ export default function TicketScannerPage() {
     localStorage.removeItem("scanner_id");
     localStorage.removeItem("scanner_gate");
     localStorage.removeItem("scanner_name");
+    localStorage.removeItem("scanner_selected_event_id");
     setIsLoggedIn(false);
     setUserRole(null);
     setUserIdentifier("");
@@ -399,10 +400,12 @@ export default function TicketScannerPage() {
       });
       setScannerEvents(events);
       if (events.length > 0) {
-        const preferred = events.find((e: any) => e.isLive) || events[0];
+        const savedEventId = localStorage.getItem("scanner_selected_event_id");
+        const preferred = (savedEventId && events.find((e: any) => e.id === savedEventId)) || events.find((e: any) => e.isLive) || events[0];
         if (!activeEvent || !events.some((e: any) => e.id === activeEvent.id)) {
           setActiveEvent(preferred);
           if (preferred.gate) setVerifierGate(preferred.gate);
+          localStorage.setItem("scanner_selected_event_id", preferred.id);
           fetchActiveEvent(preferred.id);
         }
         if (!selectedVerifierEventId) {

@@ -20,12 +20,6 @@ func Create(p *models.Profile) error {
 	}
 
 	if p.Email != "" {
-		var userCount int64
-		config.DB.Model(&models.User{}).Where("email = ?", p.Email).Count(&userCount)
-		if userCount > 0 {
-			return errors.New("email already registered as a user")
-		}
-
 		var orgCount int64
 		config.DB.Model(&models.Organizer{}).Where("email = ?", p.Email).Count(&orgCount)
 		if orgCount > 0 {
@@ -117,7 +111,6 @@ func Update(userID string, p *models.Profile) error {
 		if orgCount > 0 {
 			return errors.New("email already registered as an organizer")
 		}
-		userUpdates["email"] = p.Email
 	}
 	if p.Phone != "" {
 		userUpdates["phone"] = p.Phone

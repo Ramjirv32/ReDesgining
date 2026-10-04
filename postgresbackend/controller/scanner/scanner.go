@@ -662,7 +662,6 @@ func ListVerifiers(c *fiber.Ctx) error {
 		eventID = strings.TrimSpace(c.Query("eventId"))
 	}
 
-	var verifiers []models.Verifier
 	phonesMap := make(map[string]bool)
 	gateByPhone := make(map[string]string)
 
@@ -708,16 +707,36 @@ func ListVerifiers(c *fiber.Ctx) error {
 	}
 
 	phones := make([]string, 0, len(phonesMap))
+	var allPhoneVariants []string
 	for p := range phonesMap {
 		phones = append(phones, p)
+		allPhoneVariants = append(allPhoneVariants, p)
+		norm := otpService.NormalizePhone(p)
+		if norm != "" && norm != p {
+			allPhoneVariants = append(allPhoneVariants, norm)
+		}
+		digits := strings.TrimPrefix(norm, "+91")
+		if digits != "" && digits != p {
+			allPhoneVariants = append(allPhoneVariants, digits)
+		}
 	}
 
-	if len(phones) > 0 {
-		if err := config.DB.Where("phone IN ?", phones).Order("created_at desc").Find(&verifiers).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "failed to list verifiers"})
+	var verifiersList []models.Verifier
+	if len(allPhoneVariants) > 0 {
+		config.DB.Where("phone IN ?", allPhoneVariants).Find(&verifiersList)
+	}
+
+	verifierByPhone := make(map[string]models.Verifier)
+	for _, v := range verifiersList {
+		verifierByPhone[v.Phone] = v
+		norm := otpService.NormalizePhone(v.Phone)
+		if norm != "" {
+			verifierByPhone[norm] = v
 		}
-	} else {
-		verifiers = []models.Verifier{}
+		digits := strings.TrimPrefix(norm, "+91")
+		if digits != "" {
+			verifierByPhone[digits] = v
+		}
 	}
 
 	type VerifierResponse struct {
@@ -730,10 +749,13 @@ func ListVerifiers(c *fiber.Ctx) error {
 		Assignments []fiber.Map `json:"assignments"`
 	}
 
-	resp := make([]VerifierResponse, len(verifiers))
-	for i, v := range verifiers {
+	resp := make([]VerifierResponse, 0, len(phones))
+	for _, p := range phones {
+		normP := otpService.NormalizePhone(p)
+		digitsP := strings.TrimPrefix(normP, "+91")
+
 		var assignments []models.VerifierEventAssignment
-		q := config.DB.Where("phone = ? AND organizer_id = ? AND is_active = ?", v.Phone, orgID, true)
+		q := config.DB.Where("(phone = ? OR phone = ? OR phone = ?) AND organizer_id = ? AND is_active = ?", p, normP, digitsP, orgID, true)
 		if eventID != "" {
 			q = q.Where("event_id = ?", eventID)
 		}
@@ -749,20 +771,38 @@ func ListVerifiers(c *fiber.Ctx) error {
 			})
 		}
 
-		assignedGate := v.Gate
-		if g, ok := gateByPhone[v.Phone]; ok && g != "" {
+		assignedGate := "Main Gate"
+		if g, ok := gateByPhone[p]; ok && g != "" {
 			assignedGate = g
 		}
 
-		resp[i] = VerifierResponse{
-			Phone:       v.Phone,
+		name := p
+		createdAt := time.Now()
+		if len(assignments) > 0 {
+			createdAt = assignments[0].CreatedAt
+		}
+
+		if v, ok := verifierByPhone[p]; ok {
+			if v.Name != "" {
+				name = v.Name
+			}
+			if !v.CreatedAt.IsZero() {
+				createdAt = v.CreatedAt
+			}
+			if (assignedGate == "" || assignedGate == "Main Gate") && v.Gate != "" {
+				assignedGate = v.Gate
+			}
+		}
+
+		resp = append(resp, VerifierResponse{
+			Phone:       p,
 			OrganizerID: orgID,
 			EventID:     eventID,
-			Name:        v.Name,
+			Name:        name,
 			Gate:        assignedGate,
-			CreatedAt:   v.CreatedAt,
+			CreatedAt:   createdAt,
 			Assignments: assignmentResponse,
-		}
+		})
 	}
 
 	return c.JSON(resp)
@@ -903,6 +943,12 @@ func PublicCheckIn(c *fiber.Ctx) error {
 	_ = c.BodyParser(&reqPayload)
 	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
 	vGate := getVerifierGate(claims.ID, claims.Role)
+
+	// Resolve QR short token (from ticket_qr_tokens) to real booking_id if necessary
+	var qrTokenRow models.TicketQRToken
+	if err := config.DB.Where("token = ?", bookingID).First(&qrTokenRow).Error; err == nil && qrTokenRow.BookingID != "" {
+		bookingID = qrTokenRow.BookingID
+	}
 
 	// 1. Fetch booking first
 	var booking models.Booking
@@ -1139,6 +1185,12 @@ func PublicCheckOut(c *fiber.Ctx) error {
 	}
 	vName := getVerifierName(claims.ID, claims.Role, claims.Email)
 	vGate := getVerifierGate(claims.ID, claims.Role)
+
+	// Resolve QR short token (from ticket_qr_tokens) to real booking_id if necessary
+	var qrTokenRow models.TicketQRToken
+	if err := config.DB.Where("token = ?", bookingID).First(&qrTokenRow).Error; err == nil && qrTokenRow.BookingID != "" {
+		bookingID = qrTokenRow.BookingID
+	}
 
 	// 1. Fetch booking first
 	var booking models.Booking
@@ -1747,17 +1799,28 @@ func DeleteVerifier(c *fiber.Ctx) error {
 	}
 
 	normalized := otpService.NormalizePhone(phone)
+	eventID := strings.TrimSpace(c.Query("event_id"))
+	if eventID == "" {
+		eventID = strings.TrimSpace(c.Query("eventId"))
+	}
+
+	digits := strings.TrimPrefix(normalized, "+91")
+
+	if eventID != "" {
+		// Event-scoped unassignment
+		config.DB.Where("(phone = ? OR phone = ? OR phone = ?) AND organizer_id = ? AND event_id = ?", phone, normalized, digits, claims.ID, eventID).Delete(&models.VerifierEventAssignment{})
+		config.DB.Model(&models.Verifier{}).Where("(phone = ? OR phone = ? OR phone = ?) AND organizer_id = ? AND event_id = ?", phone, normalized, digits, claims.ID, eventID).Update("event_id", "")
+		return c.JSON(fiber.Map{
+			"message": "verifier unassigned from event successfully",
+		})
+	}
 
 	var verifier models.Verifier
-	if err := config.DB.Where("phone = ? AND organizer_id = ?", normalized, claims.ID).First(&verifier).Error; err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": "verifier not found or not registered by you"})
+	if err := config.DB.Where("(phone = ? OR phone = ? OR phone = ?) AND organizer_id = ?", phone, normalized, digits, claims.ID).First(&verifier).Error; err == nil {
+		_ = config.DB.Delete(&verifier).Error
 	}
 
-	if err := config.DB.Delete(&verifier).Error; err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "failed to delete verifier"})
-	}
-
-	config.DB.Where("phone = ? AND organizer_id = ?", normalized, claims.ID).Delete(&models.VerifierEventAssignment{})
+	config.DB.Where("(phone = ? OR phone = ? OR phone = ?) AND organizer_id = ?", phone, normalized, digits, claims.ID).Delete(&models.VerifierEventAssignment{})
 
 	return c.JSON(fiber.Map{
 		"message": "verifier deleted successfully",
@@ -1765,7 +1828,6 @@ func DeleteVerifier(c *fiber.Ctx) error {
 }
 
 // ChangeVerifierPassword allows a logged in verifier or scanner user to update their password.
-// As requested, only new password and confirmation are required (no old password check).
 func ChangeVerifierPassword(c *fiber.Ctx) error {
 	var req struct {
 		NewPassword string `json:"new_password"`
@@ -1780,13 +1842,22 @@ func ChangeVerifierPassword(c *fiber.Ctx) error {
 	}
 
 	claims, err := AuthenticateScanner(c)
-	if err == nil && claims != nil {
-		if claims.Email != "" {
-			config.DB.Model(&models.Verifier{}).Where("phone = ?", claims.Email).Update("password", newPw)
-		}
-		if claims.ID != "" {
-			config.DB.Model(&models.Verifier{}).Where("id = ?", claims.ID).Update("password", newPw)
-		}
+	if err != nil || claims == nil {
+		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: scanner authentication required"})
+	}
+
+	phoneOrID := claims.ID
+	if phoneOrID == "" {
+		phoneOrID = claims.Email
+	}
+	normalizedPhone := otpService.NormalizePhone(phoneOrID)
+
+	res := config.DB.Model(&models.Verifier{}).Where("phone = ? OR phone = ? OR id = ?", phoneOrID, normalizedPhone, phoneOrID).Update("password", newPw)
+	if res.Error != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to update password"})
+	}
+	if res.RowsAffected == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "verifier record not found"})
 	}
 
 	return c.JSON(fiber.Map{
@@ -1922,7 +1993,7 @@ func ListGates(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": "Request failed. Please try again."})
 	}
 
-	var gates []models.Gate
+	gates := make([]models.Gate, 0)
 	if err := config.DB.Where("organizer_id = ?", claims.ID).Order("created_at desc").Find(&gates).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "failed to list gates"})
 	}

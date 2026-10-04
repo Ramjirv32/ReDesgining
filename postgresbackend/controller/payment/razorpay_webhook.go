@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingservice "ticpin-backend/services/booking"
@@ -220,6 +221,8 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 					if txErr == nil {
 						fmt.Printf("DEBUG: Successfully processed event booking for Order ID: %s, Booking ID: %s (updated: %v)\n", orderID, booking.BookingID, rowsUpdated > 0)
 						if rowsUpdated > 0 {
+							cm := cache.NewCacheManager()
+							cm.InvalidateEntityType("event")
 							attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
 							bookingIDToEmail := booking.ID
 							go func() {

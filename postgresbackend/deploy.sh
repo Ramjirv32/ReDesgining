@@ -10,7 +10,7 @@ set -e
 DOCKER_HUB_USER="kprcloud0"
 IMAGE_NAME="ticpin-backend"
 AWS_REGION="ap-south-1"
-AWS_PROFILE="arav"
+AWS_PROFILE="default"
 ECS_CLUSTER="ticpin-backend"
 ECS_SERVICE="ticpin-backend-service"
 TASK_FAMILY="ticpin-backend"

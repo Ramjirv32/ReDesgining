@@ -9,6 +9,71 @@ import {
 } from 'lucide-react';
 import { newAdminApi, uploadAdminMedia } from '@/lib/api/admin';
 
+// Helper to calculate end date from event date, start time, and duration
+function computeAutoEndDate(dateStr: string, timeStr: string, durationStr: string): string {
+  if (!dateStr) return '';
+  const cleanDate = dateStr.split('T')[0];
+  const dateParts = cleanDate.split('-');
+  if (dateParts.length < 3) return '';
+  const year = parseInt(dateParts[0], 10);
+  const month = parseInt(dateParts[1], 10) - 1;
+  const day = parseInt(dateParts[2], 10);
+
+  let hour = 18;
+  let minute = 0;
+  if (timeStr) {
+    const str = timeStr.trim();
+    const isPM = /pm/i.test(str);
+    const isAM = /am/i.test(str);
+    const cleanTime = str.replace(/am|pm/gi, '').trim();
+    const timeParts = cleanTime.split(':');
+    if (timeParts.length >= 1) {
+      let h = parseInt(timeParts[0], 10) || 0;
+      const m = timeParts.length >= 2 ? parseInt(timeParts[1], 10) || 0 : 0;
+      if (isPM && h < 12) h += 12;
+      if (isAM && h === 12) h = 0;
+      hour = h;
+      minute = m;
+    }
+  }
+
+  const startDate = new Date(year, month, day, hour, minute, 0);
+  if (isNaN(startDate.getTime())) return '';
+
+  let durationMinutes = 240; // Default 4 hours
+  if (durationStr) {
+    const trimmed = durationStr.toLowerCase().trim();
+    const daysMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*(?:day|days|d)/);
+    const hoursMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*(?:hour|hours|hr|hrs|h)/);
+    const minsMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*(?:min|mins|minute|minutes|m)/);
+    
+    if (daysMatch) {
+      durationMinutes = parseFloat(daysMatch[1]) * 24 * 60;
+    } else if (hoursMatch) {
+      durationMinutes = parseFloat(hoursMatch[1]) * 60;
+      if (minsMatch) {
+        durationMinutes += parseFloat(minsMatch[1]);
+      }
+    } else if (minsMatch) {
+      durationMinutes = parseFloat(minsMatch[1]);
+    } else {
+      const num = parseFloat(trimmed);
+      if (!isNaN(num) && num > 0) {
+        durationMinutes = num <= 24 ? num * 60 : num;
+      }
+    }
+  }
+
+  const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
+  const endYear = endDate.getFullYear();
+  const endMonth = String(endDate.getMonth() + 1).padStart(2, '0');
+  const endDay = String(endDate.getDate()).padStart(2, '0');
+  const endHour = String(endDate.getHours()).padStart(2, '0');
+  const endMinute = String(endDate.getMinutes()).padStart(2, '0');
+
+  return `${endYear}-${endMonth}-${endDay}T${endHour}:${endMinute}`;
+}
+
 // Helper for 12-hour AM/PM Time Input (e.g. Start Time)
 function AmPmTimeInput({
   value,
@@ -53,34 +118,34 @@ function AmPmTimeInput({
   return (
     <div>
       {label && <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>}
-      <div className="flex items-center gap-1.5 bg-white border border-[#d4dbe0] rounded-sm p-1">
+      <div className="h-11 flex items-center justify-between gap-1 bg-white border border-[#d4dbe0] rounded-sm px-2 focus-within:border-[#2b5263] transition">
         <select
           disabled={disabled}
           value={current.hour}
           onChange={e => update(e.target.value, current.minute, current.ampm)}
-          className="h-9 w-14 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+          className="h-8 flex-1 min-w-0 rounded border border-[#e1e7eb] px-1 text-center text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
         >
           {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
             <option key={h} value={h}>{h}</option>
           ))}
         </select>
-        <span className="font-bold text-[#6e8591] text-xs">:</span>
+        <span className="font-bold text-[#6e8591] text-xs px-0.5">:</span>
         <select
           disabled={disabled}
           value={current.minute}
           onChange={e => update(current.hour, e.target.value, current.ampm)}
-          className="h-9 w-14 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+          className="h-8 flex-1 min-w-0 rounded border border-[#e1e7eb] px-1 text-center text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
         >
           {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => (
             <option key={m} value={m}>{m}</option>
           ))}
         </select>
-        <div className="flex rounded-sm bg-[#eef3f6] p-0.5 ml-auto border border-[#d5dee5]">
+        <div className="inline-flex shrink-0 rounded bg-[#eef3f6] p-0.5 ml-1 border border-[#d5dee5]">
           <button
             type="button"
             disabled={disabled}
             onClick={() => update(current.hour, current.minute, 'AM')}
-            className={`px-2 py-1 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+            className={`px-2 py-1 text-[10px] font-extrabold rounded transition-all cursor-pointer ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
           >
             AM
           </button>
@@ -88,7 +153,7 @@ function AmPmTimeInput({
             type="button"
             disabled={disabled}
             onClick={() => update(current.hour, current.minute, 'PM')}
-            className={`px-2 py-1 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+            className={`px-2 py-1 text-[10px] font-extrabold rounded transition-all cursor-pointer ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
           >
             PM
           </button>
@@ -107,11 +172,13 @@ function AmPmDateTimePicker({
   onChange,
   disabled,
   label,
+  isAutoCalculated,
 }: {
   value: string;
   onChange: (val: string) => void;
   disabled?: boolean;
   label?: string;
+  isAutoCalculated?: boolean;
 }) {
   const parse = (valStr: string) => {
     if (!valStr) return { date: '', hour: '12', minute: '00', ampm: 'PM' as const };
@@ -137,6 +204,7 @@ function AmPmDateTimePicker({
   const current = parse(value);
 
   const update = (date: string, h: string, m: string, a: 'AM' | 'PM') => {
+    if (isAutoCalculated) return;
     if (!date) {
       onChange('');
       return;
@@ -150,64 +218,75 @@ function AmPmDateTimePicker({
 
   return (
     <div className="space-y-1.5">
-      {label && <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>}
+      <div className="flex items-center justify-between">
+        {label && <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">{label}</label>}
+        {isAutoCalculated && (
+          <span className="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+            Auto-calculated
+          </span>
+        )}
+      </div>
       
       {/* Date Field */}
       <input
         type="date"
-        disabled={disabled}
+        disabled={disabled || isAutoCalculated}
         value={current.date}
         onChange={e => update(e.target.value, current.hour, current.minute, current.ampm)}
         className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs font-semibold text-[#2a3e4b] outline-none focus:border-[#2b5263] disabled:bg-[#f7fafc] bg-white"
       />
 
       {/* Time & AM/PM Selector */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-white border border-[#d4dbe0] rounded-sm p-1">
+      <div className={`h-9 flex items-center justify-between gap-1 bg-white border border-[#d4dbe0] rounded-sm px-1.5 ${isAutoCalculated ? 'bg-[#f7fafc]' : ''}`}>
         <select
-          disabled={disabled}
+          disabled={disabled || isAutoCalculated}
           value={current.hour}
           onChange={e => update(current.date, e.target.value, current.minute, current.ampm)}
-          className="h-8 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+          className="h-7 flex-1 min-w-0 rounded border border-[#e1e7eb] px-1 text-center text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
         >
           {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
             <option key={h} value={h}>{h}</option>
           ))}
         </select>
-        <span className="font-bold text-[#6e8591] text-xs">:</span>
+        <span className="font-bold text-[#6e8591] text-xs px-0.5">:</span>
         <select
-          disabled={disabled}
+          disabled={disabled || isAutoCalculated}
           value={current.minute}
           onChange={e => update(current.date, current.hour, e.target.value, current.ampm)}
-          className="h-8 rounded-sm border border-[#e1e7eb] px-1 text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
+          className="h-7 flex-1 min-w-0 rounded border border-[#e1e7eb] px-1 text-center text-xs font-bold text-[#2a3e4b] outline-none focus:border-[#2b5263] bg-white disabled:bg-[#f7fafc]"
         >
           {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map(m => (
             <option key={m} value={m}>{m}</option>
           ))}
         </select>
 
-        <div className="flex rounded-sm bg-[#eef3f6] p-0.5 ml-auto border border-[#d5dee5]">
+        <div className="inline-flex shrink-0 rounded bg-[#eef3f6] p-0.5 ml-1 border border-[#d5dee5]">
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || isAutoCalculated}
             onClick={() => update(current.date, current.hour, current.minute, 'AM')}
-            className={`px-2 py-0.5 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+            className={`px-1.5 py-0.5 text-[10px] font-extrabold rounded transition-all ${!isAutoCalculated && !disabled ? 'cursor-pointer' : ''} ${current.ampm === 'AM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
           >
             AM
           </button>
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || isAutoCalculated}
             onClick={() => update(current.date, current.hour, current.minute, 'PM')}
-            className={`px-2 py-0.5 text-[10px] font-extrabold rounded-sm transition-all cursor-pointer ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
+            className={`px-1.5 py-0.5 text-[10px] font-extrabold rounded transition-all ${!isAutoCalculated && !disabled ? 'cursor-pointer' : ''} ${current.ampm === 'PM' ? 'bg-[#264755] text-white shadow-sm' : 'text-[#506774] hover:text-[#213844]'}`}
           >
             PM
           </button>
         </div>
       </div>
 
-      {current.date && (
+      {current.date ? (
         <div className="text-[11px] font-semibold text-[#1d6fa5] flex items-center gap-1">
           <span>📅</span> {current.date} at {current.hour}:{current.minute} {current.ampm}
+        </div>
+      ) : isAutoCalculated && (
+        <div className="text-[10px] text-slate-400 italic">
+          Auto-computed from Event Date & Duration
         </div>
       )}
     </div>
@@ -432,6 +511,16 @@ export default function EventsPanel() {
     void fetchEvents(page);
   }, [page, limit, search]);
 
+  // Auto-calculate event end date based on event date, start time, and duration
+  useEffect(() => {
+    if (formState.date) {
+      const autoEnd = computeAutoEndDate(formState.date, formState.time, formState.duration);
+      if (autoEnd && autoEnd !== formState.event_end_date) {
+        setFormState((prev: any) => ({ ...prev, event_end_date: autoEnd }));
+      }
+    }
+  }, [formState.date, formState.time, formState.duration]);
+
   // Frontend filtering logic across any metadata field
   const filteredEvents = useMemo(() => {
     let list = [...rawEvents];
@@ -623,7 +712,9 @@ export default function EventsPanel() {
         faqs: data.faqs || [],
       });
 
-      if (data.ticket_categories) {
+      if (data.is_layout_based) {
+        setTicketCategories([]);
+      } else if (data.ticket_categories) {
         setTicketCategories(data.ticket_categories);
       } else {
         setTicketCategories([]);
@@ -732,14 +823,14 @@ export default function EventsPanel() {
 
     return {
       ...state,
-      ticket_categories: categories,
+      ticket_categories: state.is_layout_based ? [] : categories,
       price_starts_from: parseFloat(state.price_starts_from) || 0,
       total_tickets_available: parseInt(state.total_tickets_available) || 0,
       prohibited_items: prohibitedArr,
       date: state.date ? (normalizeDateToISO(state.date) || new Date().toISOString()) : new Date().toISOString(),
       ticket_open_date: normalizeDateToISO(state.ticket_open_date),
       ticket_close_date: normalizeDateToISO(state.ticket_close_date),
-      event_end_date: normalizeDateToISO(state.event_end_date),
+      event_end_date: normalizeDateToISO(state.event_end_date || computeAutoEndDate(state.date, state.time, state.duration)),
     };
   };
 
@@ -1471,7 +1562,7 @@ export default function EventsPanel() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Event Date</label>
                     <input 
@@ -1480,7 +1571,7 @@ export default function EventsPanel() {
                       disabled={!isEditing}
                       value={formState.date}
                       onChange={e => setFormState({ ...formState, date: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs font-semibold outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] bg-white font-normal"
                     />
                   </div>
                   <div>
@@ -1496,9 +1587,10 @@ export default function EventsPanel() {
                     <input 
                       type="text"
                       disabled={!isEditing}
+                      placeholder="e.g. 4 Hours"
                       value={formState.duration}
                       onChange={e => setFormState({ ...formState, duration: e.target.value })}
-                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
+                      className="h-11 w-full rounded-sm border border-[#d4dbe0] px-3 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal"
                     />
                   </div>
                 </div>
@@ -1567,9 +1659,10 @@ export default function EventsPanel() {
                   <div>
                     <AmPmDateTimePicker 
                       label="Event End Date"
-                      disabled={!isEditing}
+                      disabled={true}
+                      isAutoCalculated={true}
                       value={formState.event_end_date}
-                      onChange={val => setFormState({ ...formState, event_end_date: val })}
+                      onChange={() => {}}
                     />
                   </div>
                   <div>
@@ -1967,172 +2060,211 @@ export default function EventsPanel() {
             {/* Tickets & Layout Tab */}
             {editorTab === 'tickets' && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center pb-2 border-b border-[#edf1f4]">
-                  <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider">Ticket Category Pricing</span>
-                  {isEditing && (
-                    <button 
-                      type="button" 
-                      onClick={addTicketCategory}
-                      className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add Tier
-                    </button>
-                  )}
+                {/* Seating Mode Selector */}
+                <div className="flex items-center justify-between p-3.5 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="is-layout-based-seating"
+                      disabled={!isEditing}
+                      checked={!!formState.is_layout_based}
+                      onChange={e => {
+                        const checked = e.target.checked;
+                        setFormState({ ...formState, is_layout_based: checked });
+                        if (checked) {
+                          setTicketCategories([]);
+                        }
+                      }}
+                      className="rounded text-sky-500 focus:ring-sky-500 w-4 h-4 cursor-pointer"
+                    />
+                    <label htmlFor="is-layout-based-seating" className="cursor-pointer">
+                      <span className="font-bold text-xs block text-[#213844]">Layout Based Seating</span>
+                      <span className="text-[10px] text-[#7b8f9c] font-normal">Enable interactive visual seat selection venue layout</span>
+                    </label>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-sm uppercase tracking-wider ${formState.is_layout_based ? 'bg-[#e2f1ff] text-[#1b64a5]' : 'bg-[#eef3f6] text-[#556976]'}`}>
+                    {formState.is_layout_based ? 'Interactive Layout' : 'Category / Tier Based'}
+                  </span>
                 </div>
 
-                <div className="space-y-3">
-                  {(ticketCategories || []).map((cat, idx) => cat ? (
-                    <div key={idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
+                {formState.is_layout_based ? (
+                  /* Layout Based Configuration */
+                  <div className="space-y-4">
+                    <div className="p-4 bg-[#f0f7fb] border border-[#cbe3f5] rounded-sm flex items-start gap-3">
+                      <Info className="w-5 h-5 text-[#1f68b3] shrink-0 mt-0.5" />
+                      <div className="text-xs text-[#2b4d63] leading-relaxed">
+                        <p className="font-bold text-[#1b3e54] mb-1">Interactive Venue Map Seating</p>
+                        <p>
+                          Ticket tier names, seating capacities, and tier pricing (₹) are configured directly inside the <strong>Venue Map Layout Designer</strong>. Direct tier editing is disabled here so that prices and seat quotas stay strictly synchronized with the interactive venue map.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-white border border-[#dce4e9] rounded-sm space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold text-[#213844]">Venue Map Layout Designer</h4>
+                          <p className="text-[11px] text-[#7b8f9c]">Design interactive seat sections, set individual seat prices, and tier quotas.</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!isEditing}
+                          onClick={handleNavigateToLayoutEditor}
+                          className="inline-flex items-center gap-1.5 bg-[#1b303b] hover:bg-[#2b4250] text-white rounded-sm h-9 px-3.5 text-xs font-bold transition shadow-sm disabled:opacity-50 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Design Venue Map Layout
+                        </button>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#edf1f4]">
+                        <div className="flex justify-between items-center mb-1">
+                          <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Layout Map (JSON Config)</label>
+                          <span className="text-[10px] text-[#1f68b3] font-semibold hover:underline cursor-pointer">Preview Map Layout</span>
+                        </div>
+                        <textarea 
+                          disabled={!isEditing}
+                          value={formState.layout_json || ''}
+                          onChange={e => setFormState({ ...formState, layout_json: e.target.value })}
+                          placeholder='{"sections": [...] }'
+                          className="w-full rounded-sm border border-[#d4dbe0] p-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] h-32 font-mono font-normal"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Standard Category / Tier Pricing */
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center pb-2 border-b border-[#edf1f4]">
+                      <div>
+                        <span className="text-[10px] font-bold text-[#6e8591] uppercase tracking-wider block">Ticket Category Pricing</span>
+                        <span className="text-[10px] text-[#7b8f9c]">Standard tier-based tickets (e.g. VIP, General, Early Bird).</span>
+                      </div>
                       {isEditing && (
                         <button 
                           type="button" 
-                          onClick={() => removeTicketCategory(idx)}
-                          className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
+                          onClick={addTicketCategory}
+                          className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                         >
-                          <Trash className="w-4 h-4" />
+                          <Plus className="w-3.5 h-3.5" /> Add Tier
                         </button>
                       )}
-                      <div className="grid grid-cols-3 gap-2">
-                        <div className="col-span-1">
-                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Tier Name</label>
-                          <input 
-                            type="text"
-                            disabled={!isEditing}
-                            value={cat.name || ''}
-                            onChange={e => updateTicketCategory(idx, 'name', e.target.value)}
-                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Price (₹)</label>
-                          <input 
-                            type="number"
-                            disabled={!isEditing}
-                            value={cat.price}
-                            onChange={e => updateTicketCategory(idx, 'price', parseFloat(e.target.value) || 0)}
-                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-semibold bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Capacity</label>
-                          <input 
-                            type="number"
-                            disabled={!isEditing}
-                            value={cat.capacity}
-                            onChange={e => updateTicketCategory(idx, 'capacity', parseInt(e.target.value) || 0)}
-                            className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
-                          />
-                        </div>
-                      </div>
+                    </div>
 
-                      {/* Ticket image details with Upload option */}
-                      <div className="space-y-2 pt-1 border-t border-[#edf1f4] mt-2">
-                        <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            disabled={!isEditing}
-                            checked={cat.has_image}
-                            onChange={e => updateTicketCategory(idx, 'has_image', e.target.checked)}
-                            className="rounded text-sky-500 focus:ring-sky-500"
-                          />
-                          <span>Has Image</span>
-                        </label>
-                        {cat.has_image && (
-                          <div className="space-y-1.5">
-                            <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Category Image</label>
-                            <input
-                              type="file"
-                              id={`upload-ticket-${idx}`}
-                              accept="image/*"
-                              className="hidden"
-                              onChange={e => {
-                                const f = e.target.files?.[0];
-                                if (f) void handleMediaUpload(`ticket-${idx}`, f);
-                                e.currentTarget.value = '';
-                              }}
-                            />
-                            <div className="flex items-center gap-3">
-                              {cat.image_url ? (
-                                <div className="relative w-14 h-14 rounded-sm overflow-hidden border border-[#d4dbe0]">
-                                  <img src={cat.image_url} alt={cat.name} className="w-full h-full object-cover" />
-                                </div>
-                              ) : (
-                                <div className="w-14 h-14 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-[10px] text-[#7f96a2] rounded-sm font-semibold">
-                                  No Image
-                                </div>
-                              )}
-                              {isEditing && (
-                                <div className="flex gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => document.getElementById(`upload-ticket-${idx}`)?.click()}
-                                    className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
-                                  >
-                                    {uploading[`ticket-${idx}`] ? 'Uploading...' : 'Replace'}
-                                  </button>
-                                  {cat.image_url && (
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteTicketCategoryImage(idx)}
-                                      className="px-2.5 py-1 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
-                                    >
-                                      Delete
-                                    </button>
-                                  )}
-                                </div>
-                              )}
+                    <div className="space-y-3">
+                      {(ticketCategories || []).map((cat, idx) => cat ? (
+                        <div key={idx} className="p-4 bg-[#f8fbfd] border border-[#dce4e9] rounded-sm space-y-3 relative">
+                          {isEditing && (
+                            <button 
+                              type="button" 
+                              onClick={() => removeTicketCategory(idx)}
+                              className="absolute right-2 top-2 p-1 text-[#c84d4d] hover:bg-[#fff5f5] rounded-sm"
+                            >
+                              <Trash className="w-4 h-4" />
+                            </button>
+                          )}
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="col-span-1">
+                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Tier Name</label>
+                              <input 
+                                type="text"
+                                disabled={!isEditing}
+                                value={cat.name || ''}
+                                onChange={e => updateTicketCategory(idx, 'name', e.target.value)}
+                                className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Price (₹)</label>
+                              <input 
+                                type="number"
+                                disabled={!isEditing}
+                                value={cat.price}
+                                onChange={e => updateTicketCategory(idx, 'price', parseFloat(e.target.value) || 0)}
+                                className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-semibold bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Capacity</label>
+                              <input 
+                                type="number"
+                                disabled={!isEditing}
+                                value={cat.capacity}
+                                onChange={e => updateTicketCategory(idx, 'capacity', parseInt(e.target.value) || 0)}
+                                className="h-10 w-full rounded-sm border border-[#d4dbe0] px-3 text-xs outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] font-normal bg-white"
+                              />
                             </div>
                           </div>
-                        )}
-                      </div>
 
-                      <div className="text-[10px] text-[#7b8f9c] font-semibold pt-1">
-                        Sold: <span className="text-[#2a3e4b] font-bold">{cat.sold}</span> / {cat.capacity} seats locked
-                      </div>
+                          {/* Ticket image details with Upload option */}
+                          <div className="space-y-2 pt-1 border-t border-[#edf1f4] mt-2">
+                            <label className="flex items-center gap-1.5 text-xs text-[#506774] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={!isEditing}
+                                checked={cat.has_image}
+                                onChange={e => updateTicketCategory(idx, 'has_image', e.target.checked)}
+                                className="rounded text-sky-500 focus:ring-sky-500"
+                              />
+                              <span>Has Image</span>
+                            </label>
+                            {cat.has_image && (
+                              <div className="space-y-1.5">
+                                <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6e8591]">Category Image</label>
+                                <input
+                                  type="file"
+                                  id={`upload-ticket-${idx}`}
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={e => {
+                                    const f = e.target.files?.[0];
+                                    if (f) void handleMediaUpload(`ticket-${idx}`, f);
+                                    e.currentTarget.value = '';
+                                  }}
+                                />
+                                <div className="flex items-center gap-3">
+                                  {cat.image_url ? (
+                                    <div className="relative w-14 h-14 rounded-sm overflow-hidden border border-[#d4dbe0]">
+                                      <img src={cat.image_url} alt={cat.name} className="w-full h-full object-cover" />
+                                    </div>
+                                  ) : (
+                                    <div className="w-14 h-14 border border-dashed border-[#d4dbe0] bg-[#fbfcfd] flex items-center justify-center text-[10px] text-[#7f96a2] rounded-sm font-semibold">
+                                      No Image
+                                    </div>
+                                  )}
+                                  {isEditing && (
+                                    <div className="flex gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => document.getElementById(`upload-ticket-${idx}`)?.click()}
+                                        className="px-2.5 py-1 bg-[#264755] hover:bg-[#203e4b] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                                      >
+                                        {uploading[`ticket-${idx}`] ? 'Uploading...' : 'Replace'}
+                                      </button>
+                                      {cat.image_url && (
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteTicketCategoryImage(idx)}
+                                          className="px-2.5 py-1 bg-[#c84d4d] hover:bg-[#b54141] text-white rounded-sm text-xs font-semibold cursor-pointer"
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="text-[10px] text-[#7b8f9c] font-semibold pt-1">
+                            Sold: <span className="text-[#2a3e4b] font-bold">{cat.sold}</span> / {cat.capacity} seats locked
+                          </div>
+                        </div>
+                      ) : null)}
                     </div>
-                  ) : null)}
-                </div>
-
-                <div className="flex items-center gap-2 mb-2 mt-4">
-                  <input
-                    type="checkbox"
-                    disabled={!isEditing}
-                    checked={formState.is_layout_based}
-                    onChange={e => setFormState({ ...formState, is_layout_based: e.target.checked })}
-                    className="rounded text-sky-500 focus:ring-sky-500"
-                  />
-                  <div>
-                    <span className="font-bold text-xs block text-[#213844]">Layout Based Seating</span>
-                    <span className="text-[9px] text-[#7b8f9c] font-semibold">Enable seat selection layout map</span>
-                  </div>
-                </div>
-
-                {formState.is_layout_based && (
-                  <div className="mb-4">
-                    <button
-                      type="button"
-                      disabled={!isEditing}
-                      onClick={handleNavigateToLayoutEditor}
-                      className="inline-flex items-center gap-2 bg-[#1b303b] hover:bg-[#2b4250] text-white rounded-sm h-10 px-4 text-xs font-bold transition shadow-sm disabled:opacity-50"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Design Venue Map Layout
-                    </button>
                   </div>
                 )}
-
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-[#6e8591]">Ticket Layout Map (JSON Config)</label>
-                    <span className="text-[10px] text-[#1f68b3] font-semibold hover:underline cursor-pointer">Preview Map Layout</span>
-                  </div>
-                  <textarea 
-                    disabled={!isEditing}
-                    value={formState.layout_json}
-                    onChange={e => setFormState({ ...formState, layout_json: e.target.value })}
-                    className="w-full rounded-sm border border-[#d4dbe0] p-4 text-sm outline-none transition focus:border-[#2b5263] disabled:bg-[#f7fafc] text-[#2a3e4b] h-24 font-mono font-normal"
-                  />
-                </div>
               </div>
             )}
 

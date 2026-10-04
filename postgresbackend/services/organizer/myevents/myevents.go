@@ -304,11 +304,20 @@ func GetMyEvents(organizerID string) (*MyEventsResponse, error) {
 		}
 
 		status := "Approved"
+		now := time.Now().In(istLoc)
+		eventStart := event.Date.In(istLoc)
+		eventEnd := eventStart
+		if event.EventEndDate != nil {
+			eventEnd = event.EventEndDate.In(istLoc)
+		} else {
+			eventEnd = time.Date(eventStart.Year(), eventStart.Month(), eventStart.Day(), 23, 59, 59, 999999999, istLoc)
+		}
+
 		if event.IsCanceled {
 			status = "Completed"
 		} else if event.IsSalesPaused {
 			status = "Sales Paused"
-		} else if event.Date.Before(time.Now()) {
+		} else if now.After(eventEnd) {
 			status = "Completed"
 		} else if event.Status != "" {
 			status = event.Status
@@ -648,7 +657,7 @@ func ResendConfirmationEmail(organizerID, bookingID string) error {
 		return fmt.Errorf("booking not found")
 	}
 
-	if err := bookingsvc.SendConfirmationEmail(b.ID, "events"); err != nil {
+	if err := bookingsvc.SendConfirmationEmail(b.ID, "events", true); err != nil {
 		return fmt.Errorf("failed to send confirmation email: %w", err)
 	}
 

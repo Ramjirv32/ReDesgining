@@ -59,12 +59,16 @@ func SendBookingReminder(bookingID string, category string, force bool) (*Remind
 					venueName = ev.City
 				}
 				eventDate = ev.Date.In(loc).Format("02 January 2006")
-				eventTime = ev.Time
+				formattedTime := whatsapp.Format12HourTime(ev.Time)
+				if formattedTime == "" {
+					formattedTime = "TBD"
+				}
+				eventTime = formattedTime
 				_, _, _, gateOpenStr := calculateEventSchedule(&ev, loc)
-				if gateOpenStr != "" && gateOpenStr != ev.Time {
-					timeDisplay = fmt.Sprintf("%s (Gates open at %s)", ev.Time, gateOpenStr)
+				if gateOpenStr != "" && gateOpenStr != formattedTime {
+					timeDisplay = fmt.Sprintf("%s (Gates open at %s)", formattedTime, gateOpenStr)
 				} else {
-					timeDisplay = ev.Time
+					timeDisplay = formattedTime
 				}
 				if ev.LandscapeImageURL != "" {
 					mediaURL = ev.LandscapeImageURL
@@ -85,8 +89,15 @@ func SendBookingReminder(bookingID string, category string, force bool) (*Remind
 		eventName = b.VenueName
 		venueName = b.VenueName
 		eventDate = b.Date
-		eventTime = b.Slot
-		timeDisplay = b.Slot
+		if parsedDate, err := time.Parse("2006-01-02", b.Date); err == nil {
+			eventDate = parsedDate.In(loc).Format("02 January 2006")
+		}
+		formattedSlot := whatsapp.Format12HourTime(b.Slot)
+		if formattedSlot == "" {
+			formattedSlot = b.Slot
+		}
+		eventTime = formattedSlot
+		timeDisplay = formattedSlot
 		mediaURL = defaultMediaURL
 
 	case "dining":
@@ -100,8 +111,15 @@ func SendBookingReminder(bookingID string, category string, force bool) (*Remind
 		eventName = b.VenueName
 		venueName = b.VenueName
 		eventDate = b.Date
-		eventTime = b.TimeSlot
-		timeDisplay = b.TimeSlot
+		if parsedDate, err := time.Parse("2006-01-02", b.Date); err == nil {
+			eventDate = parsedDate.In(loc).Format("02 January 2006")
+		}
+		formattedTimeSlot := whatsapp.Format12HourTime(b.TimeSlot)
+		if formattedTimeSlot == "" {
+			formattedTimeSlot = b.TimeSlot
+		}
+		eventTime = formattedTimeSlot
+		timeDisplay = formattedTimeSlot
 		mediaURL = defaultMediaURL
 
 	default:

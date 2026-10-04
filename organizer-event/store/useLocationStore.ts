@@ -52,7 +52,8 @@ export const useLocationStore = create<LocationState>()(
             },
 
             detectGeolocation: async () => {
-                if (!navigator.geolocation) return;
+                if (!navigator.geolocation || get().isLoading) return;
+                if (get().currentLocation) return;
                 set({ isLoading: true });
 
                 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";

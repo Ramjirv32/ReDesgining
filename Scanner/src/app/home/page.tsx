@@ -118,14 +118,12 @@ export default function HomePage() {
           .filter((entry: any) => entry.status === "live");
 
         setLiveEvents(liveList);
-        if (liveList.length > 0) {
-          setActiveEvent(liveList[0]);
-        } else {
-          setActiveEvent(null);
-        }
+        const savedEventId = localStorage.getItem("scanner_selected_event_id");
+        const activeTarget = (savedEventId && liveList.find((e: any) => e.id === savedEventId)) || (liveList.length > 0 ? liveList[0] : null);
+        setActiveEvent(activeTarget);
 
         // 2. Fetch stats for the active live event
-        const targetId = liveList.length > 0 ? liveList[0].id : null;
+        const targetId = activeTarget ? activeTarget.id : null;
         if (targetId) {
           const statsRes = await fetch(`${backendUrl}/api/scanner/active-event?event_id=${encodeURIComponent(targetId)}`, {
             headers: { "Authorization": `Bearer ${token}` },

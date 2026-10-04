@@ -12,7 +12,7 @@ import (
 
 func PlayRoutes(app *fiber.App) {
 	play := app.Group("/api/play")
-	play.Get("", middleware.CacheResponse(5*time.Minute, "play_list"), ctrl.GetAllPlays)
-	play.Get("/:id", middleware.CacheResponse(5*time.Minute, "play_detail"), ctrl.GetPlayByID)
-	play.Get("/:id/offers", middleware.CacheResponse(5*time.Minute, "play_offers"), offerctrl.GetPlayOffers)
+	play.Get("", middleware.CacheResponse(3*time.Second, "play_list"), ctrl.GetAllPlays)
+	play.Get("/:id", middleware.CacheResponse(3*time.Second, "play_detail"), ctrl.GetPlayByID)
+	play.Get("/:id/offers", middleware.CacheResponse(1*time.Minute, "play_offers"), offerctrl.GetPlayOffers)
 }

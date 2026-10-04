@@ -23,10 +23,16 @@ if (typeof window === "undefined" && typeof globalThis !== "undefined") {
         input = newUrl;
       }
 
-      // Inject internal server-to-server secret header
-      init = init || {};
-      init.headers = new Headers(init.headers);
-      init.headers.set("X-Ticpin-Internal", "ticpin-ssr-secret");
+      // Inject internal server-to-server secret header ONLY for backend calls
+      const isBackendCall = (typeof input === "string" && (input.startsWith("/backend/") || input.startsWith(targetBackend))) ||
+        (input instanceof URL && (input.pathname.startsWith("/backend/") || input.origin === new URL(targetBackend).origin));
+
+      if (isBackendCall) {
+        init = init || {};
+        init.headers = new Headers(init.headers);
+        const internalSecret = process.env.INTERNAL_API_SECRET || "ticpin-ssr-secret";
+        init.headers.set("X-Ticpin-Internal", internalSecret);
+      }
 
       return originalFetch(input, init);
     };

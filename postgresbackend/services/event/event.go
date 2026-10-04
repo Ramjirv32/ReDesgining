@@ -483,8 +483,8 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	now := time.Now()
 	// Only show events that are not expired (event end date has not passed)
 	query := config.DB.Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) > ?)", "approved", false, now)
-	if category != "" && category != "all" {
-		query = query.Where("category = ?", category)
+	if category != "" && strings.ToLower(category) != "all" {
+		query = query.Where("LOWER(category) = LOWER(?)", category)
 	}
 	if artist != "" {
 		query = query.Joins("JOIN artists ON artists.event_id = events.id").Where("artists.name ILIKE ?", "%"+artist+"%")

@@ -8,6 +8,7 @@ import (
 	panctrl "ticpin-backend/controller/admin/pan"
 	receiptverification "ticpin-backend/controller/admin/receiptverification"
 	adminusers "ticpin-backend/controller/admin/users"
+	bookingreminder "ticpin-backend/controller/admin/bookingreminder"
 	statsctrl "ticpin-backend/controller/newadmin/stats"
 	orgmedia "ticpin-backend/controller/organizer/media"
 	"ticpin-backend/middleware"
@@ -19,6 +20,7 @@ import (
 	newadminmanualbooking "ticpin-backend/routes/newadmin/manualbooking"
 	newadminorgfetch "ticpin-backend/routes/newadmin/organizer/fetch_all"
 	newadminplay "ticpin-backend/routes/newadmin/play"
+	newadminshortlink "ticpin-backend/routes/newadmin/shortlink"
 	newadminuser "ticpin-backend/routes/newadmin/user"
 
 	"github.com/gofiber/fiber/v2"
@@ -35,6 +37,7 @@ func NewAdminRoutes(app *fiber.App) {
 	newadminplay.RegisterRoutes(admin)
 	newadmindining.RegisterRoutes(admin)
 	newadminmanualbooking.RegisterRoutes(admin)
+	newadminshortlink.RegisterRoutes(admin)
 	newadminuser.RegisterRoutes(admin)
 	newadminchat.RegisterRoutes(admin)
 	newadminorgfetch.RegisterRoutes(admin)
@@ -82,4 +85,9 @@ func NewAdminRoutes(app *fiber.App) {
 	admin.Get("/stats", statsctrl.GetPlatformStats)
 	admin.Get("/security-logs", statsctrl.GetSecurityLogs)
 	admin.Get("/donations", statsctrl.GetDonations)
+
+	// Booking Reminder routes
+	admin.Post("/booking-reminders/send", bookingreminder.SendReminder)
+	admin.Get("/booking-reminders/pending", bookingreminder.ListPendingReminders)
+	admin.Post("/booking-reminders/bulk-send", bookingreminder.BulkSendReminder)
 }

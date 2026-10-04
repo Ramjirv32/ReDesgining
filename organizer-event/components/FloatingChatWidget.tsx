@@ -39,6 +39,10 @@ export default function FloatingChatWidget() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!effectiveSession?.id) {
+            toast.error('Please sign in to your organizer account to submit support tickets.');
+            return;
+        }
         if (!formData.name || !formData.email || !formData.message) {
             toast.error('Please fill in all required fields');
             return;
@@ -46,8 +50,7 @@ export default function FloatingChatWidget() {
 
         setLoading(true);
         try {
-            // Use a stable identifier for guest if not logged in
-            const userId = effectiveSession?.id || `guest-${formData.email.replace(/[^a-zA-Z0-9]/g, '')}`;
+            const userId = effectiveSession.id;
 
             // Start a chat session (Raise a ticket)
             const sessionRes = await fetch('/backend/api/chat/sessions', {
@@ -64,7 +67,7 @@ export default function FloatingChatWidget() {
             });
 
             if (!sessionRes.ok) {
-                const errData = await sessionRes.json();
+                const errData = await sessionRes.json().catch(() => ({}));
                 throw new Error(errData.error || 'Failed to raise ticket session');
             }
             const sessionData = await sessionRes.json();
@@ -107,7 +110,7 @@ export default function FloatingChatWidget() {
             <div className="fixed bottom-6 right-6 z-50">
                 <button
                     onClick={() => setIsOpen(true)}
-                    className="w-16 h-16 bg-black text-white rounded-full flex items-center justify-center shadow-2xl transition-all hover:scale-110 active:scale-95 group relative ring-4 ring-black/5"
+                    className="w-16 h-16 bg-black text-white rounded-full flex items-center justify-center shadow-2xl transition-all hover:scale-110 active:scale-95 group relative ring-4 ring-black/5 cursor-pointer"
                 >
                     <MessageCircle size={28} />
                     <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white animate-pulse"></span>
@@ -129,14 +132,27 @@ export default function FloatingChatWidget() {
                         <p className="text-[11px] opacity-70">We'll get back to you soon</p>
                     </div>
                 </div>
-                <button onClick={() => setIsOpen(false)} className="p-2 hover:bg-white/10 rounded-xl transition-colors">
+                <button onClick={() => setIsOpen(false)} className="p-2 hover:bg-white/10 rounded-xl transition-colors cursor-pointer">
                     <X size={20} />
                 </button>
             </div>
 
             {/* Content */}
             <div className="p-6 bg-[#FAFAFA]">
-                {submitted ? (
+                {!effectiveSession ? (
+                    <div className="py-8 flex flex-col items-center text-center space-y-4">
+                        <div className="w-14 h-14 bg-sky-50 text-sky-600 rounded-2xl flex items-center justify-center">
+                            <MessageCircle size={28} />
+                        </div>
+                        <div>
+                            <h4 className="font-bold text-base text-zinc-900">Sign in for Support</h4>
+                            <p className="text-zinc-500 text-xs mt-1 leading-relaxed">
+                                Please sign in to your organizer account to submit and track support tickets, or email us directly at{' '}
+                                <a href="mailto:support@ticpin.in" className="text-sky-600 font-semibold underline">support@ticpin.in</a>.
+                            </p>
+                        </div>
+                    </div>
+                ) : submitted ? (
                     <div className="py-10 flex flex-col items-center text-center space-y-4">
                         <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center">
                             <CheckCircle2 size={32} />

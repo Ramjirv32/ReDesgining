@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"ticpin-backend/config"
@@ -19,7 +20,9 @@ func Create(user *models.User) error {
 
 func Login(phone string) (*models.User, error) {
 	var u models.User
-	err := config.DB.Where("phone = ?", phone).First(&u).Error
+	raw10 := strings.TrimPrefix(phone, "+91")
+	with91 := "+91" + raw10
+	err := config.DB.Where("phone = ? OR phone = ?", raw10, with91).First(&u).Error
 	if err == nil {
 		return &u, nil
 	}

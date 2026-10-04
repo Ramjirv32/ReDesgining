@@ -1,11 +1,13 @@
 package chat
 
 import (
+	"ticpin-backend/middleware"
+
 	"github.com/gofiber/fiber/v2"
 )
 
 func SetupRoutes(app *fiber.App) {
-	api := app.Group("/api/chat")
+	api := app.Group("/api/chat", middleware.OptionalUserAuth)
 
 	api.Get("/questions", getQuestions)
 	api.Get("/sessions", getSessions)

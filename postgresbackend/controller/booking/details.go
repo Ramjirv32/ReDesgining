@@ -222,14 +222,12 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
 	}
 
-	// Enforce scanner authorization so public QR requests can only be performed by logged-in scanner clients
+	// Authenticate scanner if scanner token is provided; otherwise allow customer ticket view
 	claims, authErr := scannerctrl.AuthenticateScanner(c)
-	if authErr != nil {
-		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: scanner authentication required"})
-	}
+	isScanner := (authErr == nil && claims != nil)
 
 	bookingID := c.Params("id")
-	fmt.Printf("DEBUG: GetPublicBookingDetails called - ID: %s\n", bookingID)
+	fmt.Printf("DEBUG: GetPublicBookingDetails called - ID: %s (isScanner=%v)\n", bookingID, isScanner)
 
 	if bookingID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "booking ID is required"})
@@ -245,8 +243,8 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		})
 
 		if err == nil && token.Valid {
-			if claims, ok := token.Claims.(jwt.MapClaims); ok {
-				if parsedBookingID, ok := claims["bookingId"].(string); ok {
+			if claimsMap, ok := token.Claims.(jwt.MapClaims); ok {
+				if parsedBookingID, ok := claimsMap["bookingId"].(string); ok {
 					bookingID = parsedBookingID
 					fmt.Printf("DEBUG: Successfully decoded JWT to booking ID: %s\n", bookingID)
 				}
@@ -274,36 +272,45 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		})
 	}
 
-	// Authorize scanner claims against the ticket's actual event
-	activeEvent, errAuth := scannerctrl.AuthorizeScannerEvent(claims, eventBooking.EventID)
-	if errAuth != nil {
-		return c.Status(403).JSON(fiber.Map{
-			"code":  "SCANNER_NOT_ASSIGNED",
-			"error": "You are not a verifier of this event",
-		})
-	}
-
-	if activeEvent.Guide.EventID == "" {
-		config.DB.Where("event_id = ?", activeEvent.ID).First(&activeEvent.Guide)
-	}
-
-	access := scannerctrl.EvaluateScannerAccess(activeEvent)
-
 	booking := interface{}(&eventBooking)
 	bookingType := "event"
 	response := buildBookingResponse(booking, bookingType)
-	response["event_id"] = activeEvent.ID
-	response["event_lifecycle"] = access.LifecycleStatus
-	response["can_check_in"] = access.CanCheckIn
-	response["can_check_out"] = access.CanCheckOut
-	response["check_in_blocked_reason"] = access.CheckInBlockedReason
-	response["check_in_button_text"] = access.CheckInButtonText
-	response["status_message"] = access.StatusMessage
-	response["scanner_opens_at"] = access.ScannerOpensAt.Format(time.RFC3339)
-	response["event_starts_at"] = access.EventStartsAt.Format(time.RFC3339)
-	response["event_ends_at"] = access.EventEndsAt.Format(time.RFC3339)
-	if activeEvent.EventEndDate != nil {
-		response["event_end_date"] = activeEvent.EventEndDate.Format(time.RFC3339)
+
+	if isScanner {
+		// Authorize scanner claims against the ticket's actual event
+		activeEvent, errAuth := scannerctrl.AuthorizeScannerEvent(claims, eventBooking.EventID)
+		if errAuth != nil {
+			return c.Status(403).JSON(fiber.Map{
+				"code":  "SCANNER_NOT_ASSIGNED",
+				"error": "You are not a verifier of this event",
+			})
+		}
+
+		if activeEvent.Guide.EventID == "" {
+			config.DB.Where("event_id = ?", activeEvent.ID).First(&activeEvent.Guide)
+		}
+
+		access := scannerctrl.EvaluateScannerAccess(activeEvent)
+
+		response["event_id"] = activeEvent.ID
+		response["event_lifecycle"] = access.LifecycleStatus
+		response["can_check_in"] = access.CanCheckIn
+		response["can_check_out"] = access.CanCheckOut
+		response["check_in_blocked_reason"] = access.CheckInBlockedReason
+		response["check_in_button_text"] = access.CheckInButtonText
+		response["status_message"] = access.StatusMessage
+		response["scanner_opens_at"] = access.ScannerOpensAt.Format(time.RFC3339)
+		response["event_starts_at"] = access.EventStartsAt.Format(time.RFC3339)
+		response["event_ends_at"] = access.EventEndsAt.Format(time.RFC3339)
+		if activeEvent.EventEndDate != nil {
+			response["event_end_date"] = activeEvent.EventEndDate.Format(time.RFC3339)
+		}
+	} else {
+		var event models.Event
+		config.DB.Where("id = ?", eventBooking.EventID).First(&event)
+		response["event_id"] = event.ID
+		response["can_check_in"] = false
+		response["can_check_out"] = false
 	}
 
 	var verifiedLog models.VerifiedBooking

@@ -2,9 +2,11 @@ package pass
 
 import (
 	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	passservice "ticpin-backend/services/pass"
+	"ticpin-backend/services/payment"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -118,9 +120,22 @@ func RenewPass(c *fiber.Ctx) error {
 	if config.DB == nil {
 		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
 	}
+	authUserID, _ := c.Locals("userId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+
+	passID := c.Params("id")
+	var existing models.TicpinPass
+	if err := config.DB.Where("id = ?", passID).First(&existing).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "pass not found"})
+	}
+	if !isAdmin && (authUserID == "" || existing.UserID != authUserID) {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: you do not own this pass"})
+	}
+
 	var req struct {
 		PaymentID string `json:"payment_id"`
 		OrderID   string `json:"order_id"`
+		Gateway   string `json:"gateway"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
@@ -129,7 +144,19 @@ func RenewPass(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "payment_id required"})
 	}
 
-	p, err := passservice.Renew(c.Params("id"), req.PaymentID)
+	if req.Gateway == "cashfree" || strings.HasPrefix(req.PaymentID, "cf_") {
+		ok, err := payment.VerifyPaymentWithCashfree(req.PaymentID)
+		if err != nil || !ok {
+			return c.Status(400).JSON(fiber.Map{"error": "payment verification failed"})
+		}
+	} else {
+		ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+		if err != nil || !ok {
+			return c.Status(400).JSON(fiber.Map{"error": "payment verification failed"})
+		}
+	}
+
+	p, err := passservice.Renew(passID, req.PaymentID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Failed to renew pass. Please try again."})
 	}
@@ -140,7 +167,19 @@ func UseTurfBooking(c *fiber.Ctx) error {
 	if config.DB == nil {
 		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
 	}
-	p, err := passservice.UseTurfBooking(c.Params("id"))
+	authUserID, _ := c.Locals("userId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+
+	passID := c.Params("id")
+	var existing models.TicpinPass
+	if err := config.DB.Where("id = ?", passID).First(&existing).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "pass not found"})
+	}
+	if !isAdmin && (authUserID == "" || existing.UserID != authUserID) {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: you do not own this pass"})
+	}
+
+	p, err := passservice.UseTurfBooking(passID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Failed to use turf booking benefit."})
 	}
@@ -151,7 +190,19 @@ func UseDiningVoucher(c *fiber.Ctx) error {
 	if config.DB == nil {
 		return c.Status(500).JSON(fiber.Map{"error": "database connection unavailable"})
 	}
-	p, err := passservice.UseDiningVoucher(c.Params("id"))
+	authUserID, _ := c.Locals("userId").(string)
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+
+	passID := c.Params("id")
+	var existing models.TicpinPass
+	if err := config.DB.Where("id = ?", passID).First(&existing).Error; err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "pass not found"})
+	}
+	if !isAdmin && (authUserID == "" || existing.UserID != authUserID) {
+		return c.Status(403).JSON(fiber.Map{"error": "forbidden: you do not own this pass"})
+	}
+
+	p, err := passservice.UseDiningVoucher(passID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Failed to use dining voucher benefit."})
 	}
@@ -168,13 +219,10 @@ func CheckEmailExists(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "email is required"})
 	}
 
-	var profileCount int64
-	config.DB.Model(&models.Profile{}).Where("email = ?", email).Count(&profileCount)
-
 	var orgCount int64
 	config.DB.Model(&models.Organizer{}).Where("email = ?", email).Count(&orgCount)
 
-	if profileCount > 0 || orgCount > 0 {
+	if orgCount > 0 {
 		return c.Status(409).JSON(fiber.Map{
 			"exists": true,
 			"error":  "email already registered",

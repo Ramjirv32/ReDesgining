@@ -668,7 +668,7 @@ func AdminResendConfirmation(c *fiber.Ctx) error {
 		}
 	}
 
-	if err := bookingsvc.SendConfirmationEmail(targetID, resolvedVertical); err != nil {
+	if err := bookingsvc.SendConfirmationEmail(targetID, resolvedVertical, true); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": fmt.Sprintf("Failed to send confirmation: %v", err),
 		})
@@ -727,7 +727,7 @@ func AdminBulkResendConfirmation(c *fiber.Ctx) error {
 			continue
 		}
 
-		err := bookingsvc.SendConfirmationEmail(idStr, vertical)
+		err := bookingsvc.SendConfirmationEmail(idStr, vertical, true)
 		if err != nil {
 			failedCount++
 			failedItems = append(failedItems, FailedItem{ID: idStr, Reason: err.Error()})

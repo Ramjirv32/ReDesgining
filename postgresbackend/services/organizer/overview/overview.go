@@ -207,7 +207,7 @@ func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool,
 				qty += int64(t.Quantity)
 			}
 			ds.Sales += qty
-			ds.Revenue += b.GrandTotal
+			ds.Revenue += b.OrderAmount
 		}
 	}
 	dailySalesList := []DailySales{}
@@ -231,7 +231,13 @@ func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool,
 	}
 
 	var verifierStaffCount int64
-	config.DB.Model(&models.Verifier{}).Where("organizer_id = ?", event.OrganizerID).Count(&verifierStaffCount)
+	var assignmentCount int64
+	config.DB.Model(&models.VerifierEventAssignment{}).Where("organizer_id = ? AND event_id = ? AND is_active = ?", event.OrganizerID, event.ID, true).Count(&assignmentCount)
+	if assignmentCount > 0 {
+		verifierStaffCount = assignmentCount
+	} else {
+		config.DB.Model(&models.Verifier{}).Where("organizer_id = ? AND event_id = ?", event.OrganizerID, event.ID).Count(&verifierStaffCount)
+	}
 
 	details := EventDetail{
 		Duration:        duration,
@@ -312,16 +318,21 @@ func GetEventDashboardOverview(organizerID string, eventID string, isAdmin bool,
 	earningsList := []EarningRow{}
 	for _, cat := range event.TicketCategories {
 		var qty int64
+		var catGross float64
 		for _, b := range bookings {
 			for _, t := range b.Tickets {
 				if t.Category == cat.Name {
 					qty += int64(t.Quantity)
+					itemPrice := t.Price
+					if itemPrice <= 0 {
+						itemPrice = cat.Price
+					}
+					catGross += float64(t.Quantity) * itemPrice
 				}
 			}
 		}
+		gross := math.Round(catGross*100) / 100
 		price := cat.Price
-		gross := float64(qty) * price
-		// Booking fee is 6% of the total booking amount (per category), NOT per ticket.
 		bookingFeeInclusive := math.Round((gross*0.06)*100) / 100
 		baseFee := math.Round((bookingFeeInclusive/1.18)*100) / 100
 		gst := math.Round((bookingFeeInclusive-baseFee)*100) / 100
