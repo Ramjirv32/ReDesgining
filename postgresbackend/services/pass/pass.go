@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -182,7 +183,7 @@ func useBenefitWithTransaction(passID, benefitType string) (*models.TicpinPass, 
 
 	var p models.TicpinPass
 	now := time.Now()
-	err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
 	if err != nil {
 		tx.Rollback()
 		return nil, errors.New("active, unexpired pass not found")
@@ -251,7 +252,7 @@ func refundBenefit(passID, benefitType string) (*models.TicpinPass, error) {
 
 	var p models.TicpinPass
 	now := time.Now()
-	err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
 	if err != nil {
 		tx.Rollback()
 		return nil, errors.New("active, unexpired pass not found")
@@ -298,7 +299,7 @@ func restoreBenefit(passID, benefitType string) (*models.TicpinPass, error) {
 
 	var p models.TicpinPass
 	now := time.Now()
-	err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
 	if err != nil {
 		tx.Rollback()
 		return nil, errors.New("active, unexpired pass not found")
@@ -390,7 +391,7 @@ func UseDiningVoucherTx(tx *gorm.DB, passID string) (*models.TicpinPass, error) 
 func useBenefitTx(tx *gorm.DB, passID, benefitType string) (*models.TicpinPass, error) {
 	var p models.TicpinPass
 	now := time.Now()
-	err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
 	if err != nil {
 		return nil, errors.New("active, unexpired pass not found")
 	}
@@ -429,7 +430,7 @@ func RefundDiningVoucherTx(tx *gorm.DB, passID string) (*models.TicpinPass, erro
 func refundBenefitTx(tx *gorm.DB, passID, benefitType string) (*models.TicpinPass, error) {
 	var p models.TicpinPass
 	now := time.Now()
-	err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND status = ? AND end_date > ?", passID, "active", now).First(&p).Error
 	if err != nil {
 		return nil, errors.New("active, unexpired pass not found")
 	}

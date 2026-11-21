@@ -92,6 +92,10 @@ func CreateReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "event_id, user_id, and tickets are required"})
 	}
 
+	if config.DB == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "database unavailable"})
+	}
+
 	var reservation models.EventReservation
 	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 		// 1. Advisory Lock to prevent concurrency issues/race conditions
@@ -183,7 +187,7 @@ func CreateReservation(c *fiber.Ctx) error {
 		// Active Locks of OTHER users (or this user in different tabs)
 		var activeReservations []models.EventReservation
 		if err := tx.Preload("Tickets").Where(
-			"event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
+			"event_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))",
 			req.EventID, time.Now(), time.Now(),
 		).Find(&activeReservations).Error; err != nil {
 			return err
@@ -357,6 +361,10 @@ func UnlockReservation(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
+	if config.DB == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "database unavailable"})
+	}
+
 	txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 		// OWNERSHIP CHECK FIRST: verify the reservation belongs to this user and is not
 		// already linked to a booking before we delete anything.
@@ -446,6 +454,10 @@ func StartPaymentProcess(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Ticket bookings have closed for this event."})
 	}
 
+	if config.DB == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "database unavailable"})
+	}
+
 	// 3. Transition to PENDING_PAYMENT conditionally
 	paymentExpiresAt := time.Now().Add(5 * time.Minute)
 	now := time.Now()
@@ -497,6 +509,10 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
+	if config.DB == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "database unavailable"})
+	}
+
 	// ✅ CACHE INVALIDATION
 	defer func() {
 		cm := cache.NewCacheManager()
@@ -511,11 +527,12 @@ func FailPaymentProcess(c *fiber.Ctx) error {
 		}
 
 		if res.ExpiresAt.After(time.Now()) {
-			// Revert back to standard PENDING so user can resume standard checkout
+			// Revert back to standard PENDING and clear booking_id so user can resume standard checkout
 			up := tx.Model(&models.EventReservation{}).
 				Where("id = ? AND user_id = ? AND status = 'PENDING_PAYMENT'", res.ID, authUserID).
 				Updates(map[string]interface{}{
 					"status":             "PENDING",
+					"booking_id":         "",
 					"payment_started_at": nil,
 					"payment_expires_at": nil,
 				})
@@ -566,6 +583,10 @@ func VerifyReservation(c *fiber.Ctx) error {
 	authUserID, _ := c.Locals("userId").(string)
 	if authUserID == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	if config.DB == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "database unavailable"})
 	}
 
 	var res models.EventReservation

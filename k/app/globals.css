@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-border: #e4e4e7;
+  --primary: #866BFF;
+  --primary-hover: #7555fa;
+  --primary-light: rgba(134, 107, 255, 0.08);
+  --accent: #866BFF;
+}
+
+body {
+  background-color: #ffffff;
+  color: #09090b;
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Sleek Scrollbar for White Theme */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e4e4e7;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e1;
+}
+
+/* Hide scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Emil Kowalski Polish: Message Entrance Transition */
+@keyframes messageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-message-enter {
+  animation: messageEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Voice pulse animation */
+@keyframes voice-wave {
+  0%, 100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.voice-bar-1 { animation: voice-wave 0.8s ease-in-out infinite; }
+.voice-bar-2 { animation: voice-wave 1.1s ease-in-out infinite 0.15s; }
+.voice-bar-3 { animation: voice-wave 0.7s ease-in-out infinite 0.3s; }
+.voice-bar-4 { animation: voice-wave 1.2s ease-in-out infinite 0.1s; }
+.voice-bar-5 { animation: voice-wave 0.9s ease-in-out infinite 0.25s; }
+
+/* Subtle pulse glow for live agent status */
+@keyframes gentle-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(0.95); }
+}
+
+.animate-gentle-pulse {
+  animation: gentle-pulse 2.5s ease-in-out infinite;
+}

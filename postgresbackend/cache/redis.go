@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,15 @@ var (
 	healthCtxCancel   context.CancelFunc // cancels health‑check goroutine
 	initOnce          sync.Once
 )
+
+var passwordDSNPattern = regexp.MustCompile(`(?i)(password\s*=\s*)(?:'[^']*'|"[^"]*"|[^\s]+)`)
+
+func redactDatabaseURI(uri string) string {
+	if parsed, err := url.Parse(uri); err == nil && parsed.Scheme != "" && parsed.User != nil {
+		uri = parsed.Redacted()
+	}
+	return passwordDSNPattern.ReplaceAllString(uri, `${1}[REDACTED]`)
+}
 
 func init() {
 	// Read Redis timeout from env, default to 2 seconds
@@ -177,6 +188,29 @@ func StopHealthCheck() {
 	}
 }
 
+// TryAcquireWorkerLock tries to acquire a short-lived distributed lock for a periodic background worker across replicas.
+// If Redis is unavailable, it returns true so single-node fallback continues.
+func TryAcquireWorkerLock(workerName string, ttl time.Duration) bool {
+	if !isRedisConnected || redisClient == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ok, err := redisClient.SetNX(ctx, fmt.Sprintf("%s:worker_lock:%s", redisKeyPrefix, workerName), "locked", ttl).Result()
+	if err != nil {
+		return true
+	}
+	return ok
+}
+
+// GetRedisClient returns the underlying Redis client if connected, or nil if using in-memory fallback.
+func GetRedisClient() redis.UniversalClient {
+	if !isRedisConnected {
+		return nil
+	}
+	return redisClient
+}
+
 // ScanKeys scans keys in a cluster-safe manner across all masters if clustered, or normal scan if single node.
 func ScanKeys(ctx context.Context, pattern string) ([]string, error) {
 	var keys []string
@@ -251,7 +285,7 @@ func CheckAndFlushOnDBChange(dbURI string) {
 
 	lastURI, err := redisClient.Get(ctx, "sys:last_db_uri").Result()
 	if err == redis.Nil || lastURI != dbURI {
-		fmt.Printf("[Cache-Sync] Database change detected (Last: %q, Current: %q). Flushing Redis...\n", lastURI, dbURI)
+		fmt.Printf("[Cache-Sync] Database change detected (Last: %q, Current: %q). Flushing Redis...\n", redactDatabaseURI(lastURI), redactDatabaseURI(dbURI))
 
 		// Delete only keys that belong to our namespace (tt:*)
 		keys, scanErr := ScanKeys(ctx, fmt.Sprintf("%s:*", redisKeyPrefix))
@@ -272,9 +306,4 @@ func CheckAndFlushOnDBChange(dbURI string) {
 	} else {
 		fmt.Println("[Cache-Sync] Database URI matches sys:last_db_uri. Serving cache normal.")
 	}
-}
-
-// GetRedisClient returns the underlying Redis UniversalClient.
-func GetRedisClient() redis.UniversalClient {
-	return redisClient
 }

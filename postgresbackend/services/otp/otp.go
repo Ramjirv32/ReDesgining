@@ -63,7 +63,44 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-// NormalizePhone normalizes the phone number to E.164 format (+91...)
+// NormalizeIndianPhone normalizes a valid Indian mobile number to E.164 format
+// (+91...). It deliberately returns an empty string for unsupported input so
+// mobile authentication cannot create accounts under multiple phone formats.
+func NormalizeIndianPhone(phone string) string {
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return ""
+	}
+
+	var digits strings.Builder
+	for _, c := range phone {
+		if c >= '0' && c <= '9' {
+			digits.WriteRune(c)
+		} else if c != '+' && c != ' ' && c != '-' && c != '(' && c != ')' && c != '.' {
+			return ""
+		}
+	}
+
+	value := digits.String()
+	switch {
+	case len(value) == 10:
+		if value[0] < '6' || value[0] > '9' {
+			return ""
+		}
+		return "+91" + value
+	case len(value) == 12 && strings.HasPrefix(value, "91"):
+		if value[2] < '6' || value[2] > '9' {
+			return ""
+		}
+		return "+" + value
+	default:
+		return ""
+	}
+}
+
+// NormalizePhone normalizes phone input to E.164 format (+91...). It retains
+// the legacy fallback behavior used by non-mobile tools; mobile auth uses the
+// strict NormalizeIndianPhone function above.
 func NormalizePhone(phone string) string {
 	phone = strings.TrimSpace(phone)
 	if phone == "" {
@@ -177,6 +214,9 @@ type StoredUserOTP struct {
 var userOTPCodeStore sync.Map // map[string]StoredUserOTP
 
 // SendOTP is the user entrypoint for sending OTP via AiSensy WhatsApp
+// devOTPCode is the fixed non-production OTP used for mobile QA.
+const devOTPCode = "123456"
+
 func SendOTP(phone, _ string) (bool, int, error) {
 	if phone == "" {
 		return false, 0, errors.New("identifier cannot be empty")
@@ -191,6 +231,12 @@ func SendOTP(phone, _ string) (bool, int, error) {
 
 	// Generate 6-digit OTP code
 	otpCode := config.GenerateOTP()
+
+	// TEMPORARY TEST SETUP: fixed OTP outside production so mobile QA can sign in
+	// while AiSensy delivery is unavailable. Remove before production rollout.
+	if config.Cfg.Env != "production" {
+		otpCode = devOTPCode
+	}
 	expiry := time.Now().Add(10 * time.Minute)
 
 	userOTPCodeStore.Store(normalized, StoredUserOTP{
@@ -200,12 +246,14 @@ func SendOTP(phone, _ string) (bool, int, error) {
 
 	RecordOTPStore(normalized)
 
-	// Send OTP via AiSensy WhatsApp
-	if err := whatsapp.SendOTPWhatsApp(normalized, otpCode); err != nil {
-		fmt.Printf("⚠️ AiSensy User WhatsApp OTP Warning: %v\n", err)
-		if config.Cfg.Env == "production" {
+	// AiSensy WhatsApp delivery is disabled outside production for the test setup.
+	if config.Cfg.Env == "production" {
+		if err := whatsapp.SendOTPWhatsApp(normalized, otpCode); err != nil {
+			fmt.Printf("⚠️ AiSensy User WhatsApp OTP Warning: %v\n", err)
 			return false, 0, err
 		}
+	} else {
+		fmt.Printf("[DEV-OTP] phone=%s code=%s (AiSensy disabled)\n", normalized, otpCode)
 	}
 
 	return false, 120, nil

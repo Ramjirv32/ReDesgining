@@ -1,7 +1,11 @@
 package bookingctrl
 
 import (
+	"errors"
 	"fmt"
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+	"math"
 	"net/url"
 	"strings"
 	"ticpin-backend/cache"
@@ -11,13 +15,10 @@ import (
 	couponsvc "ticpin-backend/services/coupon"
 	offersvc "ticpin-backend/services/offer"
 	passsvc "ticpin-backend/services/pass"
-	playservice "ticpin-backend/services/play"
 	"ticpin-backend/services/payment"
+	playservice "ticpin-backend/services/play"
 	"ticpin-backend/utils"
 	"time"
-    "math"
-	"github.com/gofiber/fiber/v2"
-	"github.com/google/uuid"
 )
 
 func parseScheduleTimeMins(value string, period string) (int, error) {
@@ -101,52 +102,102 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		UserEmail      string                 `json:"user_email" validate:"required,email"`
-		UserName       string                 `json:"user_name" validate:"required,min=3,max=50"`
-		UserPhone      string                 `json:"user_phone"`
-		Address        string                 `json:"address"`
-		City           string                 `json:"city"`
-		State          string                 `json:"state"`
-		Pincode        string                 `json:"pincode"`
-		Nationality    string                 `json:"nationality"`
-		PlayID         string                 `json:"play_id" validate:"required"`
-		VenueName      string                 `json:"venue_name" validate:"required,min=2,max=100"`
-		Date           string                 `json:"date" validate:"required"`
-		Slot           string                 `json:"slot" validate:"required"`
-		Duration       int                    `json:"duration" validate:"min=1,max=16"`
-		Tickets        []models.BookingTicket `json:"tickets" validate:"required,min=1,dive"`
-		OrderAmount    float64                `json:"order_amount" validate:"required,min=0"`
-		BookingFee     float64                `json:"booking_fee" validate:"min=0"`
-		CouponCode     string                 `json:"coupon_code" validate:"omitempty,max=20"`
-		OfferID        string                 `json:"offer_id" validate:"omitempty"`
-		UserID         string                 `json:"user_id" validate:"omitempty"`
-		OrderID        string                 `json:"order_id"`
-		PaymentID      string                 `json:"payment_id" validate:"required"`
-		PaymentGateway string                 `json:"payment_gateway" validate:"required"`
-		Status         string                 `json:"status"`
-		UseTicpass     bool                   `json:"use_ticpass"`
-		LockKey        string                 `json:"lock_key" validate:"omitempty"`
+		UserEmail   string                 `json:"user_email" validate:"required,email"`
+		UserName    string                 `json:"user_name" validate:"required,min=3,max=50"`
+		UserPhone   string                 `json:"user_phone"`
+		Address     string                 `json:"address"`
+		City        string                 `json:"city"`
+		State       string                 `json:"state"`
+		Pincode     string                 `json:"pincode"`
+		Nationality string                 `json:"nationality"`
+		PlayID      string                 `json:"play_id" validate:"required"`
+		VenueName   string                 `json:"venue_name" validate:"required,min=2,max=100"`
+		Date        string                 `json:"date" validate:"required"`
+		Slot        string                 `json:"slot" validate:"required"`
+		Duration    int                    `json:"duration" validate:"min=1,max=16"`
+		Tickets     []models.BookingTicket `json:"tickets" validate:"required,min=1,dive"`
+		OrderAmount float64                `json:"order_amount" validate:"required,min=0"`
+		BookingFee  float64                `json:"booking_fee" validate:"min=0"`
+		CouponCode  string                 `json:"coupon_code" validate:"omitempty,max=20"`
+		OfferID     string                 `json:"offer_id" validate:"omitempty"`
+		UserID      string                 `json:"user_id" validate:"omitempty"`
+		OrderID     string                 `json:"order_id"`
+		// Required only when the booking is created already confirmed; pending
+		// bookings are confirmed later by the provider webhook.
+		PaymentID      string `json:"payment_id" validate:"omitempty"`
+		PaymentGateway string `json:"payment_gateway" validate:"required"`
+		Status         string `json:"status"`
+		UseTicpass     bool   `json:"use_ticpass"`
+		LockKey        string `json:"lock_key" validate:"omitempty"`
 	}
 
 	if err := utils.ParseAndValidate(c, &req); err != nil {
 		return err
 	}
 
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: user session not found"})
+	}
+	if req.UserID != "" && req.UserID != authUserID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
+	}
+	req.UserID = authUserID
+	// The lock owner is always the authenticated account, never a client value:
+	// slot locks are persisted with lock_key = user id (see CreateSlotLock), so a
+	// caller that omits lock_key still owns its holds. Those holds must be
+	// excluded from the availability grid and converted into this booking,
+	// otherwise the caller's own unexpired locks count as occupied and the
+	// booking is rejected with "court already booked".
+	// The key is only set when the caller actually holds live, unlinked locks for
+	// this slot: CreatePlayTx reports "nothing to convert" as an expired lock, and
+	// clients that never acquire a lock (the mobile app does not) must therefore
+	// keep the empty value instead of failing every booking.
+	req.LockKey = ""
+	courtNames := make([]string, 0, len(req.Tickets))
+	for _, ticket := range req.Tickets {
+		courtNames = append(courtNames, ticket.Category)
+	}
+	ownsLocks, lockErr := bookingsvc.HasConvertiblePlayLocks(authUserID, req.PlayID, req.Date, req.Slot, courtNames)
+	if lockErr != nil {
+		fmt.Printf("DEBUG: CreatePlayBooking - could not check slot locks for user %s: %v\n", authUserID, lockErr)
+	} else if ownsLocks {
+		req.LockKey = authUserID
+	}
+	req.PaymentID = strings.TrimSpace(req.PaymentID)
+	req.OrderID = strings.TrimSpace(req.OrderID)
+
 	fmt.Printf("DEBUG: CreatePlayBooking - PlayID: %s, User: %s, PaymentID: %s\n",
 		req.PlayID, req.UserEmail, req.PaymentID)
 
-	if req.PaymentID != "" || req.OrderID != "" {
-		var existing models.PlayBooking
-		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
-		if err == nil {
-			// Bug #3 Fix: verify user ownership on idempotency path
-			authUserID, _ := c.Locals("userId").(string)
-			if authUserID != "" && existing.UserID != "" && existing.UserID != authUserID {
-				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+	identifierFilter, identifierValues := bookingIdentifierFilter(req.PaymentID, req.OrderID)
+	if identifierFilter != "" {
+		var matches []models.PlayBooking
+		if err := config.DB.Where(identifierFilter, identifierValues...).Find(&matches).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not check booking status"})
+		}
+		if len(matches) > 1 {
+			return bookingIdentifierConflict(c)
+		}
+		if len(matches) == 1 {
+			existing := matches[0]
+			if existing.UserID != authUserID || existing.PlayID != req.PlayID ||
+				!bookingIdentifiersMatch(req.PaymentID, req.OrderID, existing.PaymentID, existing.OrderID, existing.Status) {
+				return bookingIdentifierConflict(c)
 			}
-			if existing.Status == "booked" {
+			if existing.Status == "booked" || existing.Status == "confirmed" {
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "play booking already confirmed",
+					"booking_id":      existing.BookingID,
+					"id":              existing.ID,
+					"grand_total":     existing.GrandTotal,
+					"discount_amount": existing.DiscountAmount,
+					"status":          existing.Status,
+				})
+			}
+			if existing.Status == "pending" && req.Status == "pending" {
+				return c.Status(200).JSON(fiber.Map{
+					"message":         "play booking already staged",
 					"booking_id":      existing.BookingID,
 					"id":              existing.ID,
 					"grand_total":     existing.GrandTotal,
@@ -159,56 +210,59 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
 				// Check if Ticpass should be applied and decremented for this pending booking confirmation
 				if req.UseTicpass && req.UserID != "" && !existing.TicpassApplied {
-					pass, err := passsvc.GetActiveByUserID(req.UserID)
-					if err == nil && pass != nil && pass.Benefits.TurfBookings.Remaining > 0 {
-						// Decrement Ticpass for this pending booking confirmation
-						_, err = passsvc.UseTurfBooking(pass.ID)
-						if err != nil {
-							fmt.Printf("ERROR: Failed to decrement Ticpass for pending booking confirmation: %v\n", err)
-						} else {
-							fmt.Printf("DEBUG: Used 1 Ticpass turf benefit for user %s on pending booking confirmation. Booking ID: %s\n", req.UserID, existing.BookingID)
-							// Update the booking to reflect Ticpass usage
-							now := time.Now()
-							config.DB.Model(&existing).Updates(map[string]interface{}{
-								"status":          "booked",
-								"payment_id":      req.PaymentID,
-								"booked_at":       &now,
-								"ticpass_applied": true,
-								"discount_amount": existing.OrderAmount,
-								"grand_total":     0.0,
-							})
-							// Trigger confirmation email in background
-							go func(id string) {
-								if err := bookingsvc.SendConfirmationEmail(id, "play"); err != nil {
-									fmt.Printf("❌ Failed to send play confirmation email (ticpass path): %v\n", err)
-								}
-							}(existing.ID)
-
-							return c.Status(200).JSON(fiber.Map{
-								"message":         "play booking confirmed with Ticpass",
-								"booking_id":      existing.BookingID,
-								"id":              existing.ID,
-								"grand_total":     0.0,
-								"discount_amount": existing.OrderAmount,
-								"status":          "booked",
-							})
+					errTicpassUnavailable := errors.New("no active Ticpass turf booking benefit")
+					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+						activePass, err := passsvc.GetActiveByUserIDTx(tx, authUserID)
+						if err != nil || activePass == nil || activePass.Benefits.TurfBookings.Remaining <= 0 {
+							return errTicpassUnavailable
 						}
+						if _, err := passsvc.UseTurfBookingTx(tx, activePass.ID); err != nil {
+							return err
+						}
+						_, err = bookingsvc.ConfirmPlayBookingTx(tx, existing.ID, authUserID, req.PlayID, req.PaymentID, "", true)
+						return err
+					})
+					if errors.Is(txErr, errTicpassUnavailable) {
+						// Continue through normal payment verification when the pass has no free booking.
+					} else if errors.Is(txErr, gorm.ErrRecordNotFound) {
+						return bookingIdentifierConflict(c)
+					} else if errors.Is(txErr, bookingsvc.ErrPlaySlotUnavailable) {
+						return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "play slot is no longer available"})
+					} else if txErr != nil {
+						if config.IsDuplicateKeyError(txErr) {
+							return bookingIdentifierConflict(c)
+						}
+						return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "could not apply Ticpass benefit"})
+					} else {
+						go func(id string) {
+							if err := bookingsvc.SendConfirmationEmail(id, "play"); err != nil {
+								fmt.Printf("❌ Failed to send play confirmation email (ticpass path): %v\n", err)
+							}
+						}(existing.ID)
+
+						return c.Status(200).JSON(fiber.Map{
+							"message":         "play booking confirmed with Ticpass",
+							"booking_id":      existing.BookingID,
+							"id":              existing.ID,
+							"grand_total":     0.0,
+							"discount_amount": existing.OrderAmount,
+							"status":          "booked",
+						})
 					}
 				}
 
 				// If not a Ticpass booking and grandTotal > 0, verify payment
 				if existing.GrandTotal > 0 {
+					if req.PaymentGateway != "razorpay" && req.PaymentGateway != "cashfree" {
+						return c.Status(400).JSON(fiber.Map{"error": "payment_gateway must be razorpay or cashfree"})
+					}
 					if req.PaymentGateway == "razorpay" {
 						if req.PaymentID == "" {
 							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
 						}
-						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, existing.OrderID, int64(math.Round(existing.GrandTotal*100)))
 						if err != nil || !ok {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-						}
-						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
-						if err != nil || !okAmount {
-							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
 					} else if req.PaymentGateway == "cashfree" {
 						if req.OrderID == "" {
@@ -225,12 +279,16 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 					}
 				}
 
-				now := time.Now()
-				config.DB.Model(&existing).Updates(map[string]interface{}{
-					"status":     "booked",
-					"payment_id": req.PaymentID,
-					"booked_at":  &now,
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					_, err := bookingsvc.ConfirmPlayBookingTx(tx, existing.ID, authUserID, req.PlayID, req.PaymentID, req.PaymentGateway, false)
+					return err
 				})
+				if errors.Is(txErr, gorm.ErrRecordNotFound) || errors.Is(txErr, bookingsvc.ErrPlaySlotUnavailable) || config.IsDuplicateKeyError(txErr) {
+					return bookingIdentifierConflict(c)
+				}
+				if txErr != nil {
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not confirm booking"})
+				}
 
 				// Trigger confirmation email in background
 				go func(id string) {
@@ -263,24 +321,38 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 			// 4. If booking exists but user cancelled/failed payment, clean up locks
 			if existing.Status == "pending" && (req.Status == "cancelled" || req.Status == "failed") {
-				// Clean up slot locks for this cancelled booking
+				update := config.DB.Model(&models.PlayBooking{}).
+					Where("id = ? AND user_id = ? AND play_id = ? AND status = 'pending'", existing.ID, authUserID, req.PlayID).
+					Update("status", req.Status)
+				if update.Error != nil {
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not update booking status"})
+				}
+				if update.RowsAffected == 0 {
+					return bookingIdentifierConflict(c)
+				}
+
 				config.DB.Where("play_id = ? AND date = ? AND slot = ? AND booking_id = ?",
 					req.PlayID, existing.Date, existing.Slot, existing.ID).Delete(&models.SlotLock{})
-
-				// Update booking status
-				config.DB.Model(&existing).Update("status", req.Status)
 
 				return c.Status(200).JSON(fiber.Map{
 					"message": "play booking cancelled and slot released",
 					"status":  req.Status,
 				})
 			}
+			return bookingIdentifierConflict(c)
 		}
 	}
+	if req.Status != "" && req.Status != "pending" && req.Status != "booked" && req.Status != "confirmed" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid booking status"})
+	}
+	if req.Status == "pending" && strings.TrimSpace(req.OrderID) == "" && strings.TrimSpace(req.PaymentID) == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required to stage a pending play booking"})
+	}
 
-	// Clean up expired locks (older than 15 minutes) to prevent stale locks
+	// Clean up unlinked expired locks (older than 15 minutes or past expiry) to prevent stale unlinked holds.
+	// Converted locks with booking_id are preserved for the booking audit trail.
 	fifteenMinutesAgo := time.Now().Add(-15 * time.Minute)
-	config.DB.Where("created_at < ?", fifteenMinutesAgo).Delete(&models.SlotLock{})
+	config.DB.Where("(booking_id IS NULL OR booking_id = '') AND (expires_at < ? OR created_at < ?)", time.Now(), fifteenMinutesAgo).Delete(&models.SlotLock{})
 
 	// Bug #4 Fix: removed unsafe orphaned lock cleanup that caused race conditions.
 	// Expired locks are handled by the 15-minute TTL cleanup above.
@@ -328,7 +400,7 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	}
 
 	// Compare with tolerance for floating point
-	if req.OrderAmount < expectedSubtotal-1 || req.OrderAmount > expectedSubtotal+1 {
+	if int64(math.Round(req.OrderAmount*100)) != int64(math.Round(expectedSubtotal*100)) {
 		if !req.UseTicpass {
 			fmt.Printf("SECURITY ALERT: Price mismatch for user %s. Expected: %f, Got: %f\n",
 				req.UserEmail, expectedSubtotal, req.OrderAmount)
@@ -408,20 +480,20 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 	}
 
 	booking := &models.PlayBooking{
-		UserEmail:      req.UserEmail,
-		UserName:       req.UserName,
-		UserPhone:      req.UserPhone,
-		UserID:         req.UserID,
-		Address:        req.Address,
-		City:           req.City,
-		State:          req.State,
-		Pincode:        req.Pincode,
-		Nationality:    req.Nationality,
-		PlayID:         req.PlayID,
-		VenueName:      req.VenueName,
-		Date:           req.Date,
-		Slot:           req.Slot,
-		Duration:       duration,
+		UserEmail:   req.UserEmail,
+		UserName:    req.UserName,
+		UserPhone:   req.UserPhone,
+		UserID:      req.UserID,
+		Address:     req.Address,
+		City:        req.City,
+		State:       req.State,
+		Pincode:     req.Pincode,
+		Nationality: req.Nationality,
+		PlayID:      req.PlayID,
+		VenueName:   req.VenueName,
+		Date:        req.Date,
+		Slot:        req.Slot,
+		Duration:    duration,
 		Tickets: func() []models.PlayBookingTicket {
 			pTickets := make([]models.PlayBookingTicket, len(req.Tickets))
 			for i, t := range req.Tickets {
@@ -453,17 +525,19 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 
 	// Verify payment for new bookings if they are marked confirmed/booked immediately
 	if (booking.Status == "booked" || booking.Status == "confirmed") && grandTotal > 0 {
+		if req.PaymentGateway != "razorpay" && req.PaymentGateway != "cashfree" {
+			return c.Status(400).JSON(fiber.Map{"error": "payment_gateway must be razorpay or cashfree"})
+		}
 		if req.PaymentGateway == "razorpay" {
 			if req.PaymentID == "" {
 				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
 			}
-			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if req.OrderID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "order_id is required"})
+			}
+			ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, req.OrderID, int64(math.Round(grandTotal*100)))
 			if err != nil || !ok {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-			}
-			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
-			if err != nil || !okAmount {
-				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 			}
 		} else if req.PaymentGateway == "cashfree" {
 			if req.OrderID == "" {
@@ -480,36 +554,39 @@ func CreatePlayBooking(c *fiber.Ctx) error {
 		}
 	}
 
-	// Only decrement Ticpass turf benefit if the booking is immediately confirmed/booked
-	ticpassDecremented := false
+	var createErr error
 	if ticpassToDecrement && passID != "" && (booking.Status == "booked" || booking.Status == "confirmed") {
-		_, err = passsvc.UseTurfBooking(passID)
-		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
-		}
-		ticpassDecremented = true
-	}
-
-	booking.ID = uuid.New().String()
-	booking.BookingID = utils.HashObjectID(booking.ID)
-
-	if err := bookingsvc.CreatePlay(booking); err != nil {
-		if ticpassDecremented && passID != "" {
-			fmt.Printf("INFO: Booking failed, attempting to restore Ticpass benefit for user %s\n", req.UserID)
-			_, restoreErr := passsvc.RestoreTurfBooking(passID)
-			if restoreErr != nil {
-				fmt.Printf("ERROR: Failed to restore Ticpass benefit: %v\n", restoreErr)
-			} else {
-				fmt.Printf("DEBUG: Successfully restored Ticpass benefit for user %s\n", req.UserID)
+		createErr = config.DB.Transaction(func(tx *gorm.DB) error {
+			if _, err := passsvc.UseTurfBookingTx(tx, passID); err != nil {
+				return err
 			}
-		}
+			return bookingsvc.CreatePlayTx(tx, booking)
+		})
+	} else {
+		createErr = bookingsvc.CreatePlay(booking)
+	}
+	if createErr != nil {
 
 		if req.PlayID != "" && req.Date != "" && req.Slot != "" {
 			config.DB.Where("play_id = ? AND date = ? AND slot = ? AND booking_id = ?",
 				req.PlayID, req.Date, req.Slot, booking.ID).Delete(&models.SlotLock{})
 		}
 
-		return c.Status(400).JSON(fiber.Map{"error": "Invalid request payload"})
+		if config.IsDuplicateKeyError(createErr) {
+			return bookingIdentifierConflict(c)
+		}
+
+		errMsg := createErr.Error()
+		if strings.Contains(errMsg, "already booked") || strings.Contains(errMsg, "conflict") {
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": errMsg, "code": "SLOT_CONFLICT"})
+		}
+		if strings.Contains(errMsg, "expired") || strings.Contains(errMsg, "no longer available") {
+			return c.Status(fiber.StatusGone).JSON(fiber.Map{"error": errMsg, "code": "LOCK_EXPIRED"})
+		}
+		if strings.Contains(errMsg, "outside venue operating hours") {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": errMsg, "code": "INVALID_SLOT_HOURS"})
+		}
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": errMsg, "code": "BOOKING_FAILED"})
 	}
 
 	// ✅ CACHE INVALIDATION
@@ -581,7 +658,7 @@ func GetPlaySlotAvailability(c *fiber.Ctx) error {
 		return c.Status(404).JSON(fiber.Map{"error": "play not found"})
 	}
 
-	lockKey := c.Query("lock_key")
+	lockKey, _ := c.Locals("userId").(string)
 
 	slots, err := bookingsvc.GetPlayBookedSlots(play.ID, date, lockKey)
 	if err != nil {

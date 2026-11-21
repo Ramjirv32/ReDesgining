@@ -31,6 +31,36 @@ func Create(p *models.Play) error {
 	return config.DB.Create(p).Error
 }
 
+// GetAllForMobile lists approved venues for the mobile list view. The card only
+// needs identity/display fields, so the heavy associations (courts, pricing
+// plans, custom availabilities, FAQs, payment, contacts) are not preloaded —
+// that alone was 8 extra round trips per request.
+func GetAllForMobile(category string, limit int, after string) ([]models.Play, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+
+	query := config.DB.Model(&models.Play{}).Where("status = ?", "approved")
+	if category != "" {
+		query = query.Where("LOWER(category) = LOWER(?)", category)
+	}
+	if after != "" {
+		query = query.Where("id > ?", after)
+	}
+
+	var plays []models.Play
+	if err := query.Order("id ASC").Limit(limit).Find(&plays).Error; err != nil {
+		return nil, "", err
+	}
+
+	nextCursor := ""
+	if len(plays) > 0 {
+		nextCursor = plays[len(plays)-1].ID
+	}
+
+	return plays, nextCursor, nil
+}
+
 func GetAll(category string, status string, limit int, after string) ([]models.Play, string, error) {
 	cacheManager := cache.NewCacheManager()
 	cacheParams := []interface{}{category, status, limit, after}
@@ -46,7 +76,7 @@ func GetAll(category string, status string, limit int, after string) ([]models.P
 
 	query := config.DB.Model(&models.Play{})
 	if category != "" {
-		query = query.Where("category = ?", category)
+		query = query.Where("LOWER(category) = LOWER(?)", category)
 	}
 	if status != "" {
 		query = query.Where("status = ?", status)
@@ -79,7 +109,7 @@ func GetAll(category string, status string, limit int, after string) ([]models.P
 	}
 
 	if len(plays) > 0 {
-		cacheManager.SetList("play", cacheParams, plays, 10 * time.Second)
+		cacheManager.SetList("play", cacheParams, plays, 10*time.Second)
 	}
 
 	return plays, nextCursor, nil
@@ -143,7 +173,7 @@ func GetByID(id string, bypassCache bool) (*models.Play, error) {
 		}
 	}
 
-	cache.GlobalCache.Set(cacheKey, &p, 10 * time.Second)
+	cache.GlobalCache.Set(cacheKey, &p, 10*time.Second)
 
 	return &p, nil
 }

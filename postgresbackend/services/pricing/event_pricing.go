@@ -42,27 +42,30 @@ type EventPricingParams struct {
 	UseTicpass     bool                   `json:"use_ticpass"`
 	DonationAmount float64                `json:"donation_amount"`
 	BillingState   string                 `json:"billing_state"`
+	// PreferTickets lets a caller quote an unsaved cart even when a stale active
+	// reservation exists. Defaults to false so existing clients are unaffected.
+	PreferTickets bool `json:"prefer_tickets"`
 }
 
 type EventPricingResult struct {
-	TicketSubtotal           float64                `json:"ticket_subtotal"`
-	DiscountedTicketSubtotal float64                `json:"discounted_ticket_subtotal"`
-	BookingFee               float64                `json:"booking_fee"`
-	PlatformFeeBeforeGST     float64                `json:"platform_fee_before_gst"`
-	TotalGST                 float64                `json:"total_gst"`
-	CGST                     float64                `json:"cgst"`
-	SGST                     float64                `json:"sgst"`
-	IGST                     float64                `json:"igst"`
-	AutomaticOffer           *PricingOfferSnapshot  `json:"automatic_offer"`
-	Coupon                   *PricingCouponSnapshot `json:"coupon"`
-	TicpassApplied           bool                   `json:"ticpass_applied"`
-	TicpassDiscountAmount    float64                `json:"ticpass_discount_amount"`
-	TotalDiscount            float64                `json:"total_discount"`
-	DonationAmount           float64                `json:"donation_amount"`
-	GrandTotal               float64                `json:"grand_total"`
-	OrganizerID              string                 `json:"organizer_id,omitempty"`
-	OrganizerState           string                 `json:"organizer_state,omitempty"`
-	Tickets                  []models.BookingTicket `json:"tickets,omitempty"`
+	TicketSubtotal           float64                  `json:"ticket_subtotal"`
+	DiscountedTicketSubtotal float64                  `json:"discounted_ticket_subtotal"`
+	BookingFee               float64                  `json:"booking_fee"`
+	PlatformFeeBeforeGST     float64                  `json:"platform_fee_before_gst"`
+	TotalGST                 float64                  `json:"total_gst"`
+	CGST                     float64                  `json:"cgst"`
+	SGST                     float64                  `json:"sgst"`
+	IGST                     float64                  `json:"igst"`
+	AutomaticOffer           *PricingOfferSnapshot    `json:"automatic_offer"`
+	Coupon                   *PricingCouponSnapshot   `json:"coupon"`
+	TicpassApplied           bool                     `json:"ticpass_applied"`
+	TicpassDiscountAmount    float64                  `json:"ticpass_discount_amount"`
+	TotalDiscount            float64                  `json:"total_discount"`
+	DonationAmount           float64                  `json:"donation_amount"`
+	GrandTotal               float64                  `json:"grand_total"`
+	OrganizerID              string                   `json:"organizer_id,omitempty"`
+	OrganizerState           string                   `json:"organizer_state,omitempty"`
+	Tickets                  []models.BookingTicket   `json:"tickets,omitempty"`
 	Reservation              *models.EventReservation `json:"-"`
 	Event                    *models.Event            `json:"-"`
 }
@@ -165,8 +168,14 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 		}
 	}
 
-	// Fallback to active user reservation if not found by ID
-	if !hasReservation && params.UserID != "" {
+	// Explicitly provided tickets win over a leftover active reservation only when
+	// the caller opts in (the mobile app quotes before it holds a reservation).
+	if !hasReservation && params.PreferTickets && len(params.Tickets) > 0 {
+		rawTickets = params.Tickets
+	}
+
+	// Fallback to the user's active reservation.
+	if !hasReservation && len(rawTickets) == 0 && params.UserID != "" {
 		var userRes models.EventReservation
 		if err := tx.Preload("Tickets").Where(
 			"event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?)) AND (booking_id IS NULL OR booking_id = '')",
@@ -183,8 +192,8 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 		}
 	}
 
-	// Fallback to directly provided tickets if no valid reservation found
-	if !hasReservation && len(params.Tickets) > 0 {
+	// Fallback to directly provided tickets if no valid reservation found.
+	if !hasReservation && len(rawTickets) == 0 && len(params.Tickets) > 0 {
 		rawTickets = params.Tickets
 	}
 
@@ -293,7 +302,7 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	totalDiscount := rawTotalDiscount
 	if totalDiscount >= ticketSubtotal {
 		totalDiscount = ticketSubtotal
-	} else if (ticketSubtotal - totalDiscount) > 0 && (ticketSubtotal - totalDiscount) < 1.0 {
+	} else if (ticketSubtotal-totalDiscount) > 0 && (ticketSubtotal-totalDiscount) < 1.0 {
 		// If discount would leave a fractional amount under ₹1.00, keep minimum payable at ₹1.00
 		totalDiscount = math.Max(0, ticketSubtotal-1.0)
 	}
@@ -304,7 +313,7 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	}
 
 	// 8. Calculate Booking Fee (6% standard rule, with 2 decimal precision)
-	bookingFeeGross := math.Round((ticketSubtotal * 0.06) * 100) / 100
+	bookingFeeGross := math.Round((ticketSubtotal*0.06)*100) / 100
 
 	// 9. GST extraction (18% inclusive inside booking fee)
 	platformFeeBeforeGST := math.Round((bookingFeeGross/1.18)*100) / 100
@@ -349,7 +358,7 @@ func CalculateEventPricingTx(tx *gorm.DB, params EventPricingParams, allowExpire
 	}
 
 	// 10. Grand total calculation
-	grandTotal := math.Round((discountedTicketSubtotal + bookingFeeGross + params.DonationAmount)*100) / 100
+	grandTotal := math.Round((discountedTicketSubtotal+bookingFeeGross+params.DonationAmount)*100) / 100
 	if grandTotal < 0 {
 		grandTotal = 0
 	} else if grandTotal > 0 && grandTotal < 1.0 {

@@ -248,6 +248,7 @@ export default function PlayReviewPage() {
     const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false);
     const [authView, setAuthView] = useState<'number' | 'otp' | 'profile' | 'location'>('number');
     const profileRef = useRef<HTMLDivElement>(null);
+    const isPayingRef = useRef(false);
 
     const [billing, setBilling] = useState({
         name: rememberedBilling?.name || '',
@@ -725,6 +726,7 @@ export default function PlayReviewPage() {
                 coupon_code: coupon || undefined,
                 offer_id: offerId,
                 user_id: sessionId,
+                lock_key: sessionId,
                 payment_id: paymentId,
                 order_id: orderId,
                 payment_gateway: paymentGateway,
@@ -786,7 +788,8 @@ export default function PlayReviewPage() {
         if (!cart) return;
 
         // Double-click protection
-        if (isProcessing) { return; }
+        if (isProcessing || isPayingRef.current) { return; }
+        isPayingRef.current = true;
         setIsProcessing(true);
 
         // Check if email belongs to another user or organizer before payment
@@ -800,12 +803,14 @@ export default function PlayReviewPage() {
                     // If it's a user but NOT the current user
                     if (emailData.isUser && emailData.userId !== session?.id) {
                         setBookingError('This email is already associated with another account');
+                        isPayingRef.current = false;
                         setIsProcessing(false);
                         return;
                     }
                     // If it's an organizer
                     if (emailData.isOrganizer) {
                         setBookingError('This email is already associated with an organizer account');
+                        isPayingRef.current = false;
                         setIsProcessing(false);
                         return;
                     }
@@ -901,6 +906,7 @@ export default function PlayReviewPage() {
                 coupon_code: appliedCoupon || undefined,
                 offer_id: appliedOffer?.id,
                 user_id: session?.id,
+                lock_key: session?.id,
                 payment_id: orderRes.order_id,
                 order_id: orderRes.order_id,
                 payment_gateway: orderRes.gateway,
@@ -1036,6 +1042,7 @@ export default function PlayReviewPage() {
                         cleanupPolling();
                         sessionStorage.removeItem('ticpin_pending_play');
                         setBookingLoading(false);
+                        isPayingRef.current = false;
                         setIsProcessing(false);
                         setBookingError('Payment was cancelled. You can resume it from your bookings.');
                     },
@@ -1044,6 +1051,7 @@ export default function PlayReviewPage() {
                         cleanupPolling();
                         sessionStorage.removeItem('ticpin_pending_play');
                         setBookingLoading(false);
+                        isPayingRef.current = false;
                         setIsProcessing(false);
                         setBookingError('Payment failed. Please try again.');
                     },
@@ -1058,6 +1066,8 @@ export default function PlayReviewPage() {
             new (window as any).Razorpay(options).open();
         } catch (err: unknown) {
             console.error('Payment initialization error:', err);
+            isPayingRef.current = false;
+            setIsProcessing(false);
             setBookingLoading(false);
             setIsProcessing(false);
             setBookingError(err instanceof Error ? err.message : 'Payment initiation failed. Please try again.');

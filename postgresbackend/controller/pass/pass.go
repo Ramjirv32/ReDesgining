@@ -231,3 +231,24 @@ func CheckEmailExists(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{"exists": false})
 }
+
+// GetPassPlan exposes the public pass plan (price, duration, benefits) so
+// clients do not have to hardcode it.
+func GetPassPlan(c *fiber.Ctx) error {
+	return c.JSON(fiber.Map{
+		"price":           passservice.PassPrice,
+		"currency":        "INR",
+		"duration_months": passservice.PassDurationMonths,
+		"benefits": fiber.Map{
+			"turf_bookings": fiber.Map{
+				"total": 2,
+				"used":  0,
+			},
+			"dining_vouchers": fiber.Map{
+				"total":      2,
+				"value_each": 250,
+			},
+			"events_discount_percent": 10,
+		},
+	})
+}

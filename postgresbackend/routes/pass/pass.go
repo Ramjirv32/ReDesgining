@@ -15,6 +15,7 @@ func PassRoutes(app *fiber.App) {
 	})
 	pass.Post("/create", middleware.RequireUserAuth, ctrl.CreatePass)
 	pass.Post("/apply", middleware.RequireUserAuth, ctrl.ApplyPass)
+	pass.Get("/price", ctrl.GetPassPlan)
 	pass.Get("/user/:userId", middleware.RequireUserAuth, middleware.RequireSelfUser, ctrl.GetPassByUser)
 	pass.Get("/user/:userId/latest", middleware.RequireUserAuth, middleware.RequireSelfUser, ctrl.GetLatestPassByUser)
 	pass.Post("/:id/renew", middleware.RequireUserAuth, ctrl.RenewPass)

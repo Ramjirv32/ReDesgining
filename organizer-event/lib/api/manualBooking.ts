@@ -173,5 +173,5 @@ export const manualBookingApi = {
     }),
 
   listBookings: (eventId: string) =>
-    request<{ data: ManualBookingItem[] }>(`/organizer/manual-booking/?eventId=${encodeURIComponent(eventId)}`),
+    request<{ data: ManualBookingItem[] }>(`/organizer/manual-booking?eventId=${encodeURIComponent(eventId)}`),
 };

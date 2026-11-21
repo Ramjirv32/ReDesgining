@@ -60,3 +60,17 @@ deploy-scanner.sh
 # Scanner app build artifacts (too large for GitHub)
 scanner-app/build/
 scanner-app/.dart_tool/
+
+# Tool artifacts, temp logs & gitleaks output
+.playwright-mcp/
+.claude/
+git.json
+kk.txt
+postgresbackend/r.json
+postgresbackend/ramji.json
+postgresbackend/server_bin
+postgresbackend/*.bin
+*.bin
+
+# Embedded clone
+desgin/

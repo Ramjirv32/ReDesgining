@@ -2,28 +2,37 @@ package mobile
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 var istLoc = time.FixedZone("IST", 5*3600+1800)
 
 // GetBookingHistory retrieves all bookings for a user formatted for mobile
-func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, error) {
+func GetBookingHistory(authUserID string) ([]map[string]interface{}, error) {
 	if config.DB == nil {
 		return nil, fmt.Errorf("database not connected")
+	}
+	if authUserID == "" {
+		return nil, fmt.Errorf("authenticated user ID is required")
 	}
 
 	var allBookings []map[string]interface{}
 
 	// Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Preload("Tickets").Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&events).Error
-	if err == nil && len(events) > 0 {
+	err := config.DB.Preload("Tickets").Where("user_id = ?", authUserID).Order("created_at desc").Find(&events).Error
+	if err != nil {
+		return nil, fmt.Errorf("could not load event bookings: %w", err)
+	}
+	if len(events) > 0 {
 		// Collect unique event IDs
 		eventIDs := make([]string, 0, len(events))
 		seenIDs := make(map[string]bool)
@@ -38,10 +47,11 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 		var relatedEvents []models.Event
 		eventMap := make(map[string]models.Event)
 		if len(eventIDs) > 0 {
-			if err := config.DB.Where("id IN ?", eventIDs).Find(&relatedEvents).Error; err == nil {
-				for _, e := range relatedEvents {
-					eventMap[e.ID] = e
-				}
+			if err := config.DB.Where("id IN ?", eventIDs).Find(&relatedEvents).Error; err != nil {
+				return nil, fmt.Errorf("could not load event details: %w", err)
+			}
+			for _, e := range relatedEvents {
+				eventMap[e.ID] = e
 			}
 		}
 
@@ -49,6 +59,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 			eventImageUrl := ""
 			venueAddress := ""
 			googleMapLink := ""
+			eventTime := ""
 			eventDate := b.BookedAt // fallback to booking date
 			if event, ok := eventMap[b.EventID]; ok {
 				if event.LandscapeImageURL != "" {
@@ -59,6 +70,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				venueAddress = event.VenueAddress
 				googleMapLink = event.GoogleMapLink
 				eventDate = event.Date // Use event date instead of booking date
+				eventTime = event.Time
 			}
 
 			// Format tickets for mobile response
@@ -79,6 +91,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				"grand_total":     b.GrandTotal,
 				"status":          b.Status,
 				"date":            eventDate.In(istLoc).Format("2006-01-02"),
+				"time":            eventTime,
 				"booked_at":       b.BookedAt,
 				"user_name":       b.UserName,
 				"user_phone":      b.UserPhone,
@@ -100,8 +113,11 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&dinings).Error
-	if err == nil && len(dinings) > 0 {
+	err = config.DB.Where("user_id = ?", authUserID).Order("booked_at desc").Find(&dinings).Error
+	if err != nil {
+		return nil, fmt.Errorf("could not load dining bookings: %w", err)
+	}
+	if len(dinings) > 0 {
 		// Collect unique dining IDs
 		diningIDs := make([]string, 0, len(dinings))
 		seenIDs := make(map[string]bool)
@@ -116,10 +132,11 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 		var relatedDinings []models.Dining
 		diningMap := make(map[string]models.Dining)
 		if len(diningIDs) > 0 {
-			if err := config.DB.Where("id IN ?", diningIDs).Find(&relatedDinings).Error; err == nil {
-				for _, d := range relatedDinings {
-					diningMap[d.ID] = d
-				}
+			if err := config.DB.Where("id IN ?", diningIDs).Find(&relatedDinings).Error; err != nil {
+				return nil, fmt.Errorf("could not load dining details: %w", err)
+			}
+			for _, d := range relatedDinings {
+				diningMap[d.ID] = d
 			}
 		}
 
@@ -167,8 +184,11 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 
 	// Fetch Play Bookings
 	var plays []models.PlayBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_id = ?", authUserID, authPhone, authPhone).Order("created_at desc").Find(&plays).Error
-	if err == nil && len(plays) > 0 {
+	err = config.DB.Preload("Tickets").Where("user_id = ?", authUserID).Order("booked_at desc").Find(&plays).Error
+	if err != nil {
+		return nil, fmt.Errorf("could not load play bookings: %w", err)
+	}
+	if len(plays) > 0 {
 		// Collect unique play IDs
 		playIDs := make([]string, 0, len(plays))
 		seenIDs := make(map[string]bool)
@@ -183,10 +203,11 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 		var relatedPlays []models.Play
 		playMap := make(map[string]models.Play)
 		if len(playIDs) > 0 {
-			if err := config.DB.Where("id IN ?", playIDs).Find(&relatedPlays).Error; err == nil {
-				for _, p := range relatedPlays {
-					playMap[p.ID] = p
-				}
+			if err := config.DB.Where("id IN ?", playIDs).Find(&relatedPlays).Error; err != nil {
+				return nil, fmt.Errorf("could not load play details: %w", err)
+			}
+			for _, p := range relatedPlays {
+				playMap[p.ID] = p
 			}
 		}
 
@@ -215,6 +236,7 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 				"venue_name":      b.VenueName,
 				"date":            b.Date,
 				"slot":            b.Slot,
+				"duration":        b.Duration,
 				"order_amount":    b.OrderAmount,
 				"grand_total":     b.GrandTotal,
 				"status":          b.Status,
@@ -240,16 +262,19 @@ func GetBookingHistory(authUserID, authPhone string) ([]map[string]interface{}, 
 }
 
 // GetBookingDetails retrieves a single booking's details formatted for mobile
-func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]interface{}, error) {
+func GetBookingDetails(bookingID, authUserID string) (map[string]interface{}, error) {
 	if config.DB == nil {
 		return nil, fmt.Errorf("database not connected")
+	}
+	if bookingID == "" || authUserID == "" {
+		return nil, fmt.Errorf("booking ID and authenticated user ID are required")
 	}
 
 	var booking interface{}
 	var bookingType string
 
 	var eventBooking models.Booking
-	err := config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&eventBooking).Error
+	err := config.DB.Preload("Tickets").Where("user_id = ? AND (id = ? OR booking_id = ? OR order_id = ?)", authUserID, bookingID, bookingID, bookingID).First(&eventBooking).Error
 	if err == nil {
 		booking = &eventBooking
 		bookingType = "event"
@@ -257,7 +282,7 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 
 	if booking == nil {
 		var playBooking models.PlayBooking
-		err = config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&playBooking).Error
+		err = config.DB.Preload("Tickets").Where("user_id = ? AND (id = ? OR booking_id = ? OR order_id = ?)", authUserID, bookingID, bookingID, bookingID).First(&playBooking).Error
 		if err == nil {
 			booking = &playBooking
 			bookingType = "play"
@@ -266,7 +291,7 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 
 	if booking == nil {
 		var diningBooking models.DiningBooking
-		err = config.DB.Where("id = ? OR booking_id = ? OR order_id = ?", bookingID, bookingID, bookingID).First(&diningBooking).Error
+		err = config.DB.Where("user_id = ? AND (id = ? OR booking_id = ? OR order_id = ?)", authUserID, bookingID, bookingID, bookingID).First(&diningBooking).Error
 		if err == nil {
 			booking = &diningBooking
 			bookingType = "dining"
@@ -277,45 +302,65 @@ func GetBookingDetails(bookingID, authUserID, authPhone string) (map[string]inte
 		return nil, fmt.Errorf("booking not found")
 	}
 
-	isOwner := false
-	switch b := booking.(type) {
-	case *models.Booking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-	case *models.PlayBooking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-	case *models.DiningBooking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-	}
-
-	if !isOwner {
-		return nil, fmt.Errorf("access denied")
-	}
-
 	response := buildBookingResponse(booking, bookingType)
 
 	if bookingType == "event" {
-		var tokenRow models.TicketQRToken
-		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
-		if lookupErr != nil {
-			tokenRow.Token = generateShortToken()
-			tokenRow.BookingID = bookingID
-			tokenRow.EventID = eventBooking.EventID
-			tokenRow.CreatedAt = time.Now()
-			config.DB.Create(&tokenRow)
-			fmt.Printf("DEBUG: Mobile - Created new QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
-		} else {
-			fmt.Printf("DEBUG: Mobile - Found existing QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
+		response["qr_token"] = ""
+		response["qr_payload"] = ""
+
+		confirmedStatuses := map[string]bool{
+			"booked":      true,
+			"confirmed":   true,
+			"checked_in":  true,
+			"checked_out": true,
+			"completed":   true,
+		}
+		if !confirmedStatuses[eventBooking.Status] {
+			return response, nil
 		}
 
-		if strings.TrimSpace(tokenRow.Token) != "" {
-			response["qr_token"] = tokenRow.Token
-			response["qr_payload"] = tokenRow.Token
-			fmt.Printf("DEBUG: Mobile GetBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
-		} else {
-			response["qr_token"] = ""
-			response["qr_payload"] = ""
-			fmt.Printf("DEBUG: Mobile GetBookingDetails token is empty for booking %s\n", bookingID)
+		canonicalBookingID := eventBooking.BookingID
+		if strings.TrimSpace(canonicalBookingID) == "" {
+			fmt.Printf("WARN: Mobile QR token skipped for event booking with empty canonical booking ID (lookup ID %s)\n", bookingID)
+			return response, nil
 		}
+
+		var tokenRow models.TicketQRToken
+		lookupCanonicalToken := func() error {
+			return config.DB.Where("booking_id = ?", canonicalBookingID).First(&tokenRow).Error
+		}
+		lookupErr := lookupCanonicalToken()
+		if errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+			candidate := models.TicketQRToken{
+				Token:     generateShortToken(),
+				BookingID: canonicalBookingID,
+				EventID:   eventBooking.EventID,
+				CreatedAt: time.Now(),
+			}
+			if createErr := config.DB.Create(&candidate).Error; createErr != nil {
+				fmt.Printf("WARN: Mobile QR token create failed for booking %s; refetching canonical token\n", canonicalBookingID)
+				lookupErr = lookupCanonicalToken()
+			} else {
+				tokenRow = candidate
+				lookupErr = nil
+			}
+		}
+
+		if lookupErr != nil {
+			fmt.Printf("WARN: Mobile QR token unavailable for booking %s\n", canonicalBookingID)
+			return response, nil
+		}
+		if tokenRow.BookingID != canonicalBookingID || tokenRow.EventID != eventBooking.EventID {
+			fmt.Printf("WARN: Mobile QR token record mismatch for booking %s (token booking %s, event %s)\n", canonicalBookingID, tokenRow.BookingID, tokenRow.EventID)
+			return response, nil
+		}
+		if strings.TrimSpace(tokenRow.Token) == "" {
+			fmt.Printf("WARN: Mobile QR token is empty for booking %s\n", canonicalBookingID)
+			return response, nil
+		}
+
+		response["qr_token"] = tokenRow.Token
+		response["qr_payload"] = tokenRow.Token
 	}
 
 	return response, nil

@@ -2,6 +2,7 @@ package bookingctrl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,7 +20,96 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+var errReservationAlreadyLinked = errors.New("reservation is already linked to a booking")
+
+func bookingIdentifierFilter(paymentID, orderID string) (string, []interface{}) {
+	var clauses []string
+	var values []interface{}
+	if paymentID = strings.TrimSpace(paymentID); paymentID != "" {
+		clauses = append(clauses, "payment_id = ?")
+		values = append(values, paymentID)
+	}
+	if orderID = strings.TrimSpace(orderID); orderID != "" {
+		clauses = append(clauses, "order_id = ?")
+		values = append(values, orderID)
+	}
+	return strings.Join(clauses, " OR "), values
+}
+
+func bookingIdentifiersMatch(paymentID, orderID, existingPaymentID, existingOrderID, existingStatus string) bool {
+	paymentID = strings.TrimSpace(paymentID)
+	orderID = strings.TrimSpace(orderID)
+	if orderID != "" && existingOrderID != orderID {
+		return false
+	}
+	if paymentID != "" && existingPaymentID != "" && existingPaymentID != paymentID {
+		// The web Play checkout historically stages the provider order ID in
+		// payment_id. Accept that pending-only shape when the order ID also matches.
+		return existingStatus == "pending" && orderID != "" &&
+			existingOrderID == orderID && existingPaymentID == existingOrderID
+	}
+	return true
+}
+
+func bookingIdentifierConflict(c *fiber.Ctx) error {
+	return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "booking conflict"})
+}
+
+type eventCategoryCapacityLimit struct {
+	Quantity int
+	Limited  bool
+}
+
+func eventCategoryCapacities(event *models.Event) map[string]eventCategoryCapacityLimit {
+	capacities := make(map[string]eventCategoryCapacityLimit)
+	if event == nil {
+		return capacities
+	}
+	for _, category := range event.TicketCategories {
+		capacities[category.Name] = eventCategoryCapacityLimit{
+			Quantity: category.Capacity,
+			Limited:  category.Capacity > 0,
+		}
+	}
+	if !event.IsLayoutBased || event.LayoutJSON == "" {
+		return capacities
+	}
+	var layout struct {
+		Elements []struct {
+			Type        string `json:"type"`
+			SectionType string `json:"sectionType"`
+			Name        string `json:"name"`
+			Capacity    int    `json:"capacity"`
+			Available   *int   `json:"available"`
+		} `json:"elements"`
+	}
+	if err := json.Unmarshal([]byte(event.LayoutJSON), &layout); err != nil {
+		return capacities
+	}
+	layoutCapacities := make(map[string]eventCategoryCapacityLimit)
+	for _, element := range layout.Elements {
+		if element.Type != "section" || element.SectionType != "class" {
+			continue
+		}
+		name := strings.TrimSpace(element.Name)
+		if name == "" {
+			name = "Unnamed Section"
+		}
+		limit := eventCategoryCapacityLimit{Quantity: element.Capacity, Limited: element.Capacity > 0}
+		if element.Available != nil {
+			limit.Quantity = *element.Available
+			limit.Limited = true
+		}
+		layoutCapacities[name] = limit
+	}
+	if len(layoutCapacities) > 0 {
+		return layoutCapacities
+	}
+	return capacities
+}
 
 func GetEventQuote(c *fiber.Ctx) error {
 	if config.DB == nil {
@@ -35,6 +125,8 @@ func GetEventQuote(c *fiber.Ctx) error {
 		UseTicpass     bool                   `json:"use_ticpass"`
 		DonationAmount float64                `json:"donation_amount"`
 		BillingState   string                 `json:"billing_state"`
+		// Opt-in: quote the tickets in the body even if an active reservation exists.
+		PreferTickets bool `json:"prefer_tickets"`
 	}
 
 	if err := c.BodyParser(&req); err != nil {
@@ -55,6 +147,7 @@ func GetEventQuote(c *fiber.Ctx) error {
 		UseTicpass:     req.UseTicpass,
 		DonationAmount: req.DonationAmount,
 		BillingState:   req.BillingState,
+		PreferTickets:  req.PreferTickets,
 	})
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "offer_invalid") {
@@ -100,27 +193,73 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	if req.UserID == "" {
-		req.UserID = authUserID
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
-	if authUserID == "" || req.UserID != authUserID {
+	if req.UserID != "" && req.UserID != authUserID {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
 	}
+	req.UserID = authUserID
+	req.PaymentID = strings.TrimSpace(req.PaymentID)
+	req.OrderID = strings.TrimSpace(req.OrderID)
 
-	// Check for existing booking (by payment_id or order_id)
-	var existing models.Booking
-	if req.OrderID != "" || req.PaymentID != "" {
-		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
-		if err == nil {
-			// Verify user ownership on idempotency path
-			if existing.UserID != authUserID {
-				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+	// Only non-empty identifiers participate in idempotency lookup. If both IDs
+	// resolve to different rows, treat the request as a collision.
+	identifierFilter, identifierValues := bookingIdentifierFilter(req.PaymentID, req.OrderID)
+	if identifierFilter != "" || strings.TrimSpace(req.ReservationID) != "" {
+		var matches []models.Booking
+		if identifierFilter != "" {
+			if err := config.DB.Where(identifierFilter, identifierValues...).Find(&matches).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not check booking status"})
+			}
+		}
+		if reservationID := strings.TrimSpace(req.ReservationID); reservationID != "" {
+			var reservation models.EventReservation
+			err := config.DB.Where("id = ? AND event_id = ? AND user_id = ?", reservationID, req.EventID, authUserID).First(&reservation).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not check reservation status"})
+			}
+			if err == nil && reservation.BookingID != "" {
+				var linked models.Booking
+				err = config.DB.Where("id = ? AND event_id = ? AND user_id = ?", reservation.BookingID, req.EventID, authUserID).First(&linked).Error
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return bookingIdentifierConflict(c)
+				}
+				if err != nil {
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not check reservation booking"})
+				}
+				if len(matches) > 0 && matches[0].ID != linked.ID {
+					return bookingIdentifierConflict(c)
+				}
+				if len(matches) == 0 {
+					matches = append(matches, linked)
+				}
+			}
+		}
+		if len(matches) > 1 {
+			return bookingIdentifierConflict(c)
+		}
+		if len(matches) == 1 {
+			existing := matches[0]
+			if existing.UserID != authUserID || existing.EventID != req.EventID ||
+				!bookingIdentifiersMatch(req.PaymentID, req.OrderID, existing.PaymentID, existing.OrderID, existing.Status) {
+				return bookingIdentifierConflict(c)
 			}
 
 			// 1. If it exists and status is already booked, just return it (Idempotency)
 			if existing.Status == "booked" || existing.Status == "confirmed" {
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "booking already confirmed",
+					"booking_id":      existing.BookingID,
+					"id":              existing.ID,
+					"grand_total":     existing.GrandTotal,
+					"discount_amount": existing.DiscountAmount,
+					"status":          existing.Status,
+				})
+			}
+			if existing.Status == "pending" && req.Status == "pending" {
+				return c.Status(200).JSON(fiber.Map{
+					"message":         "event booking already staged",
 					"booking_id":      existing.BookingID,
 					"id":              existing.ID,
 					"grand_total":     existing.GrandTotal,
@@ -151,13 +290,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 						if req.PaymentID == "" {
 							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
 						}
-						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, existing.OrderID, int64(math.Round(existing.GrandTotal*100)))
 						if err != nil || !ok {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-						}
-						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(math.Round(existing.GrandTotal*100)))
-						if err != nil || !okAmount {
-							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
 					} else if req.PaymentGateway == "cashfree" {
 						if req.OrderID == "" {
@@ -179,8 +314,25 @@ func CreateEventBooking(c *fiber.Ctx) error {
 
 				now := time.Now()
 				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "event_booking:"+existing.EventID).Error; err != nil {
+						return err
+					}
+					var reservation models.EventReservation
+					resErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+						"booking_id = ? AND event_id = ? AND user_id = ? AND status IN ('PENDING', 'PENDING_PAYMENT')",
+						existing.ID, existing.EventID, authUserID,
+					).First(&reservation).Error
+					if resErr != nil {
+						resErr = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+							"booking_id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))",
+							existing.ID, existing.EventID, authUserID, now, now,
+						).First(&reservation).Error
+					}
+					if resErr != nil {
+						return errors.New("event reservation expired; select tickets again")
+					}
 					res := tx.Model(&models.Booking{}).
-						Where("id = ? AND status = 'pending'", existing.ID).
+						Where("id = ? AND user_id = ? AND event_id = ? AND status = 'pending'", existing.ID, authUserID, req.EventID).
 						Updates(map[string]interface{}{
 							"status":         "booked",
 							"payment_id":     req.PaymentID,
@@ -194,23 +346,12 @@ func CreateEventBooking(c *fiber.Ctx) error {
 						return errors.New("booking is no longer in pending status")
 					}
 
-					eventId := existing.EventID
-					userId := existing.UserID
-					if req.ReservationID != "" {
-						resUp := tx.Model(&models.EventReservation{}).
-							Where("id = ? AND event_id = ? AND user_id = ? AND status IN ('PENDING', 'PENDING_PAYMENT')", req.ReservationID, eventId, userId).
-							Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
-						if resUp.Error != nil {
-							return resUp.Error
-						}
+					resUp := tx.Model(&reservation).Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
+					if resUp.Error != nil {
+						return resUp.Error
 					}
-					// Also confirm any pending reservation linked to this event/user/booking
-					var reservation models.EventReservation
-					if err := tx.Where(
-						"event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?",
-						eventId, userId, existing.ID, []string{"PENDING", "PENDING_PAYMENT"},
-					).Order("created_at desc").First(&reservation).Error; err == nil {
-						tx.Model(&reservation).Updates(map[string]interface{}{"booking_id": existing.ID, "status": "CONFIRMED"})
+					if resUp.RowsAffected == 0 {
+						return errors.New("event reservation could not be confirmed")
 					}
 
 					// Increment coupon usage now that booking is confirmed
@@ -224,6 +365,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 				})
 
 				if txErr != nil {
+					if config.IsDuplicateKeyError(txErr) {
+						return bookingIdentifierConflict(c)
+					}
 					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to confirm booking: " + txErr.Error()})
 				}
 
@@ -260,16 +404,20 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			// 4. If booking exists but user cancelled/failed payment, update status
 			if existing.Status == "pending" && (req.Status == "cancelled" || req.Status == "failed") {
 				res := config.DB.Model(&models.Booking{}).
-					Where("id = ? AND status = 'pending'", existing.ID).
+					Where("id = ? AND user_id = ? AND event_id = ? AND status = 'pending'", existing.ID, authUserID, req.EventID).
 					Update("status", req.Status)
 				if res.Error != nil {
 					return c.Status(500).JSON(fiber.Map{"error": "failed to update booking status"})
+				}
+				if res.RowsAffected == 0 {
+					return bookingIdentifierConflict(c)
 				}
 				return c.Status(200).JSON(fiber.Map{
 					"message": "event booking " + req.Status,
 					"status":  req.Status,
 				})
 			}
+			return bookingIdentifierConflict(c)
 		}
 	}
 
@@ -291,6 +439,9 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	}
 	if req.EventID == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "event_id is required"})
+	}
+	if req.Status != "" && req.Status != "pending" && req.Status != "booked" && req.Status != "confirmed" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid booking status"})
 	}
 
 	bookingStatus := req.Status
@@ -330,13 +481,12 @@ func CreateEventBooking(c *fiber.Ctx) error {
 			if req.PaymentID == "" {
 				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required for booked status"})
 			}
-			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			if req.OrderID == "" {
+				return c.Status(400).JSON(fiber.Map{"error": "order_id is required for booked status"})
+			}
+			ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, req.OrderID, int64(math.Round(prePricing.GrandTotal*100)))
 			if err != nil || !ok {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-			}
-			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(math.Round(prePricing.GrandTotal*100)))
-			if err != nil || !okAmount {
-				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 			}
 			paymentVerified = true
 		} else if req.PaymentGateway == "cashfree" {
@@ -380,6 +530,15 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		if reservation == nil {
 			return errors.New("active reservation required")
 		}
+		now := time.Now()
+		reservationActive := (reservation.Status == "PENDING" && reservation.ExpiresAt.After(now)) ||
+			(reservation.Status == "PENDING_PAYMENT" && reservation.PaymentExpiresAt != nil && reservation.PaymentExpiresAt.After(now))
+		if !reservationActive {
+			return errors.New("reservation expired; please select tickets again")
+		}
+		if reservation.BookingID != "" {
+			return errReservationAlreadyLinked
+		}
 
 		// Check capacity for each ticket category inside transaction
 		type CategorySum struct {
@@ -390,7 +549,19 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		err = tx.Model(&models.BookingTicket{}).
 			Select("category, sum(quantity) as total").
 			Group("category").
-			Where("booking_id IN (SELECT id FROM bookings WHERE event_id = ? AND status IN ?)", req.EventID, bookingstatus.SaleStatuses()).
+			Where(`booking_id IN (
+				SELECT b.id FROM bookings b
+				WHERE b.event_id = ? AND (
+					b.status IN ? OR (
+						b.status = 'pending' AND EXISTS (
+							SELECT 1 FROM event_reservations r
+							WHERE r.booking_id = b.id AND r.event_id = b.event_id
+							  AND ((r.status = 'PENDING' AND r.expires_at > ?) OR
+							       (r.status = 'PENDING_PAYMENT' AND r.payment_expires_at > ?))
+						)
+					)
+				)
+			)`, req.EventID, bookingstatus.SaleStatuses(), time.Now(), time.Now()).
 			Scan(&sums).Error
 		if err != nil {
 			return errors.New("failed to check availability")
@@ -400,20 +571,35 @@ func CreateEventBooking(c *fiber.Ctx) error {
 		for _, s := range sums {
 			categoryBookings[s.Category] = s.Total
 		}
+		// Unlinked reservations hold capacity too. Linked reservations are already
+		// represented by their pending or confirmed booking tickets above.
+		var held []CategorySum
+		if err := tx.Model(&models.ReservationTicket{}).
+			Select("category, sum(quantity) as total").
+			Where(`reservation_id IN (
+				SELECT id FROM event_reservations
+				WHERE event_id = ? AND id <> ? AND (booking_id IS NULL OR booking_id = '')
+				  AND ((status = 'PENDING' AND expires_at > ?) OR
+				       (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))
+			)`, req.EventID, reservation.ID, now, now).
+			Group("category").Scan(&held).Error; err != nil {
+			return errors.New("failed to check reserved ticket availability")
+		}
+		for _, s := range held {
+			categoryBookings[s.Category] += s.Total
+		}
 
+		categoryCapacities := eventCategoryCapacities(pricingRes.Event)
+		requestedQuantities := make(map[string]int, len(pricingRes.Tickets))
 		for _, requestedTicket := range pricingRes.Tickets {
-			var categoryCapacity int
-			for _, tc := range pricingRes.Event.TicketCategories {
-				if tc.Name == requestedTicket.Category {
-					categoryCapacity = tc.Capacity
-					break
-				}
-			}
-
-			currentBooked := categoryBookings[requestedTicket.Category]
-			if categoryCapacity > 0 && currentBooked+requestedTicket.Quantity > categoryCapacity {
+			requestedQuantities[requestedTicket.Category] += requestedTicket.Quantity
+		}
+		for category, requestedQuantity := range requestedQuantities {
+			categoryCapacity := categoryCapacities[category]
+			currentBooked := categoryBookings[category]
+			if categoryCapacity.Limited && currentBooked+requestedQuantity > categoryCapacity.Quantity {
 				return fmt.Errorf("Only %d tickets available for %s category",
-					categoryCapacity-currentBooked, requestedTicket.Category)
+					categoryCapacity.Quantity-currentBooked, category)
 			}
 		}
 
@@ -506,6 +692,12 @@ func CreateEventBooking(c *fiber.Ctx) error {
 	})
 
 	if txErr != nil {
+		if errors.Is(txErr, errReservationAlreadyLinked) {
+			return bookingIdentifierConflict(c)
+		}
+		if config.IsDuplicateKeyError(txErr) {
+			return bookingIdentifierConflict(c)
+		}
 		return c.Status(400).JSON(fiber.Map{"error": txErr.Error()})
 	}
 
@@ -550,4 +742,3 @@ func GetEventAvailability(c *fiber.Ctx) error {
 	}
 	return c.JSON(fiber.Map{"booked": availability})
 }
-

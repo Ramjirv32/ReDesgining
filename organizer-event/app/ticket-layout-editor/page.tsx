@@ -76,7 +76,7 @@ export default function TicketLayoutEditorPage() {
 
         // 3. Map zones to ticket categories
         const categories = layout.elements
-            .filter((el: any) => el.type === 'section' && el.name && el.name.toUpperCase() !== 'RAMP')
+            .filter((el: any) => el.type === 'section' && el.name && el.name.toUpperCase() !== 'RAMP' && (el.sectionType === 'class' || !el.sectionType))
             .map((el: any) => {
                 const existing = draftCategories.find(c => c.name.toUpperCase() === el.name.toUpperCase());
                 return {

@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -24,81 +25,28 @@ const (
 
 // RazorpayPaymentResponse represents payment data from Razorpay API
 type RazorpayPaymentResponse struct {
-	ID        string  `json:"id"`
-	Amount    int64   `json:"amount"`
-	Currency  string  `json:"currency"`
-	Status    string  `json:"status"`
-	OrderID   string  `json:"order_id"`
-	Method    string  `json:"method"`
-	Captured  bool    `json:"captured"`
-	Email     string  `json:"email"`
-	Contact   string  `json:"contact"`
-	CreatedAt int64   `json:"created_at"`
-	Fee       int64   `json:"fee,omitempty"`
-	Tax       int64   `json:"tax,omitempty"`
-	ErrorCode string  `json:"error_code,omitempty"`
-	ErrorDesc string  `json:"error_description,omitempty"`
+	ID        string `json:"id"`
+	Amount    int64  `json:"amount"`
+	Currency  string `json:"currency"`
+	Status    string `json:"status"`
+	OrderID   string `json:"order_id"`
+	Method    string `json:"method"`
+	Captured  bool   `json:"captured"`
+	Email     string `json:"email"`
+	Contact   string `json:"contact"`
+	CreatedAt int64  `json:"created_at"`
+	Fee       int64  `json:"fee,omitempty"`
+	Tax       int64  `json:"tax,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
+	ErrorDesc string `json:"error_description,omitempty"`
 }
 
 // VerifyPaymentWithRazorpay verifies payment status with Razorpay
 // Returns true only if payment was successfully captured
 func VerifyPaymentWithRazorpay(paymentID string) (bool, error) {
-	if paymentID == "" {
-		return false, errors.New("payment_id cannot be empty")
-	}
-
-	apiKey := os.Getenv("RAZORPAY_KEY_ID")
-	if apiKey == "" {
-		apiKey = os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
-	}
-	apiSecret := os.Getenv("RAZORPAY_KEY_SECRET")
-
-	if apiKey == "" || apiSecret == "" {
-		return false, errors.New("razorpay credentials not configured: check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET environment variables")
-	}
-
-	// Create request to Razorpay API
-	url := fmt.Sprintf("https://api.razorpay.com/v1/payments/%s", paymentID)
-
-	req, err := http.NewRequest("GET", url, nil)
+	payment, err := getRazorpayPayment(paymentID)
 	if err != nil {
-		return false, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Basic auth with Razorpay credentials
-	auth := base64.StdEncoding.EncodeToString([]byte(apiKey + ":" + apiSecret))
-	req.Header.Add("Authorization", "Basic "+auth)
-	req.Header.Add("Content-Type", "application/json")
-
-	// Execute request with timeout
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false, fmt.Errorf("payment verification request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return false, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Parse response
-	var payment RazorpayPaymentResponse
-	if err := json.Unmarshal(body, &payment); err != nil {
-		return false, fmt.Errorf("failed to parse payment response: %w", err)
-	}
-
-	// Check HTTP status
-	if resp.StatusCode != 200 {
-		return false, fmt.Errorf("razorpay returned status %d: %s - %s", 
-			resp.StatusCode, payment.ErrorCode, payment.ErrorDesc)
-	}
-
-	// Verify payment ID matches (prevent payment ID swapping)
-	if payment.ID != paymentID {
-		return false, fmt.Errorf("payment ID mismatch: received %s, expected %s", payment.ID, paymentID)
+		return false, err
 	}
 
 	// Only accept if payment is captured or authorized
@@ -113,6 +61,75 @@ func VerifyPaymentWithRazorpay(paymentID string) (bool, error) {
 	}
 
 	return true, nil
+}
+
+// VerifyRazorpayPaymentForOrder verifies a captured payment is bound to the
+// expected provider order and exact amount. Booking confirmation should use
+// this instead of verifying payment ID and amount in separate API requests.
+func VerifyRazorpayPaymentForOrder(paymentID, expectedOrderID string, expectedAmountInPaise int64) (bool, error) {
+	if strings.TrimSpace(expectedOrderID) == "" {
+		return false, errors.New("expected order_id cannot be empty")
+	}
+	payment, err := getRazorpayPayment(paymentID)
+	if err != nil {
+		return false, err
+	}
+	if payment.OrderID != expectedOrderID {
+		return false, errors.New("payment order_id does not match booking order")
+	}
+	if !strings.EqualFold(payment.Currency, "INR") {
+		return false, errors.New("payment currency is not INR")
+	}
+	if payment.Amount != expectedAmountInPaise {
+		return false, fmt.Errorf("payment amount mismatch: got %d paise, expected %d paise", payment.Amount, expectedAmountInPaise)
+	}
+	if (payment.Status != "captured" && payment.Status != "authorized") || !payment.Captured {
+		return false, fmt.Errorf("payment not captured: status=%s", payment.Status)
+	}
+	return true, nil
+}
+
+func getRazorpayPayment(paymentID string) (RazorpayPaymentResponse, error) {
+	if paymentID == "" {
+		return RazorpayPaymentResponse{}, errors.New("payment_id cannot be empty")
+	}
+	apiKey := os.Getenv("RAZORPAY_KEY_ID")
+	if apiKey == "" {
+		apiKey = os.Getenv("NEXT_PUBLIC_RAZORPAY_KEY_ID")
+	}
+	apiSecret := os.Getenv("RAZORPAY_KEY_SECRET")
+	if apiKey == "" || apiSecret == "" {
+		return RazorpayPaymentResponse{}, errors.New("razorpay credentials not configured: check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET environment variables")
+	}
+
+	url := fmt.Sprintf("https://api.razorpay.com/v1/payments/%s", paymentID)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return RazorpayPaymentResponse{}, fmt.Errorf("failed to create request: %w", err)
+	}
+	auth := base64.StdEncoding.EncodeToString([]byte(apiKey + ":" + apiSecret))
+	req.Header.Add("Authorization", "Basic "+auth)
+	req.Header.Add("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return RazorpayPaymentResponse{}, fmt.Errorf("payment verification request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return RazorpayPaymentResponse{}, fmt.Errorf("failed to read response: %w", err)
+	}
+	var payment RazorpayPaymentResponse
+	if err := json.Unmarshal(body, &payment); err != nil {
+		return RazorpayPaymentResponse{}, fmt.Errorf("failed to parse payment response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return RazorpayPaymentResponse{}, fmt.Errorf("razorpay returned status %d: %s - %s", resp.StatusCode, payment.ErrorCode, payment.ErrorDesc)
+	}
+	if payment.ID != paymentID {
+		return RazorpayPaymentResponse{}, errors.New("payment ID does not match requested payment")
+	}
+	return payment, nil
 }
 
 // VerifyPaymentAmount checks if payment amount matches expected amount

@@ -222,7 +222,7 @@ export default function GateControlTab({
 
   const executeDeleteLog = async (logId: string) => {
     try {
-      const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}`, {
+      const res = await fetch(`/backend/api/organizer/overview/gatecontrol/logs/${encodeURIComponent(logId)}?eventId=${encodeURIComponent(eventId)}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

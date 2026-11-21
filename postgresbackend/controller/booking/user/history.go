@@ -15,9 +15,7 @@ func GetBookingHistory(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
-
-	if authUserID == "" && authPhone == "" {
+	if authUserID == "" {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
@@ -41,11 +39,14 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking
-	query := config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
+	query := config.DB.Where("user_id = ?", authUserID)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
 	err := query.Find(&events).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load event booking history"})
+	}
 	if err == nil && len(events) > 0 {
 		eventIDs := make([]string, 0, len(events))
 		for _, b := range events {
@@ -56,10 +57,11 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		var eventsList []models.Event
 		eventMap := make(map[string]models.Event)
 		if len(eventIDs) > 0 {
-			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err == nil {
-				for _, e := range eventsList {
-					eventMap[e.ID] = e
-				}
+			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load event details for booking history"})
+			}
+			for _, e := range eventsList {
+				eventMap[e.ID] = e
 			}
 		}
 
@@ -106,11 +108,14 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	query = config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
+	query = config.DB.Where("user_id = ?", authUserID)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
 	err = query.Find(&dinings).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load dining booking history"})
+	}
 	if err == nil && len(dinings) > 0 {
 		diningIDs := make([]string, 0, len(dinings))
 		for _, b := range dinings {
@@ -121,10 +126,11 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		var diningList []models.Dining
 		diningMap := make(map[string]models.Dining)
 		if len(diningIDs) > 0 {
-			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err == nil {
-				for _, d := range diningList {
-					diningMap[d.ID] = d
-				}
+			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load dining details for booking history"})
+			}
+			for _, d := range diningList {
+				diningMap[d.ID] = d
 			}
 		}
 
@@ -172,11 +178,14 @@ func GetBookingHistory(c *fiber.Ctx) error {
 
 	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
-	query = config.DB.Where("user_id = ? OR user_phone = ?", authUserID, authPhone)
+	query = config.DB.Where("user_id = ?", authUserID)
 	if limit > 0 {
 		query = query.Limit(limit).Offset(offset)
 	}
 	err = query.Find(&plays).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load play booking history"})
+	}
 	if err == nil && len(plays) > 0 {
 		playIDs := make([]string, 0, len(plays))
 		for _, b := range plays {
@@ -187,10 +196,11 @@ func GetBookingHistory(c *fiber.Ctx) error {
 		var playList []models.Play
 		playMap := make(map[string]models.Play)
 		if len(playIDs) > 0 {
-			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err == nil {
-				for _, p := range playList {
-					playMap[p.ID] = p
-				}
+			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load play details for booking history"})
+			}
+			for _, p := range playList {
+				playMap[p.ID] = p
 			}
 		}
 
@@ -249,12 +259,8 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		return c.Status(503).JSON(fiber.Map{"error": "database not connected"})
 	}
 
-	emailParam := c.Params("email")
-
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
-
-	if authUserID == "" && authPhone == "" {
+	if authUserID == "" {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
@@ -262,8 +268,10 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 1. Fetch Event Bookings
 	var events []models.Booking
-	err := config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
-		authUserID, authPhone, emailParam).Find(&events).Error
+	err := config.DB.Where("user_id = ?", authUserID).Find(&events).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load event booking history"})
+	}
 	if err == nil && len(events) > 0 {
 		eventIDs := make([]string, 0, len(events))
 		for _, b := range events {
@@ -274,15 +282,16 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		var eventsList []models.Event
 		eventMap := make(map[string]models.Event)
 		if len(eventIDs) > 0 {
-			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err == nil {
-				for _, e := range eventsList {
-					eventMap[e.ID] = e
-				}
+			if err := config.DB.Where("id IN ?", eventIDs).Find(&eventsList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load event details for booking history"})
+			}
+			for _, e := range eventsList {
+				eventMap[e.ID] = e
 			}
 		}
 
 		for _, b := range events {
-			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
+			if b.UserID != authUserID {
 				continue
 			}
 
@@ -320,8 +329,10 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 2. Fetch Dining Bookings
 	var dinings []models.DiningBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
-		authUserID, authPhone, emailParam).Find(&dinings).Error
+	err = config.DB.Where("user_id = ?", authUserID).Find(&dinings).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load dining booking history"})
+	}
 	if err == nil && len(dinings) > 0 {
 		diningIDs := make([]string, 0, len(dinings))
 		for _, b := range dinings {
@@ -332,15 +343,16 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		var diningList []models.Dining
 		diningMap := make(map[string]models.Dining)
 		if len(diningIDs) > 0 {
-			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err == nil {
-				for _, d := range diningList {
-					diningMap[d.ID] = d
-				}
+			if err := config.DB.Where("id IN ?", diningIDs).Find(&diningList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load dining details for booking history"})
+			}
+			for _, d := range diningList {
+				diningMap[d.ID] = d
 			}
 		}
 
 		for _, b := range dinings {
-			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
+			if b.UserID != authUserID {
 				continue
 			}
 			diningImageUrl := ""
@@ -377,8 +389,10 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 
 	// 3. Fetch Play Bookings
 	var plays []models.PlayBooking
-	err = config.DB.Where("user_id = ? OR user_phone = ? OR user_email = ?",
-		authUserID, authPhone, emailParam).Find(&plays).Error
+	err = config.DB.Where("user_id = ?", authUserID).Find(&plays).Error
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load play booking history"})
+	}
 	if err == nil && len(plays) > 0 {
 		playIDs := make([]string, 0, len(plays))
 		for _, b := range plays {
@@ -389,15 +403,16 @@ func GetBookingsByEmail(c *fiber.Ctx) error {
 		var playList []models.Play
 		playMap := make(map[string]models.Play)
 		if len(playIDs) > 0 {
-			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err == nil {
-				for _, p := range playList {
-					playMap[p.ID] = p
-				}
+			if err := config.DB.Where("id IN ?", playIDs).Find(&playList).Error; err != nil {
+				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "could not load play details for booking history"})
+			}
+			for _, p := range playList {
+				playMap[p.ID] = p
 			}
 		}
 
 		for _, b := range plays {
-			if b.UserID != authUserID && b.UserPhone != authPhone && b.UserEmail != emailParam {
+			if b.UserID != authUserID {
 				continue
 			}
 			playImage := ""

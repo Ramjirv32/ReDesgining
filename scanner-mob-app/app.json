@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Ticpin Scanner",
+    "slug": "ticpin-scanner",
+    "scheme": "ticpinscanner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.ticpin.scanner",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Ticpin Scanner uses the camera to scan ticket QR codes at the gate."
+      }
+    },
+    "android": {
+      "package": "in.ticpin.scanner",
+      "versionCode": 1,
+      "permissions": [
+        "CAMERA"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0E0B1F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-splash-screen",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ticpin Scanner uses the camera to scan ticket QR codes at the gate."
+        }
+      ]
+    ],
+    "extra": {
+      "apiBaseUrl": "https://ticpin-backend-cd5a.onrender.com"
+    }
+  }
+}

@@ -2,7 +2,9 @@ package bookingctrl
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"ticpin-backend/config"
@@ -15,9 +17,51 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var istLoc = time.FixedZone("IST", 5*3600+1800)
+
+func verifyPendingBookingPayment(gateway, paymentID, orderID string, amount float64) bool {
+	switch strings.ToLower(strings.TrimSpace(gateway)) {
+	case "razorpay":
+		ok, err := payment.VerifyRazorpayPaymentForOrder(paymentID, orderID, int64(math.Round(amount*100)))
+		return err == nil && ok
+	case "cashfree":
+		paid, err := payment.VerifyPaymentWithCashfree(orderID)
+		if err != nil || !paid {
+			return false
+		}
+		ok, err := payment.VerifyCashfreePaymentAmount(orderID, amount)
+		return err == nil && ok
+	default:
+		return false
+	}
+}
+
+func getOrCreateTicketQR(bookingID, eventID string) (models.TicketQRToken, error) {
+	var token models.TicketQRToken
+	err := config.DB.Where("booking_id = ?", bookingID).First(&token).Error
+	if err == nil {
+		return token, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return token, err
+	}
+	candidate := models.TicketQRToken{
+		Token:     generateShortToken(),
+		BookingID: bookingID,
+		EventID:   eventID,
+		CreatedAt: time.Now(),
+	}
+	if err := config.DB.Create(&candidate).Error; err != nil {
+		if lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&token).Error; lookupErr == nil {
+			return token, nil
+		}
+		return token, err
+	}
+	return candidate, nil
+}
 
 func GetBookingDetails(c *fiber.Ctx) error {
 	// Check if database is connected
@@ -68,112 +112,108 @@ func GetBookingDetails(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
 
 	isOwner := false
 	switch b := booking.(type) {
 	case *models.Booking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-		// Reconcile a pending booking with the payment gateway — uses a row-level lock
-		// to prevent duplicate confirmation emails when two requests arrive concurrently.
-		if isOwner && b.Status == "pending" {
+		isOwner = b.UserID != "" && b.UserID == authUserID
+		if isOwner && b.Status == "pending" && verifyPendingBookingPayment(b.PaymentGateway, b.PaymentID, b.OrderID, b.GrandTotal) {
+			confirmed := false
 			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "event_booking:"+b.EventID).Error; err != nil {
+					return err
+				}
 				var locked models.Booking
-				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
-					return nil // Already updated by another request
-				}
-				resolved := false
-				if locked.PaymentID != "" {
-					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("id = ? AND user_id = ? AND event_id = ? AND status = 'pending'", b.ID, authUserID, b.EventID).
+					First(&locked).Error; err != nil {
+					if err == gorm.ErrRecordNotFound {
+						return nil
 					}
+					return err
 				}
-				if !resolved && locked.OrderID != "" {
-					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
+				now := time.Now()
+				var reservation models.EventReservation
+				err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+					"booking_id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))",
+					locked.ID, locked.EventID, locked.UserID, now, now,
+				).First(&reservation).Error
+				if err != nil {
+					if err == gorm.ErrRecordNotFound {
+						return nil
 					}
+					return err
 				}
-				if resolved {
-					go bookingsvc.SendConfirmationEmailWithRetry(locked.ID, "events")
+				transactionID := locked.PaymentID
+				if transactionID == "" {
+					transactionID = locked.OrderID
 				}
+				result := tx.Model(&models.Booking{}).Where(
+					"id = ? AND user_id = ? AND status = 'pending'", locked.ID, authUserID,
+				).Updates(map[string]interface{}{"status": "booked", "paid_at": now, "transaction_id": transactionID, "payment_status": "booked"})
+				if result.Error != nil {
+					return result.Error
+				}
+				if result.RowsAffected == 0 {
+					return nil
+				}
+				if err := tx.Model(&reservation).Update("status", "CONFIRMED").Error; err != nil {
+					return err
+				}
+				confirmed = true
 				return nil
 			})
 			if txErr != nil {
 				fmt.Printf("WARN: Pending booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
+			} else if confirmed {
+				b.Status = "booked"
+				go bookingsvc.SendConfirmationEmailWithRetry(b.ID, "events")
 			}
 		}
 	case *models.PlayBooking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-		if isOwner && b.Status == "pending" {
+		isOwner = b.UserID != "" && b.UserID == authUserID
+		if isOwner && b.Status == "pending" && b.GrandTotal > 0 && verifyPendingBookingPayment(b.PaymentGateway, b.PaymentID, b.OrderID, b.GrandTotal) {
 			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
-				var locked models.PlayBooking
-				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
-					return nil
-				}
-				resolved := false
-				if locked.PaymentID != "" {
-					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
-					}
-				}
-				if !resolved && locked.OrderID != "" {
-					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
-					}
-				}
-				if resolved {
-					go bookingsvc.SendConfirmationEmail(locked.ID, "play")
-				}
-				return nil
+				_, err := bookingsvc.ConfirmPlayBookingTx(tx, b.ID, authUserID, b.PlayID, b.PaymentID, b.PaymentGateway, false)
+				return err
 			})
 			if txErr != nil {
 				fmt.Printf("WARN: Pending play booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
+			} else {
+				b.Status = "booked"
+				go bookingsvc.SendConfirmationEmail(b.ID, "play")
 			}
 		}
 	case *models.DiningBooking:
-		isOwner = (b.UserID != "" && b.UserID == authUserID) || (b.UserPhone != "" && b.UserPhone == authPhone)
-		if isOwner && b.Status == "pending" {
+		isOwner = b.UserID != "" && b.UserID == authUserID
+		if isOwner && b.Status == "pending" && verifyPendingBookingPayment(b.PaymentGateway, b.PaymentID, b.OrderID, b.GrandTotal) {
+			confirmed := false
 			txErr := config.DB.Transaction(func(tx *gorm.DB) error {
 				var locked models.DiningBooking
-				if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND status = 'pending'", b.ID).First(&locked).Error; err != nil {
-					return nil
-				}
-				resolved := false
-				if locked.PaymentID != "" {
-					if ok, _ := payment.VerifyPaymentWithRazorpay(locked.PaymentID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ? AND status = 'pending'", b.ID, authUserID).First(&locked).Error; err != nil {
+					if err == gorm.ErrRecordNotFound {
+						return nil
 					}
+					return err
 				}
-				if !resolved && locked.OrderID != "" {
-					if ok, _ := payment.VerifyPaymentWithCashfree(locked.OrderID); ok {
-						tx.Model(&locked).Update("status", "booked")
-						b.Status = "booked"
-						resolved = true
-					}
+				result := tx.Model(&models.DiningBooking{}).Where("id = ? AND user_id = ? AND status = 'pending'", locked.ID, authUserID).Update("status", "booked")
+				if result.Error != nil {
+					return result.Error
 				}
-				if resolved {
-					go bookingsvc.SendConfirmationEmail(locked.ID, "dining")
-				}
+				confirmed = result.RowsAffected > 0
 				return nil
 			})
 			if txErr != nil {
 				fmt.Printf("WARN: Pending dining booking reconciliation failed for %s: %v\n", b.BookingID, txErr)
+			} else if confirmed {
+				b.Status = "booked"
+				go bookingsvc.SendConfirmationEmail(b.ID, "dining")
 			}
 		}
 	}
 
 	if !isOwner {
-		fmt.Printf("SECURITY ALERT: Unauthorized access attempt to booking %s by user %s/%s\n", bookingID, authUserID, authPhone)
+		fmt.Printf("SECURITY ALERT: Unauthorized access attempt to booking %s by user %s\n", bookingID, authUserID)
 		return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
 	}
 
@@ -188,27 +228,15 @@ func GetBookingDetails(c *fiber.Ctx) error {
 			response["qr_payload"] = ""
 			return c.JSON(response)
 		}
-		var tokenRow models.TicketQRToken
-		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
-		if lookupErr != nil {
-			tokenRow.Token = generateShortToken()
-			tokenRow.BookingID = bookingID
-			tokenRow.EventID = eventBooking.EventID
-			tokenRow.CreatedAt = time.Now()
-			config.DB.Create(&tokenRow)
-			fmt.Printf("DEBUG: Created new QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
-		} else {
-			fmt.Printf("DEBUG: Found existing QR token for booking %s: token=%s\n", bookingID, tokenRow.Token)
-		}
+		tokenRow, lookupErr := getOrCreateTicketQR(bookingID, eventBooking.EventID)
 
-		if strings.TrimSpace(tokenRow.Token) != "" {
+		if lookupErr == nil && strings.TrimSpace(tokenRow.Token) != "" && tokenRow.EventID == eventBooking.EventID {
 			response["qr_token"] = tokenRow.Token
 			response["qr_payload"] = tokenRow.Token
-			fmt.Printf("DEBUG: GetBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
-			fmt.Printf("DEBUG: GetBookingDetails token is empty for booking %s\n", bookingID)
+			fmt.Printf("WARN: Ticket QR unavailable for booking %s\n", bookingID)
 		}
 	}
 
@@ -322,34 +350,18 @@ func GetPublicBookingDetails(c *fiber.Ctx) error {
 		response["verified_day"] = verifiedLog.Day
 	}
 
-	// Event tickets only: generate/find a stable unique QR token mapped to BookingID.
-	// QR payload will be: TICPIN:<token>
-	if bookingType == "event" {
-		var tokenRow models.TicketQRToken
-		lookupErr := config.DB.Where("booking_id = ?", bookingID).First(&tokenRow).Error
-		if lookupErr != nil {
-			tokenRow.Token = generateShortToken()
-			tokenRow.BookingID = bookingID
-			tokenRow.EventID = eventBooking.EventID
-			tokenRow.CreatedAt = time.Now()
+	// Event tickets only: issue a QR only after payment confirms the booking.
+	confirmedStatuses := map[string]bool{"booked": true, "confirmed": true, "checked_in": true, "checked_out": true, "completed": true}
+	if bookingType == "event" && confirmedStatuses[eventBooking.Status] {
+		tokenRow, lookupErr := getOrCreateTicketQR(bookingID, eventBooking.EventID)
 
-			if errCreate := config.DB.Create(&tokenRow).Error; errCreate != nil {
-				fmt.Printf("ERROR: failed creating TicketQRToken for booking_id=%s: %v\n", bookingID, errCreate)
-			} else {
-				fmt.Printf("DEBUG: Created new QR token in GetPublicBookingDetails for booking %s: token=%s\n", bookingID, tokenRow.Token)
-			}
-		} else {
-			fmt.Printf("DEBUG: Found existing QR token in GetPublicBookingDetails for booking %s: token=%s\n", bookingID, tokenRow.Token)
-		}
-
-		if strings.TrimSpace(tokenRow.Token) != "" {
+		if lookupErr == nil && strings.TrimSpace(tokenRow.Token) != "" && tokenRow.EventID == eventBooking.EventID {
 			response["qr_token"] = tokenRow.Token
 			response["qr_payload"] = tokenRow.Token
-			fmt.Printf("DEBUG: GetPublicBookingDetails returning qr_payload=%s for booking %s\n", tokenRow.Token, bookingID)
 		} else {
 			response["qr_token"] = ""
 			response["qr_payload"] = ""
-			fmt.Printf("DEBUG: GetPublicBookingDetails token is empty for booking %s\n", bookingID)
+			fmt.Printf("WARN: Public ticket QR unavailable for booking %s\n", bookingID)
 		}
 	}
 

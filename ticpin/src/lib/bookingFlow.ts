@@ -7,7 +7,14 @@ export interface EventCartTicket {
 export interface EventCartData {
   eventId: string;
   eventName?: string;
+  venueName?: string;
+  venue_name?: string;
   city?: string;
+  date?: string;
+  slot?: string;
+  duration?: number;
+  courts?: any[];
+  guests?: number;
   tickets: EventCartTicket[];
   totalPrice: number;
   type?: 'event' | 'dining' | 'play';

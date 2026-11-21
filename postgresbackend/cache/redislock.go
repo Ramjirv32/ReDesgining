@@ -67,9 +67,13 @@ func AcquireSlotLock(ctx context.Context, lockType, referenceID, date, slot, cou
 	setKey := userLockSetKey(lockKey, lockType)
 	nowNano := float64(time.Now().UnixNano())
 
+	// Prune expired entries from the user's tracking ZSET before checking capacity
+	cutoffNano := nowNano - float64(SlotLockTTL.Nanoseconds())
+	_ = redisClient.ZRemRangeByScore(ctx, setKey, "-inf", fmt.Sprintf("%f", cutoffNano)).Err()
+
 	// Add/update key in the user's tracking ZSET
 	_ = redisClient.ZAdd(ctx, setKey, redis.Z{Score: nowNano, Member: key}).Err()
-	_ = redisClient.Expire(ctx, setKey, SlotLockTTL+time.Minute).Err()
+	_ = redisClient.Expire(ctx, setKey, SlotLockTTL).Err()
 
 	// Enforce capacity: if they have exceeded maxLocks, remove the oldest lock(s)
 	count, err := redisClient.ZCard(ctx, setKey).Result()

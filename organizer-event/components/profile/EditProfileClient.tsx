@@ -41,13 +41,18 @@ export default function EditProfileClient({ initialProfile, userSession }: EditP
         if (!formData.email) return;
         setVerifyingEmail(true);
         try {
-            await fetch('/backend/api/user/send-otp', {
+            const res = await fetch('/backend/api/organizer/profile/change-email/request', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: formData.email })
+                credentials: 'include'
             });
-            setOtpSent(true);
-            toast.success('OTP sent to your email');
+            if (res.ok) {
+                setOtpSent(true);
+                toast.success('OTP sent to your email');
+            } else {
+                const data = await res.json().catch(() => ({}));
+                toast.error(data.error || 'Failed to send OTP');
+            }
         } catch (err) {
             toast.error('Failed to send OTP');
         } finally {
@@ -56,20 +61,22 @@ export default function EditProfileClient({ initialProfile, userSession }: EditP
     };
 
     const handleVerifyOTP = async () => {
-        if (!otp) return;
+        if (!otp || !formData.email) return;
         setVerifyingEmail(true);
         try {
-            const res = await fetch('/backend/api/user/verify-otp', {
+            const res = await fetch('/backend/api/organizer/profile/change-email/verify', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: formData.email, otp })
+                credentials: 'include',
+                body: JSON.stringify({ newEmail: formData.email, otp })
             });
             if (res.ok) {
                 setEmailVerified(true);
                 setOtpSent(false);
                 toast.success('Email verified successfully');
             } else {
-                throw new Error('Invalid OTP');
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || 'Invalid OTP');
             }
         } catch (err: any) {
             toast.error(err.message || 'OTP verification failed');

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
 	bookingsvc "ticpin-backend/services/booking"
@@ -53,47 +54,50 @@ func CancelBooking(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
-
-	if authUserID == "" && authPhone == "" {
+	isAdmin, _ := c.Locals("isAdmin").(bool)
+	if authUserID == "" && !isAdmin {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
 	var bookingFound interface{}
-	var bookingUserID, bookingPhone, bookingStatus, bookingIDStr, bookingID string
+	var bookingUserID, bookingStatus, bookingIDStr, bookingID string
+	bookingLookup := func(db *gorm.DB) *gorm.DB {
+		query := db.Where("(id = ? OR booking_id = ?)", id, id)
+		if !isAdmin {
+			query = query.Where("user_id = ?", authUserID)
+		}
+		return query
+	}
 
 	// Find the booking
 	if category != "" {
 		switch category {
 		case "events", "event":
 			var b models.Booking
-			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+			if err := bookingLookup(config.DB).First(&b).Error; err == nil {
 				bookingFound = &b
 				category = "events"
 				bookingUserID = b.UserID
-				bookingPhone = b.UserPhone
 				bookingStatus = b.Status
 				bookingID = b.ID
 				bookingIDStr = b.BookingID
 			}
 		case "play":
 			var b models.PlayBooking
-			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+			if err := bookingLookup(config.DB).First(&b).Error; err == nil {
 				bookingFound = &b
 				category = "play"
 				bookingUserID = b.UserID
-				bookingPhone = b.UserPhone
 				bookingStatus = b.Status
 				bookingID = b.ID
 				bookingIDStr = b.BookingID
 			}
 		case "dining":
 			var b models.DiningBooking
-			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&b).Error; err == nil {
+			if err := bookingLookup(config.DB).First(&b).Error; err == nil {
 				bookingFound = &b
 				category = "dining"
 				bookingUserID = b.UserID
-				bookingPhone = b.UserPhone
 				bookingStatus = b.Status
 				bookingID = b.ID
 				bookingIDStr = b.BookingID
@@ -101,31 +105,28 @@ func CancelBooking(c *fiber.Ctx) error {
 		}
 	} else {
 		var bE models.Booking
-		if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bE).Error; err == nil {
+		if err := bookingLookup(config.DB).First(&bE).Error; err == nil {
 			bookingFound = &bE
 			category = "events"
 			bookingUserID = bE.UserID
-			bookingPhone = bE.UserPhone
 			bookingStatus = bE.Status
 			bookingID = bE.ID
 			bookingIDStr = bE.BookingID
 		} else {
 			var bP models.PlayBooking
-			if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bP).Error; err == nil {
+			if err := bookingLookup(config.DB).First(&bP).Error; err == nil {
 				bookingFound = &bP
 				category = "play"
 				bookingUserID = bP.UserID
-				bookingPhone = bP.UserPhone
 				bookingStatus = bP.Status
 				bookingID = bP.ID
 				bookingIDStr = bP.BookingID
 			} else {
 				var bD models.DiningBooking
-				if err := config.DB.Where("id = ? OR booking_id = ?", id, id).First(&bD).Error; err == nil {
+				if err := bookingLookup(config.DB).First(&bD).Error; err == nil {
 					bookingFound = &bD
 					category = "dining"
 					bookingUserID = bD.UserID
-					bookingPhone = bD.UserPhone
 					bookingStatus = bD.Status
 					bookingID = bD.ID
 					bookingIDStr = bD.BookingID
@@ -138,9 +139,7 @@ func CancelBooking(c *fiber.Ctx) error {
 		return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
 	}
 
-	hasAccess := (authUserID != "" && authUserID == bookingUserID) ||
-		(authPhone != "" && authPhone == bookingPhone) ||
-		(c.Locals("isAdmin") == true)
+	hasAccess := (authUserID != "" && authUserID == bookingUserID) || isAdmin
 
 	if !hasAccess {
 		return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
@@ -199,18 +198,27 @@ func CancelBooking(c *fiber.Ctx) error {
 	}
 
 	paymentID := ""
+	orderID := ""
+	paymentGateway := ""
 	grandTotal := 0.0
 	switch b := bookingFound.(type) {
 	case *models.Booking:
 		paymentID = b.PaymentID
+		orderID = b.OrderID
+		paymentGateway = b.PaymentGateway
 		grandTotal = b.GrandTotal
 	case *models.PlayBooking:
 		paymentID = b.PaymentID
+		orderID = b.OrderID
+		paymentGateway = b.PaymentGateway
 		grandTotal = b.GrandTotal
 	case *models.DiningBooking:
 		paymentID = b.PaymentID
+		orderID = b.OrderID
+		paymentGateway = b.PaymentGateway
 		grandTotal = b.GrandTotal
 	}
+	paymentGateway = strings.ToLower(strings.TrimSpace(paymentGateway))
 
 	now := time.Now()
 	timeLeft := bTime.Sub(now)
@@ -237,14 +245,16 @@ func CancelBooking(c *fiber.Ctx) error {
 	fmt.Printf("DEBUG: Refund Calculation - Total: %.2f, Refund: %.2f, Penalty: %.2f, TimeLeft: %v\n",
 		grandTotal, refundAmount, penaltyAmount, timeLeft)
 
+	refundReference := paymentID
+	if strings.EqualFold(paymentGateway, "cashfree") {
+		refundReference = orderID
+	}
+	missingPaymentReference := grandTotal > 0 && refundAmount > 0 && strings.TrimSpace(refundReference) == ""
 	if grandTotal == 0 {
 		fmt.Printf("INFO: Free booking %s cancelled, skipping Razorpay refund.\n", bookingIDStr)
 		refundAmount = 0
-	} else {
-		if paymentID == "" {
-			fmt.Printf("ERROR: PaymentID missing for booking %s\n", bookingIDStr)
-			refundAmount = 0
-		}
+	} else if missingPaymentReference {
+		fmt.Printf("ERROR: PaymentID missing for paid booking %s; refund requires support.\n", bookingIDStr)
 	}
 
 	updateTime := time.Now()
@@ -268,11 +278,23 @@ func CancelBooking(c *fiber.Ctx) error {
 		var res *gorm.DB
 		switch category {
 		case "events":
-			res = tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
+			query := tx.Model(&models.Booking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"})
+			if !isAdmin {
+				query = query.Where("user_id = ?", authUserID)
+			}
+			res = query.Updates(updateFields)
 		case "play":
-			res = tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
+			query := tx.Model(&models.PlayBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"})
+			if !isAdmin {
+				query = query.Where("user_id = ?", authUserID)
+			}
+			res = query.Updates(updateFields)
 		case "dining":
-			res = tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"}).Updates(updateFields)
+			query := tx.Model(&models.DiningBooking{}).Where("id = ? AND status NOT IN ?", bookingID, []string{"cancelled", "failed", "refunded", "pending_refund", "refund_failed", "checked_in", "checked_out"})
+			if !isAdmin {
+				query = query.Where("user_id = ?", authUserID)
+			}
+			res = query.Updates(updateFields)
 		}
 
 		if res.Error != nil {
@@ -320,7 +342,10 @@ func CancelBooking(c *fiber.Ctx) error {
 
 	refundID := ""
 	var refundErr error
-	if paymentID != "" && grandTotal > 0 && refundAmount > 0 {
+	if missingPaymentReference {
+		refundErr = errors.New("payment reference is missing; refund requires support")
+	}
+	if refundErr == nil && refundReference != "" && grandTotal > 0 && refundAmount > 0 {
 		if refundAmount >= 1.0 {
 			refundNotes := map[string]string{
 				"booking_id":   bookingIDStr,
@@ -330,9 +355,10 @@ func CancelBooking(c *fiber.Ctx) error {
 				"cancelled_at": time.Now().Format(time.RFC3339),
 			}
 
-			refundID, refundErr = paymentsvc.CreateRefund(paymentID, refundAmount, refundNotes)
+			refundID, refundErr = paymentsvc.CreateRefundForGateway(paymentGateway, refundReference, refundAmount, refundNotes)
 		} else {
-			fmt.Printf("INFO: Refund skipped for booking %s because amount %.2f is less than Razorpay minimum of ₹1.00\n", bookingIDStr, refundAmount)
+			refundErr = fmt.Errorf("refund amount %.2f is below Razorpay's minimum of ₹1.00", refundAmount)
+			fmt.Printf("ERROR: %v for booking %s\n", refundErr, bookingIDStr)
 		}
 	}
 
@@ -348,17 +374,31 @@ func CancelBooking(c *fiber.Ctx) error {
 	}
 
 	var updateRes *gorm.DB
+	finalUpdate := func(db *gorm.DB, model interface{}) *gorm.DB {
+		query := db.Model(model).Where("id = ?", bookingID)
+		if !isAdmin {
+			query = query.Where("user_id = ?", authUserID)
+		}
+		return query.Updates(finalUpdateFields)
+	}
 	switch category {
 	case "events":
-		updateRes = config.DB.Model(&models.Booking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+		updateRes = finalUpdate(config.DB, &models.Booking{})
 	case "play":
-		updateRes = config.DB.Model(&models.PlayBooking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+		updateRes = finalUpdate(config.DB, &models.PlayBooking{})
 	case "dining":
-		updateRes = config.DB.Model(&models.DiningBooking{}).Where("id = ?", bookingID).Updates(finalUpdateFields)
+		updateRes = finalUpdate(config.DB, &models.DiningBooking{})
 	}
 
-	if updateRes.Error != nil {
-		fmt.Printf("ERROR: Failed to update final booking status for booking %s: %v\n", bookingIDStr, updateRes.Error)
+	if updateRes == nil || updateRes.Error != nil || updateRes.RowsAffected == 0 {
+		if updateRes == nil {
+			fmt.Printf("ERROR: No final booking status update was issued for booking %s\n", bookingIDStr)
+		} else {
+			fmt.Printf("ERROR: Failed to update final booking status for booking %s: %v (rows=%d)\n", bookingIDStr, updateRes.Error, updateRes.RowsAffected)
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "refund processing finished but the booking status could not be finalized; contact support",
+		})
 	}
 
 	if refundErr != nil {

@@ -116,21 +116,24 @@ func DeleteGateLog(c *fiber.Ctx) error {
 		EventID string `json:"eventId"`
 	}
 
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"success": false,
-			"error":   "Invalid request payload",
-		})
+	_ = c.BodyParser(&req)
+
+	eventID := req.EventID
+	if eventID == "" {
+		eventID = c.Query("eventId")
+	}
+	if eventID == "" {
+		eventID = c.Query("event_id")
 	}
 
-	if req.EventID == "" {
+	if eventID == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"success": false,
 			"error":   "eventId is required",
 		})
 	}
 
-	err := gatecontrolsvc.DeleteGateLog(organizerID, req.EventID, logID)
+	err := gatecontrolsvc.DeleteGateLog(organizerID, eventID, logID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"success": false,

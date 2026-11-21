@@ -40,6 +40,7 @@ import (
 	shortlinkroutes "ticpin-backend/routes/shortlink"
 	"ticpin-backend/routes/user"
 	"ticpin-backend/services/chat"
+	userservice "ticpin-backend/services/user"
 	"ticpin-backend/worker"
 
 	"github.com/go-playground/validator/v10"
@@ -80,6 +81,11 @@ func InitApp() *fiber.App {
 	} else {
 		cacheUtil.CheckAndFlushOnDBChange(config.Cfg.PostgresDSN)
 		cacheUtil.WatchDatabaseChanges(nil, "tt")
+
+		// Additive, idempotent schema upgrades. Failures are logged, never fatal.
+		if err := userservice.EnsureUserEmailColumn(); err != nil {
+			stdlog.Printf("[WARN] users.email schema upgrade skipped: %v", err)
+		}
 
 		if os.Getenv("VERCEL") != "1" && os.Getenv("SKIP_MIGRATIONS") != "true" {
 			if err := config.DB.AutoMigrate(&models.Gate{}, &models.Verifier{}, &models.VerifierEventAssignment{}, &models.VerifiedBooking{}, &models.GateControlLog{}); err != nil {
@@ -205,6 +211,7 @@ func InitApp() *fiber.App {
 				&models.Donation{},
 				&models.EventReservation{},
 				&models.ReservationTicket{},
+				&models.SlotLock{},
 				&models.TicketQRToken{},
 				&models.OrganizerVerification{},
 				&models.EmailChangeVerification{},
@@ -360,7 +367,7 @@ func InitApp() *fiber.App {
 	})
 
 	// CORS — single source of truth + explicit defaults
-	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in,https://link.ticpin.in,https://www.link.ticpin.in,https://ticpin-link.ticpin-org.workers.dev"
+	defaultOrigins := "https://ticpin.in,https://www.ticpin.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004,http://127.0.0.1:3004,http://localhost:8080,http://localhost:8081,http://localhost:8082,http://127.0.0.1:8080,http://127.0.0.1:8081,http://127.0.0.1:8082,https://re-desgining-fxox.vercel.app,https://consoleadminticpin.ticpin.in,https://consoleadmin.ticpin.in,https://ticpin-admin.ticpin-org.workers.dev,https://manual-book.ticpin-org.workers.dev,https://manuakbook.ticpin.in,https://www.manuakbook.ticpin.in,https://manualbook.ticpin.in,https://www.manualbook.ticpin.in,https://manual-book.ticpin.in,https://www.manual-book.ticpin.in,https://link.ticpin.in,https://www.link.ticpin.in,https://ticpin-link.ticpin-org.workers.dev"
 	envOrigins := os.Getenv("CORS_ORIGINS")
 	corsOrigins := defaultOrigins
 	if envOrigins != "" {
@@ -372,14 +379,7 @@ func InitApp() *fiber.App {
 		allowedOriginList[i] = strings.TrimSpace(origin)
 	}
 	app.Use(cors.New(cors.Config{
-		AllowOriginsFunc: func(origin string) bool {
-			for _, domain := range allowedOriginList {
-				if domain != "" && matchesAllowedOrigin(origin, domain) {
-					return true
-				}
-			}
-			return false
-		},
+		AllowOrigins:     corsOrigins,
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Ticpin-Internal",
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
 		AllowCredentials: true,

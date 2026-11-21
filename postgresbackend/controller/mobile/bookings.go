@@ -15,13 +15,11 @@ func GetMobileBookingHistory(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
-
-	if authUserID == "" && authPhone == "" {
+	if authUserID == "" {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
-	bookings, err := mobileservice.GetBookingHistory(authUserID, authPhone)
+	bookings, err := mobileservice.GetBookingHistory(authUserID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
@@ -41,19 +39,14 @@ func GetMobileBookingDetails(c *fiber.Ctx) error {
 	}
 
 	authUserID, _ := c.Locals("userId").(string)
-	authPhone, _ := c.Locals("phone").(string)
-
-	if authUserID == "" && authPhone == "" {
+	if authUserID == "" {
 		return c.Status(401).JSON(fiber.Map{"error": "unauthorized: user session not found"})
 	}
 
-	booking, err := mobileservice.GetBookingDetails(bookingID, authUserID, authPhone)
+	booking, err := mobileservice.GetBookingDetails(bookingID, authUserID)
 	if err != nil {
 		if err.Error() == "booking not found" {
 			return c.Status(404).JSON(fiber.Map{"error": "booking not found"})
-		}
-		if err.Error() == "access denied" {
-			return c.Status(403).JSON(fiber.Map{"error": "access denied: you do not own this booking"})
 		}
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}

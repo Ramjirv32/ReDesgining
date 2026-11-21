@@ -27,8 +27,8 @@ func GetAllEvents(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Something went wrong. Please try again."})
 	}
 	for i := range events {
-		redactPrivateEventFields(&events[i])
-		compactPublicEventListFields(&events[i])
+		RedactPrivateEventFields(&events[i])
+		CompactPublicEventListFields(&events[i])
 	}
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"data": events, "next_cursor": nextCursor})
@@ -59,7 +59,7 @@ func GetEventByID(c *fiber.Ctx) error {
 				}
 			}
 			publicEvent := *e
-			redactPrivateEventFields(&publicEvent)
+			RedactPrivateEventFields(&publicEvent)
 			return c.JSON(publicEvent)
 		}
 		// Unknown cache values are treated as a miss. Never serialize an
@@ -83,18 +83,18 @@ func GetEventByID(c *fiber.Ctx) error {
 		cm.SetEntity("event", event.Slug, event, cache.TTLMedium)
 	}
 	publicEvent := *event
-	redactPrivateEventFields(&publicEvent)
+	RedactPrivateEventFields(&publicEvent)
 	return c.Status(fiber.StatusOK).JSON(publicEvent)
 }
 
-func redactPrivateEventFields(event *models.Event) {
+func RedactPrivateEventFields(event *models.Event) {
 	event.OrganizerID = ""
 	event.Payment = models.PaymentDetails{}
 	event.PointsOfContact = nil
 	event.SalesNotifications = nil
 }
 
-func compactPublicEventListFields(event *models.Event) {
+func CompactPublicEventListFields(event *models.Event) {
 	// Card/list responses do not need detail-page content or the seat-map JSON.
 	event.GalleryURLs = nil
 	event.Guide = models.EventGuide{}

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	stdlog "log"
 	"math"
 	"os"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func cashfreeWebhookKey(eventName, orderID, paymentID, status string) string {
@@ -67,7 +69,10 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 	}
 
 	orderID := payload.Data.Order.OrderID
-	paymentID := fmt.Sprintf("%v", payload.Data.Payment.CFPaymentID)
+	paymentID := ""
+	if payload.Data.Payment.CFPaymentID != nil {
+		paymentID = fmt.Sprintf("%v", payload.Data.Payment.CFPaymentID)
+	}
 	status := payload.Data.Payment.PaymentStatus
 	webhookKey := cashfreeWebhookKey(payload.EventName, orderID, paymentID, status)
 
@@ -197,29 +202,61 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 
 			if newStatus == "booked" {
 				var rowsUpdated int64
+				var confirmedBooking models.Booking
 				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
-					result := tx.Model(t.model).
-						Where("(payment_id = ? OR order_id = ?) AND status IN ('pending', 'failed')", orderID, orderID).
+					var candidate models.Booking
+					if err := tx.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&candidate).Error; err != nil {
+						return err
+					}
+					if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "event_booking:"+candidate.EventID).Error; err != nil {
+						return err
+					}
+					var booking models.Booking
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", candidate.ID).First(&booking).Error; err != nil {
+						return err
+					}
+					if booking.Status == "booked" || booking.Status == "confirmed" {
+						return nil
+					}
+					if booking.Status != "pending" && booking.Status != "failed" {
+						return nil
+					}
+					now := time.Now()
+					var reservation models.EventReservation
+					resErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+						"booking_id = ? AND event_id = ? AND user_id = ? AND status IN ('PENDING', 'PENDING_PAYMENT')",
+						booking.ID, booking.EventID, booking.UserID,
+					).First(&reservation).Error
+					if resErr != nil {
+						resErr = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+							"booking_id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))",
+							booking.ID, booking.EventID, booking.UserID, now, now,
+						).First(&reservation).Error
+					}
+					if resErr != nil {
+						stdlog.Printf("[CRITICAL_PAYMENT_RECOVERY] Cashfree payment captured but reservation expired for booking %s", booking.ID)
+					}
+					fieldsToUpdate["paid_at"] = now
+					result := tx.Model(&models.Booking{}).
+						Where("id = ? AND status IN ('pending', 'failed')", booking.ID).
 						Updates(fieldsToUpdate)
 					if result.Error != nil {
 						return result.Error
 					}
 					rowsUpdated = result.RowsAffected
 					if rowsUpdated > 0 {
-						var booking models.Booking
-						if err := tx.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
-							// Update reservation status to CONFIRMED
-							tx.Model(&models.EventReservation{}).
-								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?", booking.EventID, booking.UserID, booking.ID, []string{"PENDING", "PENDING_PAYMENT"}).
-								Order("created_at desc").Limit(1).
-								Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"})
-
-							// Increment coupon usage upon confirmed payment
-							if booking.CouponCode != "" {
-								var dbCoupon models.Coupon
-								if err := tx.Where("code = ?", booking.CouponCode).First(&dbCoupon).Error; err == nil {
-									_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, booking.UserID, booking.UserEmail, booking.ID, booking.GrandTotal)
-								}
+						if resErr == nil {
+							resUp := tx.Model(&reservation).Updates(map[string]interface{}{"status": "CONFIRMED"})
+							if resUp.Error != nil {
+								return resUp.Error
+							}
+						}
+						booking.Status = "booked"
+						confirmedBooking = booking
+						if booking.CouponCode != "" {
+							var dbCoupon models.Coupon
+							if err := tx.Where("code = ?", booking.CouponCode).First(&dbCoupon).Error; err == nil {
+								_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, booking.UserID, booking.UserEmail, booking.ID, booking.GrandTotal)
 							}
 						}
 					}
@@ -229,16 +266,16 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 					fmt.Printf("DEBUG: Cashfree Webhook processed for events (updated: %v)\n", rowsUpdated > 0)
 					processedSuccessfully = true
 					if rowsUpdated > 0 {
-						var booking models.Booking
-						if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
-							cm := cache.NewCacheManager()
-							cm.InvalidateEntityType("event")
-							attendessvc.InvalidateOrganizerEventCaches(booking.OrganizerID, booking.EventID)
-						}
+						cm := cache.NewCacheManager()
+						cm.InvalidateEntityType("event")
+						attendessvc.InvalidateOrganizerEventCaches(confirmedBooking.OrganizerID, confirmedBooking.EventID)
 						go func(id string, cat string) {
 							bookingservice.SendConfirmationEmailWithRetry(id, cat)
-						}(orderID, t.category)
+						}(confirmedBooking.ID, t.category)
 					}
+				} else {
+					fmt.Printf("ERROR: Cashfree event payment captured but confirmation failed: %v\n", txErr)
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "booking confirmation failed"})
 				}
 				continue
 			} else {
@@ -253,8 +290,63 @@ func CashfreeWebhook(c *fiber.Ctx) error {
 			}
 		}
 
+		if t.category == "play" {
+			if newStatus == "booked" {
+				var booking models.PlayBooking
+				if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err != nil {
+					continue
+				}
+				if booking.Status == "booked" || booking.Status == "confirmed" {
+					processedSuccessfully = true
+					continue
+				}
+				txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+					_, err := bookingservice.ConfirmPlayBookingTx(tx, booking.ID, booking.UserID, booking.PlayID, paymentID, "cashfree", false)
+					return err
+				})
+				if txErr != nil {
+					fmt.Printf("ERROR: Cashfree payment captured for play booking %s but booking confirmation failed: %v\n", booking.ID, txErr)
+					return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "booking confirmation failed"})
+				}
+				processedSuccessfully = true
+				go func(id string) {
+					if err := bookingservice.SendConfirmationEmail(id, "play"); err != nil {
+						fmt.Printf("DEBUG: Error sending play confirmation email via Cashfree: %v\n", err)
+					}
+				}(booking.ID)
+				continue
+			}
+			result := config.DB.Model(&models.PlayBooking{}).
+				Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).
+				Updates(fieldsToUpdate)
+			if result.Error == nil {
+				processedSuccessfully = true
+			}
+			continue
+		}
+
+		if t.category == "dining" {
+			result := config.DB.Model(&models.DiningBooking{}).
+				Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).
+				Updates(fieldsToUpdate)
+			if result.Error == nil {
+				processedSuccessfully = true
+				if newStatus == "booked" && result.RowsAffected > 0 {
+					var booking models.DiningBooking
+					if err := config.DB.Where("payment_id = ? OR order_id = ?", paymentID, orderID).First(&booking).Error; err == nil {
+						go func(id string) {
+							if err := bookingservice.SendConfirmationEmail(id, "dining"); err != nil {
+								fmt.Printf("DEBUG: Error sending dining confirmation email via Cashfree: %v\n", err)
+							}
+						}(booking.ID)
+					}
+				}
+			}
+			continue
+		}
+
 		result := config.DB.Model(t.model).
-			Where("(payment_id = ? OR order_id = ?) AND status <> ?", orderID, orderID, newStatus).
+			Where("(payment_id = ? OR order_id = ?) AND status = 'pending'", orderID, orderID).
 			Updates(fieldsToUpdate)
 		if result.Error == nil && result.RowsAffected > 0 {
 			fmt.Printf("DEBUG: Cashfree Webhook processed successfully for table: %s\n", t.category)

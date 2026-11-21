@@ -125,6 +125,7 @@ export default function DiningReviewPage() {
     };
 
     const billingRef = useRef<HTMLDivElement>(null);
+    const isPayingRef = useRef(false);
 
     // Load cart and billing data from sessionStorage
     useEffect(() => {
@@ -313,6 +314,12 @@ export default function DiningReviewPage() {
         if (!acceptedTerms) { setBookingError('Please accept the terms and conditions'); return; }
 
 
+        // Double-click protection
+        if (bookingLoading || isPayingRef.current) { return; }
+        isPayingRef.current = true;
+        setBookingLoading(true);
+        setBookingError('');
+
         // Check if email belongs to another user or organizer before payment
         try {
             const emailCheckRes = await fetch(`/backend/api/profiles/check-email?email=${encodeURIComponent(billing.email)}`, {
@@ -324,12 +331,14 @@ export default function DiningReviewPage() {
                     // If it's a user but NOT the current user
                     if (emailData.isUser && emailData.userId !== session?.id) {
                         setBookingError('This email is already associated with another account');
+                        isPayingRef.current = false;
                         setBookingLoading(false);
                         return;
                     }
                     // If it's an organizer
                     if (emailData.isOrganizer) {
                         setBookingError('This email is already associated with an organizer account');
+                        isPayingRef.current = false;
                         setBookingLoading(false);
                         return;
                     }
@@ -339,10 +348,11 @@ export default function DiningReviewPage() {
             console.error('Email check failed:', err);
         }
 
-        setBookingLoading(true);
-        setBookingError('');
-
-        if (!cart) return;
+        if (!cart) {
+            isPayingRef.current = false;
+            setBookingLoading(false);
+            return;
+        }
 
         try {
             if (grandTotal <= 0) {
@@ -471,6 +481,7 @@ export default function DiningReviewPage() {
 
                         cleanupPolling();
                         sessionStorage.removeItem('dining_pending_payment');
+                        isPayingRef.current = false;
                         setBookingLoading(false);
                     }
                 }
@@ -485,6 +496,7 @@ export default function DiningReviewPage() {
             rzp.open();
         } catch (err) {
             setBookingError('Failed to initiate payment. Please try again.');
+            isPayingRef.current = false;
             setBookingLoading(false);
         }
     };

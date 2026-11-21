@@ -147,23 +147,6 @@ func GetPayoutRequests(c *fiber.Ctx) error {
 		}
 	}
 
-	if category == "dining" || category == "" {
-		var bookings []models.DiningBooking
-		query := config.DB.Where("status IN ? OR payout_status IN ?", bookingstatus.PayoutEligibleStatuses(), []string{"pending_approval", "approved", "rejected"})
-		if organizerID != "" {
-			query = query.Where("organizer_id = ?", organizerID)
-		}
-		if itemID != "" {
-			query = query.Where("dining_id = ?", itemID)
-		}
-		query = applyDateFilter(query, "booked_at", dateFilter, startDateStr, endDateStr)
-		if err := query.Find(&bookings).Error; err == nil {
-			for _, b := range bookings {
-				addBooking(b.OrganizerID, b.GrandTotal, b.OrderAmount, b.NetPayout, b.PayoutStatus, b.PayoutRequestedAt)
-			}
-		}
-	}
-
 	if len(merged) > 0 {
 		orgIDs := make([]string, 0, len(merged))
 		for oid := range merged {

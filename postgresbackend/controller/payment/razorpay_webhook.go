@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func RazorpayWebhook(c *fiber.Ctx) error {
@@ -74,8 +76,8 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "cannot parse body"})
 	}
 
-	// SECURITY: Prevent duplicate webhook processing (idempotency)
-	if paymentsvc.IsWebhookProcessed(event.ID) {
+	// SECURITY: Prevent duplicate webhook processing (idempotency across cluster)
+	if !paymentsvc.TryAcquireWebhookProcessing(event.ID) {
 		fmt.Printf("DEBUG: Duplicate webhook detected and ignored: %s\n", event.ID)
 		return c.Status(200).JSON(fiber.Map{"status": "ignored", "message": "duplicate webhook"})
 	}
@@ -185,15 +187,53 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 				searchIDs = append(searchIDs, rzpOrderID)
 			}
 			if err := config.DB.Where("payment_id IN ? OR order_id IN ? OR id IN ?", searchIDs, searchIDs, searchIDs).First(&booking).Error; err == nil {
-				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
+				if int64(math.Round(amountVal)) == int64(math.Round(booking.GrandTotal*100)) {
 					var rowsUpdated int64
 					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
-						result := tx.Model(&booking).
-							Where("id = ? AND status IN ('pending', 'failed')", booking.ID).
+						if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "event_booking:"+booking.EventID).Error; err != nil {
+							return err
+						}
+						var locked models.Booking
+						if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", booking.ID).First(&locked).Error; err != nil {
+							return err
+						}
+						if locked.Status == "booked" || locked.Status == "confirmed" {
+							return nil
+						}
+						if locked.Status != "pending" && locked.Status != "failed" {
+							return nil
+						}
+						var reservation models.EventReservation
+						resErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+							"booking_id = ? AND event_id = ? AND user_id = ? AND status IN ('PENDING', 'PENDING_PAYMENT')",
+							locked.ID, locked.EventID, locked.UserID,
+						).First(&reservation).Error
+
+						if resErr != nil {
+							// Check if reservation is still active by time even if status changed
+							resErr = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+								"booking_id = ? AND event_id = ? AND user_id = ? AND ((status = 'PENDING' AND expires_at > ?) OR (status = 'PENDING_PAYMENT' AND payment_expires_at > ?))",
+								locked.ID, locked.EventID, locked.UserID, now, now,
+							).First(&reservation).Error
+						}
+
+						if resErr != nil {
+							log.Error().Err(resErr).
+								Str("booking_id", locked.ID).
+								Str("payment_id", primaryID).
+								Msg("[CRITICAL_PAYMENT_RECOVERY] Payment captured by Razorpay but reservation expired/swept. Confirming booking to protect user payment.")
+						}
+
+						providerPaymentID := locked.PaymentID
+						if primaryID != "" && primaryID != locked.OrderID {
+							providerPaymentID = primaryID
+						}
+						result := tx.Model(&models.Booking{}).
+							Where("id = ? AND status IN ('pending', 'failed')", locked.ID).
 							Updates(map[string]interface{}{
 								"status":         "booked",
 								"paid_at":        now,
-								"payment_id":     primaryID,
+								"payment_id":     providerPaymentID,
 								"transaction_id": orderID,
 								"payment_status": "booked",
 							})
@@ -201,12 +241,12 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 							return result.Error
 						}
 						rowsUpdated = result.RowsAffected
-						if rowsUpdated > 0 {
-							// Update reservation status to CONFIRMED
-							tx.Model(&models.EventReservation{}).
-								Where("event_id = ? AND user_id = ? AND (booking_id IS NULL OR booking_id = '' OR booking_id = ?) AND status IN ?", booking.EventID, booking.UserID, booking.ID, []string{"PENDING", "PENDING_PAYMENT"}).
-								Order("created_at desc").Limit(1).
-								Updates(map[string]interface{}{"booking_id": booking.ID, "status": "CONFIRMED"})
+						if rowsUpdated > 0 && resErr == nil {
+							resUp := tx.Model(&reservation).Updates(map[string]interface{}{"status": "CONFIRMED"})
+							if resUp.Error != nil {
+								return resUp.Error
+							}
+						}
 
 							// Increment coupon usage upon confirmed payment
 							if booking.CouponCode != "" {
@@ -215,7 +255,6 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 									_ = couponsvc.IncrementUsageTx(tx, dbCoupon.ID, dbCoupon.MaxUses, booking.UserID, booking.UserEmail, booking.ID, booking.GrandTotal)
 								}
 							}
-						}
 						return nil
 					})
 					if txErr == nil {
@@ -230,6 +269,9 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 							}()
 						}
 						processedSuccessfully = true
+					} else {
+						fmt.Printf("ERROR: Razorpay event payment captured but confirmation failed for booking %s: %v\n", booking.ID, txErr)
+						return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "booking confirmation failed"})
 					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Event Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
@@ -240,42 +282,72 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 
 		case "play":
 			var booking models.PlayBooking
-			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
-				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).Where("status <> ?", "booked").Updates(map[string]interface{}{"status": "booked", "paid_at": now})
-					if result.Error == nil && result.RowsAffected > 0 {
-						fmt.Printf("DEBUG: Successfully updated play booking for Order ID: %s\n", orderID)
-						go func() {
-							bookingservice.SendConfirmationEmail(orderID, "play")
-						}()
+			searchIDs := []string{}
+			if primaryID != "" {
+				searchIDs = append(searchIDs, primaryID)
+			}
+			if rzpOrderID != "" {
+				searchIDs = append(searchIDs, rzpOrderID)
+			}
+			if len(searchIDs) > 0 && config.DB.Where("payment_id IN ? OR order_id IN ?", searchIDs, searchIDs).First(&booking).Error == nil {
+				expectedPaise := int64(math.Round(booking.GrandTotal * 100))
+				if int64(math.Round(amountVal)) != expectedPaise {
+					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Play Booking. Paid paise: %d, Expected paise: %d\n", int64(math.Round(amountVal)), expectedPaise)
+					config.DB.Model(&booking).Where("id = ? AND status = 'pending'", booking.ID).Update("status", "failed")
+					processedSuccessfully = true
+				} else if booking.Status == "booked" || booking.Status == "confirmed" {
+					processedSuccessfully = true
+				} else {
+					providerPaymentID := booking.PaymentID
+					if primaryID != "" && primaryID != booking.OrderID {
+						providerPaymentID = primaryID
 					}
-					if result.Error == nil {
+					txErr := config.DB.Transaction(func(tx *gorm.DB) error {
+						_, err := bookingservice.ConfirmPlayBookingTx(tx, booking.ID, booking.UserID, booking.PlayID, providerPaymentID, "razorpay", false)
+						return err
+					})
+					if txErr != nil {
+						fmt.Printf("ERROR: Razorpay payment captured for play booking %s but booking confirmation failed: %v\n", booking.ID, txErr)
+						return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "booking confirmation failed"})
+					} else {
+						fmt.Printf("DEBUG: Successfully confirmed play booking %s for Order ID: %s\n", booking.ID, orderID)
+						go func(id string) {
+							if err := bookingservice.SendConfirmationEmail(id, "play"); err != nil {
+								fmt.Printf("ERROR: Failed to send play confirmation email: %v\n", err)
+							}
+						}(booking.ID)
 						processedSuccessfully = true
 					}
-				} else {
-					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Play Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
-					config.DB.Model(&booking).Update("status", "failed")
-					processedSuccessfully = true
 				}
 			}
 
 		case "dining":
 			var booking models.DiningBooking
-			if err := config.DB.Where("payment_id = ? OR order_id = ?", orderID, orderID).First(&booking).Error; err == nil {
-				if paidAmount >= booking.GrandTotal-1.0 && paidAmount <= booking.GrandTotal+1.0 {
-					result := config.DB.Model(&booking).Where("status <> ?", "booked").Updates(map[string]interface{}{"status": "booked", "paid_at": now})
+			searchIDs := []string{}
+			if primaryID != "" {
+				searchIDs = append(searchIDs, primaryID)
+			}
+			if rzpOrderID != "" {
+				searchIDs = append(searchIDs, rzpOrderID)
+			}
+			if len(searchIDs) > 0 && config.DB.Where("payment_id IN ? OR order_id IN ?", searchIDs, searchIDs).First(&booking).Error == nil {
+				if int64(math.Round(amountVal)) == int64(math.Round(booking.GrandTotal*100)) {
+					if booking.Status == "booked" || booking.Status == "confirmed" {
+						processedSuccessfully = true
+						break
+					}
+					result := config.DB.Model(&models.DiningBooking{}).Where("id = ? AND status = 'pending'", booking.ID).
+						Updates(map[string]interface{}{"status": "booked", "paid_at": now})
 					if result.Error == nil && result.RowsAffected > 0 {
-						fmt.Printf("DEBUG: Successfully updated dining booking for Order ID: %s\n", orderID)
-						go func() {
-							bookingservice.SendConfirmationEmail(orderID, "dining")
-						}()
+						fmt.Printf("DEBUG: Successfully updated dining booking %s for Order ID: %s\n", booking.ID, orderID)
+						go func(id string) { _ = bookingservice.SendConfirmationEmail(id, "dining") }(booking.ID)
 					}
 					if result.Error == nil {
 						processedSuccessfully = true
 					}
 				} else {
 					fmt.Printf("WARNING: Razorpay Payment amount mismatch for Dining Booking. Paid: %f, Expected: %f\n", paidAmount, booking.GrandTotal)
-					config.DB.Model(&booking).Update("status", "failed")
+					config.DB.Model(&booking).Where("id = ? AND status = 'pending'", booking.ID).Update("status", "failed")
 					processedSuccessfully = true
 				}
 			}
@@ -324,7 +396,7 @@ func RazorpayWebhook(c *fiber.Ctx) error {
 							updates["payment_status"] = "booked"
 						}
 						result := config.DB.Model(t.model).
-							Where("(payment_id = ? OR order_id = ?) AND status <> ?", orderID, orderID, "booked").
+							Where("(payment_id = ? OR order_id = ?) AND status IN ('pending', 'failed')", orderID, orderID).
 							Updates(updates)
 						if result.Error == nil && result.RowsAffected > 0 {
 							fmt.Printf("DEBUG: Successfully updated booking status for Order/Payment ID: %s in table: %s\n", orderID, t.category)

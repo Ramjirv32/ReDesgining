@@ -27,6 +27,7 @@ func UserRoutes(app *fiber.App) {
 	user.Get("/likes", middleware.RequireUserAuth, ctrl.GetLikedEvents)
 
 	user.Get("/:id", middleware.RequireUserAuth, ctrl.GetUser)
+	user.Put("/:id", middleware.RequireUserAuth, ctrl.UpdateUser)
 
 	api.Get("/coupons/:category", admincoupon.GetCouponsByCategory)
 	api.Get("/offers/:category", adminoffer.GetOffersByCategory)

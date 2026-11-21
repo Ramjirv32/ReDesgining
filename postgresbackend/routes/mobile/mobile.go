@@ -2,6 +2,7 @@ package mobile
 
 import (
 	mobilecontroller "ticpin-backend/controller/mobile"
+	paymentctrl "ticpin-backend/controller/payment"
 	"ticpin-backend/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -21,9 +22,9 @@ func RegisterMobileRoutes(api fiber.Router) {
 	// Mobile Booking Routes
 	mobile.Get("/bookings", middleware.RequireUserAuth, mobilecontroller.GetMobileBookingHistory)
 	mobile.Get("/bookings/:id", middleware.RequireUserAuth, mobilecontroller.GetMobileBookingDetails)
+	mobile.Get("/payment/check-order-status", middleware.RequireUserAuth, paymentctrl.CheckMobileOrderStatusHandler)
 
 	// Mobile Authentication Routes
 	mobile.Post("/send-otp", mobilecontroller.SendOTP)
 	mobile.Post("/verify-otp", mobilecontroller.VerifyOTP)
 }
-

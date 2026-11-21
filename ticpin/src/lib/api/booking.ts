@@ -89,6 +89,8 @@ export interface CreatePlayPayload {
     payment_gateway?: string;
     status?: string;
     use_ticpass?: boolean;
+    /** Owner key of the slot locks to redeem; the backend always derives it from the session. */
+    lock_key?: string;
 }
 
 export interface PaymentOrderRequest {

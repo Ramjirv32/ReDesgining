@@ -206,3 +206,21 @@ func CheckOrderStatusHandler(c *fiber.Ctx) error {
 	})
 }
 
+// CheckMobileOrderStatusHandler reconciles only a booking owned by the signed-in
+// mobile user. The legacy public status endpoint remains available to web flows.
+func CheckMobileOrderStatusHandler(c *fiber.Ctx) error {
+	orderID := c.Query("order_id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required"})
+	}
+	userID, _ := c.Locals("userId").(string)
+	if userID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	paid, paymentID, bookingID := payment.ReconcileOrderByIDForUser(orderID, userID)
+	if paid {
+		return c.JSON(fiber.Map{"status": "PAID", "payment_id": paymentID, "booking_id": bookingID})
+	}
+	return c.JSON(fiber.Map{"status": "PENDING"})
+}

@@ -174,22 +174,105 @@ func getLocalAvailability(eventID string) (map[string]int, error) {
 	return result, nil
 }
 
+// getAvailabilityForEvents loads booked + locked quantities for many events in
+// two queries. The list endpoints previously ran getLocalAvailability per event
+// (two queries each), which dominated latency against a remote database.
+func getAvailabilityForEvents(eventIDs []string) map[string]map[string]int {
+	result := make(map[string]map[string]int, len(eventIDs))
+	if len(eventIDs) == 0 {
+		return result
+	}
+
+	type availabilityRow struct {
+		EventID  string
+		Category string
+		Total    int
+	}
+
+	var booked []availabilityRow
+	if err := config.DB.Table("booking_tickets").
+		Select("bookings.event_id as event_id, booking_tickets.category as category, SUM(booking_tickets.quantity) as total").
+		Joins("JOIN bookings ON bookings.id = booking_tickets.booking_id").
+		Where("bookings.event_id IN ? AND bookings.status IN ?", eventIDs, bookingstatus.SaleStatuses()).
+		Group("bookings.event_id, booking_tickets.category").
+		Scan(&booked).Error; err == nil {
+		for _, row := range booked {
+			if result[row.EventID] == nil {
+				result[row.EventID] = map[string]int{}
+			}
+			result[row.EventID][row.Category] += row.Total
+		}
+	}
+
+	var locked []availabilityRow
+	if err := config.DB.Table("reservation_tickets").
+		Select("event_reservations.event_id as event_id, reservation_tickets.category as category, SUM(reservation_tickets.quantity) as total").
+		Joins("JOIN event_reservations ON event_reservations.id = reservation_tickets.reservation_id").
+		Where(
+			"event_reservations.event_id IN ? AND event_reservations.expires_at > ? AND (event_reservations.booking_id IS NULL OR event_reservations.booking_id = '')",
+			eventIDs, time.Now(),
+		).
+		Group("event_reservations.event_id, reservation_tickets.category").
+		Scan(&locked).Error; err == nil {
+		for _, row := range locked {
+			if result[row.EventID] == nil {
+				result[row.EventID] = map[string]int{}
+			}
+			result[row.EventID][row.Category] += row.Total
+		}
+	}
+
+	return result
+}
+
+// refreshPricingForEvents recalculates price_starts_from / sold-out for a page of
+// events using a single batched availability lookup.
+func refreshPricingForEvents(events []models.Event) {
+	if len(events) == 0 {
+		return
+	}
+	ids := make([]string, len(events))
+	for i := range events {
+		ids[i] = events[i].ID
+	}
+	availability := getAvailabilityForEvents(ids)
+	for i := range events {
+		applyDynamicPriceStartsFrom(&events[i], availability[events[i].ID])
+	}
+}
+
 func UpdateDynamicPriceStartsFrom(e *models.Event) {
 	bookedMap, err := getLocalAvailability(e.ID)
 	if err != nil {
 		bookedMap = map[string]int{}
 	}
+	applyDynamicPriceStartsFrom(e, bookedMap)
+}
+
+// applyDynamicPriceStartsFrom is the pure part of UpdateDynamicPriceStartsFrom:
+// it needs the booked/locked quantities but never queries.
+func applyDynamicPriceStartsFrom(e *models.Event, bookedMap map[string]int) {
+	if bookedMap == nil {
+		bookedMap = map[string]int{}
+	}
 
 	hasAvailable := false
+	hasAnyAvailability := false
+	hasInventory := false
 	var minPrice float64
 
 	// 1. Check ticket categories table
 	for _, cat := range e.TicketCategories {
+		hasInventory = true
+		booked := bookedMap[cat.Name]
+		available := cat.Capacity <= 0 || booked < cat.Capacity
+		if available {
+			hasAnyAvailability = true
+		}
 		if cat.Price <= 0 {
 			continue
 		}
-		booked := bookedMap[cat.Name]
-		if cat.Capacity <= 0 || booked < cat.Capacity {
+		if available {
 			if !hasAvailable || cat.Price < minPrice {
 				minPrice = cat.Price
 				hasAvailable = true
@@ -220,7 +303,8 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 						case string:
 							price, _ = strconv.ParseFloat(v, 64)
 						}
-						if price > 0 {
+						if hasPrice {
+							hasInventory = true
 							var capVal int
 							if hasCap {
 								switch v := capacityVal.(type) {
@@ -243,8 +327,11 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 									availVal = int(v)
 								}
 							}
-							booked := bookedMap[name]
-							if (capVal <= 0 && availVal >= 999999) || float64(booked) < float64(availVal) {
+							sectionAvailable := (capVal <= 0 && availVal >= 999999) || float64(bookedMap[name]) < float64(availVal)
+							if sectionAvailable {
+								hasAnyAvailability = true
+							}
+							if price > 0 && sectionAvailable {
 								if !hasAvailable || price < minPrice {
 									minPrice = price
 									hasAvailable = true
@@ -262,6 +349,10 @@ func UpdateDynamicPriceStartsFrom(e *models.Event) {
 	} else if len(e.TicketCategories) > 0 || (e.IsLayoutBased && e.LayoutJSON != "") {
 		e.PriceStartsFrom = 0
 	}
+
+	// Only claim "sold out" when the event actually publishes inventory and none
+	// of it is left. Events without categories or a layout keep SoldOut = false.
+	e.SoldOut = hasInventory && !hasAnyAvailability
 }
 
 func UpdateLayoutAvailability(e *models.Event) {
@@ -469,9 +560,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 	cacheParams := []interface{}{category, artist, limit, after}
 	if cached, found := cacheManager.GetList("event", cacheParams); found {
 		if cachedList, ok := cached.([]models.Event); ok {
-			for i := range cachedList {
-				UpdateDynamicPriceStartsFrom(&cachedList[i])
-			}
+			refreshPricingForEvents(cachedList)
 			nextCursor := ""
 			if len(cachedList) > 0 && len(cachedList) >= limit {
 				nextCursor = cachedList[len(cachedList)-1].ID
@@ -500,9 +589,7 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 		return nil, "", err
 	}
 
-	for i := range events {
-		UpdateDynamicPriceStartsFrom(&events[i])
-	}
+	refreshPricingForEvents(events)
 
 	nextCursor := ""
 	if len(events) > 0 && len(events) >= limit {
@@ -511,6 +598,54 @@ func GetAll(category string, artist string, limit int, after string) ([]models.E
 
 	if len(events) > 0 {
 		cacheManager.SetList("event", cacheParams, events, 10*time.Second)
+	}
+
+	return events, nextCursor, nil
+}
+
+// GetAllForMobile lists publicly viewable events with optional city, artist and
+// date filters. It stays separate from GetAll because mobile also filters by a
+// real city column, while GetAll's artist argument filters by artist name.
+func GetAllForMobile(category, city, date, artist string, limit int, after string) ([]models.Event, string, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+
+	now := time.Now()
+	query := config.DB.Where("status = ? AND is_canceled = ? AND (coalesce(event_end_date, date) > ?)", "approved", false, now)
+	if category != "" && strings.ToLower(category) != "all" {
+		query = query.Where("LOWER(category) = LOWER(?)", category)
+	}
+	if city != "" {
+		query = query.Where("LOWER(TRIM(city)) = LOWER(TRIM(?))", city)
+	}
+	if artist != "" {
+		query = query.Joins("JOIN artists ON artists.event_id = events.id").Where("artists.name ILIKE ?", "%"+artist+"%")
+	}
+	if date != "" {
+		// Event dates are stored as timestamptz; compare in the app's timezone.
+		query = query.Where("(date AT TIME ZONE 'Asia/Kolkata')::date = ?::date", date)
+	}
+	if after != "" {
+		query = query.Where("events.id > ?", after)
+	}
+
+	var events []models.Event
+	err := query.
+		Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).
+		Preload("TicketCategories").
+		Order("events.id ASC").
+		Limit(limit).
+		Find(&events).Error
+	if err != nil {
+		return nil, "", err
+	}
+
+	refreshPricingForEvents(events)
+
+	nextCursor := ""
+	if len(events) > 0 && len(events) >= limit {
+		nextCursor = events[len(events)-1].ID
 	}
 
 	return events, nextCursor, nil
@@ -639,9 +774,7 @@ func GetByOrganizer(organizerID string) ([]models.Event, error) {
 	if err := config.DB.Preload("Artists", func(db *gorm.DB) *gorm.DB { return db.Order("artists.order_number ASC, artists.id ASC") }).Preload("TicketCategories").Preload("PointsOfContact").Preload("SalesNotifications").Preload("FAQs").Preload("Payment").Preload("Guide").Where("organizer_id = ?", organizerID).Find(&events).Error; err != nil {
 		return nil, err
 	}
-	for i := range events {
-		UpdateDynamicPriceStartsFrom(&events[i])
-	}
+	refreshPricingForEvents(events)
 	return events, nil
 }
 

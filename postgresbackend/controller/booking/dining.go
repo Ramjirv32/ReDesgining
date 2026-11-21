@@ -2,6 +2,8 @@ package bookingctrl
 
 import (
 	"fmt"
+	"math"
+	"strings"
 	"ticpin-backend/cache"
 	"ticpin-backend/config"
 	"ticpin-backend/models"
@@ -42,7 +44,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 		CouponCode     string  `json:"coupon_code" validate:"omitempty,max=20"`
 		OfferID        string  `json:"offer_id" validate:"omitempty"`
 		UserID         string  `json:"user_id" validate:"omitempty"`
-		PaymentID      string  `json:"payment_id" validate:"required"`
+		PaymentID      string  `json:"payment_id" validate:"omitempty"`
 		OrderID        string  `json:"order_id"`
 		PaymentGateway string  `json:"payment_gateway" validate:"required"`
 		Status         string  `json:"status"`
@@ -52,22 +54,43 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	if err := utils.ParseAndValidate(c, &req); err != nil {
 		return err
 	}
+	authUserID, _ := c.Locals("userId").(string)
+	if authUserID == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized: user session not found"})
+	}
+	if req.UserID != "" && req.UserID != authUserID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot create booking for another user"})
+	}
+	req.UserID = authUserID
+	req.PaymentID = strings.TrimSpace(req.PaymentID)
+	req.OrderID = strings.TrimSpace(req.OrderID)
+	if req.PaymentID == "" && req.OrderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "payment_id or order_id is required"})
+	}
+	if req.Status != "" && req.Status != "pending" && req.Status != "booked" && req.Status != "confirmed" && req.Status != "failed" && req.Status != "cancelled" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid booking status"})
+	}
 
 	fmt.Printf("DEBUG: CreateDiningBooking - DiningID: %s, User: %s, PaymentID: %s\n",
 		req.DiningID, req.UserEmail, req.PaymentID)
 
-	// Check if booking with this payment_id or order_id already exists
-	var existing models.DiningBooking
-	if req.OrderID != "" || req.PaymentID != "" {
-		err := config.DB.Where("payment_id = ? OR order_id = ?", req.PaymentID, req.OrderID).First(&existing).Error
-		if err == nil {
-			// Bug #18 Fix: verify user ownership on idempotency path
-			authUserID, _ := c.Locals("userId").(string)
-			if authUserID != "" && existing.UserID != "" && existing.UserID != authUserID {
-				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: booking does not belong to user"})
+	identifierFilter, identifierValues := bookingIdentifierFilter(req.PaymentID, req.OrderID)
+	var existingMatches []models.DiningBooking
+	if identifierFilter != "" {
+		if err := config.DB.Where(identifierFilter, identifierValues...).Find(&existingMatches).Error; err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "could not check booking status"})
+		}
+		if len(existingMatches) > 1 {
+			return bookingIdentifierConflict(c)
+		}
+		if len(existingMatches) == 1 {
+			existing := existingMatches[0]
+			if existing.UserID != authUserID || existing.DiningID != req.DiningID ||
+				!bookingIdentifiersMatch(req.PaymentID, req.OrderID, existing.PaymentID, existing.OrderID, existing.Status) {
+				return bookingIdentifierConflict(c)
 			}
 			// 1. If it exists and status is already booked, just return it (Idempotency)
-			if existing.Status == "booked" {
+			if existing.Status == "booked" || existing.Status == "confirmed" {
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "dining booking already confirmed",
 					"booking_id":      existing.BookingID,
@@ -79,20 +102,13 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 			}
 
 			// 2. If it exists as "pending" and we are now confirming it (status "booked" or empty)
-			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "") {
+			if existing.Status == "pending" && (req.Status == "booked" || req.Status == "confirmed" || req.Status == "") {
 				// Verify payment before updating status
 				if existing.GrandTotal > 0 {
 					if req.PaymentGateway == "razorpay" {
-						if req.PaymentID == "" {
-							return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
-						}
-						ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+						ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, existing.OrderID, int64(math.Round(existing.GrandTotal*100)))
 						if err != nil || !ok {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-						}
-						okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(existing.GrandTotal*100))
-						if err != nil || !okAmount {
-							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
 					} else if req.PaymentGateway == "cashfree" {
 						if req.OrderID == "" {
@@ -106,15 +122,21 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 						if err != nil || !okAmount {
 							return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 						}
+					} else {
+						return c.Status(400).JSON(fiber.Map{"error": "payment_gateway must be razorpay or cashfree"})
 					}
 				}
 
 				now := time.Now()
-				config.DB.Model(&existing).Updates(map[string]interface{}{
-					"status":     "booked",
-					"payment_id": req.PaymentID,
-					"booked_at":  &now,
-				})
+				result := config.DB.Model(&models.DiningBooking{}).
+					Where("id = ? AND user_id = ? AND dining_id = ? AND status = 'pending'", existing.ID, authUserID, req.DiningID).
+					Updates(map[string]interface{}{"status": "booked", "payment_id": req.PaymentID, "payment_gateway": req.PaymentGateway, "booked_at": &now})
+				if result.Error != nil {
+					return c.Status(500).JSON(fiber.Map{"error": "could not confirm dining booking"})
+				}
+				if result.RowsAffected == 0 {
+					return bookingIdentifierConflict(c)
+				}
 				return c.Status(200).JSON(fiber.Map{
 					"message":         "dining booking confirmed",
 					"booking_id":      existing.BookingID,
@@ -136,17 +158,34 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 					"status":          existing.Status,
 				})
 			}
+			if existing.Status == "pending" && (req.Status == "failed" || req.Status == "cancelled") {
+				result := config.DB.Model(&models.DiningBooking{}).
+					Where("id = ? AND user_id = ? AND dining_id = ? AND status = 'pending'", existing.ID, authUserID, req.DiningID).
+					Update("status", req.Status)
+				if result.Error != nil {
+					return c.Status(500).JSON(fiber.Map{"error": "could not update dining booking"})
+				}
+				if result.RowsAffected == 0 {
+					return bookingIdentifierConflict(c)
+				}
+				return c.JSON(fiber.Map{"message": "dining booking status updated", "status": req.Status})
+			}
+			return bookingIdentifierConflict(c)
 		}
 	}
+	if req.Status == "failed" || req.Status == "cancelled" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "cannot create a terminal booking status"})
+	}
 
-	// Clean up expired locks (older than 15 minutes) to prevent stale locks
+	// Clean up unlinked expired locks (older than 15 minutes or past expiry) to prevent stale unlinked holds.
+	// Converted locks with booking_id are preserved for the booking audit trail.
 	fifteenMinutesAgo := time.Now().Add(-15 * time.Minute)
-	config.DB.Where("created_at < ?", fifteenMinutesAgo).Delete(&models.SlotLock{})
+	config.DB.Where("(booking_id IS NULL OR booking_id = '') AND (expires_at < ? OR created_at < ?)", time.Now(), fifteenMinutesAgo).Delete(&models.SlotLock{})
 
 	// Check if user already has a booking for this time slot
 	var existingBooking models.DiningBooking
-	err := config.DB.Where("user_email = ? AND dining_id = ? AND date = ? AND time_slot = ? AND status != ?",
-		req.UserEmail, req.DiningID, req.Date, req.TimeSlot, "cancelled").First(&existingBooking).Error
+	err := config.DB.Where("user_id = ? AND dining_id = ? AND date = ? AND time_slot = ? AND status IN ?",
+		authUserID, req.DiningID, req.Date, req.TimeSlot, []string{"pending", "booked", "confirmed"}).First(&existingBooking).Error
 	if err == nil {
 		return c.Status(400).JSON(fiber.Map{"error": "you already have a booking for this time slot"})
 	}
@@ -171,7 +210,7 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	expectedSubtotal := dining.PriceStartsFrom * float64(req.Guests)
 
 	// Compare with tolerance
-	if req.OrderAmount < expectedSubtotal-1 || req.OrderAmount > expectedSubtotal+1 {
+	if int64(math.Round(req.OrderAmount*100)) != int64(math.Round(expectedSubtotal*100)) {
 		fmt.Printf("SECURITY ALERT: Dining Price mismatch for user %s. Expected: %f, Got: %f\n",
 			req.UserEmail, expectedSubtotal, req.OrderAmount)
 		return c.Status(400).JSON(fiber.Map{"error": "invalid order amount"})
@@ -288,16 +327,9 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 	// Verify payment for new bookings if they are marked confirmed/booked immediately
 	if (booking.Status == "booked" || booking.Status == "confirmed") && grandTotal > 0 {
 		if req.PaymentGateway == "razorpay" {
-			if req.PaymentID == "" {
-				return c.Status(400).JSON(fiber.Map{"error": "payment_id is required"})
-			}
-			ok, err := payment.VerifyPaymentWithRazorpay(req.PaymentID)
+			ok, err := payment.VerifyRazorpayPaymentForOrder(req.PaymentID, req.OrderID, int64(math.Round(grandTotal*100)))
 			if err != nil || !ok {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment verification failed: %v", err)})
-			}
-			okAmount, err := payment.VerifyPaymentAmount(req.PaymentID, int64(grandTotal*100))
-			if err != nil || !okAmount {
-				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 			}
 		} else if req.PaymentGateway == "cashfree" {
 			if req.OrderID == "" {
@@ -311,6 +343,8 @@ func CreateDiningBooking(c *fiber.Ctx) error {
 			if err != nil || !okAmount {
 				return c.Status(400).JSON(fiber.Map{"error": fmt.Sprintf("payment amount verification failed: %v", err)})
 			}
+		} else {
+			return c.Status(400).JSON(fiber.Map{"error": "payment_gateway must be razorpay or cashfree"})
 		}
 	}
 
