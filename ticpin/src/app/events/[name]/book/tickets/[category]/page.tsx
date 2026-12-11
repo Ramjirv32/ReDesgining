@@ -1,5 +1,6 @@
 "use client";
 
+import { isServerOffline } from "@/lib/server-status";
 import { useParams, useRouter, notFound } from "next/navigation";
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
@@ -175,7 +176,16 @@ export default function TicketSelectionPage() {
   // Handle edit mode when user returns from review page
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const prevStep = sessionStorage.getItem("ticpin_booking_step");
       sessionStorage.removeItem("ticpin_booking_step");
+      if (prevStep === "success") {
+        // Previous booking in this tab already completed. Its persisted
+        // reservation may link to an attended (checked-in) booking — reusing
+        // it makes the backend fail with a "checked_in" error that surfaces
+        // as the misleading "Attended tickets cannot be cancelled" toast.
+        // Always start a fresh booking with a fresh reservation.
+        reservationStore.clearReservation();
+      }
     }
     if (!event) return;
     const isEditingFlag = sessionStorage.getItem("ticpin_edit_selection") === "1";
@@ -519,12 +529,14 @@ export default function TicketSelectionPage() {
   }, [event?.layout_json]);
 
   const getAvailable = (cat: TicketCategory) => {
-    const totalLimit = (cat.capacity && cat.capacity > 0)
-      ? cat.capacity
-      : (cat.available !== undefined ? cat.available : 0);
-    if (totalLimit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) return Infinity;
     const booked = bookedMap[cat.name] ?? 0;
-    return Math.max(0, totalLimit - booked);
+    if (cat.capacity && cat.capacity > 0) {
+      return Math.max(0, cat.capacity - booked);
+    }
+    // Layout sections: backend already sends remaining availability in `available` — do not subtract booked again.
+    if (cat.available !== undefined) return Math.max(0, cat.available);
+    // capacity <= 0 with no availability info = unlimited (backend semantics)
+    return Infinity;
   };
 
   const isZoneSelected = (zoneKey: string) => {
@@ -737,6 +749,12 @@ export default function TicketSelectionPage() {
       setIsCreatingReservation(false);
     };
 
+    if (isServerOffline()) {
+      toast.error("Server is currently offline. We will be back in a few minutes!");
+      resetReservationUi();
+      return;
+    }
+
     const ticketReqs = categories
       .map((cat, i) => ({
         category: cat.name,
@@ -896,6 +914,11 @@ export default function TicketSelectionPage() {
         sessionStorage.setItem("ticpin_edit_selection", "1");
       }
     }
+
+    // Fresh booking: never let a previous completed booking's "success"
+    // step leak into the new flow (review page restores saved step on mount).
+    sessionStorage.removeItem("ticpin_booking_step");
+    localStorage.removeItem("ticpin_completed_booking");
 
     // Instantly transition to the review page
     router.push(`/events/${name}/book/review`);

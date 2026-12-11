@@ -15,6 +15,8 @@ export interface EventListItem {
     date?: string;
     time?: string;
     price_starts_from?: number;
+    is_sold_out?: boolean;
+    guide?: { venue_type?: string };
     portrait_image_url?: string;
     landscape_image_url?: string;
     category?: string;
@@ -40,7 +42,8 @@ function parseEventList(payload: unknown): EventListItem[] {
 
 export const fetchEvents = cache(async (query = ''): Promise<EventListItem[]> => {
     try {
-        const suffix = query ? `?${query}` : '';
+        const withLimit = /(^|[?&])limit=/.test(query) ? query : (query ? `${query}&limit=100` : 'limit=100');
+        const suffix = `?${withLimit}`;
         const response = await fetch(`${SERVER_BACKEND_API_BASE}/events${suffix}`, {
             next: { revalidate: 3 },
             signal: AbortSignal.timeout(6000)

@@ -134,7 +134,7 @@ export default function EventsClient({ initialEvents, isMobileServer }: { initia
                 if (!selectedEventCategories.some(c => e.category?.toLowerCase().includes(c.toLowerCase()))) return false;
             }
             if (selectedVenueTypes.length > 0) {
-                if (!selectedVenueTypes.some(v => e.venue_type?.toLowerCase().includes(v.toLowerCase()))) return false;
+                const vType = ((e as any).guide?.venue_type || e.venue_type || '').toLowerCase(); if (!selectedVenueTypes.some(v => vType.includes(v.toLowerCase()))) return false;
             }
             return true;
         });

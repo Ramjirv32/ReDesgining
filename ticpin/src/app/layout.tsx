@@ -7,6 +7,7 @@ import "./globals.css";
 import NavbarWrapper from "@/components/layout/NavbarWrapper";
 import Providers from "@/components/providers/Providers";
 import { ToastProvider } from "@/components/ui/Toast";
+import ServerOfflineBanner from "@/components/layout/ServerOfflineBanner";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { cn } from "@/lib/utils";
 import React, { Suspense } from "react";
@@ -103,6 +104,7 @@ fbq('track', 'PageView');`,
       </head>
       <body className={`${anekLatin.variable} ${inter.variable} ${anekTamil.variable} ${anekTamilCondensed.variable} font-sans antialiased text-black overflow-x-hidden w-full`}>
         <ToastProvider>
+          <ServerOfflineBanner />
           <Providers>
             <ErrorBoundary>
               <Suspense fallback={null}>

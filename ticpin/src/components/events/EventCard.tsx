@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { slugify } from '@/lib/utils';
+import { slugify, formatTime12hr } from '@/lib/utils';
 
 interface EventCardProps {
   id?: string;
@@ -15,15 +15,7 @@ interface EventCardProps {
 
 /** Converts a 24-hour "HH:MM" string to "H:MM AM/PM". Returns '' for invalid input. */
 function formatTime(raw: string): string {
-  if (!raw || !raw.includes(':')) return '';
-  const [hStr, mStr] = raw.split(':');
-  const h = parseInt(hStr, 10);
-  const m = parseInt(mStr, 10);
-  if (isNaN(h) || isNaN(m)) return '';
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 || 12;
-  const mm = m.toString().padStart(2, '0');
-  return `${h12}:${mm} ${ampm}`;
+  return formatTime12hr(raw);
 }
 
 export default function EventCard({

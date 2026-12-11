@@ -10,7 +10,7 @@ import { useIdentityStore } from '@/store/useIdentityStore';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { toast } from '@/components/ui/Toast';
-import { slugify } from '@/lib/utils';
+import { slugify, formatTime12hr } from '@/lib/utils';
 import EventCardMedia from './EventCardMedia';
 
 const LocationModal = dynamic(() => import('@/components/modals/LocationModal'), { ssr: false });
@@ -36,6 +36,8 @@ interface RealEvent {
     card_video_url?: string;
     category?: string;
     venue_type?: string;
+    is_sold_out?: boolean;
+    guide?: { venue_type?: string };
     artists?: EventArtist[];
     status?: string;
 }
@@ -45,15 +47,7 @@ interface MobileEventsProps {
 }
 
 function formatTime(raw?: string): string {
-    if (!raw || !raw.includes(':')) return '';
-    const [hStr, mStr] = raw.split(':');
-    const h = parseInt(hStr, 10);
-    const m = parseInt(mStr, 10);
-    if (isNaN(h) || isNaN(m)) return '';
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const h12 = h % 12 || 12;
-    const mm = m.toString().padStart(2, '0');
-    return `${h12}:${mm} ${ampm}`;
+    return formatTime12hr(raw);
 }
 
 export default function MobileEvents({ events }: MobileEventsProps) {
@@ -287,14 +281,10 @@ export default function MobileEvents({ events }: MobileEventsProps) {
 
         // Date/Category Filter Tabs
         if (activeFilter !== 'All') {
-            if (activeFilter === 'Today') {
-                const todayStr = new Date().toISOString().split('T')[0];
-                result = result.filter(e => e.date && e.date.startsWith(todayStr));
-            } else if (activeFilter === 'Tomorrow') {
-                const tomorrow = new Date();
-                tomorrow.setDate(tomorrow.getDate() + 1);
-                const tomorrowStr = tomorrow.toISOString().split('T')[0];
-                result = result.filter(e => e.date && e.date.startsWith(tomorrowStr));
+            if (activeFilter === 'Today' || activeFilter === 'Tomorrow') {
+                const istDateStr = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+                const targetStr = istDateStr(new Date(Date.now() + (activeFilter === 'Tomorrow' ? 86400000 : 0)));
+                result = result.filter(e => e.date && e.date.startsWith(targetStr));
             } else {
                 result = result.filter(e => e.category === activeFilter);
             }
@@ -305,7 +295,7 @@ export default function MobileEvents({ events }: MobileEventsProps) {
             result = result.filter(e => modalFilters.event_category.includes(e.category || ''));
         }
         if (modalFilters.venue_type?.length > 0) {
-            result = result.filter(e => modalFilters.venue_type.includes(e.venue_type || ''));
+            result = result.filter(e => modalFilters.venue_type.includes(e.guide?.venue_type || e.venue_type || ''));
         }
         if (modalFilters.sort?.includes('Price : Low to High')) {
             result = [...result].sort((a, b) => (a.price_starts_from || 0) - (b.price_starts_from || 0));
@@ -598,10 +588,12 @@ export default function MobileEvents({ events }: MobileEventsProps) {
                                     <span className="text-[11px] font-semibold text-[#686868] truncate max-w-[80px]">
                                         {event.city || 'Bangalore'}
                                     </span>
-                                    <span className={`text-[12px] font-bold shrink-0 ${event.price_starts_from === 0 ? 'text-red-600' : 'text-black'}`}>
-                                        {event.price_starts_from && event.price_starts_from > 0
-                                            ? `₹${event.price_starts_from}`
-                                            : (event.price_starts_from === 0 ? 'SOLD OUT' : 'Free')}
+                                    <span className={`text-[12px] font-bold shrink-0 ${event.is_sold_out ? 'text-red-600' : 'text-black'}`}>
+                                        {event.is_sold_out
+                                            ? 'SOLD OUT'
+                                            : event.price_starts_from && event.price_starts_from > 0
+                                                ? `₹${event.price_starts_from}`
+                                                : event.price_starts_from === 0 ? 'Free' : 'Price TBA'}
                                     </span>
                                 </div>
                             </div>

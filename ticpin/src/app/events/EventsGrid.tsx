@@ -14,6 +14,7 @@ interface RealEvent {
     date?: string;
     time?: string;
     price_starts_from?: number;
+    is_sold_out?: boolean;
     portrait_image_url?: string;
     landscape_image_url?: string;
     ticket_categories?: Array<{ name: string; price?: number; capacity?: number; available?: number }>;
@@ -51,8 +52,9 @@ const EventsGrid = React.memo(function EventsGrid({ events }: EventsGridProps) {
                     time={event.time ?? ''}
                     ticketPrice={(() => {
                         const minP = getMinPrice(event);
+                        if (event.is_sold_out) return 'SOLD OUT';
                         if (minP > 0) return `₹${minP}`;
-                        if (event.price_starts_from === 0) return 'SOLD OUT';
+                        if (event.price_starts_from === 0) return 'FREE';
                         return '—';
                     })()}
                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}

@@ -502,7 +502,7 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
                                             )}
                                             {bookingFee > 0 && (
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#4B5563' }}>
-                                                    <span>Booking Fee (6% incl. 18% GST)</span>
+                                                    <span>Booking Fee (2% incl. 18% GST)</span>
                                                     <span>₹{bookingFee.toFixed(2)}</span>
                                                 </div>
                                             )}

@@ -8,6 +8,8 @@ import { ChevronDown, ArrowLeft, X } from 'lucide-react';
 import { useIdentityStore } from '@/store/useIdentityStore';
 import { toast } from '@/components/ui/Toast';
 import LoginView from '@/components/modals/auth/LoginView';
+import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
+import { isServerOffline } from '@/lib/server-status';
 
 export default function MobileLogin({ onClose }: { onClose?: () => void }) {
     const router = useRouter();
@@ -71,6 +73,11 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
 
     const handleSendOtp = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
+        if (isServerOffline()) {
+            setError('Server is currently offline. We will be back soon!');
+            return;
+        }
+
         if (number.length !== 10) {
             setError('Please enter a valid 10-digit number');
             return;
@@ -85,9 +92,10 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone: number }),
             });
-            const d = await res.json();
+            let d: any = {};
+            try { d = await res.json(); } catch {}
             if (!res.ok) {
-                setError(d.error || 'Failed to send OTP');
+                setError(getFriendlyErrorMessage(d.error, 'Server is currently offline. We will be back soon!'));
                 setLoading(false);
                 return;
             }
@@ -111,7 +119,7 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
             setTimeLeft(remaining);
         } catch (err: any) {
             console.error('Send OTP Error:', err);
-            setError('Failed to send OTP. Please try again.');
+            setError(getFriendlyErrorMessage(err, 'Server is currently offline. We will be back soon!'));
         } finally {
             setLoading(false);
         }
@@ -168,6 +176,11 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
         setLoading(true);
         setError('');
 
+        if (isServerOffline()) {
+            setError('Server is currently offline. We will be back soon!');
+            return;
+        }
+
         const otpCode = otp.join('');
         if (otpCode.length !== 6) {
             setError('Please enter a 6-digit OTP');
@@ -184,9 +197,10 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
                 body: JSON.stringify({ token }),
             });
 
-            const data = await res.json();
+            let data: any = {};
+            try { data = await res.json(); } catch {}
             if (!res.ok) {
-                setError(data.error || 'Verification failed');
+                setError(getFriendlyErrorMessage(data.error, 'Verification failed. Please try again.'));
                 setLoading(false);
                 return;
             }
@@ -199,7 +213,7 @@ export default function MobileLogin({ onClose }: { onClose?: () => void }) {
             redirectAfterLogin(redirectUrl);
         } catch (err: any) {
             console.error('Verification Error:', err);
-            setError('Verification failed');
+            setError(getFriendlyErrorMessage(err, 'Server is currently offline. We will be back soon!'));
         } finally {
             setLoading(false);
         }

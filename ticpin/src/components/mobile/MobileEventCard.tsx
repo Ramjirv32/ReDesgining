@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUserSession } from '@/lib/auth/user';
-import { slugify } from '@/lib/utils';
+import { slugify, formatTime12hr } from '@/lib/utils';
 import EventCardMedia from './EventCardMedia';
 
 interface EventCardProps {
@@ -17,26 +17,19 @@ interface EventCardProps {
     portrait_image_url?: string;
     card_video_url?: string;
     price_starts_from?: number;
+    is_sold_out?: boolean;
     scale?: number;
     opacity?: number;
     onUnlike?: (id: string) => void;
 }
 
 function formatTime(raw?: string): string {
-    if (!raw || !raw.includes(':')) return '';
-    const [hStr, mStr] = raw.split(':');
-    const h = parseInt(hStr, 10);
-    const m = parseInt(mStr, 10);
-    if (isNaN(h) || isNaN(m)) return '';
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const h12 = h % 12 || 12;
-    const mm = m.toString().padStart(2, '0');
-    return `${h12}:${mm} ${ampm}`;
+    return formatTime12hr(raw);
 }
 
 export default function MobileEventCard({
     id, name, date, time, location, venue_name, city,
-    portrait_image_url, card_video_url, price_starts_from, onUnlike
+    portrait_image_url, card_video_url, price_starts_from, is_sold_out, onUnlike
 }: EventCardProps) {
     const router = useRouter();
     const session = useUserSession();
@@ -163,9 +156,17 @@ export default function MobileEventCard({
                     <p className="text-[11px] font-regular text-[#8E8E8E] mt-0.5 uppercase tracking-wider">
                         Starts at ₹{price_starts_from}
                     </p>
+                ) : is_sold_out ? (
+                    <p className="text-[11px] font-bold text-red-600 mt-0.5 uppercase tracking-wider">
+                        SOLD OUT
+                    </p>
+                ) : price_starts_from === 0 ? (
+                    <p className="text-[11px] font-bold text-[#5331EA] mt-0.5 uppercase tracking-wider">
+                        FREE
+                    </p>
                 ) : (
                     <p className="text-[11px] font-bold text-red-600 mt-0.5 uppercase tracking-wider">
-                        {price_starts_from === 0 ? 'SOLD OUT' : 'Price TBA'}
+                        Price TBA
                     </p>
                 )}
 

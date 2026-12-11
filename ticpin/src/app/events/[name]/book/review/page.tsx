@@ -1,5 +1,6 @@
 "use client";
 
+import { isServerOffline } from "@/lib/server-status";
 import { useParams, useRouter, notFound } from "next/navigation";
 import Image from "next/image";
 import {
@@ -211,7 +212,10 @@ export default function ReviewBookingPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedStep = sessionStorage.getItem("ticpin_booking_step");
-      if (savedStep === "billing" || savedStep === "review" || savedStep === "success") {
+      // Never restore "success" from storage: it belongs to a previous booking
+      // in this tab session and would hijack a fresh booking flow. The success
+      // screen is entered in-session via showSuccessImmediately/completeBooking.
+      if (savedStep === "billing" || savedStep === "review") {
         setStep(savedStep as any);
       }
     }
@@ -324,6 +328,42 @@ export default function ReviewBookingPage() {
 
       if (!session?.id) {
         router.replace(`/events/${nameRef.current}?showLogin=true`);
+        setIsValidating(false);
+        return;
+      }
+
+      // Payment-gateway return (Razorpay callback_url redirect lands here with
+      // payment params): the dedicated return handler below drives the success
+      // flow. Skipping reservation validation is essential — the webhook may
+      // already have confirmed the booking and linked the reservation, which
+      // makes verifyReservation report "invalid" and would redirect the user
+      // back to ticket selection instead of the success screen.
+      const urlParams = new URLSearchParams(window.location.search);
+      const hasPaymentReturnParams =
+        urlParams.has("payment_id") ||
+        urlParams.has("order_id") ||
+        urlParams.has("razorpay_payment_id") ||
+        urlParams.has("razorpay_order_id") ||
+        urlParams.has("gateway");
+      // Only skip validation when a pending-payment snapshot actually exists
+      // for the return handler to consume (or a completed-booking snapshot
+      // matches this payment return). Without either, fall through to normal
+      // validation/redirect — rendering the review UI with a null cart
+      // crashes the mobile view.
+      const hasPendingPayment = !!localStorage.getItem("ticpin_pending_payment");
+      let hasCompletedSnapshot = false;
+      if (!hasPendingPayment && hasPaymentReturnParams) {
+        try {
+          const completedSnap = JSON.parse(localStorage.getItem("ticpin_completed_booking") || "null");
+          const returnOrder = urlParams.get("order_id") || urlParams.get("razorpay_order_id");
+          const returnPaymentId = urlParams.get("payment_id") || urlParams.get("razorpay_payment_id");
+          hasCompletedSnapshot = !!completedSnap && (
+            (!!returnOrder && completedSnap.orderID === returnOrder) ||
+            (!!returnPaymentId && completedSnap.paymentId === returnPaymentId)
+          );
+        } catch (_) {}
+      }
+      if (hasPaymentReturnParams && (hasPendingPayment || hasCompletedSnapshot)) {
         setIsValidating(false);
         return;
       }
@@ -655,19 +695,37 @@ export default function ReviewBookingPage() {
     const rzpOrderId = urlParams.get("order_id") || urlParams.get("razorpay_order_id");
     const paymentError = urlParams.get("payment_error");
     const returnOrderId = rzpOrderId || cfOrderId;
-    const pendingPaymentStr = sessionStorage.getItem("ticpin_pending_payment");
+    const pendingPaymentStr = localStorage.getItem("ticpin_pending_payment");
 
     if (paymentError) {
       setBookingError(paymentError);
-      sessionStorage.removeItem("ticpin_pending_payment");
+      localStorage.removeItem("ticpin_pending_payment");
       window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (returnOrderId && !pendingPaymentStr) {
+      // Callback landing AFTER the in-page success already consumed the
+      // pending-payment record (Razorpay mobile redirect performs a fresh
+      // page load). Restore the success view from the completed-booking
+      // snapshot instead of letting validation bounce to ticket selection.
+      try {
+        const completed = JSON.parse(localStorage.getItem("ticpin_completed_booking") || "null");
+        if (completed && completed.cart && (completed.orderID === returnOrderId || completed.paymentId === rzpPaymentId)) {
+          setCart(completed.cart);
+          if (completed.bookingId) setBookingId(completed.bookingId);
+          if (completed.email) setEmail(completed.email);
+          isBookingCompletedRef.current = true;
+          isPayingRef.current = true;
+          setShowInProgressLoader(false);
+          setStep("success");
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      } catch (_) {}
     } else if (returnOrderId && pendingPaymentStr) {
       const pending = pendingPaymentStr;
       if (pending) {
         const p = safeJsonParse<any>(pending);
         if (p?.cart) {
           if (eventData?.id && !isCurrentEventCart(p.cart, eventData.id)) {
-            sessionStorage.removeItem("ticpin_pending_payment");
+            localStorage.removeItem("ticpin_pending_payment");
             clearEventBookingStorage();
             router.replace(`/events/${name}/book`);
             return;
@@ -703,37 +761,47 @@ export default function ReviewBookingPage() {
       // Mobile UPI return without URL params (e.g. app switch back to Chrome)
       const p = safeJsonParse<any>(pendingPaymentStr);
       if (p?.orderID) {
-        fetch(`/backend/api/payment/check-order-status?order_id=${encodeURIComponent(p.orderID)}`)
-          .then((r) => r.json())
-          .then((statusRes) => {
-            if (statusRes?.status === "PAID") {
-              if (p.cart) {
-                setCart(p.cart);
-                if (p.cart.type === "event" && p.cart.eventId) {
-                  setEventData((prev: any) => ({ ...prev, id: p.cart.eventId, name: p.cart.eventName }));
+        // Retry briefly: order status can lag right after a UPI app return,
+        // and a single failed fetch must not strand a paid booking here.
+        const pollPaidStatus = async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            try {
+              const r = await fetch(`/backend/api/payment/check-order-status?order_id=${encodeURIComponent(p.orderID)}`);
+              const statusRes = r.ok ? await r.json().catch(() => null) : null;
+              if (statusRes?.status === "PAID") {
+                if (p.cart) {
+                  setCart(p.cart);
+                  if (p.cart.type === "event" && p.cart.eventId) {
+                    setEventData((prev: any) => ({ ...prev, id: p.cart.eventId, name: p.cart.eventName }));
+                  }
+                  showSuccessImmediately(p.orderID);
+                  setTimeout(() => {
+                    void completeBookingWithData(
+                      statusRes.payment_id || p.orderID,
+                      p.gateway || "razorpay",
+                      p.cart,
+                      p.email,
+                      p.sessionId,
+                      p.orderAmount,
+                      p.bookingFee,
+                      p.grandTotal,
+                      p.appliedCoupon || "",
+                      p.offerId,
+                      p.cart.use_pass,
+                      p.donationAmount,
+                      p.orderID,
+                    );
+                  }, 200);
                 }
-                showSuccessImmediately(p.orderID);
-                setTimeout(() => {
-                  void completeBookingWithData(
-                    statusRes.payment_id || p.orderID,
-                    p.gateway || "razorpay",
-                    p.cart,
-                    p.email,
-                    p.sessionId,
-                    p.orderAmount,
-                    p.bookingFee,
-                    p.grandTotal,
-                    p.appliedCoupon || "",
-                    p.offerId,
-                    p.cart.use_pass,
-                    p.donationAmount,
-                    p.orderID,
-                  );
-                }, 200);
+                return;
               }
+            } catch (_) {
+              // transient fetch failure — retry below
             }
-          })
-          .catch(() => {});
+            if (attempt < 4) await new Promise((res) => setTimeout(res, 1500));
+          }
+        };
+        void pollPaidStatus();
       }
     }
 
@@ -877,7 +945,7 @@ export default function ReviewBookingPage() {
           reservationStore.clearReservation();
           sessionStorage.removeItem("ticpin_cart");
           sessionStorage.removeItem("ticpin_booking_step");
-          sessionStorage.removeItem("ticpin_pending_payment");
+          localStorage.removeItem("ticpin_pending_payment");
           toast.info("Your reservation has expired or was cancelled.");
           router.replace(`/events/${name}/book`);
         }
@@ -917,7 +985,7 @@ export default function ReviewBookingPage() {
     setShowTimerWarning(false);
     setTimeRemaining(0);
     sessionStorage.removeItem("ticpin_booking_step");
-    sessionStorage.removeItem("ticpin_pending_payment");
+    localStorage.removeItem("ticpin_pending_payment");
     if (markForceRestart) {
       sessionStorage.setItem("ticpin_force_new_selection", "1");
     }
@@ -1036,7 +1104,7 @@ export default function ReviewBookingPage() {
   ]);
 
   const orderAmount = quote?.ticket_subtotal ?? (cart?.totalPrice ?? 0);
-  const bookingFee = quote?.booking_fee ?? (orderAmount > 0 ? Math.round(orderAmount * 0.06) : 0);
+  const bookingFee = quote?.booking_fee ?? (orderAmount > 0 ? Math.round(orderAmount * 0.02) : 0);
 
   const isPassApplied = cart?.use_pass ?? false;
   const passDiscount = quote?.ticpass_discount_amount ?? (
@@ -1289,6 +1357,11 @@ export default function ReviewBookingPage() {
   };
 
   const showSuccessImmediately = (optimisticBookingId: string) => {
+    // Defensive cleanup: on mobile the Razorpay modal iframe can linger over
+    // the success view (its redirect script is sometimes blocked). Close and
+    // remove any leftover Razorpay overlay elements.
+    try { razorpayRef.current?.close(); } catch (_) {}
+    document.querySelectorAll('.razorpay-container, .razorpay-backdrop').forEach((el) => el.remove());
     setBookingId(optimisticBookingId);
     isBookingCompletedRef.current = true;
     isPayingRef.current = true;
@@ -1318,18 +1391,28 @@ export default function ReviewBookingPage() {
     setBookingLoading(true);
     setBookingError("");
     isPayingRef.current = true;
+    // On gateway-return mounts the billing state may still be empty while the
+    // API call fires immediately. Prefer the billing snapshot stored in the
+    // pending-payment record at pay time so the booking create cannot fail
+    // name validation ("name must be at least 3 characters").
+    const pendingSnap = (() => {
+      try { return JSON.parse(localStorage.getItem("ticpin_pending_payment") || "null"); } catch { return null; }
+    })();
+    const effectiveBilling = billing?.name?.trim().length >= 3
+      ? billing
+      : (pendingSnap?.billing?.name?.trim().length >= 3 ? pendingSnap.billing : billing);
     try {
       let result;
       if (cartData.type === "dining") {
         result = await bookingApi.createDiningBooking({
           user_email: emailData,
-          user_name: billing.name,
-          user_phone: billing.phone,
-          address: billing.address,
-          city: billing.city,
-          pincode: billing.pincode,
-          nationality: billing.nationality,
-          state: billing.state,
+          user_name: effectiveBilling.name,
+          user_phone: effectiveBilling.phone,
+          address: effectiveBilling.address,
+          city: effectiveBilling.city,
+          pincode: effectiveBilling.pincode,
+          nationality: effectiveBilling.nationality,
+          state: effectiveBilling.state,
           dining_id: cartData.eventId,
           venue_name: cartData.eventName,
           date: cartData.date || "",
@@ -1349,13 +1432,13 @@ export default function ReviewBookingPage() {
       } else if (cartData.type === "play") {
         result = await bookingApi.createPlayBooking({
           user_email: emailData,
-          user_name: billing.name,
-          user_phone: billing.phone,
-          address: billing.address,
-          city: billing.city,
-          pincode: billing.pincode,
-          nationality: billing.nationality,
-          state: billing.state,
+          user_name: effectiveBilling.name,
+          user_phone: effectiveBilling.phone,
+          address: effectiveBilling.address,
+          city: effectiveBilling.city,
+          pincode: effectiveBilling.pincode,
+          nationality: effectiveBilling.nationality,
+          state: effectiveBilling.state,
           play_id: cartData.eventId,
           venue_name: cartData.eventName,
           date: cartData.date || "",
@@ -1380,13 +1463,13 @@ export default function ReviewBookingPage() {
       } else {
         result = await bookingApi.createEventBooking({
           user_email: emailData,
-          user_name: billing.name,
-          user_phone: billing.phone,
-          address: billing.address,
-          city: billing.city,
-          pincode: billing.pincode,
-          nationality: billing.nationality,
-          state: billing.state,
+          user_name: effectiveBilling.name,
+          user_phone: effectiveBilling.phone,
+          address: effectiveBilling.address,
+          city: effectiveBilling.city,
+          pincode: effectiveBilling.pincode,
+          nationality: effectiveBilling.nationality,
+          state: effectiveBilling.state,
           event_id: cartData.eventId,
           event_name: cartData.eventName,
           tickets: cartData.tickets.map((t) => ({
@@ -1424,7 +1507,22 @@ export default function ReviewBookingPage() {
       sessionStorage.removeItem("ticpin_billing_email");
       sessionStorage.removeItem("ticpin_billing_data");
       sessionStorage.removeItem("ticpin_booking_step");
-      sessionStorage.removeItem("ticpin_pending_payment");
+      localStorage.removeItem("ticpin_pending_payment");
+      // Persist a completed-booking snapshot: on mobile, Razorpay's
+      // callback_url redirect performs a fresh page load AFTER this in-page
+      // success, by which time the pending-payment record is already gone.
+      // The return handler restores the success view from this snapshot.
+      try {
+        localStorage.setItem("ticpin_completed_booking", JSON.stringify({
+          bookingId: result?.booking_id || bookingId,
+          cart: cartData,
+          grandTotal: gTotal,
+          email: emailData,
+          orderID: orderId || paymentId,
+          paymentId,
+          at: Date.now(),
+        }));
+      } catch (_) {}
       setShowInProgressLoader(false);
       setStep("success");
       trackMetaEvent("Purchase", {
@@ -1443,18 +1541,25 @@ export default function ReviewBookingPage() {
         setAppliedOffer(null);
         setOfferDiscount(0);
       }
-      const message = getFriendlyErrorMessage(rawMsg, "Booking could not be confirmed. If any amount was deducted, it will be automatically refunded.");
+      const message = getFriendlyErrorMessage(rawMsg, `Payment received (ID: ${paymentId}). Your booking is being confirmed — please check your email/WhatsApp in a few minutes. If you do not receive confirmation, contact support with this Payment ID.`);
       setBookingError(message);
       toast.error(message);
-      if (!isBookingCompletedRef.current) {
-        isPayingRef.current = false;
-      }
+      // The optimistic success screen was shown before this API call; if the
+      // booking was NOT created server-side, leave the success step so the
+      // user sees the error and can retry (pending-payment snapshot is kept
+      // for retry/reconciliation — it is only cleared on success).
+      isBookingCompletedRef.current = false;
+      setStep("review");
     } finally {
       setBookingLoading(false);
     }
   };
 
   const handlePayNow = async () => {
+    if (isServerOffline()) {
+      toast.error("Server is currently offline. We will be back in a few minutes!");
+      return;
+    }
     const nameTrimmed = (billing.name || "").trim();
     if (!nameTrimmed) {
       setBookingError("Please enter your full name");
@@ -1674,7 +1779,7 @@ export default function ReviewBookingPage() {
       }
 
       // Step 3: Store pending booking data so we can complete after redirect (Cashfree)
-      sessionStorage.setItem(
+      localStorage.setItem(
         "ticpin_pending_payment",
         JSON.stringify({
           gateway: orderRes.gateway,
@@ -1688,6 +1793,15 @@ export default function ReviewBookingPage() {
           appliedCoupon,
           offerId: appliedOffer?.id,
           donationAmount: isDonationAdded ? donationAmount : 0,
+          billing: {
+            name: billing.name,
+            phone: billing.phone,
+            address: billing.address,
+            city: billing.city,
+            pincode: billing.pincode,
+            nationality: billing.nationality,
+            state: billing.state,
+          },
         }),
       );
 
@@ -1789,6 +1903,12 @@ export default function ReviewBookingPage() {
           amount: rzpAmountPaise,
           currency: "INR",
           order_id: orderRes.order_id,
+          // Mobile UPI flows redirect out to the user's UPI app; the in-page
+          // handler does not reliably fire on return. callback_url posts the
+          // payment result to our razorpay-callback route, which redirects
+          // back here with payment params for the return-path completion.
+          // (Desktop keeps the in-page handler.)
+          ...(isMobile ? { callback_url: callbackUrl } : {}),
           name: "Ticpin",
           description: cart.eventName,
           method: {
@@ -1834,12 +1954,21 @@ export default function ReviewBookingPage() {
           modal: {
             ondismiss: async () => {
               // Safety check: before treating as cancelled, verify if UPI payment actually succeeded!
+              // Razorpay order status can lag a few seconds after a UPI app
+              // return, so retry briefly before declaring it cancelled.
               try {
-                const chk = await fetch(
-                  `/backend/api/payment/check-order-status?order_id=${encodeURIComponent(orderRes.order_id)}`,
-                );
-                if (chk.ok) {
-                  const chkData = await chk.json();
+                let chkData: any = null;
+                for (let attempt = 0; attempt < 4; attempt++) {
+                  const chk = await fetch(
+                    `/backend/api/payment/check-order-status?order_id=${encodeURIComponent(orderRes.order_id)}`,
+                  );
+                  if (chk.ok) {
+                    chkData = await chk.json();
+                    if (chkData?.status === "PAID") break;
+                  }
+                  if (attempt < 3) await new Promise((r) => setTimeout(r, 1500));
+                }
+                if (chkData) {
                   if (chkData?.status === "PAID") {
                     cleanupPolling();
                     razorpayRef.current = null;
@@ -1868,7 +1997,7 @@ export default function ReviewBookingPage() {
               cleanupPolling();
               razorpayRef.current = null;
               inflightOrderIdRef.current = null;
-              sessionStorage.removeItem("ticpin_pending_payment");
+              localStorage.removeItem("ticpin_pending_payment");
               setBookingError("Payment was cancelled. Please try again.");
 
               // Mark pending booking as cancelled

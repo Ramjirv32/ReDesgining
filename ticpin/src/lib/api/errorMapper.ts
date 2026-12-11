@@ -1,9 +1,15 @@
+import { markServerOffline, isServerOffline } from '../server-status';
+
 /**
  * Shared Event and Booking Error Mapper for Ticpin
  * Converts backend errors, status codes, and network failures into user-friendly messages.
  */
 
 export function getFriendlyErrorMessage(err: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (isServerOffline()) {
+    return 'Server is currently offline. We will be back in a few minutes!';
+  }
+
   if (!err) return fallback;
 
   let raw = '';
@@ -16,14 +22,22 @@ export function getFriendlyErrorMessage(err: unknown, fallback = 'Something went
 
   const lower = raw.toLowerCase().trim();
 
-  // Network / server connection
-  if (lower.includes('failed to fetch') || lower.includes('network error') || lower.includes('networkerror') || lower.includes('econnrefused')) {
-    return 'Unable to connect to server. Please check your internet connection.';
-  }
-
-  // 502 / 503 / 504 / backend crash
-  if (lower.includes('502') || lower.includes('503') || lower.includes('504') || lower.includes('bad gateway') || lower.includes('service unavailable')) {
-    return 'Our booking service is currently experiencing high demand. Please try again in a moment.';
+  // Network / server connection failure (Server down / offline)
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network error') ||
+    lower.includes('networkerror') ||
+    lower.includes('econnrefused') ||
+    lower.includes('load failed') ||
+    lower.includes('fetch failed') ||
+    lower.includes('502') ||
+    lower.includes('503') ||
+    lower.includes('504') ||
+    lower.includes('bad gateway') ||
+    lower.includes('service unavailable')
+  ) {
+    markServerOffline();
+    return 'Server is currently offline. We will be back in a few minutes!';
   }
 
   // OTP Errors
@@ -71,7 +85,11 @@ export function getFriendlyErrorMessage(err: unknown, fallback = 'Something went
   if (lower.includes('cannot cancel a booking on or after') || lower.includes('on or after the event date')) {
     return 'Tickets cannot be cancelled on or after the event date.';
   }
-  if (lower.includes('used tickets cannot be cancelled') || lower.includes('checked_in') || lower.includes('checked_out')) {
+  // NOTE: match the exact backend phrase only. Bare 'checked_in'/'checked_out'
+  // substrings also appear inside unrelated identifiers (e.g. the
+  // max_checked_in_count DB column in Postgres error strings) and produced
+  // this misleading message during normal booking creation.
+  if (lower.includes('used tickets cannot be cancelled') || lower === 'checked_in' || lower === 'checked_out') {
     return 'Attended tickets cannot be cancelled.';
   }
 

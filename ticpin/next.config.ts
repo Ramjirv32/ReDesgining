@@ -3,7 +3,7 @@ import path from "path";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["192.168.1.5", "192.168.1.*", "192.168.0.*", "localhost:3000", "127.0.0.1:3000"],
+  allowedDevOrigins: ["192.168.1.5", "192.168.1.*", "192.168.0.*", "localhost:3000", "127.0.0.1:3000", "10.218.216.181", "10.218.216.181:3002", "10.218.216.*", "192.168.122.*"],
   typescript: {
     ignoreBuildErrors: false,
   },
@@ -31,6 +31,23 @@ const nextConfig: NextConfig = {
             key: "Cache-Control",
             value: "public, max-age=31536000, immutable",
           },
+        ],
+      },
+      // App Links / Universal Links association files must be JSON, unredirected
+      // and publicly readable. `public/.well-known` supplies the content; these
+      // headers make Next serve the extension-less AASA file with the right type.
+      {
+        source: "/.well-known/assetlinks.json",
+        headers: [
+          { key: "Content-Type", value: "application/json" },
+          { key: "Cache-Control", value: "public, max-age=300" },
+        ],
+      },
+      {
+        source: "/.well-known/apple-app-site-association",
+        headers: [
+          { key: "Content-Type", value: "application/json" },
+          { key: "Cache-Control", value: "public, max-age=300" },
         ],
       },
     ];

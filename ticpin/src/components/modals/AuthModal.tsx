@@ -20,6 +20,7 @@ import { getOrganizerSession } from '@/lib/auth/organizer';
 // import { auth, RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult } from '@/lib/firebase';
 
 import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
+import { isServerOffline } from '@/lib/server-status';
 
 interface AuthModalProps {
     isOpen: boolean;
@@ -170,6 +171,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
 
     const handleLogin = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
+        if (isServerOffline()) {
+            setError('Server is currently offline. We will be back soon!');
+            return;
+        }
         if (number.length !== 10) {
             setError('Please enter a valid 10-digit number');
             return;
@@ -265,6 +270,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
 
     const handleOtpSubmit = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
+        if (isServerOffline()) {
+            setError('Server is currently offline. We will be back soon!');
+            return;
+        }
         setLoading(true);
         setError('');
 

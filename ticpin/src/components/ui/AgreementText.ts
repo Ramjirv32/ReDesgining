@@ -37,7 +37,7 @@ export const agreementSections: AgreementSection[] = [
       { code: "1.6", text: `"Customer Data" shall mean all information relating to Customers collected through the Ticpin Platform, including names, email addresses, phone numbers, transaction details, attendance information, and any personally identifiable information.` },
       { code: "1.7", text: `"Event" shall mean any concert, exhibition, festival, conference, seminar, workshop, sports event, educational program, entertainment activity, virtual event, dining experience, community gathering, or any other activity listed on the Ticpin Platform.` },
       { code: "1.8", text: `"Net Revenue" shall mean the gross ticket revenue collected through the Platform after deduction of Platform Fees, refunds, chargebacks, reversals, taxes, and other lawful deductions.` },
-      { code: "1.9", text: `"Platform Fee" shall mean six percent (6%) inclusive of applicable taxes charged by Ticpin on the gross value of Tickets sold through the Platform.` },
+      { code: "1.9", text: `"Platform Fee" shall mean two percent (2%) inclusive of applicable taxes charged by Ticpin on the gross value of Tickets sold through the Platform.` },
       { code: "1.10", text: `"Services" shall mean ticketing, registration, payment facilitation, attendee management, QR validation, reporting, settlement support, marketing support, and related services provided by Ticpin.` },
       { code: "1.11", text: `"Ticket" shall mean a digital ticket, QR code, pass, reservation, or other credential issued through the Platform granting access to an Event.` },
       { code: "1.12", text: `"Ticpin Platform" shall mean the website, mobile applications, organiser dashboards, APIs, QR validation systems, software, infrastructure, and associated technologies operated by Ticpin.` }
@@ -131,7 +131,7 @@ export const agreementSections: AgreementSection[] = [
   {
     title: "5. COMMERCIAL TERMS",
     subclauses: [
-      { code: "5.1", text: "Platform Fee: In consideration of the Services provided by Ticpin under this Agreement, the Organiser agrees that Ticpin shall be entitled to charge and retain a Platform Fee equal to six percent (6%) inclusive of applicable taxes on the gross value of all paid Tickets sold through the Ticpin Platform." },
+      { code: "5.1", text: "Platform Fee: In consideration of the Services provided by Ticpin under this Agreement, the Organiser agrees that Ticpin shall be entitled to charge and retain a Platform Fee equal to two percent (2%) inclusive of applicable taxes on the gross value of all paid Tickets sold through the Ticpin Platform." },
       { code: "5.2", text: "Acceptance of Commercial Terms: The Organiser acknowledges and agrees that the Platform Fee constitutes valid consideration for the Services provided by Ticpin and shall be payable irrespective of the commercial success or profitability of the Event." },
       { code: "5.3", text: "Collection of Ticket Revenues: Ticpin shall facilitate the collection of ticket sale proceeds through authorised payment gateway providers, banking partners, UPI systems, card networks, and other payment channels integrated with the Platform." },
       { code: "5.4", text: "Appointment as Collection Agent: The Organiser hereby authorises Ticpin to collect ticket sale proceeds on its behalf solely for the purposes contemplated under this Agreement and to distribute settlements in accordance with the terms herein." },

@@ -24,6 +24,7 @@ interface RealEvent {
     date?: string;
     time?: string;
     price_starts_from?: number;
+    is_sold_out?: boolean;
     portrait_image_url?: string;
     landscape_image_url?: string;
     category?: string;
@@ -141,7 +142,7 @@ export default function ArtistDetailPage() {
                                     time={event.time ?? ''}
                                     ticketPrice={(() => {
                                         const minP = getMinPrice(event);
-                                        return minP > 0 ? `₹${minP}` : '—';
+                                        if (event.is_sold_out) return 'SOLD OUT'; if (minP > 0) return `₹${minP}`; return event.price_starts_from === 0 ? 'FREE' : '—';
                                     })()}
                                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}
                                 />

@@ -111,6 +111,8 @@ export function clearOrganizerSession(): void {
       sessionStorage.removeItem(key);
     }
   });
+  // Pending payment now lives in localStorage (survives tab switch on UPI return)
+  localStorage.removeItem('ticpin_pending_payment');
 
   // BUG FIX #1: Clear all booking-related state to prevent data isolation issues
   const bookingKeys = [

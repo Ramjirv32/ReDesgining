@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, Calendar, X, Check, Ticket, Car, Droplets, Utensils, Activity, Wifi, Volume2, VolumeX } from 'lucide-react';
+import { isServerOffline } from '@/lib/server-status';
 import { useRouter, notFound } from 'next/navigation';
 import { useUserSession } from '@/lib/auth/user';
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -8,7 +9,7 @@ import Image from 'next/image';
 import DOMPurify from 'isomorphic-dompurify';
 import { toast } from '@/components/ui/Toast';
 import { bookingApi } from '@/lib/api/booking';
-import { getMinPrice, formatEventDateUTC, formatEventDateUTCWithDay, slugify } from '@/lib/utils';
+import { getMinPrice, formatEventDateUTC, formatEventDateUTCWithDay, formatTime12hr, slugify } from '@/lib/utils';
 import { isEventBookingClosed, isEventBookingNotOpenedYet } from '@/lib/event-booking';
 import { useCurrentTime } from '@/hooks/use-current-time';
 import AuthModal from '@/components/modals/AuthModal';
@@ -23,15 +24,7 @@ interface OfferRecord {
 }
 
 function formatTime(raw?: string): string {
-    if (!raw || !raw.includes(':')) return '';
-    const [hStr, mStr] = raw.split(':');
-    const h = parseInt(hStr, 10);
-    const m = parseInt(mStr, 10);
-    if (isNaN(h) || isNaN(m)) return '';
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const h12 = h % 12 || 12;
-    const mm = m.toString().padStart(2, '0');
-    return `${h12}:${mm} ${ampm}`;
+    return formatTime12hr(raw);
 }
 
 interface MobileEventDetailsProps {
@@ -144,6 +137,16 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
     const [bookedMap, setBookedMap] = useState<Record<string, number>>({});
 
     useEffect(() => {
+        // Record one all-time page view per browser session (organizer dashboard metric).
+        if (event?.id) {
+            try {
+                const viewKey = `ticpin_viewed_${event.id}`;
+                if (!sessionStorage.getItem(viewKey)) {
+                    sessionStorage.setItem(viewKey, '1');
+                    fetch(`/backend/api/events/${event.id}/view`, { method: 'POST' }).catch(() => { });
+                }
+            } catch { /* ignore */ }
+        }
         const fetchAvailability = async () => {
             try {
                 const avail = await bookingApi.getEventAvailability(event.id);
@@ -182,13 +185,15 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
         if (categories.length === 0) return false;
         for (const cat of categories) {
             const limit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
-            if (limit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) {
-                return true;
+            // Backend semantics: capacity <= 0 with no explicit availability means unlimited, not sold out.
+            if (cat.available === undefined && (cat.capacity ?? 0) <= 0) {
+                return false;
             }
             if (limit >= 999999) {
                 return false;
             }
-            const booked = bookedMap[cat.name] ?? 0;
+            // Layout sections carry backend-computed remaining availability; do not subtract booked again.
+            const booked = (event.is_layout_based && cat.available !== undefined) ? 0 : (bookedMap[cat.name] ?? 0);
             if (Math.max(0, limit - booked) > 0) {
                 return false;
             }
@@ -720,6 +725,10 @@ Rules:
     };
 
     const handleBook = () => {
+        if (isServerOffline()) {
+            toast.error('Server is currently offline. We will be back in a few minutes!');
+            return;
+        }
         if (closedBooking) {
             if (isSoldOut) {
                 toast.error('These tickets are currently sold out. Please select another event or category.');
@@ -734,10 +743,11 @@ Rules:
             setIsAuthModalOpen(true);
             return;
         }
+        const targetSlug = event.slug || slugify(event.name);
         if (event.is_layout_based) {
-            router.push(`/events/${slugify(event.name)}/book`);
+            router.push(`/events/${targetSlug}/book`);
         } else {
-            router.push(`/events/${slugify(event.name)}/book/tickets/all`);
+            router.push(`/events/${targetSlug}/book/tickets/all`);
         }
     };
 
@@ -1661,10 +1671,11 @@ Rules:
                 onClose={() => setIsAuthModalOpen(false)}
                 onSuccess={() => {
                     setIsAuthModalOpen(false);
+                    const targetSlug = event.slug || slugify(event.name);
                     if (event.is_layout_based) {
-                        router.push(`/events/${slugify(event.name)}/book`);
+                        router.push(`/events/${targetSlug}/book`);
                     } else {
-                        router.push(`/events/${slugify(event.name)}/book/tickets/all`);
+                        router.push(`/events/${targetSlug}/book/tickets/all`);
                     }
                 }}
             />

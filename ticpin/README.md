@@ -20,6 +20,21 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## App Links / Universal Links
+
+`https://ticpin.in/.well-known/assetlinks.json` and
+`https://ticpin.in/.well-known/apple-app-site-association` are generated from the
+mobile signing identities. The committed `assetlinks.json` contains the Android
+**debug** certificate so local builds verify. Before a production release, add the
+release / Play App Signing certificate and the Apple Team ID:
+
+```bash
+ANDROID_SHA256="AA:BB:...:CC" APPLE_TEAM_ID=ABCDE12345 npm run app-links
+```
+
+Get the SHA-256 from `eas credentials` (Android → Keystore) or Play Console →
+App integrity → App signing key certificate, then commit the updated files.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

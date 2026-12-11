@@ -8,6 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 export function getMinPrice(
   event: {
     price_starts_from?: number;
+    is_sold_out?: boolean;
     ticket_categories?: Array<{ price?: number; name?: string; capacity?: number; available?: number }>;
     layout_json?: string;
   },
@@ -41,12 +42,15 @@ export function getMinPrice(
             const p = Number(el.price);
             if (!isNaN(p) && p > 0) {
               hasValidTiers = true;
-              const limit = el.available !== undefined ? Number(el.available) : (el.capacity !== undefined ? Number(el.capacity) : undefined);
-              if (bookedMap && el.name && limit !== undefined) {
+              // Backend already rewrites layout `available` to remaining seats on detail responses.
+              if (el.available !== undefined) {
+                if (Number(el.available) > 0) prices.push(p);
+                return;
+              }
+              const limit = el.capacity !== undefined ? Number(el.capacity) : undefined;
+              if (bookedMap && el.name && limit !== undefined && limit > 0) {
                 const booked = bookedMap[el.name] ?? 0;
-                if (booked >= limit && (limit > 0 || el.available !== undefined)) {
-                  return; // Skip full/sold out layout section
-                }
+                if (booked >= limit) return; // Skip full/sold out layout section
               }
               prices.push(p);
             }
@@ -67,9 +71,10 @@ export function getMinPrice(
     return Math.min(...prices);
   }
 
-  // When bookedMap is not passed, respect backend's dynamically computed price_starts_from (which excludes sold out categories)
-  if (event.price_starts_from !== undefined && event.price_starts_from > 0) {
-    return event.price_starts_from;
+  // When bookedMap is not passed, respect backend's dynamically computed price_starts_from (which excludes sold out categories).
+  // A present 0 means sold out (or free) per backend is_sold_out — never fall back to the min over ALL tiers incl. sold-out ones.
+  if (event.price_starts_from !== undefined) {
+    return event.price_starts_from ?? 0;
   }
 
   if (prices.length > 0) {
@@ -94,11 +99,15 @@ export function formatEventDateUTC(iso?: string): string {
     const cleanIso = iso.includes(' ') && !iso.includes('T') ? iso.replace(' ', 'T') : iso;
     const d = new Date(cleanIso);
     if (isNaN(d.getTime())) return iso;
-    const day = d.getUTCDate();
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const month = months[d.getUTCMonth()];
-    const year = d.getUTCFullYear();
-    return `${day} ${month} ${year}`;
+    // Backend stores IST instants (e.g. 2026-12-11T00:00:00+05:30); UTC getters would show the previous day.
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    return `${get('day')} ${get('month')} ${get('year')}`;
   } catch (e) {
     return iso;
   }
@@ -110,22 +119,16 @@ export function formatEventDateUTCWithDay(iso?: string, short = false): string {
     const cleanIso = iso.includes(' ') && !iso.includes('T') ? iso.replace(' ', 'T') : iso;
     const d = new Date(cleanIso);
     if (isNaN(d.getTime())) return iso;
-    const day = d.getUTCDate();
-    const year = d.getUTCFullYear();
-    
-    if (short) {
-      const daysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-      const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const weekday = daysShort[d.getUTCDay()];
-      const month = monthsShort[d.getUTCMonth()];
-      return `${weekday}, ${day} ${month} ${year}`;
-    } else {
-      const daysLong = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-      const monthsLong = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-      const weekday = daysLong[d.getUTCDay()];
-      const month = monthsLong[d.getUTCMonth()];
-      return `${weekday}, ${day} ${month} ${year}`;
-    }
+    // Format in IST (backend event instants are IST-based); UTC getters shift IST-midnight events back a day.
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      weekday: short ? 'short' : 'long',
+      day: 'numeric',
+      month: short ? 'short' : 'long',
+      year: 'numeric',
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    return `${get('weekday')}, ${get('day')} ${get('month')} ${get('year')}`;
   } catch (e) {
     return iso;
   }

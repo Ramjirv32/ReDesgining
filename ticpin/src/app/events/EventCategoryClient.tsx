@@ -19,6 +19,7 @@ interface RealEvent {
     date?: string;
     time?: string;
     price_starts_from?: number;
+    is_sold_out?: boolean;
     portrait_image_url?: string;
     landscape_image_url?: string;
     category?: string;
@@ -44,14 +45,10 @@ export default function EventCategoryClient({
         let result = [...events];
 
         // Chip filter (Today/Tomorrow)
-        if (activeFilter === 'Today') {
-            const today = new Date().toISOString().split('T')[0];
-            result = result.filter(e => e.date?.startsWith(today));
-        } else if (activeFilter === 'Tomorrow') {
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            const tomorrowStr = tomorrow.toISOString().split('T')[0];
-            result = result.filter(e => e.date?.startsWith(tomorrowStr));
+        if (activeFilter === 'Today' || activeFilter === 'Tomorrow') {
+            const istDateStr = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+            const targetStr = istDateStr(new Date(Date.now() + (activeFilter === 'Tomorrow' ? 86400000 : 0)));
+            result = result.filter(e => e.date?.startsWith(targetStr));
         }
 
         // Modal filters
@@ -60,7 +57,7 @@ export default function EventCategoryClient({
 
         if (selectedVenueTypes.length > 0) {
             result = result.filter(e => {
-                const vType = (e as any).venue_type || '';
+                const vType = (e as any).guide?.venue_type || (e as any).venue_type || '';
                 return selectedVenueTypes.some(v => vType.toLowerCase().includes(v.toLowerCase()));
             });
         }
@@ -138,7 +135,7 @@ export default function EventCategoryClient({
                                     time={event.time ?? ''}
                                     ticketPrice={(() => {
                                         const minP = getMinPrice(event);
-                                        return minP > 0 ? `₹${minP}` : '—';
+                                        if (event.is_sold_out) return 'SOLD OUT'; if (minP > 0) return `₹${minP}`; return event.price_starts_from === 0 ? 'FREE' : '—';
                                     })()}
                                     image={event.portrait_image_url || event.landscape_image_url || '/events/events-1/ticpinbanner.jpg'}
                                 />

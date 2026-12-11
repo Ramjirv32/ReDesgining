@@ -705,7 +705,7 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
                                                 </p>
                                             ) : (
                                                 <p className="text-[11px] font-bold text-red-600 mt-0.5 uppercase tracking-wider" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                    {scrollEvents[0].price_starts_from === 0 ? 'SOLD OUT' : 'Price TBA'}
+                                                    {(scrollEvents[0] as any).is_sold_out === true || ((scrollEvents[0] as any).is_sold_out === undefined && scrollEvents[0].price_starts_from === 0) ? 'SOLD OUT' : scrollEvents[0].price_starts_from === 0 ? 'FREE' : 'Price TBA'}
                                                 </p>
                                             )}
 
@@ -846,7 +846,7 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
                                                         </p>
                                                     ) : (
                                                         <p className="text-[11px] font-bold text-red-600 mt-0.5 uppercase tracking-wider" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                                            {event.price_starts_from === 0 ? 'SOLD OUT' : 'Price TBA'}
+                                                            {(event as any).is_sold_out === true || ((event as any).is_sold_out === undefined && event.price_starts_from === 0) ? 'SOLD OUT' : event.price_starts_from === 0 ? 'FREE' : 'Price TBA'}
                                                         </p>
                                                     )}
 

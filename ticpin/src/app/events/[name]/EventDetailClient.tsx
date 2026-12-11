@@ -1,5 +1,6 @@
 'use client';
 
+import { isServerOffline } from '@/lib/server-status';
 import { useRouter, notFound } from 'next/navigation';
 import { Share2, MapPin, Calendar, ChevronDown, Ticket, Timer, ArrowLeft, ChevronRight, Car, Droplets, Utensils, Activity, Wifi, Check } from 'lucide-react';
 import { useState, useMemo, useEffect } from 'react';
@@ -179,6 +180,16 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
         if (event?.name) {
             trackMetaEvent("ViewContent", { content_name: event.name, content_category: "Event" });
         }
+        // Record one all-time page view per browser session (organizer dashboard metric).
+        if (event?.id) {
+            try {
+                const viewKey = `ticpin_viewed_${event.id}`;
+                if (!sessionStorage.getItem(viewKey)) {
+                    sessionStorage.setItem(viewKey, '1');
+                    fetch(`/backend/api/events/${event.id}/view`, { method: 'POST' }).catch(() => { });
+                }
+            } catch { /* ignore */ }
+        }
         const fetchAvailability = async () => {
             try {
                 const avail = await bookingApi.getEventAvailability(event.id);
@@ -196,10 +207,11 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
 
     useEffect(() => {
         if (event) {
+            const targetSlug = event.slug || slugify(event.name);
             if (event.is_layout_based) {
-                router.prefetch(`/events/${slugify(event.name)}/book`);
+                router.prefetch(`/events/${targetSlug}/book`);
             } else {
-                router.prefetch(`/events/${slugify(event.name)}/book/tickets/all`);
+                router.prefetch(`/events/${targetSlug}/book/tickets/all`);
             }
         }
     }, [event, router]);
@@ -227,15 +239,16 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
         if (categories.length === 0) return false;
         for (const cat of categories) {
             const limit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
-            // Treat invalid/missing capacity as unavailable (fail safe)
-            if (limit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) {
-                return true; // No valid capacity info - treat as sold out
+            // Backend semantics: capacity <= 0 with no explicit availability means unlimited, not sold out.
+            if (cat.available === undefined && (cat.capacity ?? 0) <= 0) {
+                return false; // Unlimited capacity tier is available
             }
             // Explicit unlimited capacity indicator
             if (limit >= 999999) {
                 return false; // Has unlimited capacity
             }
-            const booked = bookedMap[cat.name] ?? 0;
+            // Layout sections carry backend-computed remaining availability; do not subtract booked again.
+            const booked = (event.is_layout_based && cat.available !== undefined) ? 0 : (bookedMap[cat.name] ?? 0);
             if (Math.max(0, limit - booked) > 0) {
                 return false; // Has available tickets
             }
@@ -290,6 +303,10 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
     }, [event?.id]);
 
     const handleBook = async () => {
+        if (isServerOffline()) {
+            toast.error('Server is currently offline. We will be back in a few minutes!');
+            return;
+        }
         if (closedBooking) {
             if (bookingStatus.notOpenedYet) {
                 toast.error('Ticket sales for this event have not opened yet.');
@@ -360,10 +377,11 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
             setIsLoginModalOpen(true);
             return;
         }
+        const targetSlug = event.slug || slugify(event.name);
         if (event.is_layout_based) {
-            router.push(`/events/${slugify(event.name)}/book`);
+            router.push(`/events/${targetSlug}/book`);
         } else {
-            router.push(`/events/${slugify(event.name)}/book/tickets/all`);
+            router.push(`/events/${targetSlug}/book/tickets/all`);
         }
     };
 
@@ -679,7 +697,10 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
             <AuthModal
                 isOpen={isLoginModalOpen}
                 onClose={() => setIsLoginModalOpen(false)}
-                onSuccess={() => router.push(event.is_layout_based ? `/events/${slugify(event.name)}/book` : `/events/${slugify(event.name)}/book/tickets/all`)}
+                onSuccess={() => {
+                    const targetSlug = event.slug || slugify(event.name);
+                    router.push(event.is_layout_based ? `/events/${targetSlug}/book` : `/events/${targetSlug}/book/tickets/all`);
+                }}
             />
 
             {showAllAmenities && (
