@@ -1,4 +1,4 @@
-import type { LoginResponse, VerifyResponse, SetupPayload } from './dining';
+import type { LoginResponse, VerifyResponse, SetupPayload } from './authTypes';
 import { BACKEND_API_BASE } from '../backend';
 export type { LoginResponse, VerifyResponse, SetupPayload };
 

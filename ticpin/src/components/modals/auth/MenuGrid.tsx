@@ -7,7 +7,6 @@ interface MenuGridProps {
     isAdmin: boolean;
     isOrganizer: boolean;
     onViewBookings: () => void;
-    onViewDiningBookings: () => void;
     onViewEventTickets: () => void;
     onViewPlayBookings: () => void;
     onEditProfile: () => void;
@@ -18,9 +17,7 @@ interface MenuGridProps {
 const MenuGrid: React.FC<MenuGridProps> = ({ 
     isAdmin, 
     isOrganizer,
-    onViewDiningBookings,
-    onViewEventTickets,
-    onViewPlayBookings,
+    onViewBookings,
     onEditProfile,
     onLogout, 
     onClose 
@@ -80,7 +77,7 @@ const MenuGrid: React.FC<MenuGridProps> = ({
             { 
                 label: 'View bookings', 
                 icon: Ticket,
-                action: () => { router.push('/bookings?type=play'); onClose(); }
+                action: onViewBookings
             },
             { 
                 label: 'Chat with us', 

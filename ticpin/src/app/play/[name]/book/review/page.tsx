@@ -801,7 +801,7 @@ export default function PlayReviewPage() {
                 const emailData = await emailCheckRes.json();
                 if (emailData.exists) {
                     // If it's a user but NOT the current user
-                    if (emailData.isUser && emailData.userId !== session?.id) {
+                    if (emailData.isUser && !emailData.isSelf) {
                         setBookingError('This email is already associated with another account');
                         isPayingRef.current = false;
                         setIsProcessing(false);

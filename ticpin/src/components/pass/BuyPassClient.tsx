@@ -84,7 +84,7 @@ export default function BuyPassClient({ user, organizer, initialProfile, initial
             const userData = await userCheck.json();
 
             if (userData.exists && userData.isUser) {
-                if (user?.id && userData.userId !== user.id) {
+                if (user?.id && !userData.isSelf) {
                     toast.error('This email is already associated with another user account.');
                     setFormData(prev => ({ ...prev, email: '' }));
                     setCheckingEmail(false);

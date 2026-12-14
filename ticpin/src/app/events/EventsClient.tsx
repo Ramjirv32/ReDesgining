@@ -62,6 +62,7 @@ export default function EventsClient({ initialEvents, isMobileServer }: { initia
                 'music': 'Music',
                 'comedy': 'Comedy',
                 'shows': 'Shows',
+                'performance': 'Shows',
                 'sports': 'Sports',
                 'food-drinks': 'Food & Drinks',
                 'night-life': 'Night Life',
@@ -119,12 +120,15 @@ export default function EventsClient({ initialEvents, isMobileServer }: { initia
 
         let result = activeFilter === 'All'
             ? approvedEvents
-            : approvedEvents.filter(e => e.category === activeFilter);
+            : approvedEvents.filter(e => activeFilter === 'Shows'
+                ? (e.category === 'Shows' || e.category === 'Performance')
+                : e.category === activeFilter);
 
         // Strict filter by selected city
         if (cityFilter) {
             result = result.filter(e => {
                 const eventCity = e.city?.toLowerCase() || '';
+                if (!eventCity) return false;
                 return eventCity.includes(cityFilter) || cityFilter.includes(eventCity);
             });
         }

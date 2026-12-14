@@ -1,4 +1,4 @@
-import type { LoginResponse, VerifyResponse, SetupPayload } from './dining';
+import type { LoginResponse, VerifyResponse, SetupPayload } from './authTypes';
 import { BACKEND_API_BASE } from '../backend';
 export type { LoginResponse, VerifyResponse, SetupPayload };
 
@@ -110,5 +110,5 @@ export const eventsApi = {
 
   /** Fetch all events for search/listing */
   publicList: () =>
-    request<{ data: any[] }>('/events'),
+    request<{ data: any[] }>('/events?limit=100'),
 };

@@ -5,7 +5,6 @@ import { X, Calendar, MapPin, Utensils, PlayCircle, Loader2 } from 'lucide-react
 import { useRouter } from 'next/navigation';
 import { eventsApi } from '@/lib/api/events';
 import { playApi } from '@/lib/api/play';
-import { diningApi } from '@/lib/api/dining';
 import { useDebounce } from '@/hooks/useDebounce';
 import { slugify } from '@/lib/utils';
 
@@ -18,7 +17,7 @@ interface SearchInputProps {
 interface SearchResult {
     id: string;
     name: string;
-    type: 'event' | 'play' | 'dining';
+    type: 'event' | 'play';
     category?: string;
     location?: string;
     landscape_image_url?: string;
@@ -75,10 +74,9 @@ const SearchInput: React.FC<SearchInputProps> = ({ isVisible, isPlayPage, onClos
         if (allData.current.length > 0) return;
         setIsLoading(true);
         try {
-            const [events, plays, dinings] = await Promise.all([
+            const [events, plays] = await Promise.all([
                 eventsApi.publicList().catch(() => ({ data: [] })),
-                playApi.publicList().catch(() => ({ data: [] })),
-                diningApi.publicList().catch(() => ({ data: [] }))
+                playApi.publicList().catch(() => ({ data: [] }))
             ]);
 
             const combined: SearchResult[] = [
@@ -94,14 +92,6 @@ const SearchInput: React.FC<SearchInputProps> = ({ isVisible, isPlayPage, onClos
                     id: item.id,
                     name: item.name,
                     type: 'play' as const,
-                    category: item.category,
-                    location: item.city,
-                    landscape_image_url: item.landscape_image_url
-                })),
-                ...(dinings.data || []).map((item: any) => ({
-                    id: item.id,
-                    name: item.name,
-                    type: 'dining' as const,
                     category: item.category,
                     location: item.city,
                     landscape_image_url: item.landscape_image_url
@@ -122,11 +112,9 @@ const SearchInput: React.FC<SearchInputProps> = ({ isVisible, isPlayPage, onClos
     };
 
     const handleResultClick = (result: SearchResult) => {
-        const path = result.type === 'event'
-            ? `/events/${slugify(result.name)}`
-            : result.type === 'play'
-                ? `/play/${slugify(result.name)}`
-                : `/dining/venue/${slugify(result.name)}`;
+        const path = result.type === 'play'
+            ? `/play/${slugify(result.name)}`
+            : `/events/${slugify(result.name)}`;
 
         router.push(path);
         onClose();
@@ -192,7 +180,6 @@ const SearchInput: React.FC<SearchInputProps> = ({ isVisible, isPlayPage, onClos
                                             <div className="text-gray-500">
                                                 {result.type === 'event' && <Calendar size={20} />}
                                                 {result.type === 'play' && <PlayCircle size={20} />}
-                                                {result.type === 'dining' && <Utensils size={20} />}
                                             </div>
                                         )}
                                     </div>

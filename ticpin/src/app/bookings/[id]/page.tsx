@@ -22,9 +22,12 @@ import {
 import React, { useState, useEffect, useRef } from "react";
 import { useUserSession } from "@/lib/auth/user";
 import { bookingApi } from "@/lib/api/booking";
+import { getFriendlyErrorMessage } from "@/lib/api/errorMapper";
 import { profileApi } from "@/lib/api/profile";
+import { toast } from "@/components/ui/Toast";
 import Image from "next/image";
 import { QRCodeCanvas } from "qrcode.react";
+import { getBookingStatusLabel, isBookingQrEligible, canCancelBooking } from "@/lib/utils/booking-status";
 
 function formatPrice(price: number): string {
   if (price % 1 === 0) {
@@ -50,13 +53,9 @@ export default function BookingDetailsPage() {
   const [error, setError] = useState<string | null>(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelStep, setCancelStep] = useState<
-    "reason" | "donation" | "success"
+    "reason" | "success"
   >("reason");
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
-  const [donationChoice, setDonationChoice] = useState<
-    "full_refund" | "full_donate" | "split" | null
-  >(null);
-  const [splitAmount, setSplitAmount] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [isBillDetailsOpen, setIsBillDetailsOpen] = useState(false);
@@ -102,8 +101,6 @@ export default function BookingDetailsPage() {
   const openCancelModal = () => {
     setCancelStep("reason");
     setSelectedReason(null);
-    setDonationChoice(null);
-    setSplitAmount("");
     setIsCancelModalOpen(true);
   };
 
@@ -114,9 +111,10 @@ export default function BookingDetailsPage() {
     const donationAmount = 0;
 
     try {
+      const rawCategory = booking.type || booking.category || "events";
       await bookingApi.cancelBooking(
         booking.id,
-        booking.type || "play",
+        rawCategory === "event" ? "events" : rawCategory,
         selectedReason,
         donationAmount,
       );
@@ -129,9 +127,10 @@ export default function BookingDetailsPage() {
       );
       const data = await res.json();
       setBooking(data);
+      window.dispatchEvent(new Event('refresh-bookings'));
       setCancelStep("success");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to cancel booking");
+      toast.error(getFriendlyErrorMessage(err, "Failed to cancel booking. Please try again."));
     } finally {
       setCancelling(false);
     }
@@ -150,13 +149,11 @@ export default function BookingDetailsPage() {
           res.ok ? res.json() : Promise.reject("Failed to load booking"),
         )
         .then((data) => {
-          console.log("Booking data from backend:", data);
-          console.log("Booking fee value:", data.booking_fee);
           setBooking(data);
           setLoading(false);
         })
         .catch((err) => {
-          setError(err.toString());
+          setError(getFriendlyErrorMessage(err, "Failed to load booking details. Please try again."));
           setLoading(false);
         });
     }
@@ -170,42 +167,9 @@ export default function BookingDetailsPage() {
         .then((p) => {
           if (p?.profilePhoto) setProfilePhoto(p.profilePhoto);
         })
-        .catch((err) => console.error("Failed to fetch profile:", err));
+        .catch((err) => console.warn("Failed to fetch profile:", err));
     }
   }, [session]);
-
-  const handleDownloadBill = async () => {
-    if (!ticketRef.current) return;
-    setDownloading(true);
-    try {
-      const html2canvas = (await import('html2canvas')).default;
-      const { jsPDF } = await import('jspdf');
-
-      const canvas = await html2canvas(ticketRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#F5F5F5",
-        width: 800,
-        windowWidth: 800,
-      });
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-      });
-      const imgProps = pdf.getImageProperties(imgData);
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`TICPIN_Ticket_${booking?.booking_id || bookingId}.pdf`);
-    } catch (err) {
-      console.error("PDF generation error:", err);
-      alert("Failed to generate PDF. Please try again.");
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   if (loading || !hasCheckedSession || !session) {
     return (
@@ -223,12 +187,20 @@ export default function BookingDetailsPage() {
         <p className="text-[#686868] mb-6">
           {error || "The requested booking details could not be loaded."}
         </p>
-        <button
-          onClick={() => router.push("/bookings")}
-          className="px-8 py-3 bg-black text-white rounded-xl"
-        >
-          Back to Bookings
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => window.location.reload()}
+            className="px-8 py-3 bg-black text-white rounded-xl"
+          >
+            Retry
+          </button>
+          <button
+            onClick={() => router.push("/bookings")}
+            className="px-8 py-3 bg-black text-white rounded-xl"
+          >
+            Back to Bookings
+          </button>
+        </div>
       </div>
     );
   }
@@ -460,13 +432,9 @@ export default function BookingDetailsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="text-[18px] md:text-[26px] font-semibold text-black leading-tight">
-                      {isRefunded
-                        ? "Booking refunded"
-                        : isCancelled
-                          ? "Booking cancelled"
-                          : isExpired
-                            ? "Booking expired"
-                            : "Booking confirmed"}
+                      {getBookingStatusLabel(booking) === 'Booked'
+                        ? "Booking confirmed"
+                        : `Booking ${getBookingStatusLabel(booking).toLowerCase()}`}
                     </h1>
                     <div className="w-5 h-5 md:w-8 md:h-8 flex-shrink-0">
                       {isCancelled ? (
@@ -489,7 +457,13 @@ export default function BookingDetailsPage() {
                         ? "The refund if any will be processed soon"
                         : isExpired
                           ? "This booking has passed and is no longer active"
-                          : "Reach the venue 10 mins before your slot"}
+                          : getBookingStatusLabel(booking) === 'Pending payment'
+                            ? "Complete your payment to confirm this booking"
+                            : getBookingStatusLabel(booking) === 'Refund in progress'
+                              ? "Your refund is being processed"
+                              : getBookingStatusLabel(booking) === 'Refund failed'
+                                ? "Refund could not be processed. Please contact support."
+                                : "Reach the venue 10 mins before your slot"}
                   </p>
                 </div>
 
@@ -506,17 +480,18 @@ export default function BookingDetailsPage() {
                 </div>
               </div>
 
-              {/* QR Code */}
+              {/* QR Code — only for ticket-bearing statuses, encoded from the
+                  backend-issued qr_payload/qr_token (local rendering). */}
               {(booking.type === "event" ||
                 (booking.type !== "play" && booking.type !== "dining")) &&
+                isBookingQrEligible(booking) &&
                 !isCancelled &&
                 !isExpired &&
                 !isRefunded && (
                   <div className="flex flex-col items-center justify-center p-1.5 md:p-2.5 bg-[#EBEBEB] border border-[#686868]/30 rounded-[10px] md:rounded-[12px] shrink-0 w-[70px] h-[70px] md:w-[120px] md:h-[120px] select-none">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(booking.booking_id || booking.id || "")}&v=${Date.now()}`}
-                      alt="Ticket QR Code"
-                      className="w-[45px] h-[45px] md:w-[85px] md:h-[85px] object-contain"
+                    <QRCodeCanvas
+                      value={booking.qr_payload || booking.qr_token || booking.booking_id || booking.id || ""}
+                      size={85}
                     />
                     <p
                       className="text-[6px] md:text-[8px] font-extrabold text-black uppercase tracking-widest text-center mt-0.5 md:mt-1.5"
@@ -527,6 +502,17 @@ export default function BookingDetailsPage() {
                   </div>
                 )}
             </div>
+
+            {/* Cancel Booking */}
+            {canCancelBooking(booking) && (
+              <button
+                type="button"
+                onClick={openCancelModal}
+                className="w-full h-[44px] md:h-[50px] rounded-[12px] md:rounded-[15px] border border-red-300 bg-white text-red-600 text-[15px] md:text-[17px] font-semibold hover:bg-red-50 transition-colors"
+              >
+                Cancel Booking
+              </button>
+            )}
 
             {/* Turf Image */}
             {booking.type === "play" &&
@@ -1391,7 +1377,158 @@ export default function BookingDetailsPage() {
 
           {/* Modal Content Wrapper */}
           <div
-            className={`relative animate-in zoom-in-95 duration-500 w-[95vw] md:w-auto ${cancelStep === "donation" ? "max-w-[480px] md:max-w-[850px]" : "max-w-[380px] md:max-w-[700px]"}`}
+            className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+            onClick={() => setIsBillDetailsOpen(false)}
+          />
+          <div className="relative w-full max-w-[420px] bg-white rounded-[20px] border border-[#AEAEAE] shadow-xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E5E5]">
+              <h3 className="text-[18px] md:text-[22px] font-semibold text-black">
+                Bill details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsBillDetailsOpen(false)}
+                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-zinc-100"
+              >
+                <X size={18} className="text-black" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5">
+              <div className="space-y-3">
+
+                {orderAmountValue > 0 && (
+                  <div className="flex justify-between text-[15px] text-[#686868]">
+                    <span>Order amount</span>
+                    <span>₹{formatPrice(orderAmountValue)}</span>
+                  </div>
+                )}
+                {bookingFeeValue > 0 && (
+                  <>
+                    <div className="flex justify-between text-[15px] text-black">
+                      <span>Booking fee</span>
+                      <span>₹{formatPrice(bookingFeeValue)}</span>
+                    </div>
+                    <div className="pl-3 space-y-1 border-l-2 border-[#E5E5E5]">
+                      <div className="flex justify-between text-[13px] text-[#686868]">
+                        <span>Base platform fee</span>
+                        <span>₹{formatPrice(basePlatformFee)}</span>
+                      </div>
+                      <div className="flex justify-between text-[13px] text-[#686868]">
+                        <span>GST (18%)</span>
+                        <span>₹{formatPrice(gstOnFee)}</span>
+                      </div>
+                    </div>
+                  </>
+                )}
+                {discountValue > 0 && (
+                  <div className="flex justify-between text-[15px] text-[#16a34a]">
+                    <span>Discount</span>
+                    <span>-₹{formatPrice(discountValue)}</span>
+                  </div>
+                )}
+                {donationValue > 0 && (
+                  <div className="flex justify-between text-[15px] text-black">
+                    <span>Donation</span>
+                    <span>₹{formatPrice(donationValue)}</span>
+                  </div>
+                )}
+                <div className="h-[0.5px] bg-[#D9D9D9]" />
+                <div className="flex justify-between text-[16px] font-semibold text-black">
+                  <span>Total bill</span>
+                  <span>{displayBillValue}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-[15px] font-semibold text-black">
+                  Booking details
+                </h4>
+                <div className="rounded-[14px] bg-[#F8F8F8] p-4 space-y-2 text-[14px]">
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Booking ID</span>
+                    <span className="text-black text-right">
+                      {booking.booking_id ||
+                        booking.id?.slice(-8).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Event / Venue</span>
+                    <span className="text-black text-right">{displayName}</span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Date & Time</span>
+                    <span className="text-black text-right">
+                      {displayDateTime}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Quantity</span>
+                    <span className="text-black text-right">
+                      {displayQuantity}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Location</span>
+                    <span className="text-black text-right">
+                      {displayLocation}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Payment method</span>
+                    <span className="text-black text-right uppercase">
+                      {booking.payment_method ||
+                        booking.payment_gateway ||
+                        "N/A"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-[15px] font-semibold text-black">
+                  Booked by
+                </h4>
+                <div className="rounded-[14px] bg-[#F8F8F8] p-4 space-y-2 text-[14px]">
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Name</span>
+                    <span className="text-black text-right">
+                      {displayUserName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#686868]">Phone</span>
+                    <span className="text-black text-right">
+                      {displayUserPhone}
+                    </span>
+                  </div>
+                  {booking.user_email && (
+                    <div className="flex justify-between gap-4">
+                      <span className="text-[#686868]">Email</span>
+                      <span className="text-black text-right break-all">
+                        {booking.user_email}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancellation Modal Overlay */}
+      {isCancelModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          {/* Backdrop with Blur */}
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-md transition-opacity"
+            onClick={() => !cancelling && setIsCancelModalOpen(false)}
+          />
+
+          {/* Modal Content Wrapper */}
+          <div
+            className={`relative animate-in zoom-in-95 duration-500 w-[95vw] md:w-auto max-w-[380px] md:max-w-[700px]`}
           >
             <div className="relative w-full bg-white rounded-[20px] md:rounded-[26px] border border-[#AEAEAE] overflow-hidden max-h-[85vh] md:max-h-none overflow-y-auto">
               {cancelStep === "reason" ? (
@@ -1448,310 +1585,6 @@ export default function BookingDetailsPage() {
                         }`}
                     >
                       {cancelling ? "Submitting..." : "Submit"}
-                    </button>
-                  </div>
-                </>
-              ) : cancelStep === "donation" ? (
-                <>
-                  {/* Modal Header (Step 2) */}
-                  <div className="flex items-center justify-between p-4 md:p-8">
-                    <h2 className="text-[18px] md:text-[25px] font-semibold text-black">
-                      Booking cancellation confirmed
-                    </h2>
-                    <button
-                      onClick={() => {
-                        setIsCancelModalOpen(false);
-                        setCancelStep("reason");
-                      }}
-                      className="text-black hover:opacity-70"
-                    >
-                      <X size={20} className="md:hidden" />
-                      <X
-                        size={28}
-                        strokeWidth={2.5}
-                        className="hidden md:block"
-                      />
-                    </button>
-                  </div>
-
-                  {/* Divider */}
-                  <div className="h-[0.5px] border-t border-[#686868] border-dashed w-full" />
-
-                  {/* Modal Body (Step 2) */}
-                  <div className="p-4 md:p-8 space-y-4 md:space-y-8">
-                    <p className="text-[13px] md:text-[17px] font-medium text-[#686868]">
-                      Would you like to support a cause with your refund?
-                    </p>
-
-                    {/* Options Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
-                      {/* Option 1: Full Refund */}
-                      <div
-                        onClick={() => {
-                          setDonationChoice("full_refund");
-                          setSplitAmount("");
-                        }}
-                        className={`relative group cursor-pointer p-3 md:p-5 rounded-[16px] md:rounded-[22px] border-2 flex flex-col items-center text-center transition-all ${donationChoice === "full_refund"
-                          ? "border-[#2F834E] bg-[#2F834E]/5"
-                          : "border-[#AEAEAE] hover:border-[#2F834E]/50"
-                          }`}
-                      >
-                        <div className="absolute top-2 md:top-4 left-2 md:left-4">
-                          <div
-                            className={`w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] border flex items-center justify-center transition-colors ${donationChoice === "full_refund"
-                              ? "bg-[#2F834E] border-[#2F834E]"
-                              : "border-[#2F834E]"
-                              }`}
-                          >
-                            {donationChoice === "full_refund" && (
-                              <CheckCircle
-                                size={10}
-                                className="text-white md:hidden"
-                              />
-                            )}
-                            {donationChoice === "full_refund" && (
-                              <CheckCircle
-                                size={14}
-                                className="text-white hidden md:block"
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="w-[40px] h-[40px] md:w-[58px] md:h-[58px] bg-[#65B54E]/20 rounded-full flex items-center justify-center mb-2 md:mb-4">
-                          <img
-                            src="/cancel popup/Vector.svg"
-                            alt="Wallet"
-                            className="w-[22px] h-[22px] md:w-[35px] md:h-[35px]"
-                          />
-                        </div>
-
-                        <h3 className="text-[13px] md:text-[17px] font-medium text-black">
-                          Get full refund
-                        </h3>
-                        <p className="text-[10px] md:text-[9px] font-medium text-[#686868] mt-1 md:mt-2 max-w-[140px] leading-tight">
-                          Refund ₹{formatPrice(bookingTotal)} will be
-                          sent to your original payment method.
-                        </p>
-
-                        <div className="mt-auto pt-4 md:pt-6 w-full border-t border-dashed border-[#686868]">
-                          <p className="text-[9px] md:text-[9px] font-medium text-[#686868]">
-                            You get
-                          </p>
-                          <p className="text-[14px] md:text-[17px] font-semibold text-[#2F834E]">
-                            ₹{formatPrice(bookingTotal)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Option 2: Donate All */}
-                      <div
-                        onClick={() => {
-                          setDonationChoice("full_donate");
-                          setSplitAmount("");
-                        }}
-                        className={`relative group cursor-pointer p-3 md:p-5 rounded-[16px] md:rounded-[22px] border-2 flex flex-col items-center text-center transition-all ${donationChoice === "full_donate"
-                          ? "border-[#DB5244] bg-[#DB5244]/5"
-                          : "border-[#AEAEAE] hover:border-[#DB5244]/50"
-                          }`}
-                      >
-                        <div className="absolute top-2 md:top-4 left-2 md:left-4">
-                          <div
-                            className={`w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] border flex items-center justify-center transition-colors ${donationChoice === "full_donate"
-                              ? "bg-[#DB5244] border-[#DB5244]"
-                              : "border-[#DB5244]"
-                              }`}
-                          >
-                            {donationChoice === "full_donate" && (
-                              <CheckCircle
-                                size={10}
-                                className="text-white md:hidden"
-                              />
-                            )}
-                            {donationChoice === "full_donate" && (
-                              <CheckCircle
-                                size={14}
-                                className="text-white hidden md:block"
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="w-[40px] h-[40px] md:w-[58px] md:h-[58px] bg-[#ED4D1B]/25 rounded-full flex items-center justify-center mb-2 md:mb-4">
-                          <img
-                            src="/cancel popup/Donate 1.svg"
-                            alt="Donate"
-                            className="w-[22px] h-[18px] md:w-[35px] md:h-[29px]"
-                          />
-                        </div>
-
-                        <h3 className="text-[13px] md:text-[17px] font-medium text-black">
-                          Donate my refund
-                        </h3>
-                        <p className="text-[10px] md:text-[9px] font-medium text-[#686868] mt-1 md:mt-2 max-w-[140px] leading-tight">
-                          Donate ₹{formatPrice(bookingTotal)} to
-                          support verified NGOs and create impact
-                        </p>
-
-                        <div className="mt-auto pt-4 md:pt-6 w-full border-t border-dashed border-[#686868]">
-                          <p className="text-[9px] md:text-[9px] font-medium text-[#686868]">
-                            You donate
-                          </p>
-                          <p className="text-[14px] md:text-[17px] font-semibold text-[#DB5244]">
-                            ₹{formatPrice(bookingTotal)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Option 3: Split */}
-                      <div
-                        onClick={() => setDonationChoice("split")}
-                        className={`relative group cursor-pointer p-3 md:p-5 rounded-[16px] md:rounded-[22px] border-2 flex flex-col items-center text-center transition-all ${donationChoice === "split"
-                          ? "border-[#5331EA] bg-[#5331EA]/5"
-                          : "border-[#AEAEAE] hover:border-[#5331EA]/50"
-                          }`}
-                      >
-                        <div className="absolute top-2 md:top-4 left-2 md:left-4">
-                          <div
-                            className={`w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] border flex items-center justify-center transition-colors ${donationChoice === "split"
-                              ? "bg-[#5331EA] border-[#5331EA]"
-                              : "border-[#5331EA]"
-                              }`}
-                          >
-                            {donationChoice === "split" && (
-                              <CheckCircle
-                                size={10}
-                                className="text-white md:hidden"
-                              />
-                            )}
-                            {donationChoice === "split" && (
-                              <CheckCircle
-                                size={14}
-                                className="text-white hidden md:block"
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="w-[40px] h-[40px] md:w-[58px] md:h-[58px] bg-[#5331EA]/20 rounded-full flex items-center justify-center mb-2 md:mb-4 shrink-0">
-                          <img
-                            src="/cancel popup/Heart Handshake 1.svg"
-                            alt="Split"
-                            className="w-[22px] h-[21px] md:w-[35px] md:h-[33px]"
-                          />
-                        </div>
-
-                        <h3 className="text-[13px] md:text-[17px] font-medium text-black leading-tight mb-0.5 md:mb-1">
-                          Split refund & donation
-                        </h3>
-                        <p className="text-[10px] md:text-[9px] font-medium text-[#686868] mt-0.5 md:mt-1 max-w-[145px] leading-tight">
-                          Choose how much you want to donate and get the rest as
-                          refund.
-                        </p>
-
-                        <div className="mt-auto pt-4 md:pt-6 w-full border-t border-dashed border-[#686868]">
-                          <p className="text-[9px] md:text-[9px] font-medium text-[#686868] mb-0.5 md:mb-1">
-                            You get / You donate
-                          </p>
-                          <button className="text-[13px] md:text-[15px] font-medium text-[#5331EA] hover:underline flex items-center justify-center gap-1 mx-auto">
-                            Choose amount
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Split Amount Input Section */}
-                    {donationChoice === "split" && (
-                      <div className="mt-3 md:mt-4 flex flex-col items-center animate-in fade-in slide-in-from-top-4">
-                        <label className="text-[12px] md:text-[14px] font-medium text-[#686868] mb-1.5 md:mb-2">
-                          Enter refund amount (Max ₹{bookingTotal})
-                        </label>
-                        <div className="relative w-[260px] md:w-[300px]">
-                          <span className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-black font-semibold text-[14px] md:text-[16px]">
-                            ₹
-                          </span>
-                          <input
-                            type="number"
-                            min="0"
-                            max={bookingTotal}
-                            step="1"
-                            value={splitAmount}
-                            onChange={(e) => setSplitAmount(e.target.value)}
-                            placeholder={`${bookingTotal}`}
-                            className="w-full border-2 border-[#AEAEAE] rounded-[10px] md:rounded-[12px] pl-7 md:pl-8 pr-3 md:pr-4 py-1.5 md:py-2 text-[14px] md:text-[16px] font-semibold text-black focus:outline-none focus:border-black transition-colors"
-                          />
-                        </div>
-                        {splitAmount !== "" &&
-                          !isNaN(parseFloat(splitAmount)) && (
-                            <p className="text-[11px] md:text-[13px] font-medium text-black mt-1.5 md:mt-2 bg-zinc-100 px-3 md:px-4 py-1 md:py-1.5 rounded-full">
-                              Refund: ₹
-                              {formatPrice(Math.max(
-                                0,
-                                parseFloat(splitAmount) || 0,
-                              ))}
-                              <span className="mx-1 md:mx-2 text-[#AEAEAE]">
-                                |
-                              </span>
-                              Donation:{" "}
-                              <span className="text-[#ED4D1B]">
-                                ₹
-                                {formatPrice(Math.max(
-                                  0,
-                                  bookingTotal - (parseFloat(splitAmount) || 0),
-                                ))}
-                              </span>
-                            </p>
-                          )}
-                      </div>
-                    )}
-
-                    {/* Security/Partners Section */}
-                    <div className="border border-[#AEAEAE] rounded-[12px] md:rounded-[15px] p-2.5 md:p-4 flex flex-col md:flex-row items-center justify-between gap-3 md:gap-4">
-                      <div className="flex items-center gap-2 md:gap-3">
-                        <img
-                          src="/cancel popup/FAV Icon New 1 1.svg"
-                          alt="Impact"
-                          className="w-[28px] h-[28px] md:w-[38px] md:h-[38px]"
-                        />
-                        <div className="flex items-center gap-1.5 md:gap-2 text-[9px] md:text-[10px] font-medium text-black">
-                          <img
-                            src="/cancel popup/lock.svg"
-                            alt="Secure"
-                            className="w-3.5 h-3.5 md:w-5 md:h-5"
-                          />
-                          <span className="hidden md:inline">
-                            100% secure donations • Verified NGO partners •
-                            Transparent impact
-                          </span>
-                          <span className="md:hidden">Secure donations</span>
-                        </div>
-                      </div>
-                      <Link
-                        href="#"
-                        className="text-[9px] md:text-[10px] font-medium text-[#5331EA] underline text-center"
-                      >
-                        Learn more about our donation program
-                      </Link>
-                    </div>
-
-                    {/* Submit Button */}
-                    <button
-                      onClick={handleCancelSubmit}
-                      disabled={
-                        !donationChoice ||
-                        cancelling ||
-                        (donationChoice === "split" && !splitAmount)
-                      }
-                      className={`w-full h-[40px] md:h-[51px] bg-black text-white rounded-[12px] md:rounded-[15px] text-[15px] md:text-[23px] font-semibold transition-all hover:bg-zinc-800 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed`}
-                    >
-                      {cancelling ? (
-                        <RefreshCw
-                          className="animate-spin md:hidden"
-                          size={18}
-                        />
-                      ) : (
-                        "Submit"
-                      )}
                     </button>
                   </div>
                 </>
@@ -1826,51 +1659,13 @@ export default function BookingDetailsPage() {
                           ₹{formatPrice(bookingTotal)}
                         </span>
                       </div>
-                      {donationChoice === "full_donate" ? (
-                        <div
-                          className="flex justify-between items-center text-[15px] font-medium text-[#686868]"
-                          style={{ fontFamily: "var(--font-anek-latin)" }}
-                        >
-                          <span>Donation to NGO partner</span>
-                          <span className="text-[#DB5244] font-semibold">
-                            ₹{formatPrice(bookingTotal)}
-                          </span>
-                        </div>
-                      ) : donationChoice === "split" ? (
-                        <>
-                          <div
-                            className="flex justify-between items-center text-[15px] font-medium text-[#686868]"
-                            style={{ fontFamily: "var(--font-anek-latin)" }}
-                          >
-                            <span>Donation to NGO partner</span>
-                            <span className="text-[#DB5244] font-semibold">
-                              ₹
-                              {formatPrice(bookingTotal - (parseFloat(splitAmount) || 0))}
-                            </span>
-                          </div>
-                          <div
-                            className="flex justify-between items-center text-[16px] font-semibold text-[#0AC655] pt-3.5 border-t border-dashed border-[#AEAEAE]/50"
-                            style={{ fontFamily: "var(--font-anek-latin)" }}
-                          >
-                            <span>Estimated Refund</span>
-                            <span>
-                              ₹
-                              {formatPrice(Math.max(
-                                0,
-                                parseFloat(splitAmount) || 0,
-                              ))}
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <div
-                          className="flex justify-between items-center text-[16px] font-semibold text-[#0AC655] pt-3.5 border-t border-dashed border-[#AEAEAE]/50"
-                          style={{ fontFamily: "var(--font-anek-latin)" }}
-                        >
-                          <span>Estimated Refund</span>
-                          <span>₹{formatPrice(bookingTotal)}</span>
-                        </div>
-                      )}
+                      <div
+                        className="flex justify-between items-center text-[16px] font-semibold text-[#0AC655] pt-3.5 border-t border-dashed border-[#AEAEAE]/50"
+                        style={{ fontFamily: "var(--font-anek-latin)" }}
+                      >
+                        <span>Estimated Refund</span>
+                        <span>₹{formatPrice(bookingTotal)}</span>
+                      </div>
                     </div>
 
                     <button

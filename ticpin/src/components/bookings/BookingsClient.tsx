@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronRight, RefreshCw, Ticket, PlayCircle, MapPin, MessageSquare } from 'lucide-react';
 import { useUserSession } from '@/lib/auth/user';
 import { bookingApi } from '@/lib/api/booking';
+import { formatTime12hr } from '@/lib/utils';
 
 interface BookingsClientProps {
     initialBookings: any[];
@@ -169,8 +170,8 @@ export default function BookingsClient({ initialBookings }: BookingsClientProps)
                                     <div className="space-y-2">
                                         <p className="text-[17px] font-medium text-[#686868] leading-none">Date & Time</p>
                                         <div className="text-[22px] font-medium text-black uppercase leading-[1.2]">
-                                            <div>{new Date(booking.date || Date.now()).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
-                                            <div>{booking.time || booking.timeSlot || booking.time_slot || booking.slot || ''}</div>
+                                            <div>{new Date(booking.date || Date.now()).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })}</div>
+                                            <div>{formatTime12hr(booking.time || booking.timeSlot || booking.time_slot || booking.slot || '')}</div>
                                         </div>
                                     </div>
 
@@ -194,8 +195,8 @@ export default function BookingsClient({ initialBookings }: BookingsClientProps)
                                         // Reset hours for simple date comparison if needed, 
                                         // but usually we want to know if it's strictly in the past.
                                         // Timezone-safe comparison using locale date strings
-                                        const bookingLocalDate = new Date(booking.date || booking.bookedAt || Date.now()).toLocaleDateString('en-IN');
-                                        const todayLocalDate = new Date().toLocaleDateString('en-IN');
+                                        const bookingLocalDate = new Date(booking.date || booking.bookedAt || Date.now()).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
+                                        const todayLocalDate = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
                                         const isTodayOrFuture = new Date(bookingLocalDate) >= new Date(todayLocalDate);
                                         
                                         let statusLabel = booking.status === 'booked' || booking.status === 'confirmed' ? 'Confirmed' : booking.status?.toUpperCase() || 'BOOKED';

@@ -63,16 +63,15 @@ export default function MobilePlay({ venues }: MobilePlayProps) {
     const searchDataRef = useRef<any[]>([]);
     const [activeFilter, setActiveFilter] = useState('All');
     const [placeholderIndex, setPlaceholderIndex] = useState(0);
-    const placeholders = ["events", "dining", "play"];
+    const placeholders = ["events", "play"];
 
     const fetchSearchData = async () => {
         if (searchDataRef.current.length > 0) return;
         setIsSearching(true);
         try {
-            const [eventsRes, playsRes, diningsRes] = await Promise.all([
+            const [eventsRes, playsRes] = await Promise.all([
                 fetch('/backend/api/events').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/dining').then(r => r.json()).catch(() => ({ data: [] }))
+                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] }))
             ]);
 
             const combined: any[] = [
@@ -88,14 +87,6 @@ export default function MobilePlay({ venues }: MobilePlayProps) {
                     id: item.id,
                     name: item.name,
                     type: 'play',
-                    category: item.category,
-                    location: item.city,
-                    landscape_image_url: item.landscape_image_url
-                })),
-                ...(diningsRes.data || []).map((item: any) => ({
-                    id: item.id,
-                    name: item.name,
-                    type: 'dining',
                     category: item.category,
                     location: item.city,
                     landscape_image_url: item.landscape_image_url
@@ -128,7 +119,7 @@ export default function MobilePlay({ venues }: MobilePlayProps) {
             ? `/events/${slugify(result.name)}`
             : result.type === 'play'
                 ? `/play/${slugify(result.name)}`
-                : `/dining/venue/${slugify(result.name)}`;
+                : `/events/${slugify(result.name)}`;
         router.push(path);
         setSearchQuery('');
     };

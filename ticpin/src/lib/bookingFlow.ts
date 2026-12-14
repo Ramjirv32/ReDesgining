@@ -39,7 +39,17 @@ export function isCurrentEventCart(cart: unknown, eventId: string): cart is Even
   return (
     (candidate.type ?? 'event') === 'event' &&
     candidate.eventId === eventId &&
-    Array.isArray(candidate.tickets)
+    Array.isArray(candidate.tickets) &&
+    candidate.tickets.every(
+      (t) =>
+        !!t &&
+        typeof t === 'object' &&
+        typeof t.name === 'string' &&
+        Number.isFinite(t.quantity) &&
+        t.quantity > 0 &&
+        Number.isFinite(t.price) &&
+        t.price >= 0
+    )
   );
 }
 

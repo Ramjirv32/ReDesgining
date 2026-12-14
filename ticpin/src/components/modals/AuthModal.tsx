@@ -413,7 +413,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, initialView = 'n
                                     <MenuGrid
                                         isAdmin={isAdmin} isOrganizer={!!organizerSession}
                                         onViewBookings={() => { router.push('/profile/bookings/events'); onClose(); }}
-                                        onViewDiningBookings={() => { router.push('/profile/bookings/dining'); onClose(); }}
                                         onViewEventTickets={() => { router.push('/profile/bookings/events'); onClose(); }}
                                         onViewPlayBookings={() => { router.push('/profile/bookings/play'); onClose(); }}
                                         onEditProfile={() => {

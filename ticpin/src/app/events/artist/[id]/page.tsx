@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams, notFound } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import BottomBanner from '@/components/layout/BottomBanner';
@@ -35,13 +35,15 @@ interface RealEvent {
 
 export default function ArtistDetailPage() {
     const { id } = useParams();
-    const artistNameDecoded = decodeURIComponent(id as string);
+    const artistNameDecoded = (() => {
+        try { return decodeURIComponent(id as string); } catch { return id as string; }
+    })();
     const [events, setEvents] = useState<RealEvent[]>([]);
     const [loading, setLoading] = useState(true);
     const [artistDetails, setArtistDetails] = useState<Artist | null>(null);
 
     useEffect(() => {
-        fetch(`/backend/api/events?artist=${encodeURIComponent(artistNameDecoded)}`)
+        fetch(`/backend/api/events?artist=${encodeURIComponent(artistNameDecoded)}&limit=100`)
             .then(r => r.json())
             .then((data: any) => {
                 const rawList = Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : []);
@@ -80,10 +82,6 @@ export default function ArtistDetailPage() {
                 <div className="w-10 h-10 border-4 border-[#7B2FF7] border-t-transparent rounded-full animate-spin" />
             </div>
         );
-    }
-
-    if (events.length === 0) {
-        notFound();
     }
 
     return (

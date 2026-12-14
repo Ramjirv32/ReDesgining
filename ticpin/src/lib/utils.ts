@@ -38,7 +38,7 @@ export function getMinPrice(
       const layout = JSON.parse(event.layout_json);
       if (layout && Array.isArray(layout.elements)) {
         layout.elements.forEach((el: any) => {
-          if (el.type === 'section' && el.price !== undefined) {
+          if (el.type === 'section' && (el.sectionType === undefined || el.sectionType === 'class') && el.price !== undefined) {
             const p = Number(el.price);
             if (!isNaN(p) && p > 0) {
               hasValidTiers = true;
@@ -93,7 +93,7 @@ export function formatPrice(price: number): string {
   });
 }
 
-export function formatEventDateUTC(iso?: string): string {
+export function formatEventDateUTC(iso?: string, timeZone = 'Asia/Kolkata'): string {
   if (!iso) return "";
   try {
     const cleanIso = iso.includes(' ') && !iso.includes('T') ? iso.replace(' ', 'T') : iso;
@@ -101,7 +101,7 @@ export function formatEventDateUTC(iso?: string): string {
     if (isNaN(d.getTime())) return iso;
     // Backend stores IST instants (e.g. 2026-12-11T00:00:00+05:30); UTC getters would show the previous day.
     const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Kolkata',
+      timeZone,
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -113,7 +113,7 @@ export function formatEventDateUTC(iso?: string): string {
   }
 }
 
-export function formatEventDateUTCWithDay(iso?: string, short = false): string {
+export function formatEventDateUTCWithDay(iso?: string, short = false, timeZone = 'Asia/Kolkata'): string {
   if (!iso) return "";
   try {
     const cleanIso = iso.includes(' ') && !iso.includes('T') ? iso.replace(' ', 'T') : iso;
@@ -121,7 +121,7 @@ export function formatEventDateUTCWithDay(iso?: string, short = false): string {
     if (isNaN(d.getTime())) return iso;
     // Format in IST (backend event instants are IST-based); UTC getters shift IST-midnight events back a day.
     const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Kolkata',
+      timeZone,
       weekday: short ? 'short' : 'long',
       day: 'numeric',
       month: short ? 'short' : 'long',

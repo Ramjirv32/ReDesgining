@@ -479,15 +479,6 @@ const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                             </h3>
                             <div className="flex gap-[15px] overflow-x-auto pb-2 scrollbar-hide">
                                 <div 
-                                    onClick={() => navigateTo('/bookings?type=dining')}
-                                    className="flex-shrink-0 w-[134px] h-[92px] bg-white border border-[#D0D0D0] rounded-[25px] flex flex-col items-center justify-center gap-[6px] cursor-pointer"
-                                >
-                                    <img src="/mobile_icons/profile_page/dining-table.svg" alt="Dining" className="w-8 h-8 object-contain" />
-                                    <span className="text-[15px] font-medium text-black text-center leading-none">
-                                        Dining bookings
-                                    </span>
-                                </div>
-                                <div 
                                     onClick={() => navigateTo('/bookings?type=events')}
                                     className="flex-shrink-0 w-[134px] h-[92px] bg-white border border-[#D0D0D0] rounded-[25px] flex flex-col items-center justify-center gap-[6px] cursor-pointer"
                                 >
@@ -518,18 +509,6 @@ const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                                         </div>
                                         <span className="text-[15px] font-medium text-black">
                                             Ticlists
-                                        </span>
-                                    </div>
-                                    <ChevronRight size={18} className="text-black" />
-                                </button>
-                                <div className="mx-5 border-b border-[#686868] opacity-50" />
-                                <button onClick={() => navigateTo('/bookings?type=dining')} className="w-full flex items-center justify-between px-5 h-[57px] active:bg-zinc-50 transition-colors">
-                                    <div className="flex items-center gap-[21px]">
-                                        <div className="w-6 h-6 flex items-center justify-center">
-                                            <img src="/mobile_icons/profile_page/dining-table.svg" alt="Dining" className="w-6 h-6 object-contain" />
-                                        </div>
-                                        <span className="text-[15px] font-medium text-black">
-                                            Dining reminders
                                         </span>
                                     </div>
                                     <ChevronRight size={18} className="text-black" />

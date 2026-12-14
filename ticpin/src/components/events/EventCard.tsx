@@ -78,7 +78,7 @@ export default function EventCard({
             {ticketPrice === 'SOLD OUT' ? (
               <span className="text-[13px] font-bold text-red-600 font-[family-name:var(--font-anek-latin)] uppercase">SOLD OUT</span>
             ) : (
-              <span className="text-[13px] text-[#686868] font-[family-name:var(--font-anek-latin)] ">{ticketPrice} onwards</span>
+              <span className="text-[13px] text-[#686868] font-[family-name:var(--font-anek-latin)] ">{ticketPrice === 'FREE' ? ticketPrice : `${ticketPrice} onwards`}</span>
             )}
           </p>
         </div>

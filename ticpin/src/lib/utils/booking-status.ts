@@ -59,12 +59,72 @@ export const getBookingStatusStyles = (status: string) => {
       return 'bg-red-100 text-red-700';
     case 'confirmed':
     case 'booked':
+    case 'checked_in':
+    case 'partially_checked_in':
+    case 'checked_out':
+    case 'completed':
       return 'bg-green-100 text-green-700';
     case 'cancelled':
+    case 'refund_failed':
+    case 'failed':
       return 'bg-red-100 text-red-700';
     case 'pending':
+    case 'pending_refund':
       return 'bg-amber-100 text-amber-700';
     default:
       return 'bg-zinc-100 text-zinc-500';
   }
+};
+
+export const getBookingStatusLabel = (booking: any): string => {
+  const derived = getBookingStatus(booking).toLowerCase();
+  switch (derived) {
+    case 'booked':
+    case 'confirmed':
+      return 'Booked';
+    case 'pending':
+      return 'Pending payment';
+    case 'pending_refund':
+      return 'Refund in progress';
+    case 'refund_failed':
+      return 'Refund failed';
+    case 'checked_in':
+      return 'Checked in';
+    case 'partially_checked_in':
+      return 'Partially checked in';
+    case 'checked_out':
+      return 'Checked out';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'refunded':
+      return 'Refunded';
+    case 'expired':
+      return 'Expired';
+    case 'failed':
+      return 'Failed';
+    default:
+      return derived ? derived.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()) : 'Booked';
+  }
+};
+
+export const isBookingQrEligible = (booking: any): boolean =>
+  ['booked', 'confirmed', 'checked_in', 'partially_checked_in', 'checked_out', 'completed'].includes(
+    (booking?.status || '').toLowerCase()
+  );
+
+/**
+ * Mirror of the backend cancel eligibility matrix: only booked/confirmed
+ * bookings whose event day (Asia/Kolkata) is still in the future can be
+ * cancelled from the UI. The backend remains the final authority.
+ */
+export const canCancelBooking = (booking: any): boolean => {
+  const status = (booking?.status || '').toLowerCase();
+  if (status !== 'booked' && status !== 'confirmed') return false;
+  if (!booking?.date) return false;
+  const d = new Date(booking.date);
+  if (Number.isNaN(d.getTime())) return false;
+  const dayIst = (t: Date) => new Date(t.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00+05:30');
+  return dayIst(d) > dayIst(new Date());
 };

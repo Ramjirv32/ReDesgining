@@ -26,6 +26,16 @@ export async function fetchWithAuth<T>(
   if (res.status === 401) {
     const isAuthEndpoint = url.includes('/verify-otp') || url.includes('/send-otp') || url.includes('/login');
     if (!isAuthEndpoint) {
+      const isBookingFlow =
+        typeof window !== 'undefined' && window.location.pathname.includes('/book');
+      if (isBookingFlow) {
+        // Preserve in-progress booking/cart: do not clear session storage or redirect.
+        // Page-level catches match this message to open AuthModal and resume after re-login.
+        // The stale readable session cookie may remain until verify-otp overwrites it.
+        console.warn('[FetchWithAuth] 401 Unauthorized - Token expired on booking flow, preserving cart');
+        console.warn('[FetchWithAuth] URL:', url);
+        return Promise.reject(new Error('Your session has expired. Please sign in again to continue.'));
+      }
       console.warn('[FetchWithAuth] 401 Unauthorized - Token expired, auto-logging out user');
       console.warn('[FetchWithAuth] URL:', url);
       clearUserSession(true);

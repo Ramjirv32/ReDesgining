@@ -57,9 +57,11 @@ export function isEventBookingClosed(
   // 3. Fallback to check if the event start date is in the past.
   if (includePastEventDate && event.date) {
     const eventDate = new Date(event.date);
-    const today = new Date(nowMs);
-    today.setHours(0, 0, 0, 0);
-    if (!Number.isNaN(eventDate.getTime()) && eventDate < today && (event.status ?? '').toLowerCase() !== 'unlimited') {
+    // Compare calendar days in Asia/Kolkata, not the viewer's local timezone.
+    const todayIst = new Date(
+      new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00+05:30'
+    );
+    if (!Number.isNaN(eventDate.getTime()) && eventDate < todayIst && (event.status ?? '').toLowerCase() !== 'unlimited') {
       return true;
     }
   }

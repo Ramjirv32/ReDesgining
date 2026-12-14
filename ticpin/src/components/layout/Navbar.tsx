@@ -244,7 +244,6 @@ export default function Navbar() {
                             onToggleMenu={handleProfileClick}
                             onUserLogout={handleUserLogout}
                             onOrganizerLogout={handleOrganizerLogout}
-                            onOpenProfile={() => { }} // No longer used - direct navigation instead
                         />
                     </div>
                 </div>

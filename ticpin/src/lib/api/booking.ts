@@ -225,19 +225,6 @@ export const bookingApi = {
         });
     },
 
-    /** Create a dining booking */
-    createDiningBooking: async (payload: CreateDiningPayload): Promise<BookingResult> => {
-        const res = await fetch(`${BASE}/bookings/dining`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(payload),
-        });
-        let data: any = {};
-        try { data = await res.json(); } catch { data = {}; }
-        if (!res.ok) throw new Error(data.error ?? 'Dining booking failed');
-        return data as BookingResult;
-    },
 
     /** Create a play booking */
     createPlayBooking: async (payload: CreatePlayPayload): Promise<BookingResult> => {
@@ -340,6 +327,17 @@ export const bookingApi = {
             throw err;
         });
     },
+    /** Billing fields from the user's latest successful event booking (fast review-page prefill; avoids full history) */
+    getLastBookingBilling: async (): Promise<any> => {
+        return fetchWithAuth<any>(`${BASE}/bookings/user/last-billing`, {
+            method: 'GET',
+        }).catch((err) => {
+            if (err.message.includes('UNAUTHORIZED')) {
+                return null;
+            }
+            throw err;
+        });
+    },
     /** Get detailed booking information by ID */
     getBookingDetails: async (bookingId: string, userId?: string): Promise<any> => {
         const url = userId
@@ -409,7 +407,17 @@ export const bookingApi = {
         }
         return fetchWithAuth<any>(url, {
             method: 'GET',
-        }).catch(() => ({ active: false }));
+        }).catch((err) => {
+            // Session trouble must not masquerade as "no active reservation":
+            // callers (review poller, restore flows) reopen AuthModal and
+            // preserve the cart instead of expiring the booking. Other
+            // failures (network, etc.) keep the active:false fallback.
+            const msg = err instanceof Error ? err.message.toLowerCase() : '';
+            if (msg.includes('session has expired') || msg.includes('session looks out of sync') || msg.includes('forbidden')) {
+                throw err;
+            }
+            return { active: false };
+        });
     },
 
     createReservation: async (eventId: string, userId: string, tickets: Array<{ category: string, quantity: number }>, previousReservationId?: string): Promise<any> => {
@@ -439,6 +447,13 @@ export const bookingApi = {
             return { valid: res?.valid === true };
         } catch (err) {
             console.error("Failed to verify reservation:", err);
+            // Session trouble must surface to the caller (review page reopens
+            // AuthModal and preserves the cart) instead of looking like an
+            // expired reservation. Other failures keep the valid:false path.
+            const msg = err instanceof Error ? err.message.toLowerCase() : '';
+            if (msg.includes('session has expired') || msg.includes('session looks out of sync') || msg.includes('forbidden')) {
+                throw err;
+            }
             return { valid: false };
         }
     },

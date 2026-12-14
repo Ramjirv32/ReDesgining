@@ -21,10 +21,24 @@ interface OfferRecord {
     image?: string;
     discount_type: 'percent' | 'flat';
     discount_value: number;
+    valid_until?: string;
 }
 
 function formatTime(raw?: string): string {
     return formatTime12hr(raw);
+}
+
+// Parses "18:00", "6:00 PM", "6 PM", "18:00:00" into minutes since midnight.
+function parseEventTimeToMinutes(raw?: string): number | null {
+    if (!raw) return null;
+    const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+    if (!m) return null;
+    let h = parseInt(m[1], 10);
+    const mins = m[2] ? parseInt(m[2], 10) : 0;
+    const ap = (m[3] || '').toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    return h * 60 + mins;
 }
 
 interface MobileEventDetailsProps {
@@ -67,6 +81,8 @@ interface MobileEventDetailsProps {
         faqs?: { question: string; answer: string }[];
         terms?: string;
         event_instructions?: string;
+        prohibited_items?: string[];
+        google_map_link?: string;
         ticket_open_date?: string;
         ticket_close_date?: string;
         event_end_date?: string;
@@ -80,6 +96,7 @@ interface MobileEventDetailsProps {
         short_code?: string;
     };
     offers: OfferRecord[];
+    initialBookedMap?: Record<string, number>;
 }
 
 const getAmenityIcon = (name: string) => {
@@ -114,7 +131,7 @@ const getAmenityIcon = (name: string) => {
     return <Check className={iconClass} />;
 };
 
-export default function MobileEventDetails({ event, offers }: MobileEventDetailsProps) {
+export default function MobileEventDetails({ event, offers, initialBookedMap }: MobileEventDetailsProps) {
     if (!event || !event.status || event.status.toLowerCase() !== 'approved') {
         notFound();
     }
@@ -134,7 +151,7 @@ export default function MobileEventDetails({ event, offers }: MobileEventDetails
     };
 
     const nowMs = useCurrentTime();
-    const [bookedMap, setBookedMap] = useState<Record<string, number>>({});
+    const [bookedMap, setBookedMap] = useState<Record<string, number>>(initialBookedMap ?? {});
 
     useEffect(() => {
         // Record one all-time page view per browser session (organizer dashboard metric).
@@ -764,20 +781,20 @@ Rules:
     // Format date nicely with day of week
     const fullFormattedDate = useMemo(() => {
         if (!event.date) return 'Date TBA';
-        return formatEventDateUTCWithDay(event.date, true);
+        return formatEventDateUTCWithDay(event.date, true, event.timezone || 'Asia/Kolkata');
     }, [event.date]);
 
     const minPrice = useMemo(() => getMinPrice(event, bookedMap), [event, bookedMap]);
     const displayTime = formatTime(event.time) || 'Time TBA';
-    const displayPrice = minPrice > 0 ? `₹${minPrice}` : 'TBA';
+    const displayPrice = minPrice > 0 ? `₹${minPrice}` : 'FREE';
 
     const displayGatesOpenTime = useMemo(() => {
         if (!event.time) return 'TBA';
         try {
-            const [hStr, mStr] = event.time.split(':');
-            let h = parseInt(hStr, 10);
-            let m = parseInt(mStr, 10);
-            if (isNaN(h) || isNaN(m)) return formatTime(event.time) || 'TBA';
+            const startMins = parseEventTimeToMinutes(event.time);
+            if (startMins === null) return formatTime(event.time) || 'TBA';
+            let h = Math.floor(startMins / 60);
+            let m = startMins % 60;
 
             let subtractMins = 0;
             if (event.guide?.gates_open_before) {
@@ -808,28 +825,20 @@ Rules:
     const displayEndTime = useMemo(() => {
         if (!event.time) return 'TBA';
         try {
-            const [hStr, mStr] = event.time.split(':');
-            let h = parseInt(hStr, 10);
-            let m = parseInt(mStr, 10);
-            if (isNaN(h) || isNaN(m)) return 'TBA';
+            const startMins = parseEventTimeToMinutes(event.time);
+            if (startMins === null) return 'TBA';
+            let h = Math.floor(startMins / 60);
+            let m = startMins % 60;
 
             let durationMins = 0;
             const dur = (event.duration || '').toLowerCase();
-
-            if (dur.includes('hour') || dur.includes('hr')) {
-                const match = dur.match(/([\d.]+)/);
-                if (match) durationMins = parseFloat(match[1]) * 60;
-            } else if (dur.includes('min')) {
-                const match = dur.match(/(\d+)/);
-                if (match) durationMins = parseInt(match[1], 10);
-            } else if (dur.includes('h') || dur.includes('m')) {
-                const hMatch = dur.match(/(\d+)h/);
-                const mMatch = dur.match(/(\d+)m/);
-                if (hMatch) durationMins += parseInt(hMatch[1], 10) * 60;
-                if (mMatch) durationMins += parseInt(mMatch[1], 10);
-            } else {
-                const match = dur.match(/(\d+)/);
-                if (match) durationMins = parseInt(match[1], 10);
+            const hMatch = dur.match(/([\d.]+)\s*(?:hours?|hrs?|h)(?![a-z])/);
+            const mMatch = dur.match(/(\d+)\s*(?:minutes?|mins?|m)(?![a-z])/);
+            if (hMatch) durationMins += parseFloat(hMatch[1]) * 60;
+            if (mMatch) durationMins += parseInt(mMatch[1], 10);
+            if (durationMins <= 0) {
+                const plain = dur.match(/^\s*(\d+)\s*$/);
+                if (plain) durationMins = parseInt(plain[1], 10);
             }
 
             if (durationMins <= 0) return 'TBA';
@@ -848,8 +857,8 @@ Rules:
     }, [event.time, event.duration]);
 
     const languages = event.guide?.languages?.join(', ') || event.language || null;
-    const minAge = event.guide?.min_age || event.age_limit || null;
-    const ticketRequiredAboveAge = event.guide?.ticket_required_above_age || null;
+    const minAge = event.guide?.min_age ?? event.age_limit ?? null;
+    const ticketRequiredAboveAge = event.guide?.ticket_required_above_age ?? null;
 
     const processedDesc = useMemo(() => {
         if (!event.description) return { html: '', plain: '', isLong: false };
@@ -868,9 +877,16 @@ Rules:
     }, [event.description]);
 
     const googleMapUrl = useMemo(() => {
+        const raw = event.google_map_link?.trim();
+        if (raw) {
+            try {
+                const u = new URL(raw);
+                if (u.protocol === 'https:' || u.protocol === 'http:') return raw;
+            } catch { /* fall through to search URL */ }
+        }
         const query = event.venue_address || event.venue_name || event.city;
         return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
-    }, [event.venue_address, event.venue_name, event.city]);
+    }, [event.google_map_link, event.venue_address, event.venue_name, event.city]);
 
     const eventTags = useMemo(() => {
         const tags: string[] = [];
@@ -919,6 +935,7 @@ Rules:
                             src={(event.portrait_image_url || event.landscape_image_url!).startsWith('.') ? (event.portrait_image_url || event.landscape_image_url!).substring(1) : (event.portrait_image_url || event.landscape_image_url!)}
                             alt={event.name}
                             className="w-full h-full object-cover"
+                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                         />
                     )
                 ) : (
@@ -927,15 +944,16 @@ Rules:
                         <div className="absolute inset-0 opacity-40">
                             <div className="absolute top-[-20%] left-[-20%] w-[140%] h-[140%] bg-[radial-gradient(circle_at_30%_30%,#DFFF00_0%,transparent_40%),radial-gradient(circle_at_70%_70%,#5331EA_0%,transparent_50%),radial-gradient(circle_at_90%_20%,#DFFF00_0%,transparent_30%)] blur-[80px]" />
                         </div>
-                        <div className="relative z-10 flex flex-col items-center">
-                            <h1 className="text-[44px] font-black text-[#DFFF00] italic leading-[0.8] tracking-tighter uppercase text-center"
+                        <div className="relative z-10 flex flex-col items-center px-6">
+                            <h1 className="text-[32px] font-black text-[#DFFF00] italic leading-[1] tracking-tighter uppercase text-center"
                                 style={{
                                     fontFamily: "var(--font-anek-tamil-condensed), sans-serif",
                                     transform: 'skewX(-16deg) scaleY(1.3)',
                                     textShadow: '0 0 15px rgba(223, 255, 0, 0.5)'
                                 }}>
-                                THE TICPIN<br />PLAY<br />FESTIVAL
+                                {event.name}
                             </h1>
+                            <p className="text-white/80 text-sm mt-3 font-semibold tracking-widest uppercase">Ticpin Events</p>
                         </div>
                     </div>
                 )}
@@ -1004,7 +1022,7 @@ Rules:
                 {/* Venue & Gates Open */}
                 <div className="space-y-4 mb-6">
                     <div
-                        onClick={() => googleMapUrl && window.open(googleMapUrl, '_blank')}
+                        onClick={() => googleMapUrl && window.open(googleMapUrl, '_blank', 'noopener,noreferrer')}
                         className={`flex items-start justify-between group ${googleMapUrl ? 'cursor-pointer' : ''}`}
                     >
                         <div className="flex items-start gap-4 flex-1 min-w-0 pr-2">
@@ -1052,14 +1070,14 @@ Rules:
                             <h2 className="text-[20px] font-semibold text-black" style={{ lineHeight: '22px' }}>Event Offers</h2>
                         </div>
                         <div className="space-y-3">
-                            {offers.map((offer) => (
+                            {offers.filter((offer) => !offer.valid_until || new Date(offer.valid_until).getTime() > Date.now()).map((offer) => (
                                 <div
                                     key={offer.id}
                                     className="relative overflow-hidden rounded-[14px] border border-purple-200/80 p-4 shadow-sm bg-[#FAF8FF]"
                                 >
-                                    {offer.image && (
+                                    {offer.image && /^https?:\/\//i.test(offer.image) && (
                                         <div
-                                            className="absolute inset-0 bg-cover bg-center pointer-events-none"
+                                            className="absolute inset-0 bg-cover bg-center pointer-events-none opacity-25"
                                             style={{ backgroundImage: `url(${offer.image})` }}
                                         />
                                     )}
@@ -1077,6 +1095,9 @@ Rules:
                                             {offer.description && (
                                                 <p className="text-[12px] text-[#686868] mt-0.5 line-clamp-2">{offer.description}</p>
                                             )}
+                                            <p className="text-[11px] text-[#686868] mt-1">
+                                                Auto-applied at checkout{offer.valid_until ? ` • Valid until ${new Date(offer.valid_until).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}` : ''}
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -1106,8 +1127,19 @@ Rules:
                     )}
                 </div>
 
+                {event.gallery_urls && event.gallery_urls.length > 0 && (
+                    <div className="mb-8">
+                        <h2 className="text-[20px] font-semibold text-black mb-3" style={{ lineHeight: '22px' }}>Gallery</h2>
+                        <div className="flex gap-3 overflow-x-auto pb-2">
+                            {event.gallery_urls.map((src, i) => (
+                                <img key={i} src={src} alt={`Gallery ${i}`} className="h-28 w-40 object-cover rounded-[12px] shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Things to Know */}
-                {(ticketRequiredAboveAge !== null || minAge !== null || event.guide?.is_kid_friendly !== undefined || event.guide?.is_pet_friendly !== undefined || languages || (event.guide?.facilities && event.guide.facilities.length > 0)) && (
+                {(ticketRequiredAboveAge !== null || minAge !== null || event.guide?.is_kid_friendly !== undefined || event.guide?.is_pet_friendly !== undefined || languages || (event.guide?.facilities && event.guide.facilities.length > 0) || (event.prohibited_items && event.prohibited_items.length > 0)) && (
                     <div className="mb-8">
                         <h2 className="text-[20px] font-semibold text-black mb-3" style={{ lineHeight: '22px' }}>Things to Know</h2>
                         <div className="space-y-4 mb-2">
@@ -1208,7 +1240,9 @@ Rules:
                         ) : (
                             <>
                                 <span className="text-[18px] font-semibold text-black uppercase">{displayPrice}</span>
-                                <span className="text-[12px] font-medium text-[#686868]">onwards</span>
+                                {displayPrice !== 'FREE' && (
+                                    <span className="text-[12px] font-medium text-[#686868]">onwards</span>
+                                )}
                             </>
                         )}
                     </div>
@@ -1411,7 +1445,38 @@ Rules:
                                                 </span>
                                             </div>
                                         )}
+
+                                        {event.timezone && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    Timezone: {event.timezone}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {event.event_end_date && (
+                                            <div className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                                <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                    Ends: {new Date(event.event_end_date).toLocaleString('en-IN', { timeZone: event.timezone || 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
+                                </div>
+                            )}
+
+                            {event.prohibited_items && event.prohibited_items.length > 0 && (
+                                <div>
+                                    <h4 className="text-[11px] font-bold text-zinc-400 tracking-wider uppercase mb-3" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        PROHIBITED ITEMS
+                                    </h4>
+                                    {event.prohibited_items.map((item, idx) => (
+                                        <div key={idx} className="flex items-center gap-4 py-2.5 border-b border-zinc-100 last:border-0">
+                                            <span className="text-[15px] font-medium text-zinc-800" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                                {item}
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
                             )}
 
@@ -1529,17 +1594,28 @@ Rules:
 
                         {/* Scrollable list */}
                         <div ref={termsListRef} className="space-y-4 overflow-y-auto max-h-[60vh] pr-1 pb-6">
-                            <div className="bg-[#F5F5F5] rounded-[15px] p-5">
-                                {event.terms || event.event_instructions ? (
+                            {event.terms ? (
+                                <div className="bg-[#F5F5F5] rounded-[15px] p-5">
                                     <p className="text-[14px] font-medium text-zinc-600 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
-                                        {event.terms || event.event_instructions}
+                                        {event.terms}
                                     </p>
-                                ) : (
+                                </div>
+                            ) : null}
+                            {event.event_instructions ? (
+                                <div className="bg-[#F5F5F5] rounded-[15px] p-5">
+                                    <p className="text-[14px] font-bold text-black mb-2" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>Event Instructions</p>
+                                    <p className="text-[14px] font-medium text-zinc-600 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
+                                        {event.event_instructions}
+                                    </p>
+                                </div>
+                            ) : null}
+                            {!event.terms && !event.event_instructions ? (
+                                <div className="bg-[#F5F5F5] rounded-[15px] p-5">
                                     <p className="text-[14px] font-medium text-zinc-600" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>
                                         Event terms and conditions apply. Please check with the organizer or venue for specific guidelines.
                                     </p>
-                                ) }
-                            </div>
+                                </div>
+                            ) : null}
                         </div>
                     </div>
                 </div>

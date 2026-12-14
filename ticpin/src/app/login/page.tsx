@@ -5,6 +5,16 @@ import MobileLogin from '@/components/mobile/login';
 import AuthModal from '@/components/modals/AuthModal';
 import { getUserSession } from '@/lib/auth/user';
 
+const safeRedirect = (val: string): string => {
+    if (!val.startsWith('/') || val.startsWith('//') || val.includes('\\')) return '/';
+    try {
+        const u = new URL(val, 'http://local');
+        return u.origin === 'http://local' ? val : '/';
+    } catch {
+        return '/';
+    }
+};
+
 const getTargetOnCloseWithoutAuth = (redirectVal: string): string => {
     const cleanPath = redirectVal.split('?')[0];
     const eventMatch = cleanPath.match(/^\/events\/([^/]+)/);
@@ -37,7 +47,7 @@ function LoginContent() {
     }, []);
 
     const handleClose = () => {
-        const redirectVal = searchParams.get('redirect') || '/';
+        const redirectVal = safeRedirect(searchParams.get('redirect') || '/');
         const userSession = getUserSession();
         if (!userSession) {
             const target = getTargetOnCloseWithoutAuth(redirectVal);
@@ -63,7 +73,7 @@ function LoginContent() {
                     isOpen={true} 
                     onClose={handleClose}
                     onSuccess={() => {
-                        const redirectVal = searchParams.get('redirect') || '/';
+                        const redirectVal = safeRedirect(searchParams.get('redirect') || '/');
                         router.push(redirectVal);
                     }}
                 />

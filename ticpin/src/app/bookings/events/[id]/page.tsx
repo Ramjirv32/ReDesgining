@@ -14,7 +14,8 @@ import {
 import { useUserSession, clearUserSession } from '@/lib/auth/user';
 import { bookingApi } from '@/lib/api/booking';
 import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
-import { getBookingStatus } from '@/lib/utils/booking-status';
+import { getBookingStatus, getBookingStatusLabel, isBookingQrEligible, canCancelBooking } from '@/lib/utils/booking-status';
+import { formatTime12hr } from '@/lib/utils';
 
 export default function EventBookingDetailPage() {
   const router = useRouter();
@@ -88,26 +89,14 @@ export default function EventBookingDetailPage() {
   }, [bookingId, session]);
 
   const handleCancel = async (reason: string) => {
-    const previousBooking = { ...booking };
-    toast.success('Booking cancelled successfully. Refund will be processed shortly.');
-    setShowCancelModal(false);
-    
-    // Optimistic status update
-    setBooking((prev: any) => prev ? { ...prev, status: 'cancelled' } : null);
-
     try {
-      const response: any = await bookingApi.cancelBooking(bookingId, 'events', reason);
-      
-      if (!response?.message?.includes('cancelled successfully')) {
-        const updatedBooking = await bookingApi.getBookingDetails(bookingId, session?.id);
-        setBooking(updatedBooking);
-      } else {
-        const updatedBooking = await bookingApi.getBookingDetails(bookingId, session?.id);
-        setBooking(updatedBooking);
-      }
+      await bookingApi.cancelBooking(bookingId, 'events', reason);
+      setShowCancelModal(false);
+      const updatedBooking = await bookingApi.getBookingDetails(bookingId, session?.id);
+      setBooking(updatedBooking);
+      window.dispatchEvent(new Event('refresh-bookings'));
+      toast.success('Booking cancelled successfully. Refund will be processed shortly.');
     } catch (err: any) {
-      // Rollback UI
-      setBooking(previousBooking);
       toast.error(getFriendlyErrorMessage(err, 'Failed to cancel booking.'));
     }
   };
@@ -197,7 +186,7 @@ export default function EventBookingDetailPage() {
                     <CheckCircle size={24} className="text-[#0AC655] md:hidden" />
                     <CheckCircle size={38} className="text-[#0AC655] hidden md:block" />
                     <h1 className="text-[20px] md:text-[34px] font-semibold text-black leading-none" style={{ fontFamily: 'Anek Latin', lineHeight: '22px md:lineHeight:37px' }}>
-                      Booking confirmed
+                      {getBookingStatusLabel(booking) === 'Booked' ? 'Booking confirmed' : `Booking ${getBookingStatusLabel(booking).toLowerCase()}`}
                     </h1>
                   </div>
                   <p className="text-[11px] md:text-[17px] font-medium text-[#686868] leading-tight" style={{ fontFamily: 'Anek Latin', lineHeight: '14px md:lineHeight:19px' }}>
@@ -207,11 +196,17 @@ export default function EventBookingDetailPage() {
 
                 {/* Compact QR Code */}
                 <div className="flex flex-col items-center justify-center p-1.5 md:p-2 bg-white border border-[#686868]/30 rounded-[8px] md:rounded-[12px] shadow-sm shrink-0 w-[65px] h-[65px] md:w-[110px] md:h-[110px] select-none">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(booking.booking_id || booking.id || "")}&v=${Date.now()}`}
-                    alt="Ticket QR Code"
-                    className="w-[40px] h-[40px] md:w-[75px] md:h-[75px] object-contain"
-                  />
+                  {isBookingQrEligible(booking) ? (
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(booking.qr_payload || booking.qr_token || booking.booking_id || booking.id || "")}`}
+                      alt="Ticket QR Code"
+                      className="w-[40px] h-[40px] md:w-[75px] md:h-[75px] object-contain"
+                    />
+                  ) : (
+                    <p className="text-[8px] md:text-[10px] font-bold text-zinc-500 uppercase tracking-wider text-center px-1">
+                      {getBookingStatusLabel(booking)}
+                    </p>
+                  )}
                   <p className="text-[7px] md:text-[9px] font-bold text-black uppercase tracking-wider text-center mt-0.5 md:mt-1" style={{ fontFamily: 'Anek Latin' }}>Scan to Verify</p>
                 </div>
               </div>
@@ -224,7 +219,7 @@ export default function EventBookingDetailPage() {
                       Date & Time
                     </p>
                     <p className="text-[14px] md:text-[20px] font-medium text-black" style={{ fontFamily: 'Anek Latin', lineHeight: '16px md:lineHeight:22px' }}>
-                      {booking.date ? new Date(booking.date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' }) : '-'} | {booking.time || booking.time_slot || '-'}
+                      {booking.date ? new Date(booking.date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' }) : '-'} | {formatTime12hr(booking.time || booking.time_slot || '') || '-'}
                     </p>
                   </div>
 
@@ -268,7 +263,14 @@ export default function EventBookingDetailPage() {
                     </p>
                   </div>
 
-                  {/* Cancel Booking (Disabled) */}
+                  {canCancelBooking(booking) && (
+                    <button
+                      onClick={() => setShowCancelModal(true)}
+                      className="mt-4 px-6 py-3 bg-black text-white rounded-full font-bold text-sm hover:opacity-85 transition-opacity"
+                    >
+                      Cancel Booking
+                    </button>
+                  )}
                 </div>
 
 

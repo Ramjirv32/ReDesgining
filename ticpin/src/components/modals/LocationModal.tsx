@@ -127,7 +127,14 @@ export default function LocationModal({ isOpen, onClose, onSelect }: LocationMod
             onClose();
         } catch (error) {
             console.error(error);
-            toast.error("Error fetching location details. Please check your connection.");
+            if (cityName) {
+                // Geocoding unavailable/restricted: still let the user pick
+                // the city they tapped instead of failing the selection.
+                onSelect?.({ name: cityName, display_name: `${cityName}, India`, district: "", state: "" });
+                onClose();
+            } else {
+                toast.error("Error fetching location details. Please check your connection.");
+            }
         } finally {
             setIsLoading(false);
         }

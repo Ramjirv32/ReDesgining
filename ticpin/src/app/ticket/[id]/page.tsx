@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Ticket, Calendar, MapPin, Clock } from 'lucide-react';
+import { getBookingStatusLabel, isBookingQrEligible } from '@/lib/utils/booking-status';
+import { formatTime12hr } from '@/lib/utils';
 
 export default function PublicTicketPage() {
     const params = useParams();
@@ -15,7 +17,7 @@ export default function PublicTicketPage() {
 
     useEffect(() => {
         if (ticketId) {
-            fetch(`/backend/api/bookings/public/${ticketId}`)
+            fetch(`/backend/api/bookings/public/${ticketId}`, { credentials: 'include' })
                 .then(res => {
                     if (!res.ok) throw new Error('Ticket not found or invalid');
                     return res.json();
@@ -76,8 +78,8 @@ export default function PublicTicketPage() {
                             </svg>
                         </div>
                         <div>
-                            <h2 className="text-2xl font-bold text-zinc-900">Verification Success</h2>
-                            <p className="font-medium text-zinc-500">This booking is valid and confirmed</p>
+                            <h2 className="text-2xl font-bold text-zinc-900">{isBookingQrEligible(booking) ? 'Verification Success' : 'Booking details'}</h2>
+                            <p className="font-medium text-zinc-500">{getBookingStatusLabel(booking) === 'Booked' ? 'This booking is valid and confirmed' : `Status: ${getBookingStatusLabel(booking)}`}</p>
                         </div>
                     </div>
 
@@ -109,7 +111,7 @@ export default function PublicTicketPage() {
                             <p className="text-xs font-bold text-zinc-400 uppercase tracking-widest mb-1">Status</p>
                             <div className="flex items-center gap-2">
                                 <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
-                                <p className="text-2xl font-black text-green-600 uppercase">CONFIRMED</p>
+                                <p className="text-2xl font-black text-green-600 uppercase">{getBookingStatusLabel(booking).toUpperCase()}</p>
                             </div>
                         </div>
                         <div className="bg-white border-2 border-zinc-100 rounded-2xl p-5 shadow-sm flex items-start gap-4">
@@ -127,7 +129,7 @@ export default function PublicTicketPage() {
                             </div>
                             <div>
                                 <p className="text-xs font-bold text-zinc-400 uppercase tracking-widest mb-1">Time & Duration</p>
-                                <p className="text-lg font-bold text-zinc-900">{booking.time} {booking.duration ? `(${booking.duration * 30} mins)` : ''}</p>
+                                <p className="text-lg font-bold text-zinc-900">{formatTime12hr(booking.time)} {booking.duration ? `(${booking.duration * 30} mins)` : ''}</p>
                             </div>
                         </div>
                     </div>
@@ -135,7 +137,11 @@ export default function PublicTicketPage() {
                     {/* QR Verification Section */}
                     <div className="text-center bg-zinc-950 rounded-[32px] p-10 shadow-2xl">
                         <div className="inline-block p-4 bg-white rounded-3xl mb-6 shadow-[0_0_50px_rgba(255,184,0,0.3)]">
-                            <QRCodeCanvas value={booking.qr_payload || booking.id || ""} size={200} />
+                            {isBookingQrEligible(booking) ? (
+                                <QRCodeCanvas value={booking.qr_payload || booking.qr_token || booking.id || ""} size={200} />
+                            ) : (
+                                <p className="text-zinc-500 font-bold text-sm px-4 py-8">{getBookingStatusLabel(booking)}</p>
+                            )}
                         </div>
                         <div className="space-y-2">
                             <p className="text-white font-black text-xl tracking-[0.2em]">VERIFIED TICKET</p>

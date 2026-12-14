@@ -197,7 +197,7 @@ export default function OffersCoupons({
                                         const now = new Date();
                                         const hoursLeft = (expiry.getTime() - now.getTime()) / 36e5;
                                         const isExpiringSoon = hoursLeft <= 24;
-                                        const expiryLabel = expiry.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                                        const expiryLabel = expiry.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
                                         const usesLeft = c.max_uses > 0 ? c.max_uses - (c.used_count ?? 0) : null;
                                         return (
                                             <div key={i} className={`flex items-center justify-between p-3 border rounded-[10px] bg-white ${isExpiringSoon ? 'border-orange-300' : 'border-[#F0F0F0]'}`}>

@@ -2,12 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Calendar, Utensils, PlayCircle, Loader2, Heart } from 'lucide-react';
+import { ChevronLeft, Calendar, PlayCircle, Loader2, Heart } from 'lucide-react';
 import { useIdentityStore } from '@/store/useIdentityStore';
 import MobileEventCard from '@/components/mobile/MobileEventCard';
 import { slugify } from '@/lib/utils';
 
-type Category = 'events' | 'dining' | 'play';
+type Category = 'events' | 'play';
 
 export default function TiclistsPage() {
     const router = useRouter();
@@ -17,11 +17,9 @@ export default function TiclistsPage() {
     const [sessionReady, setSessionReady] = useState(false);
     const [likedData, setLikedData] = useState<{
         events: any[];
-        dining: any[];
         play: any[];
     }>({
         events: [],
-        dining: [],
         play: []
     });
 
@@ -63,10 +61,9 @@ export default function TiclistsPage() {
                 }
 
                 // 2. Fetch data for all categories to filter
-                const [eventsRes, playsRes, diningsRes] = await Promise.all([
+                const [eventsRes, playsRes] = await Promise.all([
                     fetch('/backend/api/events').then(r => r.json()).catch(() => ({ data: [] })),
-                    fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] })),
-                    fetch('/backend/api/dining').then(r => r.json()).catch(() => ({ data: [] }))
+                    fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] }))
                 ]);
 
                 const events = (eventsRes.data || []).filter((item: any) => 
@@ -75,11 +72,8 @@ export default function TiclistsPage() {
                 const play = (playsRes.data || []).filter((item: any) => 
                     (!item.status || item.status === 'approved') && (likedIds.play || []).includes(item.id)
                 );
-                const dining = (diningsRes.data || []).filter((item: any) => 
-                    (!item.status || item.status === 'approved') && (likedIds.dining || []).includes(item.id)
-                );
 
-                setLikedData({ events, dining, play });
+                setLikedData({ events, play });
             } catch (error) {
                 console.error('Error fetching liked items:', error);
             } finally {
@@ -149,7 +143,7 @@ export default function TiclistsPage() {
             {/* Tabs */}
             <div className="bg-white px-6 pt-2 border-b border-zinc-100">
                 <div className="flex gap-8">
-                    {(['events', 'dining', 'play'] as Category[]).map((cat) => (
+                    {(['events', 'play'] as Category[]).map((cat) => (
                         <button
                             key={cat}
                             onClick={() => setActiveTab(cat)}
@@ -184,33 +178,6 @@ export default function TiclistsPage() {
                                             scale={1}
                                             opacity={1}
                                         />
-                                    </div>
-                                ))}
-                                {activeTab === 'dining' && likedData.dining.map((dining) => (
-                                    <div 
-                                        key={dining.id}
-                                        onClick={() => router.push(`/dining/venue/${slugify(dining.name)}`)}
-                                        className="bg-white rounded-[25px] overflow-hidden border border-zinc-100 shadow-sm active:scale-[0.98] transition-all"
-                                    >
-                                        <div className="relative aspect-[16/9] w-full">
-                                            <img 
-                                                src={dining.landscape_image_url || dining.portrait_image_url} 
-                                                alt={dining.name}
-                                                className="w-full h-full object-cover"
-                                            />
-                                            <div className="absolute top-4 right-4 w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg">
-                                                <Heart size={20} className="text-red-500 fill-red-500" />
-                                            </div>
-                                        </div>
-                                        <div className="p-5">
-                                            <h3 className="text-[18px] font-bold text-black mb-1 uppercase tracking-tight">{dining.name}</h3>
-                                            <div className="flex items-center gap-1.5 text-zinc-500 text-[13px]">
-                                                <Utensils size={14} />
-                                                <span>{dining.category || 'Dining'}</span>
-                                                <span className="w-1 h-1 rounded-full bg-zinc-300 mx-1" />
-                                                <span>{dining.city}</span>
-                                            </div>
-                                        </div>
                                     </div>
                                 ))}
                                 {activeTab === 'play' && likedData.play.map((play) => (

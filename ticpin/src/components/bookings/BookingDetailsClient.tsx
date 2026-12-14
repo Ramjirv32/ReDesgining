@@ -63,14 +63,16 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
         }
         return 0;
     })();
-    const shouldShowDonationOptions = paidAmount >= 2;
+    // Donation-on-cancellation was removed with the donation feature; the
+    // backend always refunds the full amount, so no donation step is shown.
+    const shouldShowDonationOptions = false;
 
     useEffect(() => {
         const userIdToFetch = booking?.user_id || booking?.userId;
         if (userIdToFetch) {
             profileApi.getProfile(userIdToFetch).then(p => {
                 if (p?.profilePhoto) setProfilePhoto(p.profilePhoto);
-            }).catch(err => console.error('Failed to fetch profile:', err));
+            }).catch(err => console.warn('Failed to fetch profile:', err));
         }
     }, [booking?.userId, booking?.user_id]);
 
@@ -152,7 +154,7 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
             pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
             pdf.save(`TICPIN_Ticket_${booking.booking_id || booking.bookingId || booking.BookingID || booking.id}.pdf`);
         } catch (err) {
-            console.error('PDF generation error:', err);
+            console.warn('PDF generation error:', err);
             toast.error(getFriendlyErrorMessage(err, 'Failed to generate ticket PDF. Please try again.'));
         } finally {
             setDownloading(false);
@@ -334,7 +336,14 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
                             </div>
 
                             <div className="pt-4 flex flex-wrap gap-6 items-center">
-                                {/* Cancel booking (Disabled) */}
+                                {!isCancelled && !isExpired && (
+                                    <button
+                                        onClick={() => setIsCancelModalOpen(true)}
+                                        className="text-[22px] font-semibold text-red-600 underline underline-offset-4 decoration-1"
+                                    >
+                                        Cancel Booking
+                                    </button>
+                                )}
                                 <button
                                     onClick={handleDownloadTicket}
                                     disabled={downloading}
@@ -460,6 +469,7 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
                                     const passDisc = Number(booking.ticpass_discount_amount ?? booking.ticpassDiscountAmount ?? 0);
                                     const totalDisc = Number(booking.discount_amount ?? booking.discountAmount ?? (offerDisc + couponDisc + passDisc));
                                     const bookingFee = Number(booking.booking_fee ?? booking.bookingFee ?? 0);
+                                    const feePercent = subtotal > 0 ? Number(((bookingFee / subtotal) * 100).toFixed(2)) : 0;
                                     const totalGST = Number(booking.total_gst ?? booking.totalGst ?? booking.totalGST ?? (bookingFee > 0 ? (bookingFee - bookingFee / 1.18) : 0));
                                     const basePlatformFee = Number(booking.platform_fee ?? booking.platformFee ?? (bookingFee - totalGST));
                                     const cgst = Number(booking.cgst ?? 0);
@@ -502,7 +512,7 @@ export default function BookingDetailsClient({ initialBooking }: BookingDetailsC
                                             )}
                                             {bookingFee > 0 && (
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#4B5563' }}>
-                                                    <span>Booking Fee (2% incl. 18% GST)</span>
+                                                    <span>Booking Fee ({feePercent}% incl. 18% GST)</span>
                                                     <span>₹{bookingFee.toFixed(2)}</span>
                                                 </div>
                                             )}

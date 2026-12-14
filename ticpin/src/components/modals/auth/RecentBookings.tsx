@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Ticket, Utensils, Gamepad2, Loader2, Mail, ChevronRight, User } from 'lucide-react';
+import { Ticket, Gamepad2, Loader2, Mail, ChevronRight, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useUserSession } from '@/lib/auth/user';
 import { getBookingStatus, getBookingStatusStyles } from '@/lib/utils/booking-status';
@@ -30,7 +30,6 @@ const RecentBookings: React.FC<RecentBookingsProps> = ({
 
     const tabs = [
         { id: 'events', label: 'Events', icon: <Ticket size={18} /> },
-        { id: 'dining', label: 'Dining', icon: <Utensils size={18} /> },
         { id: 'play', label: 'Play', icon: <Gamepad2 size={18} /> }
     ];
 
@@ -91,7 +90,7 @@ const RecentBookings: React.FC<RecentBookingsProps> = ({
                 ) : filtered.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
                         <div className="w-16 h-16 bg-zinc-100 rounded-full flex items-center justify-center text-zinc-300">
-                            {activeTab === 'events' ? <Ticket size={32} /> : activeTab === 'dining' ? <Utensils size={32} /> : <Gamepad2 size={32} />}
+                            {activeTab === 'events' ? <Ticket size={32} /> : <Gamepad2 size={32} />}
                         </div>
                         <p className="text-zinc-500 font-medium">No {activeTab} bookings found</p>
                         <button
@@ -123,15 +122,7 @@ const RecentBookings: React.FC<RecentBookingsProps> = ({
                                     <div className="flex gap-4">
                                         {getBookingStatus(booking) !== 'cancelled' && getBookingStatus(booking) !== 'expired' && (
                                             <button
-                                                onClick={() => {
-                                                    router.push(`/bookings/${booking.booking_id || booking.id}/cancel`);
-                                                    // Close modal and refresh parent
-                                                    onClose();
-                                                    // Trigger a refresh of bookings after a delay
-                                                    setTimeout(() => {
-                                                        window.dispatchEvent(new Event('refresh-bookings'));
-                                                    }, 1000);
-                                                }}
+                                                onClick={() => handleCancel(booking.booking_id || booking.id, booking.type || booking.category || activeTab)}
                                                 className="text-red-500 text-sm font-bold hover:underline"
                                             >
                                                 Cancel
@@ -147,16 +138,12 @@ const RecentBookings: React.FC<RecentBookingsProps> = ({
                                                     router.push(`/bookings/events/${bookingId}`);
                                                 } else if (bookingType === 'play') {
                                                     router.push(`/bookings/play/${bookingId}`);
-                                                } else if (bookingType === 'dining') {
-                                                    router.push(`/bookings/dining/${bookingId}`);
                                                 } else {
                                                     // Fallback to active tab
                                                     if (activeTab === 'events') {
                                                         router.push(`/bookings/events/${bookingId}`);
                                                     } else if (activeTab === 'play') {
                                                         router.push(`/bookings/play/${bookingId}`);
-                                                    } else if (activeTab === 'dining') {
-                                                        router.push(`/bookings/dining/${bookingId}`);
                                                     }
                                                 }
                                                 onClose();

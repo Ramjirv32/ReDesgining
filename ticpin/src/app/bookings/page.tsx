@@ -7,6 +7,9 @@ import { useSearchParams } from 'next/navigation';
 import { useState, useEffect, useCallback, Suspense, useRef } from 'react';
 import { useUserSession, clearUserSession } from '@/lib/auth/user';
 import { bookingApi } from '@/lib/api/booking';
+import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
+import { getBookingStatusLabel } from '@/lib/utils/booking-status';
+import { formatTime12hr } from '@/lib/utils';
 
 let cachedBookings: any[] | null = null;
 let isFetchingBookings = false;
@@ -84,7 +87,7 @@ function BookingsContent() {
                 router.push(`/login?redirect=${encodeURIComponent(currentPathWithQuery())}`);
                 return;
             }
-            setError('Failed to load bookings. Please try again.');
+            setError(getFriendlyErrorMessage(err, 'Failed to load bookings. Please try again.'));
         } finally {
             setLoading(false);
             isFetchingBookings = false;
@@ -97,6 +100,16 @@ function BookingsContent() {
             lastSessionId = null;
         }
     }, [session]);
+
+    // Invalidate the module-level list cache after cancellations elsewhere
+    useEffect(() => {
+        const onRefresh = () => {
+            cachedBookings = null;
+            fetchBookings(true);
+        };
+        window.addEventListener('refresh-bookings', onRefresh);
+        return () => window.removeEventListener('refresh-bookings', onRefresh);
+    }, [fetchBookings]);
 
     // Mark session as ready after the first attempt to read it from cookie
     useEffect(() => {
@@ -193,8 +206,11 @@ function BookingsContent() {
                         </div>
                     ) : error ? (
                         <div className="text-center py-20">
+                            <h2 className="text-xl font-bold mb-2">Unable to load bookings</h2>
                             <p className="text-red-500 mb-4">{error}</p>
-                            <button onClick={() => fetchBookings(true)} className="text-black underline font-medium">Try again</button>
+                            <button onClick={() => fetchBookings(true)} className="px-6 py-3 bg-black text-white rounded-full font-bold">
+                                Retry
+                            </button>
                         </div>
                     ) : filteredBookings.length > 0 ? (
                         filteredBookings.map((booking, idx) => (
@@ -209,7 +225,7 @@ function BookingsContent() {
                                         
                                         {/* Date & Time combined in a single line */}
                                         <p className="text-[15px] font-medium text-[#686868] leading-tight">
-                                            {new Date(booking.date || Date.now()).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })} | {booking.time || booking.time_slot || booking.slot || ''}
+                                            {new Date(booking.date || Date.now()).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })} | {formatTime12hr(booking.time || booking.time_slot || booking.slot || '')}
                                         </p>
 
                                         {/* Court Name or Ticket Details */}
@@ -253,12 +269,12 @@ function BookingsContent() {
                                 <div className="pt-3 border-t border-[#686868] flex justify-between items-center w-full">
                                     {/* Status Badge */}
                                     {(() => {
-                                        const status = booking.status;
-                                        const isConfirmed = status === 'booked' || status === 'confirmed';
-                                        const isPending = status === 'pending';
+                                        const status = (booking.status || '').toLowerCase();
+                                        const isConfirmed = ['booked', 'confirmed', 'checked_in', 'partially_checked_in', 'checked_out', 'completed'].includes(status);
+                                        const isPending = status === 'pending' || status === 'pending_refund';
                                         const badgeClass = isConfirmed ? 'bg-[#65B54E]/30' : isPending ? 'bg-amber-100' : 'bg-red-50';
                                         const textClass = isConfirmed ? 'text-[#009133]' : isPending ? 'text-amber-700' : 'text-red-600';
-                                        const label = isConfirmed ? 'Booked' : isPending ? 'Pending' : (status || 'Booked');
+                                        const label = getBookingStatusLabel(booking);
                                         return (
                                             <div className={`px-3 py-1 rounded-[6px] flex items-center justify-center min-w-[80px] ${badgeClass}`}>
                                                 <span className={`text-[14px] font-semibold ${textClass}`}>{label}</span>

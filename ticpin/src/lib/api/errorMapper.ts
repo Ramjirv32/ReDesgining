@@ -93,8 +93,34 @@ export function getFriendlyErrorMessage(err: unknown, fallback = 'Something went
     return 'Attended tickets cannot be cancelled.';
   }
 
-  // Suppress technical JS runtime errors from leaking into the UI
+  // Session / ownership mismatches (e.g. stale readable session cookie vs
+  // the HttpOnly auth token belonging to a different account)
+  if (
+    lower.includes('cannot create reservation for another user') ||
+    lower.includes('cannot create booking for another user') ||
+    lower.includes('cannot book for another user') ||
+    lower.includes('forbidden')
+  ) {
+    return 'Your session looks out of sync. Please sign in again to continue booking.';
+  }
+  if (lower.includes('unauthorized') || lower.includes('session not found') || lower.includes('session expired') || lower.includes('not logged in')) {
+    return 'Your session has expired. Please sign in again to continue.';
+  }
+  if (lower.includes('event not found') || lower.includes('event is no longer available')) {
+    return 'This event is no longer available for booking.';
+  }
+  if (lower.includes('active reservation required') || lower.includes('reservation not found')) {
+    return 'Your seat reservation has expired. Please select your tickets again.';
+  }
+  if (/not found on event/.test(lower)) {
+    return 'This ticket selection is no longer available. Please refresh and try again.';
+  }
+
+  // Suppress technical JS runtime / database errors from leaking into the UI
   if (lower.includes('is not defined') || lower.includes('referenceerror') || lower.includes('typeerror') || lower.includes('syntaxerror') || lower.includes('cannot read property') || lower.includes('cannot read properties')) {
+    return fallback;
+  }
+  if (/sqlstate|postgres|does not exist|failed to check availability|failed to check reserved|internal server error|request failed with status 5\d\d/i.test(raw)) {
     return fallback;
   }
 

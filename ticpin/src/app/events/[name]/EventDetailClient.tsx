@@ -12,7 +12,6 @@ import AuthModal from '@/components/modals/AuthModal';
 import { bookingApi } from '@/lib/api/booking';
 import { toast } from '@/components/ui/Toast';
 import Footer from '@/components/layout/Footer';
-import OrganizerLogoutModal from '@/components/modals/OrganizerLogoutModal';
 import dynamic from 'next/dynamic';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -50,6 +49,7 @@ interface FAQ {
 interface EventGuide {
     languages?: string[];
     min_age?: number;
+    ticket_required_above_age?: number;
     venue_type?: string;
     audience_type?: string;
     is_kid_friendly?: boolean;
@@ -73,6 +73,9 @@ interface EventData {
     portrait_image_url?: string;
     landscape_image_url?: string;
     gallery_urls?: string[];
+    prohibited_items?: string[];
+    card_video_url?: string;
+    youtube_video_url?: string;
     price_starts_from?: number;
     tickets_needed_for?: string;
     artists?: Artist[];
@@ -137,6 +140,7 @@ interface OfferRecord {
     image?: string;
     discount_type: 'percent' | 'flat';
     discount_value: number;
+    valid_until?: string;
 }
 
 interface EventDetailClientProps {
@@ -167,9 +171,7 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
     const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
 
     const facilities = useMemo(() => {
-        return event.guide?.facilities && event.guide.facilities.length > 0
-            ? event.guide.facilities
-            : ["Free water stations", "Washrooms available"];
+        return event.guide?.facilities ?? [];
     }, [event.guide?.facilities]);
 
     const displayFacilities = useMemo(() => {
@@ -342,7 +344,7 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                         categories = classSections.map((el: any) => ({
                             name: el.name || "Unnamed Section",
                             price: el.price !== undefined ? Number(el.price) : 0,
-                            capacity: el.capacity !== undefined ? Number(el.capacity) : 100,
+                            capacity: el.capacity !== undefined ? Number(el.capacity) : 0,
                             available: el.available !== undefined ? Number(el.available) : undefined,
                         }));
                     }
@@ -353,13 +355,22 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
             let hasInfinite = false;
 
             for (const cat of categories) {
-                const limit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
-                if (limit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) {
+                // Layout DTOs already carry remaining seats in `available`
+                // (backend rewrote it); capacity-based tiers subtract booked.
+                // Never subtract booked from `available` a second time.
+                let left: number;
+                if (cat.available !== undefined && cat.available >= 999999) {
+                    hasInfinite = true;
+                    break;
+                } else if (cat.capacity && cat.capacity > 0) {
+                    const booked = availabilityMap[cat.name] ?? 0;
+                    left = Math.max(0, cat.capacity - booked);
+                } else if (cat.available !== undefined) {
+                    left = Math.max(0, cat.available);
+                } else {
                     hasInfinite = true;
                     break;
                 }
-                const booked = availabilityMap[cat.name] ?? 0;
-                const left = Math.max(0, limit - booked);
                 if (left > 0) {
                     totalAvailable += left;
                 }
@@ -386,7 +397,7 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
     };
 
     const formattedDate = useMemo(() => {
-        return formatEventDateUTCWithDay(event?.date);
+        return formatEventDateUTCWithDay(event?.date, false, (event as any)?.timezone || 'Asia/Kolkata');
     }, [event?.date]);
 
     const processedDesc = useMemo(() => {
@@ -406,8 +417,27 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
 
     const bannerImg = useMemo(() => event?.landscape_image_url || event?.portrait_image_url || '', [event]);
 
+    const directionsUrl = useMemo(() => {
+        const raw = event?.google_map_link?.trim();
+        if (raw) {
+            try {
+                const u = new URL(raw);
+                if (u.protocol === 'https:' || u.protocol === 'http:') return raw;
+            } catch { /* fall through to search URL */ }
+        }
+        const q = event?.venue_address || event?.venue_name || event?.city;
+        return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null;
+    }, [event?.google_map_link, event?.venue_address, event?.venue_name, event?.city]);
+
+    const youtubeEmbedUrl = useMemo(() => {
+        const raw = event?.youtube_video_url;
+        if (!raw) return '';
+        const m = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/);
+        return m ? `https://www.youtube.com/embed/${m[1]}` : '';
+    }, [event?.youtube_video_url]);
+
     if (isMobile) {
-        return <MobileEventDetails event={event} offers={offers} />;
+        return <MobileEventDetails event={event} offers={offers} initialBookedMap={bookedMap} />;
     }
 
     return (
@@ -508,11 +538,22 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                                     </div>
                                     <div className="flex flex-col justify-center">
                                         <p className="text-[15px] text-[#8E8E93] font-medium mb-0.5" style={{ fontFamily: 'var(--font-anek-latin)', lineHeight: '1.2' }}>Tickets Needed For</p>
-                                        <p className="text-[20px] font-medium text-black leading-snug" style={{ fontFamily: 'var(--font-anek-latin)', lineHeight: '1.2' }}>{event.tickets_needed_for || 'All ages'}</p>
+                                        <p className="text-[20px] font-medium text-black leading-snug" style={{ fontFamily: 'var(--font-anek-latin)', lineHeight: '1.2' }}>{event.guide?.ticket_required_above_age && event.guide.ticket_required_above_age > 0 ? `Above ${event.guide.ticket_required_above_age} years` : event.guide?.min_age ? `${event.guide.min_age}+ years` : 'All ages'}</p>
                                     </div>
                                 </div>
                             </div>
                         </section>
+
+                        {(event.guide?.min_age || event.guide?.languages?.length || event.guide?.ticket_required_above_age || event.prohibited_items?.length || event.timezone || event.event_end_date) ? (
+                            <div className="space-y-2 text-[15px] text-[#686868]" style={{ fontFamily: 'var(--font-anek-latin)' }}>
+                                {event.guide?.min_age ? <p><span className="font-semibold text-black">Minimum age:</span> {event.guide.min_age}+</p> : null}
+                                {event.guide?.ticket_required_above_age ? <p><span className="font-semibold text-black">Ticket required for:</span> ages {event.guide.ticket_required_above_age} and above</p> : null}
+                                {event.guide?.languages?.length ? <p><span className="font-semibold text-black">Languages:</span> {event.guide.languages.join(', ')}</p> : null}
+                                {event.timezone ? <p><span className="font-semibold text-black">Timezone:</span> {event.timezone}</p> : null}
+                                {event.event_end_date ? <p><span className="font-semibold text-black">Ends:</span> {new Date(event.event_end_date).toLocaleString('en-IN', { timeZone: event.timezone || 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p> : null}
+                                {event.prohibited_items?.length ? <p><span className="font-semibold text-black">Prohibited items:</span> {event.prohibited_items.join(', ')}</p> : null}
+                            </div>
+                        ) : null}
 
                         {/* Exclusive Event Offers */}
                         {offers && offers.length > 0 && (
@@ -521,11 +562,11 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                                     <h2 className="text-2xl font-semibold text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>Exclusive Event Offers</h2>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {offers.map((offer) => (
+                                    {offers.filter((offer) => !offer.valid_until || new Date(offer.valid_until).getTime() > Date.now()).map((offer) => (
                                         <div key={offer.id} className="relative overflow-hidden p-5 rounded-[16px] border border-[#DCD0F7] shadow-sm flex items-start gap-4 bg-[#FAF8FF]">
-                                            {offer.image && (
+                                            {offer.image && /^https?:\/\//i.test(offer.image) && (
                                                 <div
-                                                    className="absolute inset-0 bg-cover bg-center pointer-events-none"
+                                                    className="absolute inset-0 bg-cover bg-center pointer-events-none opacity-25"
                                                     style={{ backgroundImage: `url(${offer.image})` }}
                                                 />
                                             )}
@@ -543,6 +584,9 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                                                     {offer.description && (
                                                         <p className="text-sm text-[#686868] mt-1 line-clamp-2">{offer.description}</p>
                                                     )}
+                                                    <p className="text-xs text-[#686868] mt-2">
+                                                        Auto-applied at checkout{offer.valid_until ? ` • Valid until ${new Date(offer.valid_until).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}` : ''}
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
@@ -552,23 +596,28 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                         )}
 
                         {/* Gallery Section */}
-                        {event.gallery_urls && event.gallery_urls.length > 0 && (
+                        {(event.gallery_urls?.length || event.card_video_url || youtubeEmbedUrl) ? (
                             <section className="space-y-6">
                                 <h2 className="text-2xl font-semibold text-black" style={{ fontFamily: 'var(--font-anek-latin)' }}>Gallery</h2>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                    {event.gallery_urls.slice(0, 4).map((src, i) => (
-                                        <div key={i} className="relative aspect-square rounded-[20px] overflow-hidden border border-zinc-200">
-                                            <Image src={src} fill className="object-cover" alt={`Gallery ${i}`} />
-                                        </div>
-                                    ))}
-                                </div>
-                                {event.landscape_image_url && (
-                                    <div className="relative w-full h-[300px] md:h-[450px] rounded-[30px] overflow-hidden mt-8">
-                                        <Image src={event.landscape_image_url} fill className="object-cover" alt="Gallery Banner" />
+                                {event.gallery_urls && event.gallery_urls.length > 0 && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                        {event.gallery_urls.map((src, i) => (
+                                            <div key={i} className="relative aspect-square rounded-[20px] overflow-hidden border border-zinc-200">
+                                                <Image src={src} fill className="object-cover" alt={`Gallery ${i}`} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                {event.card_video_url && (
+                                    <video src={event.card_video_url} controls className="w-full rounded-[20px] mt-8 max-h-[450px] bg-black" />
+                                )}
+                                {youtubeEmbedUrl && (
+                                    <div className="relative w-full aspect-video rounded-[20px] overflow-hidden mt-8">
+                                        <iframe src={youtubeEmbedUrl} title="Event video" className="absolute inset-0 w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
                                     </div>
                                 )}
                             </section>
-                        )}
+                        ) : null}
 
                         {/* Venue Section */}
                         <section className="space-y-3">
@@ -580,10 +629,10 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                                         {event.venue_address || event.city || 'Address not provided'}
                                     </p>
                                 </div>
-                                {event.google_map_link && (
+                                {directionsUrl && (
                                     <button
                                         onClick={() => {
-                                            window.open(event.google_map_link, '_blank');
+                                            window.open(directionsUrl, '_blank', 'noopener,noreferrer');
                                         }}
                                         className="flex items-baseline justify-center gap-[7px] w-[154px] h-[44px] bg-white border border-[#AEAEAE] rounded-[10px] text-black font-medium uppercase text-[24px] shrink-0 pt-[7px]"
                                         style={{ fontFamily: 'var(--font-anek-tamil-condensed)', fontWeight: 500, lineHeight: '1.2' }}
@@ -653,12 +702,16 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
                                     <div className="w-full h-[1.5px] bg-[#686868]/60" />
                                     <div className="flex items-center justify-between gap-4">
                                         <div style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                                            {isSoldOut ? (
+                                            {event.is_canceled ? (
+                                                <span className="text-2xl font-bold text-red-600 block pl-[18px] uppercase tracking-wide">CANCELLED</span>
+                                            ) : event.is_sales_paused ? (
+                                                <span className="text-2xl font-bold text-amber-600 block pl-[18px] uppercase tracking-wide">SALES PAUSED</span>
+                                            ) : isSoldOut ? (
                                                 <span className="text-2xl font-bold text-red-600 block pl-[18px] uppercase tracking-wide">SOLD OUT</span>
                                             ) : (
                                                 <>
                                                     <span className="text-xs font-medium text-[#686868] pl-[18px] tracking-wide uppercase">Starts from</span>
-                                                    <span className="text-2xl font-medium text-black block pl-[18px]">₹{minPrice > 0 ? minPrice.toLocaleString('en-IN') : 'TBA'}</span>
+                                                    <span className="text-2xl font-medium text-black block pl-[18px]">{minPrice > 0 ? `₹${minPrice.toLocaleString('en-IN')}` : 'FREE'}</span>
                                                 </>
                                             )}
                                         </div>
@@ -812,9 +865,22 @@ export default function EventDetailClient({ event, id, offers = [], initialBooke
 
                         {/* Content */}
                         <div className="max-h-[60vh] overflow-y-auto pr-2 text-[#686868] text-[15px] font-medium leading-relaxed" style={{ fontFamily: 'var(--font-anek-latin)' }}>
-                            <div className="whitespace-pre-wrap bg-zinc-50 p-6 rounded-2xl border border-zinc-100">
-                                {event.terms || event.event_instructions || "Standard terms and conditions apply. Please check with the venue for specific rules."}
-                            </div>
+                            {event.terms ? (
+                                <div className="whitespace-pre-wrap bg-zinc-50 p-6 rounded-2xl border border-zinc-100 mb-4">
+                                    {event.terms}
+                                </div>
+                            ) : null}
+                            {event.event_instructions ? (
+                                <div className="whitespace-pre-wrap bg-zinc-50 p-6 rounded-2xl border border-zinc-100">
+                                    <h4 className="font-bold text-black mb-2">Event Instructions</h4>
+                                    {event.event_instructions}
+                                </div>
+                            ) : null}
+                            {!event.terms && !event.event_instructions ? (
+                                <div className="whitespace-pre-wrap bg-zinc-50 p-6 rounded-2xl border border-zinc-100">
+                                    {"Standard terms and conditions apply. Please check with the venue for specific rules."}
+                                </div>
+                            ) : null}
                         </div>
                     </div>
                 </div>

@@ -232,6 +232,29 @@ export default function ReviewBookingPage() {
   const [bookingError, setBookingError] = useState("");
   const [bookingId, setBookingId] = useState("");
   const [showAuthModal, setShowAuthModal] = useState(false);
+  // Session expired/out-of-sync mid-checkout (fetchWithAuth now rejects with
+  // 'Your session has expired...' on 401 instead of redirecting): reopen
+  // AuthModal so both session cookies reset together on sign-in.
+  const openAuthModalForSessionError = (err: unknown, friendlyMsg?: string) => {
+    const friendlyLower = (friendlyMsg ?? getFriendlyErrorMessage(err, "")).toLowerCase();
+    const rawLower =
+      err instanceof Error
+        ? err.message.toLowerCase()
+        : typeof err === "string"
+          ? err.toLowerCase()
+          : "";
+    if (
+      friendlyLower.includes("session looks out of sync") ||
+      friendlyLower.includes("session has expired") ||
+      rawLower.includes("session has expired") ||
+      rawLower.includes("forbidden") ||
+      rawLower.includes("another user")
+    ) {
+      setShowAuthModal(true);
+      return true;
+    }
+    return false;
+  };
   const [pass, setPass] = useState<any>(null);
   const [ticketUpdateInProgress, setTicketUpdateInProgress] = useState(false);
 
@@ -377,10 +400,13 @@ export default function ReviewBookingPage() {
           await pendingPromise;
         } catch (e: any) {
           console.error("Awaiting pending reservation failed:", e);
-          toast.error(e?.message || "Failed to reserve tickets. Please try again.");
+          const friendlyMsg = getFriendlyErrorMessage(e, "Failed to reserve tickets. Please try again.");
+          toast.error(friendlyMsg);
           reservationStore.clearReservation();
           sessionStorage.removeItem("ticpin_cart");
-          router.replace(`/events/${name}/book`);
+          if (!openAuthModalForSessionError(e, friendlyMsg)) {
+            router.replace(`/events/${name}/book`);
+          }
           setIsValidating(false);
           return;
         }
@@ -414,10 +440,18 @@ export default function ReviewBookingPage() {
           }
         } catch (err) {
           console.error("Failed to verify reservation:", err);
+          const friendlyMsg = getFriendlyErrorMessage(err, "Unable to verify your reservation. Please try again.");
+          // Session expired mid-checkout: keep cart/reservation intact and
+          // reopen AuthModal instead of clearing state and redirecting.
+          if (openAuthModalForSessionError(err, friendlyMsg)) {
+            toast.error(friendlyMsg);
+            setIsValidating(false);
+            return;
+          }
           // On verification failure, clear state and redirect
           clearEventBookingStorage();
           reservationStore.clearReservation();
-          toast.error("Unable to verify your reservation. Please try again.");
+          toast.error(friendlyMsg);
           router.replace(`/events/${name}/book`);
           setIsValidating(false);
           return;
@@ -476,7 +510,7 @@ export default function ReviewBookingPage() {
                 const layout = safeJsonParse<any>(eventData.layout_json);
                 if (layout && Array.isArray(layout.elements)) {
                   const el = layout.elements.find(
-                    (e: any) => e.type === "section" && e.name === t.category,
+                    (e: any) => e.type === "section" && (e.sectionType === undefined || e.sectionType === "class") && e.name === t.category,
                   );
                   if (el && el.price !== undefined) {
                     price = Number(el.price);
@@ -486,7 +520,7 @@ export default function ReviewBookingPage() {
 
               return {
                 name: t.category,
-                price: price || eventData.price_starts_from || 0,
+                price: price ?? eventData.price_starts_from ?? 0,
                 quantity: t.quantity,
               };
             });
@@ -527,6 +561,12 @@ export default function ReviewBookingPage() {
           }
         } catch (e) {
           console.error("Self-healing failed to reconstruct cart:", e);
+          const friendlyMsg = getFriendlyErrorMessage(e, "");
+          if (openAuthModalForSessionError(e, friendlyMsg)) {
+            toast.error(friendlyMsg || "Your session has expired. Please sign in again to continue.");
+            setIsValidating(false);
+            return;
+          }
         }
 
         // If not found or failed, redirect back to booking
@@ -671,10 +711,10 @@ export default function ReviewBookingPage() {
       }
     }
 
-    const savedEmail = sessionStorage.getItem("ticpin_billing_email");
+    const savedEmail = sessionStorage.getItem("ticpin_billing_email") || localStorage.getItem("ticpin_billing_email");
     if (savedEmail) setEmail(savedEmail);
 
-    const savedBilling = sessionStorage.getItem("ticpin_billing_data");
+    const savedBilling = sessionStorage.getItem("ticpin_billing_data") || localStorage.getItem("ticpin_billing_data");
     if (savedBilling) {
       const parsed = safeJsonParse<any>(savedBilling);
       if (parsed) {
@@ -817,37 +857,13 @@ export default function ReviewBookingPage() {
     const loadUserData = async () => {
       if (session?.id && !hasPrefilledRef.current) {
         try {
-          // Fetch profile and booking history in parallel
-          const [profile, history] = await Promise.all([
+          // Fetch profile and latest-booking billing in parallel. The billing
+          // endpoint is a single indexed query; the full booking history used
+          // before (all categories, every row) took seconds and blocked prefill.
+          const [profile, latestBooking] = await Promise.all([
             profileApi.getProfile(session.id).catch(() => null),
-            bookingApi.getUserBookings({ userId: session.id }).catch(() => []),
+            bookingApi.getLastBookingBilling().catch(() => null),
           ]);
-
-          // Extract and store last 3 confirmed bookings
-          const confirmed = (Array.isArray(history) ? history : [])
-            ?.filter((b: any) => {
-              const s = (b.status || "").toLowerCase();
-              return s === "booked" || s === "confirmed" || s === "checked_in" || s === "checked_out";
-            })
-            ?.sort(
-              (a: any, b: any) =>
-                new Date(b.booked_at).getTime() -
-                new Date(a.booked_at).getTime(),
-            )
-            ?.slice(0, 3);
-          setPreviousBookings(confirmed || []);
-
-          // Find latest successful booking
-          const latestBooking = (Array.isArray(history) ? [...history] : [])
-            ?.filter((b: any) => {
-              const s = (b.status || "").toLowerCase();
-              return s === "booked" || s === "confirmed" || s === "checked_in" || s === "checked_out";
-            })
-            ?.sort(
-              (a: any, b: any) =>
-                new Date(b.booked_at).getTime() -
-                new Date(a.booked_at).getTime(),
-            )[0];
 
           setBilling((prev) => {
             const newBilling = {
@@ -889,6 +905,10 @@ export default function ReviewBookingPage() {
               "ticpin_billing_data",
               JSON.stringify(newBilling),
             );
+            localStorage.setItem(
+              "ticpin_billing_data",
+              JSON.stringify(newBilling),
+            );
             return newBilling;
           });
 
@@ -899,8 +919,10 @@ export default function ReviewBookingPage() {
               session?.email ||
               "";
             setEmail(newEmail);
-            if (newEmail)
+            if (newEmail) {
               sessionStorage.setItem("ticpin_billing_email", newEmail);
+              localStorage.setItem("ticpin_billing_email", newEmail);
+            }
           }
           hasPrefilledRef.current = true;
         } catch (err) {
@@ -913,12 +935,16 @@ export default function ReviewBookingPage() {
 
   // Persist changes
   useEffect(() => {
-    if (email) sessionStorage.setItem("ticpin_billing_email", email);
+    if (email) {
+      sessionStorage.setItem("ticpin_billing_email", email);
+      localStorage.setItem("ticpin_billing_email", email);
+    }
   }, [email]);
 
   useEffect(() => {
     if (billing.name || billing.phone || billing.state) {
       sessionStorage.setItem("ticpin_billing_data", JSON.stringify(billing));
+      localStorage.setItem("ticpin_billing_data", JSON.stringify(billing));
     }
   }, [billing]);
 
@@ -933,6 +959,19 @@ export default function ReviewBookingPage() {
       // Stop polling if booking is done or payment is in progress
       if (isBookingCompletedRef.current || isPayingRef.current) return;
       try {
+        const evRes = await fetch(`/backend/api/events/${encodeURIComponent(checkId)}`, { credentials: "include", cache: "no-store" }).catch(() => null);
+        if (evRes?.ok) {
+          const ev = await evRes.json().catch(() => null);
+          if (ev && (ev.is_sales_paused || ev.is_canceled || (ev.status && ev.status.toLowerCase() !== "approved"))) {
+            reservationStore.clearReservation();
+            sessionStorage.removeItem("ticpin_cart");
+            sessionStorage.removeItem("ticpin_booking_step");
+            localStorage.removeItem("ticpin_pending_payment");
+            toast.error(ev.is_canceled ? "This event has been cancelled." : "Ticket sales are currently paused for this event.");
+            router.replace(`/events/${name}`);
+            return;
+          }
+        }
         const res = await bookingApi.checkActiveReservation(
           checkId,
           userId,
@@ -951,6 +990,13 @@ export default function ReviewBookingPage() {
         }
       } catch (err) {
         console.error("Error polling reservation status:", err);
+        const friendlyMsg = getFriendlyErrorMessage(err, "");
+        if (openAuthModalForSessionError(err, friendlyMsg)) {
+          // Session expired mid-checkout: keep cart/reservation intact, ask
+          // the user to sign in again, and stop polling until they do.
+          toast.error(friendlyMsg || "Your session has expired. Please sign in again to continue.");
+          clearInterval(interval);
+        }
       }
     }, 5000);
     return () => clearInterval(interval);
@@ -1055,8 +1101,6 @@ export default function ReviewBookingPage() {
         })),
         coupon_code: appliedCoupon || undefined,
         offer_id: appliedOffer?.id || undefined,
-        use_ticpass: Boolean(cart.use_pass),
-        donation_amount: isDonationAdded ? donationAmount : 0,
         billing_state: billing.state || undefined,
       })
       .then((res) => {
@@ -1104,14 +1148,13 @@ export default function ReviewBookingPage() {
   ]);
 
   const orderAmount = quote?.ticket_subtotal ?? (cart?.totalPrice ?? 0);
-  const bookingFee = quote?.booking_fee ?? (orderAmount > 0 ? Math.round(orderAmount * 0.02) : 0);
+  // Fallback only until the server quote arrives: use the event's configured
+  // platform fee percent (default 6%) instead of a hardcoded rate.
+  const eventFeePercent = Number(eventData?.platform_fee_percent) > 0 ? Number(eventData.platform_fee_percent) : 6;
+  const bookingFee = quote?.booking_fee ?? (orderAmount > 0 ? Math.round(orderAmount * (eventFeePercent / 100) * 100) / 100 : 0);
 
   const isPassApplied = cart?.use_pass ?? false;
-  const passDiscount = quote?.ticpass_discount_amount ?? (
-    isPassApplied && pass?.benefits.events_discount_active
-      ? Math.round(orderAmount * 0.1)
-      : 0
-  );
+  const passDiscount = quote?.ticpass_discount_amount ?? 0;
 
   const totalDiscount = quote?.total_discount ?? (offerDiscount + couponDiscount + passDiscount);
   const baseAmount = quote?.discounted_ticket_subtotal !== undefined
@@ -1126,10 +1169,7 @@ export default function ReviewBookingPage() {
     }
   }, [baseAmount, defaultDonation, isDonationEdited]);
 
-  const grandTotal = quote?.grand_total ?? Math.max(
-    0,
-    baseAmount + (isDonationAdded ? donationAmount : 0),
-  );
+  const grandTotal = quote?.grand_total ?? Math.max(0, baseAmount);
 
   const removeTicket = async (i: number) => {
     if (!cart || !session?.id || ticketUpdateInProgress) return;
@@ -1187,7 +1227,9 @@ export default function ReviewBookingPage() {
         toast.success("Ticket removed!");
       }
     } catch (err: any) {
-      toast.error(getFriendlyErrorMessage(err, "Failed to update reservation."));
+      const friendlyMsg = getFriendlyErrorMessage(err, "Failed to update reservation.");
+      toast.error(friendlyMsg);
+      openAuthModalForSessionError(err, friendlyMsg);
     } finally {
       setTicketUpdateInProgress(false);
     }
@@ -1248,12 +1290,12 @@ export default function ReviewBookingPage() {
         toast.success("Ticket quantity updated!");
       }
     } catch (err: any) {
-      toast.error(
-        getFriendlyErrorMessage(
-          err,
-          "Failed to update reservation. Selected tickets may not be available.",
-        ),
+      const friendlyMsg = getFriendlyErrorMessage(
+        err,
+        "Failed to update reservation. Selected tickets may not be available.",
       );
+      toast.error(friendlyMsg);
+      openAuthModalForSessionError(err, friendlyMsg);
     } finally {
       setTicketUpdateInProgress(false);
     }
@@ -1300,10 +1342,10 @@ export default function ReviewBookingPage() {
         session?.id,
         entityId,
       );
-      setCouponDiscount(Math.round(result.discount_amount));
+      setCouponDiscount(result.discount_amount);
       setAppliedCoupon(c.toUpperCase());
       setCouponSuccess(
-        `✓ Coupon applied! You save ₹${Math.round(result.discount_amount)}`,
+        `✓ Coupon applied! You save ₹${result.discount_amount}`,
       );
       setExpandedSection("none");
     } catch (err: unknown) {
@@ -1403,33 +1445,7 @@ export default function ReviewBookingPage() {
       : (pendingSnap?.billing?.name?.trim().length >= 3 ? pendingSnap.billing : billing);
     try {
       let result;
-      if (cartData.type === "dining") {
-        result = await bookingApi.createDiningBooking({
-          user_email: emailData,
-          user_name: effectiveBilling.name,
-          user_phone: effectiveBilling.phone,
-          address: effectiveBilling.address,
-          city: effectiveBilling.city,
-          pincode: effectiveBilling.pincode,
-          nationality: effectiveBilling.nationality,
-          state: effectiveBilling.state,
-          dining_id: cartData.eventId,
-          venue_name: cartData.eventName,
-          date: cartData.date || "",
-          time_slot: cartData.timeSlot || "",
-          guests: cartData.guests || 1,
-          order_amount: oAmt,
-          booking_fee: bFee,
-          coupon_code: coupon || undefined,
-          offer_id: offerId,
-          user_id: sessionId,
-          payment_id: paymentId,
-          order_id: orderId,
-          payment_gateway: paymentGateway,
-          status: "booked",
-          use_ticpass: usePass,
-        });
-      } else if (cartData.type === "play") {
+      if (cartData.type === "play") {
         result = await bookingApi.createPlayBooking({
           user_email: emailData,
           user_name: effectiveBilling.name,
@@ -1672,6 +1688,8 @@ export default function ReviewBookingPage() {
     } catch (err) {
       console.error("Failed to validate event state before payment:", err);
       toast.error("Unable to validate event status. Please try again.");
+      isPayingRef.current = false;
+      setBookingLoading(false);
       return;
     }
 
@@ -1702,6 +1720,7 @@ export default function ReviewBookingPage() {
       if (reservationStore.reservationId) {
         const lockRes = await fetch("/backend/api/bookings/events/start-payment", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             reservation_id: reservationStore.reservationId,
@@ -2037,6 +2056,7 @@ export default function ReviewBookingPage() {
                     "/backend/api/bookings/events/fail-payment",
                     {
                       method: "POST",
+                      credentials: "include",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({
                         reservation_id: reservationStore.reservationId,
@@ -2046,6 +2066,7 @@ export default function ReviewBookingPage() {
                   if (revertRes.ok) {
                     const checkRes = await fetch(
                       `/backend/api/bookings/events/active-reservation?event_id=${encodeURIComponent(cart.eventId)}&user_id=${encodeURIComponent(session?.id || "")}&reservation_id=${encodeURIComponent(reservationStore.reservationId)}`,
+                      { credentials: "include" },
                     );
                     if (checkRes.ok) {
                       const activeData = await checkRes.json();
@@ -2085,6 +2106,7 @@ export default function ReviewBookingPage() {
       const friendlyMsg = getFriendlyErrorMessage(err, "Payment setup failed. Please try again.");
       setBookingError(friendlyMsg);
       toast.error(friendlyMsg);
+      openAuthModalForSessionError(err, friendlyMsg);
     }
   };
 
@@ -2120,7 +2142,7 @@ export default function ReviewBookingPage() {
   if (showInProgressLoader) {
     const eventDateStr = eventData?.date
       ? new Date(eventData.date).toLocaleDateString("en-IN", {
-        timeZone: "UTC",
+        timeZone: (eventData as any)?.timezone || "Asia/Kolkata",
         weekday: "short",
         day: "numeric",
         month: "short",
@@ -2249,7 +2271,7 @@ export default function ReviewBookingPage() {
               setCouponError("Invalid coupon code");
             }
           } catch (err: any) {
-            setCouponError(err.message || "Invalid coupon code");
+            setCouponError(getFriendlyErrorMessage(err, "Invalid coupon code"));
           } finally {
             setCouponLoading(false);
           }
@@ -2277,6 +2299,13 @@ export default function ReviewBookingPage() {
           setCouponDiscount(0);
           setCouponInput("");
         }}
+        appliedOffer={appliedOffer}
+        offerDiscount={offerDiscount}
+        appliedCoupon={appliedCoupon}
+        couponDiscount={couponDiscount}
+        cgst={quote?.cgst}
+        sgst={quote?.sgst}
+        igst={quote?.igst}
         orderAmount={orderAmount}
         bookingFee={bookingFee}
         totalDiscount={totalDiscount}
@@ -2300,12 +2329,6 @@ export default function ReviewBookingPage() {
         phoneInputValue={phoneInputValue}
         handlePhoneChange={handlePhoneChange}
         onBack={() => router.back()}
-        donationAmount={donationAmount}
-        setDonationAmount={setDonationAmount}
-        isDonationAdded={isDonationAdded}
-        setIsDonationAdded={setIsDonationAdded}
-        isDonationEdited={isDonationEdited}
-        setIsDonationEdited={setIsDonationEdited}
       />
     );
   }
@@ -2409,7 +2432,7 @@ export default function ReviewBookingPage() {
               >
                 {cart?.date
                   ? new Date(cart.date).toLocaleDateString("en-IN", {
-                    timeZone: "UTC",
+                    timeZone: (eventData as any)?.timezone || "Asia/Kolkata",
                     weekday: "short",
                     day: "numeric",
                     month: "short",
@@ -2420,7 +2443,7 @@ export default function ReviewBookingPage() {
                 className="text-[15px] font-semibold text-black"
                 style={{ fontFamily: "var(--font-anek-latin)" }}
               >
-                {cart?.timeSlot || "7 PM"}
+                {formatTime12hr(cart?.timeSlot || "") || "7 PM"}
               </span>
             </div>
 
@@ -3026,6 +3049,9 @@ export default function ReviewBookingPage() {
             passDiscount={passDiscount}
             totalDiscount={totalDiscount}
             grandTotal={grandTotal}
+            cgst={quote?.cgst}
+            sgst={quote?.sgst}
+            igst={quote?.igst}
             router={router}
             offersSection={
               <OffersCoupons

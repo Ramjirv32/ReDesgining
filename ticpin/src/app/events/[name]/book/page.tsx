@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import Image from "next/image";
 import { formatPrice, formatTime12hr } from "@/lib/utils";
 import { bookingApi } from "@/lib/api/booking";
+import { getFriendlyErrorMessage } from "@/lib/api/errorMapper";
 import { passApi, TicpinPass } from "@/lib/api/pass";
 import {
   useUserSession,
@@ -79,6 +80,8 @@ export default function TicketSelectionPage() {
   const [showVisualMap, setShowVisualMap] = useState(false);
   const [selectedZoneName, setSelectedZoneName] = useState<string | null>(null);
   const nowMs = useCurrentTime();
+  const nowMsRef = useRef(nowMs);
+  nowMsRef.current = nowMs;
 
   const session = useUserSession();
   const organizerSession = useOrganizerSession();
@@ -127,44 +130,46 @@ export default function TicketSelectionPage() {
     }
   }, [event]);
 
-  const zoneStyles = {
-    STAGE: { background: "#d9d9d9", borderColor: "#686868", color: "#686868" },
-    FANPIT: { background: "#cdeabf", borderColor: "#208102", color: "#208102" },
-    RAMP: { background: "#edd2d2", borderColor: "#810202", color: "#810202" },
-    MIP: { background: "#ecd2e3", borderColor: "#81024E", color: "#81024E" },
-    VIP: { background: "#dbd5ed", borderColor: "#240281", color: "#240281" },
-    PLATINUM: {
-      background: "#d0ecf4",
-      borderColor: "#025B81",
-      color: "#025B81",
-    },
-    GOLD: { background: "#ececc5", borderColor: "#817202", color: "#817202" },
-  };
-
-  const getZoneStyle = (
-    zoneKey: string,
-    baseStyle: { background: string; borderColor: string; color: string },
-  ) => {
-    const isSelected = selectedZoneName === zoneKey;
-    const soldOut = isZoneSoldOut(zoneKey);
-    return {
-      backgroundColor: soldOut ? "#e5e7eb" : baseStyle.background,
-      borderColor: soldOut ? "#9ca3af" : baseStyle.borderColor,
-      color: soldOut ? "#6b7280" : baseStyle.color,
-      borderWidth: isSelected ? "3px" : "2px",
-      boxShadow: "none",
-      opacity: soldOut ? 0.6 : 1,
-      cursor: soldOut ? "not-allowed" : "pointer",
-    };
+  // Single shared zone matcher for price, availability, quantity, and
+  // click handling so the map label, sold-out state, and navigation can
+  // never disagree (e.g. "CLASS" must not resolve to "CLASS-A").
+  const findCategoryForZone = (zoneName: string) => {
+    const norm = (s: string) => s.toUpperCase().replace(/[-\s]/g, "");
+    if (!zoneName) return undefined;
+    const zNorm = norm(zoneName);
+    let cat = categories.find((c) => norm(c.name) === zNorm);
+    if (!cat) {
+      const primaryNorm = norm(zoneName.split(" ")[0] || "");
+      cat = categories.find((c) => {
+        const cName = c.name.toUpperCase();
+        return (
+          (primaryNorm === "VIP" && cName === "VIP PASS") ||
+          (primaryNorm === "PLATINUM" && cName === "PLATINUM PASS") ||
+          (primaryNorm === "GOLD" && cName === "GOLD PASS") ||
+          (primaryNorm === "MIP" && cName === "MIP PASS")
+        );
+      });
+    }
+    if (!cat) {
+      cat = categories.find((c) => {
+        const cNorm = norm(c.name);
+        return zNorm.includes(cNorm) || cNorm.includes(zNorm);
+      });
+    }
+    if (!cat) {
+      const primaryNorm = norm(zoneName.split(" ")[0] || "");
+      if (primaryNorm && primaryNorm !== zNorm) {
+        cat = categories.find((c) => {
+          const cNorm = norm(c.name);
+          return primaryNorm.includes(cNorm) || cNorm.includes(primaryNorm);
+        });
+      }
+    }
+    return cat;
   };
 
   const isZoneSoldOut = (zoneKey: string) => {
-    const norm = (s: string) => s.toUpperCase().replace(/[-\s]/g, "");
-    const zNorm = norm(zoneKey);
-    const cat = categories.find((c) => {
-      const cNorm = norm(c.name);
-      return zNorm.includes(cNorm) || cNorm.includes(zNorm);
-    });
+    const cat = findCategoryForZone(zoneKey);
     if (!cat) return false;
     return getAvailable(cat) === 0;
   };
@@ -179,13 +184,8 @@ export default function TicketSelectionPage() {
       return;
     }
 
-    // Find category matching the primary zone name using normalized search
-    const norm = (s: string) => s.toUpperCase().replace(/[-\s]/g, "");
-    const zNorm = norm(zoneKey);
-    const foundIndex = categories.findIndex((c) => {
-      const cNorm = norm(c.name);
-      return zNorm.includes(cNorm) || cNorm.includes(zNorm);
-    });
+    const matchedCat = findCategoryForZone(zoneKey);
+    const foundIndex = matchedCat ? categories.indexOf(matchedCat) : -1;
 
     let categoryRoute = "all";
     if (foundIndex !== -1) {
@@ -242,6 +242,25 @@ export default function TicketSelectionPage() {
     }
   };
 
+  // Session expired/out-of-sync mid-load (fetchWithAuth now rejects with
+  // 'Your session has expired...' on 401 instead of redirecting): reopen
+  // AuthModal so the user can sign in again without losing their place.
+  const openAuthModalForSessionError = (err: unknown) => {
+    const friendlyLower = getFriendlyErrorMessage(err, "").toLowerCase();
+    const rawLower = err instanceof Error ? err.message.toLowerCase() : "";
+    if (
+      friendlyLower.includes("session looks out of sync") ||
+      friendlyLower.includes("session has expired") ||
+      rawLower.includes("session has expired") ||
+      rawLower.includes("forbidden") ||
+      rawLower.includes("another user")
+    ) {
+      setShowAuthModal(true);
+      return true;
+    }
+    return false;
+  };
+
   useEffect(() => {
     if (!name) return;
     setLoading(true);
@@ -265,7 +284,7 @@ export default function TicketSelectionPage() {
           setLoading(false);
           return;
         }
-        if (isEventBookingClosed(eventData, nowMs) || isEventBookingNotOpenedYet(eventData, nowMs)) {
+        if (isEventBookingClosed(eventData, nowMsRef.current) || isEventBookingNotOpenedYet(eventData, nowMsRef.current)) {
           setIsNotFound(true);
           setLoading(false);
           return;
@@ -275,6 +294,29 @@ export default function TicketSelectionPage() {
           return;
         }
         setEvent(eventData);
+        // Local categories for restore mapping: DTO ticket_categories is empty
+        // for layout events, so derive from the layout sections instead.
+        const localCats: any[] = (() => {
+          if (eventData.is_layout_based && eventData.layout_json) {
+            try {
+              const layout = safeJsonParse<any>(eventData.layout_json);
+              if (layout && Array.isArray(layout.elements)) {
+                const secs = layout.elements.filter((el: any) => el.type === "section" && el.sectionType === "class");
+                if (secs.length > 0) {
+                  return secs.map((el: any) => ({
+                    name: el.name || "Unnamed Section",
+                    price: el.price !== undefined ? Number(el.price) : 0,
+                    capacity: el.capacity !== undefined ? Number(el.capacity) : 0,
+                    available: el.available !== undefined ? Number(el.available) : undefined,
+                    image_url: el.image_url || "",
+                    has_image: !!el.image_url,
+                  }));
+                }
+              }
+            } catch { /* fall through to DTO categories */ }
+          }
+          return eventData.ticket_categories || [];
+        })();
         const availabilityPromise = bookingApi.getEventAvailability(eventData.id);
 
         // If user came back from review intentionally, start fresh selection.
@@ -322,13 +364,14 @@ export default function TicketSelectionPage() {
               }
             } catch (e) {
               console.error("Error restoring cart reservation:", e);
+              openAuthModalForSessionError(e);
             }
           }
 
           if (canRestoreCart && parsedCart.tickets) {
             const initialCountsMap: Record<number, number> = {};
             parsedCart.tickets.forEach((ticket: any) => {
-              const index = eventData.ticket_categories?.findIndex(
+              const index = localCats.findIndex(
                 (c: any) =>
                   c.name.trim().toLowerCase() ===
                   ticket.name.trim().toLowerCase(),
@@ -346,7 +389,7 @@ export default function TicketSelectionPage() {
             );
             if (firstActiveIndex !== undefined) {
               const cat =
-                eventData.ticket_categories?.[Number(firstActiveIndex)];
+                localCats[Number(firstActiveIndex)];
               if (cat) {
                 setSelectedZoneName(cat.name);
               }
@@ -372,7 +415,7 @@ export default function TicketSelectionPage() {
               const mappedTickets = activeRes.tickets.map((t: any) => ({
                 name: t.category,
                 price:
-                  eventData.ticket_categories?.find(
+                  localCats.find(
                     (c: any) =>
                       c.name.trim().toLowerCase() ===
                       t.category.trim().toLowerCase(),
@@ -391,7 +434,7 @@ export default function TicketSelectionPage() {
 
               const initialCountsMap: Record<number, number> = {};
               mappedTickets.forEach((ticket: any) => {
-                const index = eventData.ticket_categories?.findIndex(
+                const index = localCats.findIndex(
                   (c: any) =>
                     c.name.trim().toLowerCase() ===
                     ticket.name.trim().toLowerCase(),
@@ -409,7 +452,7 @@ export default function TicketSelectionPage() {
               );
               if (firstActiveIndex !== undefined) {
                 const cat =
-                  eventData.ticket_categories?.[Number(firstActiveIndex)];
+                  localCats[Number(firstActiveIndex)];
                 if (cat) {
                   setSelectedZoneName(cat.name);
                 }
@@ -421,6 +464,7 @@ export default function TicketSelectionPage() {
 	          }
 	          } catch (e) {
 	            console.error("Error checking active reservation:", e);
+	            openAuthModalForSessionError(e);
 	          }
 	        }
 
@@ -433,9 +477,10 @@ export default function TicketSelectionPage() {
       })
       .catch((err) => {
         console.error(err);
+        openAuthModalForSessionError(err);
         setLoading(false);
       });
-  }, [name, nowMs, router, session?.id]);
+  }, [name, router, session?.id]);
 
   useEffect(() => {
     if (session?.id) {
@@ -465,7 +510,7 @@ export default function TicketSelectionPage() {
             return classSections.map((el: any) => ({
               name: el.name || "Unnamed Section",
               price: el.price !== undefined ? Number(el.price) : 0,
-              capacity: el.capacity !== undefined ? Number(el.capacity) : 100,
+              capacity: el.capacity !== undefined ? Number(el.capacity) : 0,
               available: el.available !== undefined ? Number(el.available) : undefined,
               image_url: el.image_url || "",
               has_image: !!el.image_url,
@@ -495,59 +540,26 @@ export default function TicketSelectionPage() {
     }
   }, [event?.layout_json]);
 
-  // Filter out any Platinum zones from layout_json so the visual map hides them
-  const filteredLayoutJson = useMemo(() => {
-    if (!event?.layout_json) return null;
-    try {
-      const layout = safeJsonParse<any>(event.layout_json);
-      if (!layout) return event.layout_json;
-
-      const filterPlatinum = (node: any): any => {
-        if (Array.isArray(node)) {
-          return node.map(filterPlatinum).filter((n) => {
-            if (!n) return false;
-            const name = (n.name || n.label || "").toString().toUpperCase();
-            return !name.includes("PLATINUM");
-          });
-        }
-        if (node && typeof node === "object") {
-          const out: any = {};
-          for (const k of Object.keys(node)) {
-            out[k] = filterPlatinum(node[k]);
-          }
-          return out;
-        }
-        return node;
-      };
-
-      const filtered = filterPlatinum(layout);
-      return JSON.stringify(filtered);
-    } catch (e) {
-      console.error("Failed to parse layout_json:", e);
-      return event.layout_json;
-    }
-  }, [event]);
-
   const getAvailable = (cat: TicketCategory) => {
-    const totalLimit = cat.available !== undefined ? cat.available : (cat.capacity ?? 0);
-    if (totalLimit <= 0 && (!cat.capacity || cat.capacity <= 0) && cat.available === undefined) return Infinity;
+    // Unlimited sentinel from the backend wins over any finite capacity.
+    if (cat.available !== undefined && cat.available !== null && cat.available >= 999999) return Infinity;
     const booked = bookedMap[cat.name] ?? 0;
-    return Math.max(0, totalLimit - booked);
+    // Add back seats from the user's own restored reservation: bookedMap
+    // includes their active lock, which must not mark the zone SOLD OUT
+    // when they return from review to edit their selection.
+    const ownIdx = categories.findIndex((c) => c.name === cat.name);
+    const ownQty = ownIdx >= 0 ? (initialCounts[ownIdx] ?? 0) : 0;
+    if (cat.capacity && cat.capacity > 0) {
+      return Math.max(0, cat.capacity - booked + ownQty);
+    }
+    // Layout sections: backend already sends remaining availability in `available` — do not subtract booked again.
+    if (cat.available !== undefined) return Math.max(0, cat.available + ownQty);
+    // capacity <= 0 with no availability info = unlimited (backend semantics)
+    return Infinity;
   };
 
   const getZoneAvailable = (zoneName: string, el?: any) => {
-    const primaryZone = zoneName.split(" ")[0].toUpperCase();
-    const cat = categories.find((c) => {
-      const cName = c.name.toUpperCase();
-      return (
-        cName.includes(primaryZone) ||
-        primaryZone.includes(cName) ||
-        (primaryZone === "VIP" && cName === "VIP PASS") ||
-        (primaryZone === "PLATINUM" && cName === "PLATINUM PASS") ||
-        (primaryZone === "GOLD" && cName === "GOLD PASS") ||
-        (primaryZone === "MIP" && cName === "MIP PASS")
-      );
-    });
+    const cat = zoneName ? findCategoryForZone(zoneName) : undefined;
     if (cat) return getAvailable(cat);
     if (el && el.available !== undefined) return Number(el.available);
     return Infinity;
@@ -593,7 +605,7 @@ export default function TicketSelectionPage() {
     return [
       event?.date
         ? new Date(event.date).toLocaleDateString("en-IN", {
-          timeZone: "UTC",
+          timeZone: (event as any)?.timezone || "Asia/Kolkata",
           weekday: "short",
           day: "numeric",
           month: "short",
@@ -628,19 +640,8 @@ export default function TicketSelectionPage() {
     );
 
   const getZonePrice = (zoneName: string) => {
-    // 1. Try to find a match in the ticket categories
-    const cat = categories.find((c) => {
-      const cName = c.name.toUpperCase();
-      const zName = zoneName.toUpperCase();
-      return (
-        cName.includes(zName) ||
-        zName.includes(cName) ||
-        (zName === "VIP" && cName === "VIP PASS") ||
-        (zName === "PLATINUM" && cName === "PLATINUM PASS") ||
-        (zName === "GOLD" && cName === "GOLD PASS") ||
-        (zName === "MIP" && cName === "MIP PASS")
-      );
-    });
+    // 1. Shared exact-first matcher (so "CLASS" shows its own price, not CLASS-A's)
+    const cat = findCategoryForZone(zoneName);
     if (cat) return `₹${cat.price}`;
 
     // 2. Fallback to layout prices if not found in categories
@@ -671,22 +672,10 @@ export default function TicketSelectionPage() {
     // Return quantity ONLY if this specific subzone/button is selected in the UI
     if (selectedZoneName !== zoneKey) return 0;
 
-    const primaryZone = zoneKey.split(" ")[0].toUpperCase();
-    const foundIndex = categories.findIndex((c) => {
-      const cName = c.name.toUpperCase();
-      return (
-        cName.includes(primaryZone) ||
-        primaryZone.includes(cName) ||
-        (primaryZone === "VIP" && cName === "VIP PASS") ||
-        (primaryZone === "PLATINUM" && cName === "PLATINUM PASS") ||
-        (primaryZone === "GOLD" && cName === "GOLD PASS") ||
-        (primaryZone === "MIP" && cName === "MIP PASS")
-      );
-    });
-    if (foundIndex !== -1) {
-      return counts[foundIndex] ?? 0;
-    }
-    return 0;
+    const cat = findCategoryForZone(zoneKey);
+    if (!cat) return 0;
+    const foundIndex = categories.indexOf(cat);
+    return foundIndex !== -1 ? (counts[foundIndex] ?? 0) : 0;
   };
 
   const handleCategorySelectMobile = (index: number) => {

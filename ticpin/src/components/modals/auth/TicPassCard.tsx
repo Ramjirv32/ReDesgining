@@ -23,7 +23,7 @@ const TicPassCard: React.FC<TicPassCardProps> = ({ pass, onClose }) => {
                 </div>
                 <div className="text-right">
                     <p className="text-white/60 text-[12px] uppercase font-black tracking-widest leading-none mb-3">Valid Till</p>
-                    <p className="font-bold text-lg">{new Date(pass.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                    <p className="font-bold text-lg">{new Date(pass.end_date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })}</p>
                 </div>
             </div>
             <div className="flex items-center justify-between relative z-10">

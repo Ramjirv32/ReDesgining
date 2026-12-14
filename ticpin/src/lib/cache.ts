@@ -48,7 +48,6 @@ export class LRUCache<T = unknown> {
 
 export const eventCache = new LRUCache(50);
 export const playCache = new LRUCache(50);
-export const diningCache = new LRUCache(50);
 
 // Cache invalidation for admin updates
 export async function invalidateEventCache(eventName: string) {
@@ -69,11 +68,3 @@ export async function invalidatePlayCache(venueName: string) {
     }
 }
 
-export async function invalidateDiningCache(venueName: string) {
-    diningCache.delete(venueName);
-    try {
-        revalidatePath(`/dining/venue/${encodeURIComponent(venueName)}`);
-    } catch (e) {
-        console.log('revalidatePath not available (API route)');
-    }
-}

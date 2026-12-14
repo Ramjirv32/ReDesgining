@@ -19,7 +19,7 @@ function loadScript(src: string): Promise<void> {
 }
 
 function formatDate(d: string) {
-    return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    return new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function daysLeft(endDate: string) {

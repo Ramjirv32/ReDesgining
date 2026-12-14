@@ -6,7 +6,9 @@ import Link from 'next/link';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useUserSession, clearUserSession } from '@/lib/auth/user';
 import { bookingApi } from '@/lib/api/booking';
+import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
 import { profileApi } from '@/lib/api/profile';
+import { isBookingQrEligible, canCancelBooking } from '@/lib/utils/booking-status';
 
 function BookingDetailsContent() {
     const router = useRouter();
@@ -62,7 +64,7 @@ function BookingDetailsContent() {
                 router.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
                 return;
             }
-            setError(err.message || 'Failed to load booking details.');
+            setError(getFriendlyErrorMessage(err, 'Failed to load booking details.'));
         } finally {
             setLoading(false);
         }
@@ -170,16 +172,18 @@ function BookingDetailsContent() {
         if (!selectedReason || !booking) return;
         setCancelling(true);
         try {
+            const rawCategory = booking.type || booking.category || "events";
             await bookingApi.cancelBooking(
                 booking.id,
-                booking.type || "play",
+                rawCategory === "event" ? "events" : rawCategory,
                 selectedReason,
                 0
             );
             setIsCancelModalOpen(false);
+            window.dispatchEvent(new Event('refresh-bookings'));
             await fetchBookingDetails();
         } catch (err: any) {
-            alert(err.message || 'Failed to cancel booking');
+            alert(getFriendlyErrorMessage(err, 'Failed to cancel booking'));
         } finally {
             setCancelling(false);
         }
@@ -200,9 +204,14 @@ function BookingDetailsContent() {
                 <AlertCircle className="text-red-500 mb-3" size={48} />
                 <h2 className="text-xl font-bold text-gray-900 mb-2">Error Loading Ticket</h2>
                 <p className="text-zinc-500 text-sm mb-6 max-w-sm">{error || "This booking details could not be found."}</p>
-                <Link href="/myboooking" className="px-6 py-2.5 bg-black text-white rounded-xl text-sm font-semibold">
-                    Go Back to Bookings
-                </Link>
+                <div className="flex flex-col items-center gap-3">
+                    <button onClick={() => window.location.reload()} className="px-6 py-2.5 bg-black text-white rounded-xl text-sm font-semibold">
+                        Retry
+                    </button>
+                    <Link href="/myboooking" className="px-6 py-2.5 bg-black text-white rounded-xl text-sm font-semibold">
+                        Go Back to Bookings
+                    </Link>
+                </div>
             </div>
         );
     }
@@ -222,7 +231,48 @@ function BookingDetailsContent() {
         </svg>
     );
 
-    if (isCancelled) {
+    const statusRaw = (booking.status || '').toLowerCase();
+    if (statusRaw === 'refunded') {
+        radialGradientString = 'radial-gradient(805.65% 34.86% at 50% 5.31%, #FFD6D6 0%, #FFFFFF 100%)';
+        statusHeading = 'Booking refunded';
+        statusIcon = (
+            <svg width="61" height="61" viewBox="0 0 61 61" fill="none" xmlns="http://www.w3.org/2000/svg" className="mx-auto">
+                <circle cx="30.5" cy="30.5" r="30.5" fill="#EF4444"/>
+                <path d="M21 21L40 40M40 21L21 40" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+        );
+    } else if (statusRaw === 'pending_refund') {
+        radialGradientString = 'radial-gradient(805.65% 34.86% at 50% 5.31%, #FFE4CC 0%, #FFFFFF 100%)';
+        statusHeading = 'Refund in progress';
+        statusIcon = (
+            <svg width="61" height="61" viewBox="0 0 61 61" fill="none" xmlns="http://www.w3.org/2000/svg" className="mx-auto">
+                <circle cx="30.5" cy="30.5" r="30.5" fill="#D97706"/>
+                <path d="M30.5 18V36M30.5 44H30.51" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+        );
+    } else if (statusRaw === 'refund_failed') {
+        radialGradientString = 'radial-gradient(805.65% 34.86% at 50% 5.31%, #FFD6D6 0%, #FFFFFF 100%)';
+        statusHeading = 'Refund failed';
+        statusIcon = (
+            <svg width="61" height="61" viewBox="0 0 61 61" fill="none" xmlns="http://www.w3.org/2000/svg" className="mx-auto">
+                <circle cx="30.5" cy="30.5" r="30.5" fill="#EF4444"/>
+                <path d="M21 21L40 40M40 21L21 40" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+        );
+    } else if (statusRaw === 'pending') {
+        radialGradientString = 'radial-gradient(805.65% 34.86% at 50% 5.31%, #FFE4CC 0%, #FFFFFF 100%)';
+        statusHeading = 'Payment pending';
+        statusIcon = (
+            <svg width="61" height="61" viewBox="0 0 61 61" fill="none" xmlns="http://www.w3.org/2000/svg" className="mx-auto">
+                <circle cx="30.5" cy="30.5" r="30.5" fill="#D97706"/>
+                <path d="M30.5 18V36M30.5 44H30.51" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+        );
+    } else if (statusRaw === 'checked_in') {
+        statusHeading = 'Checked in';
+    } else if (statusRaw === 'partially_checked_in') {
+        statusHeading = 'Partially checked in';
+    } else if (isCancelled) {
         radialGradientString = 'radial-gradient(805.65% 34.86% at 50% 5.31%, #FFD6D6 0%, #FFFFFF 100%)';
         statusHeading = 'Booking cancelled';
         statusIcon = (
@@ -343,7 +393,7 @@ function BookingDetailsContent() {
                 </div>
 
                 {/* 4. Rectangle 547: TICKETS QR Section (w-[334px] h-[230px]) */}
-                {!isCancelled && !isExpired && (
+                {isBookingQrEligible(booking) && (
                     <div className="w-[334px] bg-white border border-[#D9D9D9] rounded-[10px] py-5 flex flex-col items-center justify-center space-y-4" style={{ height: '230px' }}>
                         <h3 className="text-[18px] font-medium text-black uppercase tracking-[0.1em] leading-[20px]">
                             TICKETS
@@ -352,7 +402,7 @@ function BookingDetailsContent() {
                         {/* Rectangle 548: QR wrapper (w-[146px] h-[146px]) */}
                         <div className="w-[146px] h-[146px] bg-[#D9D9D9] rounded-[10px] p-1.5 flex items-center justify-center">
                             <img 
-                                src={`https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${encodeURIComponent(booking.booking_id || booking.id || "")}&v=${Date.now()}`} 
+                                src={`https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${encodeURIComponent(booking.qr_payload || booking.qr_token || booking.booking_id || booking.id || "")}`} 
                                 alt="Entry QR" 
                                 className="w-full h-full object-contain"
                             />
@@ -404,7 +454,16 @@ function BookingDetailsContent() {
                     </div>
                 </div>
 
-                {/* 6. Cancel Booking Option (Disabled) */}
+                {/* 6. Cancel Booking Option */}
+                {canCancelBooking(booking) && (
+                    <button
+                        type="button"
+                        onClick={() => setIsCancelModalOpen(true)}
+                        className="w-[334px] px-5 py-4 bg-white border border-red-300 rounded-[10px] text-red-600 text-[15px] font-semibold hover:bg-red-50 transition-colors"
+                    >
+                        Cancel Booking
+                    </button>
+                )}
 
                 {/* 7. Rectangle 550: NEED HELP WITH BOOKING Box (w-[334px] h-[114px]) */}
                 <div className="space-y-2.5">

@@ -145,10 +145,9 @@ export default function MobileEvents({ events }: MobileEventsProps) {
         if (searchDataRef.current.length > 0) return;
         setIsSearching(true);
         try {
-            const [eventsRes, playsRes, diningsRes] = await Promise.all([
-                fetch('/backend/api/events').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/dining').then(r => r.json()).catch(() => ({ data: [] }))
+            const [eventsRes, playsRes] = await Promise.all([
+                fetch('/backend/api/events?limit=100').then(r => r.json()).catch(() => ({ data: [] })),
+                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] }))
             ]);
 
             const combined: any[] = [
@@ -164,14 +163,6 @@ export default function MobileEvents({ events }: MobileEventsProps) {
                     id: item.id,
                     name: item.name,
                     type: 'play',
-                    category: item.category,
-                    location: item.city,
-                    landscape_image_url: item.landscape_image_url
-                })),
-                ...(diningsRes.data || []).map((item: any) => ({
-                    id: item.id,
-                    name: item.name,
-                    type: 'dining',
                     category: item.category,
                     location: item.city,
                     landscape_image_url: item.landscape_image_url
@@ -204,7 +195,7 @@ export default function MobileEvents({ events }: MobileEventsProps) {
             ? `/events/${slugify(result.name)}`
             : result.type === 'play'
                 ? `/play/${slugify(result.name)}`
-                : `/dining/venue/${slugify(result.name)}`;
+                : `/events/${slugify(result.name)}`;
         router.push(path);
         setSearchQuery('');
     };
@@ -265,6 +256,7 @@ export default function MobileEvents({ events }: MobileEventsProps) {
             const cleanCity = city.split(',')[0].trim().toLowerCase();
             result = result.filter(e => {
                 const eventCity = (e.city || '').toLowerCase();
+                if (!eventCity) return false;
                 return eventCity.includes(cleanCity) || cleanCity.includes(eventCity);
             });
         }
@@ -286,7 +278,9 @@ export default function MobileEvents({ events }: MobileEventsProps) {
                 const targetStr = istDateStr(new Date(Date.now() + (activeFilter === 'Tomorrow' ? 86400000 : 0)));
                 result = result.filter(e => e.date && e.date.startsWith(targetStr));
             } else {
-                result = result.filter(e => e.category === activeFilter);
+                result = result.filter(e => activeFilter === 'Shows'
+                    ? (e.category === 'Shows' || e.category === 'Performance')
+                    : e.category === activeFilter);
             }
         }
 
@@ -297,9 +291,9 @@ export default function MobileEvents({ events }: MobileEventsProps) {
         if (modalFilters.venue_type?.length > 0) {
             result = result.filter(e => modalFilters.venue_type.includes(e.guide?.venue_type || e.venue_type || ''));
         }
-        if (modalFilters.sort?.includes('Price : Low to High')) {
+        if (modalFilters.event_sort?.includes('Price : Low to High')) {
             result = [...result].sort((a, b) => (a.price_starts_from || 0) - (b.price_starts_from || 0));
-        } else if (modalFilters.sort?.includes('Price : High to Low')) {
+        } else if (modalFilters.event_sort?.includes('Price : High to Low')) {
             result = [...result].sort((a, b) => (b.price_starts_from || 0) - (a.price_starts_from || 0));
         }
 

@@ -185,7 +185,8 @@ const getEventAvailability = cache(async (id: string): Promise<Record<string, nu
 
 export default async function EventDetailPage({ params }: { params: Promise<{ name: string }> }) {
     const { name } = await params;
-    const decodedName = decodeURIComponent(name);
+    let decodedName = name;
+    try { decodedName = decodeURIComponent(name); } catch { /* keep raw name */ }
 
     const headersList = await headers();
     const userAgent = headersList.get('user-agent') || '';

@@ -131,5 +131,6 @@ export const config = {
         '/ticlists/:path*',
         '/myboooking/:path*',
         '/chat-support/:path*',
+        '/dining/:path*',
     ],
 };

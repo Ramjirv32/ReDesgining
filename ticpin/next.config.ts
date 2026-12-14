@@ -3,7 +3,7 @@ import path from "path";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["192.168.1.5", "192.168.1.*", "192.168.0.*", "localhost:3000", "127.0.0.1:3000", "10.218.216.181", "10.218.216.181:3002", "10.218.216.*", "192.168.122.*"],
+  allowedDevOrigins: ["192.168.1.5", "192.168.1.*", "192.168.0.*", "localhost:3000", "127.0.0.1:3000", "localhost:3002", "127.0.0.1:3002", "10.218.216.181", "10.218.216.181:3002", "10.218.216.*", "192.168.122.*"],
   typescript: {
     ignoreBuildErrors: false,
   },

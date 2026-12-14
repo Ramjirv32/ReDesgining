@@ -71,11 +71,13 @@ export default function InteractiveVenueMap({
                         
                         if (el.type === 'section') {
                             const isRamp = el.name?.toUpperCase() === 'RAMP';
-                            const avail = getZoneAvailable ? getZoneAvailable(el.name, el) : (el.available !== undefined ? Number(el.available) : Infinity);
-                            const isSoldOut = !isRamp && avail <= 0;
+                            const isClassSection = !el.sectionType || el.sectionType === 'class';
+                            const isInteractive = !!el.name && isClassSection && !isRamp;
+                            const avail = isInteractive && getZoneAvailable ? getZoneAvailable(el.name, el) : (el.available !== undefined ? Number(el.available) : Infinity);
+                            const isSoldOut = isInteractive && avail <= 0;
 
-                            const price = isRamp ? '' : getZonePrice(el.name);
-                            const qty = isRamp ? 0 : getZoneQuantity(el.name);
+                            const price = !isInteractive ? '' : getZonePrice(el.name);
+                            const qty = !isInteractive ? 0 : getZoneQuantity(el.name);
                             const priceOrQtyText = isRamp ? '' : isSoldOut ? 'SOLD OUT' : qty > 0 ? `${qty} Selected` : price;
 
                             const isSitting = el.sectionType === 'class' && (el.seatingType === 'sitting' || el.icon === 'sitting');
@@ -110,7 +112,7 @@ export default function InteractiveVenueMap({
                                 return null;
                             };
 
-                            const baseStyle = getElementBaseStyle(el.name);
+                            const baseStyle = el.name ? getElementBaseStyle(el.name) : null;
                             const appliedStyle = (getZoneStyle && baseStyle) 
                                 ? getZoneStyle(el.name, baseStyle)
                                 : null;
@@ -144,10 +146,10 @@ export default function InteractiveVenueMap({
                             }
 
                             return (
-                                <g 
-                                    key={i} 
-                                    onClick={isRamp ? undefined : () => onSelectSection(el.name)}
-                                    className={isRamp ? "pointer-events-none select-none" : isSoldOut ? "cursor-not-allowed opacity-55 select-none transition-all duration-200" : "cursor-pointer transition-all duration-200 hover:opacity-80"}
+                                <g
+                                    key={i}
+                                    onClick={isInteractive ? () => onSelectSection(el.name) : undefined}
+                                    className={!isInteractive ? "pointer-events-none select-none" : isSoldOut ? "cursor-not-allowed opacity-55 select-none transition-all duration-200" : "cursor-pointer transition-all duration-200 hover:opacity-80"}
                                 >
                                     <rect
                                         x={el.x}

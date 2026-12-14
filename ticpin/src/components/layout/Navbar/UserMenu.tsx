@@ -16,7 +16,7 @@ interface UserMenuProps {
     onToggleMenu: () => void;
     onUserLogout: () => void;
     onOrganizerLogout: () => void;
-    onOpenProfile: () => void;
+    onOpenProfile?: () => void; // optional; UserMenu navigates directly and never invokes this
 }
 
 const UserMenu: React.FC<UserMenuProps> = ({
@@ -26,7 +26,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
     onToggleMenu,
     onUserLogout,
     onOrganizerLogout,
-    onOpenProfile,
 }) => {
     const router = useRouter();
     const [organizerProfilePhoto, setOrganizerProfilePhoto] = useState<string | null>(null);

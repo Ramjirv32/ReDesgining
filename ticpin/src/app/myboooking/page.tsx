@@ -6,13 +6,15 @@ import Link from 'next/link';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useUserSession, clearUserSession } from '@/lib/auth/user';
 import { bookingApi } from '@/lib/api/booking';
+import { getFriendlyErrorMessage } from '@/lib/api/errorMapper';
+import { getBookingStatusLabel } from '@/lib/utils/booking-status';
 
 function MyBookingsContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const session = useUserSession();
     const typeParam = searchParams.get('type') as any;
-    const activeTab = typeParam && ['dining', 'events', 'play'].includes(typeParam) ? typeParam : 'events';
+    const activeTab = typeParam && ['events', 'play'].includes(typeParam) ? typeParam : 'events';
 
     useEffect(() => {
         const checkDesktop = () => {
@@ -53,7 +55,7 @@ function MyBookingsContent() {
                 router.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
                 return;
             }
-            setError('Failed to load bookings. Please try again.');
+            setError(getFriendlyErrorMessage(err, 'Failed to load bookings. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -123,6 +125,18 @@ function MyBookingsContent() {
                 </h1>
             </header>
 
+            <div className="flex gap-2 px-6 pb-4">
+                {(['events', 'play'] as const).map((tab) => (
+                    <button
+                        key={tab}
+                        onClick={() => router.push(`/myboooking?type=${tab}`)}
+                        className={`px-4 py-2 rounded-full text-sm font-bold ${activeTab === tab ? 'bg-black text-white' : 'bg-zinc-100 text-zinc-600'}`}
+                    >
+                        {tab === 'events' ? 'Events' : tab === 'play' ? 'Play' : 'Dining'}
+                    </button>
+                ))}
+            </div>
+
             <main className="px-6">
                 {loading ? (
                     <div className="flex flex-col items-center justify-center py-24">
@@ -137,23 +151,14 @@ function MyBookingsContent() {
                 ) : filteredBookings.length > 0 ? (
                     <div className="space-y-6">
                         {filteredBookings.map((booking, idx) => {
-                            const isCancelled = booking.status === 'cancelled' || booking.status === 'refunded';
-                            const isBooked = booking.status === 'booked' || booking.status === 'confirmed';
-                            const isExpired = !isBooked && booking.date ? new Date(booking.date).getTime() < new Date().setHours(0, 0, 0, 0) : false;
-
-                            let statusLabel = 'Booked';
+                            const lowerStatus = (booking.status || '').toLowerCase();
+                            let statusLabel = getBookingStatusLabel(booking);
                             let statusColor = '#009133';
                             let statusBg = '#D6FAE5';
-                            if (isCancelled) {
-                                statusLabel = 'Cancelled';
+                            if (lowerStatus === 'cancelled' || lowerStatus === 'refunded' || lowerStatus === 'refund_failed' || lowerStatus === 'failed') {
                                 statusColor = '#E53935';
                                 statusBg = '#FFD6D6';
-                            } else if (isBooked) {
-                                statusLabel = 'Booked';
-                                statusColor = '#009133';
-                                statusBg = '#D6FAE5';
-                            } else if (isExpired) {
-                                statusLabel = 'Expired';
+                            } else if (lowerStatus === 'pending' || lowerStatus === 'pending_refund' || statusLabel === 'Expired') {
                                 statusColor = '#E65100';
                                 statusBg = '#FFE4CC';
                             }

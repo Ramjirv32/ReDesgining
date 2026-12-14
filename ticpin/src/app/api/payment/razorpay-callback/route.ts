@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
+function safeRedirectPath(raw: string | null, requestUrl: string): string {
+  if (!raw || raw.startsWith("//") || raw.includes("\\")) return "/";
+  try {
+    const u = new URL(raw, requestUrl);
+    return u.origin === new URL(requestUrl).origin ? raw : "/";
+  } catch {
+    return "/";
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
-    const redirectTo = searchParams.get("redirect_to") || "/";
+    const redirectTo = safeRedirectPath(searchParams.get("redirect_to"), request.url);
 
     let paymentId = "";
     let orderId = "";
@@ -60,7 +70,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Razorpay callback route error:", err);
     const searchParams = request.nextUrl.searchParams;
-    const redirectTo = searchParams.get("redirect_to") || "/";
+    const redirectTo = safeRedirectPath(searchParams.get("redirect_to"), request.url);
     const targetUrl = new URL(redirectTo, request.url);
     targetUrl.searchParams.set("gateway", "razorpay");
     targetUrl.searchParams.set("payment_error", "Payment processing error");
@@ -70,7 +80,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const redirectTo = searchParams.get("redirect_to") || "/";
+  const redirectTo = safeRedirectPath(searchParams.get("redirect_to"), request.url);
   const targetUrl = new URL(redirectTo, request.url);
 
   searchParams.forEach((value, key) => {

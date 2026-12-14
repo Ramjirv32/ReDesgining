@@ -71,7 +71,7 @@ function generateSmartFallbackAnswer(userMessage: string, eventsData: any[], con
         }
 
         if (q.includes('time') || q.includes('gate') || q.includes('open') || q.includes('when') || q.includes('date') || q.includes('schedule') || q.includes('duration')) {
-            const dateStr = event.date ? new Date(event.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'TBA';
+            const dateStr = event.date ? new Date(event.date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'TBA';
             const timeStr = formatTimeTo12Hr(event.time);
             const duration = event.duration ? `Duration: ${event.duration}` : '';
             const gates = event.guide?.gates_open_before_value ? `Gates open ${event.guide.gates_open_before_value} ${event.guide.gates_open_before_unit || 'minutes'} before event time.` : 'Gates open 1 hour before start time.';

@@ -195,10 +195,9 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
         if (searchDataRef.current.length > 0) return;
         setIsSearching(true);
         try {
-            const [eventsRes, playsRes, diningsRes] = await Promise.all([
+            const [eventsRes, playsRes] = await Promise.all([
                 fetch('/backend/api/events').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] })),
-                fetch('/backend/api/dining').then(r => r.json()).catch(() => ({ data: [] }))
+                fetch('/backend/api/play').then(r => r.json()).catch(() => ({ data: [] }))
             ]);
 
             const combined: any[] = [
@@ -214,14 +213,6 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
                     id: item.id,
                     name: item.name,
                     type: 'play',
-                    category: item.category,
-                    location: item.city,
-                    landscape_image_url: item.landscape_image_url
-                })),
-                ...(diningsRes.data || []).map((item: any) => ({
-                    id: item.id,
-                    name: item.name,
-                    type: 'dining',
                     category: item.category,
                     location: item.city,
                     landscape_image_url: item.landscape_image_url
@@ -250,11 +241,9 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
     }, [searchQuery]);
 
     const handleResultClick = (result: any) => {
-        const path = result.type === 'event'
-            ? `/events/${slugify(result.name)}`
-            : result.type === 'play'
-                ? `/play/${slugify(result.name)}`
-                : `/dining/venue/${slugify(result.name)}`;
+        const path = result.type === 'play'
+            ? `/play/${slugify(result.name)}`
+            : `/events/${slugify(result.name)}`;
         router.push(path);
         setSearchQuery('');
     };
@@ -913,101 +902,6 @@ export default function MobileHome({ events = [], dinings = [], plays = [] }: Mo
                     </>
                 )}
 
-                {/* In Limelight Section */}
-                {localDinings && localDinings.length > 0 && (
-                    <section>
-                        <h2 className="text-[22px] font-medium text-black text-center mb-8 uppercase tracking-wide mt-[-30px]" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>IN LIMELIGHT</h2>
-                        {scrollLimelight.length === 1 ? (
-                            <div className="flex justify-center items-center py-4 mt-[-30px] overflow-hidden w-full">
-                                <div
-                                    onClick={() => router.push(`/dining/venue/${slugify(scrollLimelight[0].name)}`)}
-                                    className="flex-shrink-0 w-[326px] max-w-[85vw] bg-white rounded-[15px] border-[0.5px] border-[#AEAEAE] overflow-hidden cursor-pointer active:scale-95 transition-all duration-150"
-                                    style={{ transform: 'scale(1.05)', opacity: 1 }}
-                                >
-                                    <div className="w-full aspect-[326/182] bg-zinc-100 relative">
-                                        {scrollLimelight[0].landscape_image_url || scrollLimelight[0].portrait_image_url ? (
-                                            <img src={scrollLimelight[0].landscape_image_url || scrollLimelight[0].portrait_image_url} alt={scrollLimelight[0].name} className="w-full h-full object-cover" />
-                                        ) : (
-                                            <div className="absolute inset-0 flex items-center justify-center text-zinc-300 font-bold tracking-widest text-xs">DINING PREVIEW</div>
-                                        )}
-                                        <div className="absolute h-[29px] bottom-0 left-0 right-0 bg-[#AC9BF7] flex items-center px-4 z-10">
-                                            <div className="flex items-center gap-1.5">
-                                                <Star size={14} className="text-[#5331EA] fill-[#5331EA]" />
-                                                <span className="text-white text-[14px] font-medium">Flat 40% OFF</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="p-5 flex justify-between items-end bg-white">
-                                        <div>
-                                            <h3 className="text-[17px] font-bold text-black uppercase line-clamp-2" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{scrollLimelight[0].name}</h3>
-                                            <p className="text-[12px] font-medium text-zinc-500 uppercase tracking-widest" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{scrollLimelight[0].city || 'LOCATION'}</p>
-                                        </div>
-                                        <div className="w-8 h-8 rounded-full border border-zinc-100 flex items-center justify-center text-zinc-400">
-                                            <ChevronRight size={18} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div
-                                ref={limelightRef}
-                                onScroll={handleLimelightScroll}
-                                className="flex gap-6 overflow-x-auto px-6 scrollbar-hide snap-x snap-mandatory items-center py-8 mt-[-30px]"
-                            >
-                                {scrollLimelight.map((item, idx) => {
-                                    const cardWidth = 326;
-                                    const gap = 24;
-                                    const totalCardWidth = cardWidth + gap;
-                                    const containerWidth = windowWidth;
-                                    const scrollCenter = limelightScrollX + containerWidth / 2;
-                                    const cardCenter = (idx * totalCardWidth) + (cardWidth / 2) + 24;
-
-                                    const distance = Math.abs(scrollCenter - cardCenter);
-                                    const threshold = totalCardWidth;
-                                    const t = Math.min(distance / threshold, 1);
-
-                                    const scale = 1.05 - t * 0.05;
-                                    const opacity = 1 - t * 0.2;
-
-                                    return (
-                                        <div
-                                            key={`limelight-${idx}`}
-                                            onClick={() => router.push(`/dining/venue/${slugify(item.name)}`)}
-                                            className="flex-shrink-0 w-[326px] max-w-[85vw] bg-white rounded-[15px] border-[0.5px] border-[#AEAEAE] snap-center snap-always transition-all duration-150 ease-out origin-center overflow-hidden cursor-pointer active:scale-95"
-                                            style={{
-                                                transform: `scale(${scale})`,
-                                                opacity: opacity
-                                            }}
-                                        >
-                                            <div className="w-full aspect-[326/182] bg-zinc-100 relative">
-                                                {item.landscape_image_url || item.portrait_image_url ? (
-                                                    <img src={item.landscape_image_url || item.portrait_image_url} alt={item.name} className="w-full h-full object-cover" />
-                                                ) : (
-                                                    <div className="absolute inset-0 flex items-center justify-center text-zinc-300 font-bold tracking-widest text-xs">DINING PREVIEW</div>
-                                                )}
-                                                <div className="absolute h-[29px] bottom-0 left-0 right-0 bg-[#AC9BF7] flex items-center px-4 z-10">
-                                                    <div className="flex items-center gap-1.5">
-                                                        <Star size={14} className="text-[#5331EA] fill-[#5331EA]" />
-                                                        <span className="text-white text-[14px] font-medium">Flat 40% OFF</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="p-5 flex justify-between items-end bg-white">
-                                                <div>
-                                                    <h3 className="text-[17px] font-bold text-black uppercase line-clamp-2" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{item.name}</h3>
-                                                    <p className="text-[12px] font-medium text-zinc-500 uppercase tracking-widest" style={{ fontFamily: 'var(--font-anek-latin), sans-serif' }}>{item.city || 'LOCATION'}</p>
-                                                </div>
-                                                <div className="w-8 h-8 rounded-full border border-zinc-100 flex items-center justify-center text-zinc-400">
-                                                    <ChevronRight size={18} />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </section>
-                )}
 
 
 

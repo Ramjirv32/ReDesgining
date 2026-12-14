@@ -113,7 +113,7 @@ export default function PassUsagePage() {
                         <div className="text-right space-y-1">
                             <p className="text-[10px] font-bold uppercase opacity-60">Valid Until</p>
                             <p className="font-bold">
-                                {pass.end_date ? new Date(pass.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                                {pass.end_date ? new Date(pass.end_date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                             </p>
                         </div>
                     </div>

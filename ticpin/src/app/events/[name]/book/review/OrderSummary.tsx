@@ -39,6 +39,9 @@ interface OrderSummaryProps {
     passDiscount: number;
     totalDiscount: number;
     grandTotal: number;
+    cgst?: number;
+    sgst?: number;
+    igst?: number;
     router: any;
     offersSection?: React.ReactNode;
     bottomSection?: React.ReactNode;
@@ -55,6 +58,9 @@ export default function OrderSummary({
     passDiscount,
     totalDiscount,
     grandTotal,
+    cgst,
+    sgst,
+    igst,
     router,
     offersSection,
     bottomSection
@@ -175,16 +181,35 @@ export default function OrderSummary({
                                  {showGstDetails && (() => {
                                      const basePlatformFee = Math.round((bookingFee / 1.18) * 100) / 100;
                                      const integratedGst = bookingFee - basePlatformFee;
+                                     const hasBreakdown = (cgst ?? 0) > 0 || (sgst ?? 0) > 0 || (igst ?? 0) > 0;
                                      return (
                                          <div className="pl-4 pr-1 mt-2 mb-1 space-y-2 animate-in slide-in-from-top-2 duration-300 overflow-hidden">
                                              <div className="flex justify-between text-[13px] text-[#686868] font-medium">
                                                  <span>Base Platform Fee</span>
                                                  <span>₹{formatPrice(basePlatformFee)}</span>
                                              </div>
-                                             <div className="flex justify-between text-[13px] text-[#686868] font-medium">
-                                                 <span>Integrated GST (18%)</span>
-                                                 <span>₹{formatPrice(integratedGst)}</span>
-                                             </div>
+                                             {hasBreakdown && (igst ?? 0) > 0 ? (
+                                                 <div className="flex justify-between text-[13px] text-[#686868] font-medium">
+                                                     <span>Integrated GST (18%)</span>
+                                                     <span>₹{formatPrice(igst ?? 0)}</span>
+                                                 </div>
+                                             ) : hasBreakdown ? (
+                                                 <>
+                                                     <div className="flex justify-between text-[13px] text-[#686868] font-medium">
+                                                         <span>CGST (9%)</span>
+                                                         <span>₹{formatPrice(cgst ?? 0)}</span>
+                                                     </div>
+                                                     <div className="flex justify-between text-[13px] text-[#686868] font-medium">
+                                                         <span>SGST (9%)</span>
+                                                         <span>₹{formatPrice(sgst ?? 0)}</span>
+                                                     </div>
+                                                 </>
+                                             ) : (
+                                                 <div className="flex justify-between text-[13px] text-[#686868] font-medium">
+                                                     <span>GST (18%)</span>
+                                                     <span>₹{formatPrice(integratedGst)}</span>
+                                                 </div>
+                                             )}
                                              <div className="h-[0.5px] bg-[#EBEBEB] w-full" />
                                          </div>
                                      );

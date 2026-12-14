@@ -52,7 +52,7 @@ export const useEventStore = create<EventState>((set) => ({
     fetchEvents: async () => {
         set({ loading: true, error: null });
         try {
-            const response = await fetch('/backend/api/events', { credentials: 'include' });
+            const response = await fetch('/backend/api/events?limit=100', { credentials: 'include' });
             if (!response.ok) {
                 // Backend offline or error — silently show empty list, no error UI
                 set({ events: [], loading: false });
